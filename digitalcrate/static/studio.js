@@ -6404,7 +6404,9 @@ window.MASHUP.main=function(){
    if(current()){save();draw();prefetchSoon();
     // a sync that failed (the server busy, a dropped connection) or left a part without its audio is tried again, a
     // few times, further apart each time: else the part stayed silent until the next edit. Any newer sync takes over.
-    const short=failed||MX.order.some(id=>{const p=MX.slots[id];return has(p)&&!isRk(p)&&(!p.buf||p.err)});
+    // (a slicer keeps its audio on each layer, a chopper in its material: neither has p.buf, and asking for it retried
+    // every sync of theirs three times over, each redraw dropping a drag in progress)
+    const short=failed||MX.order.some(id=>{const p=MX.slots[id];return has(p)&&!isRk(p)&&(p.err||(skIsVC(p)?p.loops.length&&!(p._vm&&p._vm.buf):isSk(p)?p.loops.some(l=>!l._buf||l._err):!p.buf))});
     if(!short)MX._syncTry=0;else if((MX._syncTry||0)<3){const k=MX._syncTry=(MX._syncTry||0)+1;setTimeout(()=>{if(current())sync(true)},800*2**k)}}
   })();
   syncing=task.then(()=>{if(!current())return syncing});
