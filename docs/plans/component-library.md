@@ -1,6 +1,6 @@
 # Plan: one component library for the Mashup
 
-Status: phase 0 is done (see "What phase 0 found"); on the page, phase 1 and phase 2 are done (see "Phase 1 (page)" and "Phase 2 (page)"), and phase 3 for five parts (see "Phase 3 (page)"). Each phase below ships on its own and leaves the app working.
+Status: phase 0 is done (see "What phase 0 found"); on the page, phase 1 and phase 2 are done (see "Phase 1 (page)" and "Phase 2 (page)"), phase 3 for five parts (see "Phase 3 (page)"), and step 1 of phase 4, the pattern model (see "Phase 4 step 1 (page)"). Each phase below ships on its own and leaves the app working.
 
 ## The problem
 
@@ -341,6 +341,138 @@ Not moved, and why:
   Mashup itself.
 - **BLEND and TR** are already self-contained blocks (about 1,800 and 1,500 lines) that run as studio.js loads. They
   could be loaded before studio.js the same way; left for a later step, since they hold no conflicts with the parts.
+
+## Phase 4 step 1 (page)
+
+One pattern model, `PAT`, in `static/mx-pattern.js` (a part as phase 3 made them: `MASHUP.pattern(hooks)`, called in
+studio.js just before the rack, which uses it; listed in `STUDIO_PARTS` after `mx-rack.js`). It needs no page. Nothing a
+user sees, hears or saves changed, and nothing the server is sent.
+
+**The model is a view, not a storage format.** `PAT.of(p)` reads any pattern kind's own fields and never writes them;
+`PAT.set(p, pat)` writes back into the same fields, place by place, only what differs, each field the way the kind's own
+edits wrote it. So `PAT.set(p, PAT.of(p))` changes nothing, whatever shape the fields are in, and the kind's tidy
+(`skChanged`, `rkChanged`) still runs after an edit, as before. Saved mixes, snapshots, defaults, undo and the server's
+requests are unchanged field for field.
+
+```js
+PAT.of(slicer) ->
+{kind: 'slice', cyc: 16, steps: 16, res: 16, rows: 4, mono: true,
+ hits: [{s: 0, len: 1, lane: 0, v: 1, chop: 7},                    // layer 0 plays chop 7 at step 0 (its order)
+        {s: 2, len: 1, lane: 1, v: 1, chop: 2, cond: {ab: [1, 2]}}], // a rule (the Variations) on the hit
+ keep: {'1': {cond: {w: 0.5}}}}                                     // a step's rule waiting for its note to come back
+PAT.of(chopper).hits[0] -> {s: 0, len: 2, lane: 3, v: 1, conds: [null, {w: 0.5}]}  // a note: its steps, a rule a step
+PAT.of(rack).hits[1]    -> {s: 8, len: 1, lane: 0, v: 0.6, flam: 1}                // pad 0, its strength and a flam
+PAT.of(oneShot).hits[1] -> {s: 6, len: 1, lane: 0, v: 1, gate: 0.5}
+```
+
+- `kind`: `shot` (one-shot, vox, pad), `rack`, `slice`, `chop`. `cyc`: steps a cycle. `steps`: the steps the grid edits
+  (a slicer's or chopper's sequence as stored, which an old mix can have longer or shorter than its cycle; the cycle for
+  the others). `rows`: lanes (layers, chops, pads; 1). `mono`: one hit a step at most, a hit put down takes its step
+  from any other lane (one-shot, slicer, chopper); the rack's lanes are independent.
+- A hit: `s`, `len` (a chopper's note; 1 elsewhere), `lane`, `v` (a rack pad's strength; 1 elsewhere: the slicer's and
+  chopper's accents, `acc`, stay a step's own and are not on hits), and what the kind keeps on a hit: `cond`, `chop`
+  (a slicer layer's order there), `flam`, `pin` (a take), `gate`, `conds` (a chopper note's rules, one a step).
+  `tie` (given to `set` only): the hit goes on with the note of its lane that ends right before it.
+- `keep`: what waits at a place with no hit, by place (`'s'`: a step's, on a mono grid; `'lane:s'`: a lane's): a
+  step's rule, a layer's re-cut chop, a pad's strength, flam, pin or rule, a one-shot's gate. A hit put on a place takes
+  what waits there (as the old edits left it in the fields). A field left out of a hit or of `keep` is left as stored.
+- The edits are the model's: `PAT.remove`, `move`, `duplicate`, `copy`/`paste` (a clip: `{n, hits: [{o, lane, start,
+  …fields}]}`), `add`, `resize` (a chopper note's length), `run` (the note at a step), `shift` (how far places can move),
+  `lanes` (a mono grid's lane a step). Each takes a pattern and places (a mono grid's steps, or `'lane:s'`) and gives
+  `{pat, sel}` or null. They work on cells (a lit step of a lane, with whether a note begins there), which is how the
+  slicer's and chopper's code worked before, so the chopper's note rules (a piece of a note moved begins its own note; a
+  note cut at its head by another of its chop joins it; a resized tail stops at the next note) are the same.
+
+**What moved onto it.** The Step Slicer's and Vocal Chopper's grid: `skGrid(id)` is now `{p, pat, rows, steps, at(s),
+run(k)}` (studio.js 7608), and every edit goes through `PAT` and `skPut` (7611): `skRemove`, `skMove` (its clamp
+`skDelta` is `PAT.shift`), `skDuplicate`, the new `skAddAt` (a click or double-click on an empty cell), `skToggleAt`
+(a double-click), `skPaste` (8477 to 8490), `vcResize` (8503), ⌘C (`MX.skClip` is now `PAT.copy`'s clip). The
+gestures (8509 to 8547: the marquee, ghosts, pointer down, move and up, the double-click and the keys, and ⌘A at 8379)
+read the grid through `g.at(s)`, `g.steps` and `g.run(k)`, not `p.seq`. `vcRunAt` is gone (`PAT.run`). The one-shot's
+plain click (7095) and the rack's plain click (mx-rack.js 361) turn a step on or off through `PAT.add`/`PAT.remove`.
+`CRATE.PAT` and `CRATE.skGridEdit` (the grid's edits by name) are test hooks.
+
+**Not moved, and why.** Code that rewrites a whole pattern at once still writes the kind's fields directly: Generate
+(`skGenerate`, `skGen`, `vcGen`, `rkGenerate`, `rkSetSeq`), density (`skDensPut`, the density input), a slicer's length
+(`skSetLen`), step size (`skres`), layer count and a layer taken out, a deal or a new part, a bounce, a chopper's chop
+edits (`vcCommit` and Clear or Find chops remap `seq`), Record (`vcKey`, `vcRelease`), the melody's repeats (mx-melody.js
+122, which still reads `skGrid(id).arr`, the sequence itself), and the rack's modifier clicks, wheel, copy and paste
+steps, clear, starter, length, saved beats and kit swaps. Drawing (`skipRow`, `vcRow`, `rackRow`, the one-shot row) and
+the play clocks (`skipTick`, `vcTick`, `rackTick`/`rkPlan`, `osTick`) still read the fields: they are per kind and hot,
+and step 2 replaces the drawing anyway. Each of these can move to `PAT` without a change to what it writes.
+
+Pinned before the move, in `tests/test_pattern_model.py`: every gesture of the slicer's and chopper's grid (a click,
+⇧ and ⌘ clicks, double-clicks, drags across rows and steps, ⌥ copies, partial notes, resizing one and two notes,
+marquees, Backspace and Delete, ⌘C ⌘V, ⌘D, ⌘A, Esc, arrows and ⇧ arrows, ⌘Z), the rack's clicks (⇧ ⌥ ⌘, the wheel)
+and the one-shot's (⇧), each from a set pattern, as a hand does it (`pattern_grid_pins.json`: the saved pattern and the
+selection after); and 320 edits on seeded random slicer and chopper patterns (`pattern_edit_corpus.json`), both
+recorded from the page before the move (`PAT_RECORD=1` records them again). The model's own tests: every kind read and
+written back is left as it was (odd shapes: empty, unsorted and doubled steps, steps past the cycle, rests as null, a
+step on a layer or chop that is gone, orders short, long and broken, rules as a dict or longer than the cycle, notes
+unmarked or marked wrongly, takes and pins, waiting strengths, every step size, several bars), a pattern written into an
+empty part reads back the same, and the edits on a rack and a one-shot.
+
+### The survey: pattern shapes and every place that reads or edits one
+
+| Kind | Stored shape | Notes |
+|---|---|---|
+| One-shot, vox, pad | `steps`: 16ths from the cycle's start (kept sorted by the click; a new sound keeps the old one's); `gate`: `{step: 0.5 \| 0.25}`; `n` bars, `every`, `hold`, `pr` (pitch areas over steps) | Always 16ths |
+| Drum rack | per pad: `steps`, `vel` `{step: v}` (only under 1), `flam` [steps], `pins` `{step: take}` (with `takes`, `order`, `seed`), `cond` [rule a step]; rack `n` bars, `every`, swing, humanize | Several pads a step |
+| Step Slicer | `seq` [layer a step, -1 rest], `n`, `res` (8, 16, 32), `cond` [rule a step, kept on empty steps], `acc` (Generate's accents a step), a layer's `order` [chop a step], `pitch` (the melody, `plen` bars) | One layer a step |
+| Vocal Chopper | `seq` [chop a step], `nst` [1 where a note begins; dropped when no note begins right after one of its chop], `cond`, `ccond` (a chop's rule), `acond`, `acc`, `wauto` (the wheel a step), `pitch` | A note is a run of one chop |
+
+Edit sites (studio.js unless named; lines as of this step):
+
+- **One-shot:** the row's step buttons `data-mxstep` (6810, drawn), a click and ⇧-click (7095), its length (`mxlen`, 7213:
+  steps past it dropped), a new sound keeping the steps (6494), the waveform's hit marks (6693), the play clock (`osTick`,
+  6146), the server (`shotSig` 3076, the `api/stems/shotloop` request 3099), save (`partShot`, 5848).
+- **Rack (mx-rack.js):** `rkStarter` (31), `rkKeepPlaced` (62), `rkSetLen` (133), the lane (`rackRow`, 155; its cells
+  `data-rkstep` when tall, 166) and the Edit grid (291), the click with ⇧ strength, ⌥ flam, ⌘ pin (361), the wheel and ⌥
+  wheel (394), a pad's copy and paste steps (373, 374), clear (345), Generate (`rkGenerate` 330, `rkSeq` 324, `rkSetSeq`
+  327), saved beats (`rkBeatPads` 185, use pattern 189), a sketch's drum lane (427), slices (`rkSlice`, 307), its rules
+  (`rkSetCond`, mx-variations.js 99; `rkCondOf` 109), the play clock (`rkPlan` 115, `rkPasses` 106, `rkVar` 111,
+  `rackTick` 125), undo (`rkChanged`, 130), save (`rackPads`, studio.js 7250), the server (`BL.rackSig`, 2662).
+- **Step Slicer and Vocal Chopper:** the grid (above), the rows (`skipRow` 8415, `vcRow` 8250), selection paint
+  (`skPaintSel` 8491) and the density's repaint (`skPaintCells` 8562), Generate (`skGenerate` 7557), tidy (`skTidy` 7558,
+  `vcNstTidy` 7567, `skCondTidy` 8475), density (`skDensPut` 8285, 8563, 8565), length (`skSetLen` 8466), step size (8575),
+  layer count (8567) and a layer taken out (7759), a deal (7771), a bounce (8633), its rules (`skSetCond`, mx-variations.js
+  89), the melody (mx-melody.js), the chopper's chops (Clear 7994, a commit remapping `seq` 8022), Record (8168, `vcRelease`
+  8172), the play clocks (`skipTick` 7803, `skLayerAt` 7674, `vcTick` 8150, `vcPassOf` 8076), undo (`skChanged` 8471),
+  save (`partInst` 5847), the server (`skipReq` 7509, BLEND's `api/stems/skiploop` request 3097, `BL.skipSig` 2659).
+
+How the grids differ in gestures today:
+
+| Gesture | Step Slicer | Vocal Chopper | Drum rack (tall lane or Edit) | One-shot |
+|---|---|---|---|---|
+| Click an empty cell | puts the step (selected) | puts a one-step note (selected) | puts the hit | puts the hit |
+| Click a lit cell | selects it (⇧ ⌘: add or drop) | selects the whole note | takes it out | takes it out |
+| Double-click | lit: out; empty: in | the same | (two clicks) | (two clicks) |
+| Drag a lit cell | moves the selection, rows and steps, ghosts; ⌥ copies | the same, notes; the right edge drags the length | none | none |
+| Drag from an empty cell | marquee (⇧: adds) | the same | none | none |
+| ⌘C ⌘V | steps (at the playhead while playing) | notes | a pad's whole steps, "copy steps" and "paste steps" buttons | none |
+| ⌘D, ⌘A, Esc, Backspace or Delete | yes | yes | none | none |
+| Arrows | rows and steps; ⇧: a step | rows and steps; ⇧: a bar | none | none |
+| Modifiers on a click | add to the selection | the same | ⇧ strength (1, 0.6, 0.35), ⌥ flam, ⌘ pin a take | ⇧ gate (all, 1/2, 1/4) |
+| Wheel | none | none | strength; ⌥: chance | none |
+| Selection | `MX.skSel` (steps), focus in the lane for keys | the same | none | none |
+
+What step 2 should do (one-shots and the rack on the slicer's and chopper's grid):
+
+- Draw every pattern grid from `PAT.of(p)` and give the gestures a grid object as `skGrid` now is (`{p, pat, rows,
+  steps, at, run}`), from the part's kind, not from `p.seq`. The gesture code (8509 to 8547) is already kind-free except
+  for three places that ask `skIsVC`: a note's selection and its right edge (needs `len > 1`: the chopper's), ⇧ arrows
+  (a bar on the chopper, a step on the slicer) and `skPaintSel`'s time band. Make those a kind's option.
+- The rack is not mono: its selection must be places (`'lane:s'`, as `rkSetCond`'s keys are `lane*1024+s`), not steps;
+  `MX.skSel.steps` holds steps today. `PAT`'s edits already take places on a rack (`tests/test_pattern_model.py`
+  `test_the_edits_work_on_a_rack_and_a_one_shot_too`), and a move or paste on a rack replaces only its own lane's hit.
+- Keep the rack's and one-shot's click meanings or change them on purpose: today a click on a lit rack step takes it out,
+  where the slicer's selects. The modifiers (⇧ strength, ⌥ flam, ⌘ pin, the wheel; the one-shot's ⇧ gate) are field
+  edits on a hit: `PAT.of`, change the hit, `PAT.set`. The rack's whole-pad copy and paste can stay as buttons.
+- A pin names a take of its own pad; a hit moved to another pad keeps its number (decide: drop it, or keep it when that
+  pad has as many takes). A one-shot's gate moves with its hit.
+- `skDuplicate` and paste on the rack keep `vel`, `flam` and `pin` (the clip carries every field but a slicer's chop).
+- Undo: each edit ends in `skEdited` (slicer, chopper) or `rkChanged` (rack) or `save();markSave();draw();refits()`
+  (one-shot); keep each kind's.
 
 ## Phases 1, 2 and 5 (server): done
 

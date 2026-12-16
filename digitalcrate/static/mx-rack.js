@@ -3,7 +3,7 @@
 // MASHUP.rack(hooks) where this code stood, with what it needs of the Mashup by name, and gets back what it calls.
 (window.MASHUP=window.MASHUP||{}).rack=function({api,TR,F_,isRk,has,tkKept,MX,role,save,markSave,chain,apply,osLive,
   play,decode,sync,hpush,hgo,favMiss,dbv,draw,L,rackPads,trSM,trVol,trHist,kindList,kindOf,skFrom,kdMap,skFromName,
-  skDens,skRun,skTrack,skNum,skIsVC,vcChops,rkSetCond,lyS,rateHTML}){
+  skDens,skRun,skTrack,skNum,skIsVC,vcChops,rkSetCond,lyS,rateHTML,PAT}){
  // ---------------------------------------------------------------- drum rack tracks
  // A rack track holds pads: library drum hits, each with its own steps on the track's cycle, played as they are (never
  // shifted to the key) through the track's one chain, with the sketchpad drum lane's features (swing, humanize, flams,
@@ -362,7 +362,7 @@
    if((e.metaKey||e.ctrlKey)&&nt>1){x.pins=x.pins||{};const c=((x.pins[s]||0)+1)%(nt+1);if(c)x.pins[s]=c;else delete x.pins[s];add()}  // ⌘-click: pinned to the main take, the next, …, then free again
    else if(e.altKey){const f=new Set(x.flam||[]);if(on&&f.has(s))f.delete(s);else f.add(s);x.flam=[...f].sort((u,v)=>u-v);add()}  // ⌥: a flam (a soft grace hit 20 ms before)
    else if(e.shiftKey&&on){const v=(x.vel||{})[s]??1,nv=v>=0.9?0.6:v>=0.5?0.35:1;x.vel=x.vel||{};if(nv===1)delete x.vel[s];else x.vel[s]=nv}
-   else if(on){x.steps=x.steps.filter(q=>q!==s);if(x.vel)delete x.vel[s];if(x.flam)x.flam=x.flam.filter(q=>q!==s);if(x.pins)delete x.pins[s]}else add();
+   else{const t=PAT.of(a.p);PAT.set(a.p,on?PAT.remove(t,[a.j+':'+s]).pat:PAT.add(t,a.j,s).pat)}   // (a click: the step on or off, through the pattern model; its strength, flam and pin go with it)
    rkChanged(a.id);return}
   if(ds.rkplay){if(!x._buf)return;AC.resume();BLEND.out(MX,AC);if(!a.p._c){chain(a.id);apply(a.id)}osLive.add(rkHit(a.p,x,AC.currentTime+0.01,1,0));return}
   if(ds.rktkplay){if(!x._buf)return;AC.resume();BLEND.out(MX,AC);if(!a.p._c){chain(a.id);apply(a.id)}const src=rkHit(a.p,x,AC.currentTime+0.01,1,+a.how);if(src)osLive.add(src);return}

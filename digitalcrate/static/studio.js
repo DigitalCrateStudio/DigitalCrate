@@ -7094,7 +7094,7 @@ window.MASHUP.main=function(){
    t[+w]=Math.max(0,Math.min(1,t[+w]+(+d)*stp));if(t[1]-t[0]<0.004/D)return;p.trim=t;save();refreshShot(id);osTrimDraw(id,p);const box=document.querySelector(`[data-mxwave="${id}"]`);if(box)osWave(id,p,box);return}
   if(ds.mxstep){const [id,k]=ds.mxstep.split(':'),p=MX.slots[id],st2=new Set(p.steps||[]);
    if(e.shiftKey){const g=p.gate||(p.gate={}),cur=g[+k]||1;st2.add(+k);if(cur===1)g[+k]=0.5;else if(cur===0.5)g[+k]=0.25;else delete g[+k]}
-   else if(st2.has(+k)){st2.delete(+k);if(p.gate)delete p.gate[+k]}else st2.add(+k);
+   else{const t=PAT.of(p);PAT.set(p,st2.has(+k)?PAT.remove(t,[+k]).pat:PAT.add(t,0,+k).pat);save();markSave();draw();refits();return}   // (a click: the step on or off, through the pattern model)
    p.steps=[...st2].sort((a,b)=>a-b);save();markSave();draw();refits();return}
   if(ds.mxhold){const p=MX.slots[ds.mxhold];p.hold=!p.hold;p._next=null;save();markSave();draw();refits();return}
   if(ds.mxback){const id=ds.mxback,p=MX.slots[id];p.back=!p.back;if(!p.back)delete p.back;if(!isOS(id)){hpush(id);if(MX.on&&p._s)startSrc(id)}save();markSave();draw();return}  // (a stem loop: again from where it is, the other way)
@@ -7237,13 +7237,16 @@ window.MASHUP.main=function(){
  const {lyS,lyKey,lyPart,LY_GROUPS,lyIn,lyLoad,rateHTML,lyFav,lyNope,lyOpen,lyVis,lyDraw,lyPut}=MASHUP.layers({api,TR,
   MAXT,has,isRk,isSk,MX,role,stopSrc,play,gProf,decode,sync,leaving,ev,out,snap,hpush,draw,skFrom,skDens,skRun,
   skipReq,skKey});
+ // one pattern model for every pattern kind: static/mx-pattern.js (docs/plans/component-library.md phase 4). The grids'
+ // edits read a part's pattern through it and write it back through it, into the kind's own fields (here: the rack uses it)
+ const {PAT}=MASHUP.pattern({isSk,isRk,skIsVC,vcChops,vcStartsOf,vcNst,skIsOrder:(...a)=>skIsOrder(...a),skFixOrder:(...a)=>skFixOrder(...a),skPutCond,skPutChop});
  // drum rack tracks: static/mx-rack.js. rackPads (a rack as saved) stays here, below: save and the dirty check read
  // it while the page loads, before this line has run
  const {rkSet,rkStarter,rkComplete,rackRoll,syncRack,rkPasses,rkCondOf,rkPlan,rackTick,rkChanged,rackMore,rackRow,
   rkBeatsLoad,rkRefocus,rkSlice,rkWaves}=MASHUP.rack({api,TR,F_,isRk,has,tkKept,MX,role,save,markSave,chain,apply,
   osLive,play,decode,sync,hpush,hgo,favMiss,dbv,draw,L,rackPads,trSM,trVol,trHist,kindList,kindOf,skFrom,kdMap,
   skFromName:(...a)=>skFromName(...a),skDens,skRun,skTrack,skNum,skIsVC,vcChops,rkSetCond:(...a)=>rkSetCond(...a),lyS,
-  rateHTML});
+  rateHTML,PAT});
  function rackPads(p){return isRk(p)?p.pads.map(x=>{const o={sample:x.sample,name:x.name||'',kind:x.kind||'perc',steps:(x.steps||[]).slice(),vel:x.vel&&Object.keys(x.vel).length?{...x.vel}:undefined,db:x.db||0,mute:!!x.mute};
    rkSet(o,'label',x.label);rkSet(o,'flam',x.flam&&x.flam.slice());rkSet(o,'cond',rkCondOf(x,16*(p.n||1)));rkSet(o,'tune',x.tune);rkSet(o,'start',x.start);rkSet(o,'end',x.end);rkSet(o,'decay',x.decay);rkSet(o,'choke',x.choke);
    if(rkSet(o,'takes',x.takes&&x.takes.slice()).takes){rkSet(o,'pins',x.pins&&Object.fromEntries(Object.entries(x.pins).filter(([,v])=>v)));if(x.order==='shuffle')o.order='shuffle';rkSet(o,'seed',x.seed)}return o}):undefined}
@@ -7600,9 +7603,12 @@ window.MASHUP.main=function(){
  // a shuffle of a layer's sounding chops over the places it plays: each at most once while there are enough, then again
  function skDealChops(cyc,snd,places){const o=Array.from({length:cyc},(_,s)=>s);let bag=[];
   for(const s of places){if(!bag.length){bag=snd.slice();for(let i=bag.length-1;i>0;i--){const r=Math.floor(Math.random()*(i+1));[bag[i],bag[r]]=[bag[r],bag[i]]}}o[s]=bag.pop()}return o}
- // what the lane's gestures edit: the sequence, a row a layer
- function skGrid(id){const p=MX.slots[id];return isSk(p)?{p,arr:p.seq,rows:skIsVC(p)?vcChops(p).length:p.loops.length}:null}  // (a chopper's rows: its chops)
+ // what the lane's gestures edit: the part's pattern (PAT), a row a layer (a chopper's: a chop); at(s): the row step s
+ // has lit (-1: none); run(k): the chopper's note at step k. (arr: the sequence itself, for the melody's repeats)
+ function skGrid(id){const p=MX.slots[id];if(!isSk(p))return null;const pat=PAT.of(p),L=PAT.lanes(pat);return {p,pat,rows:pat.rows,steps:pat.steps,at:s=>L[s]??-1,run:k=>PAT.run(pat,k),arr:p.seq}}
  const skEdited=id=>skChanged(id);
+ // an edit of the model ({pat, sel}: PAT's) put into the part, its selection made, kept as an edit
+ function skPut(id,r){const g=skGrid(id);if(!g||!r)return false;PAT.set(g.p,r.pat);skSetSel(id,new Set(r.sel));skEdited(id);return true}
  // an order as runs of chops that follow each other in the loop: [[first step, steps, the chop it starts at]]; a place with
  // no chop is no run; a run over the cycle's end joins the one at its start, so one run over the whole cycle (the song's
  // order, or a rotation of it) has no seam
@@ -8374,7 +8380,7 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
  // focus), not the page's text; not while typing
  window.addEventListener('keydown',e=>{if(st.tab!=='M'||!(e.metaKey||e.ctrlKey)||e.shiftKey||e.altKey||String(e.key).toLowerCase()!=='a')return;const t=e.target;if(t&&(['INPUT','SELECT','TEXTAREA'].includes(t.tagName)||t.isContentEditable))return;
   const wv=document.querySelector('[data-vcwave]:hover'),vid=wv&&wv.dataset.vcwave;if(vid&&skIsVC(MX.slots[vid])){e.preventDefault();e.stopImmediatePropagation();skSetSel(vid,new Set());skPaintSel(vid);MX.vcSel={id:vid,j:0,all:true};document.querySelectorAll(`[data-vcsec^="${CSS.escape(vid)}:"],[data-vcrow^="${CSS.escape(vid)}:"]`).forEach(el=>el.classList.add('sel'));try{window.getSelection().removeAllRanges()}catch(x){}return}   // (over the waveform: every chop)
-  const id=TR.selected,g=id&&role(id)==='skip'?skGrid(id):null;if(!g)return;e.preventDefault();e.stopImmediatePropagation();skSetSel(id,new Set(g.arr.map((j,s)=>j>=0?s:-1).filter(s=>s>=0)));skPaintSel(id);try{window.getSelection().removeAllRanges()}catch(x){}},true);
+  const id=TR.selected,g=id&&role(id)==='skip'?skGrid(id):null;if(!g)return;e.preventDefault();e.stopImmediatePropagation();skSetSel(id,new Set(PAT.lanes(g.pat).map((j,s)=>j>=0?s:-1).filter(s=>s>=0)));skPaintSel(id);try{window.getSelection().removeAllRanges()}catch(x){}},true);
  // the wheel, a pitch bend: dragged up or down (10 px a semitone, ⇧ finer), scrolled (a semitone a notch), ↑ ↓; let go
  // (the pointer up, the scrolling stopped a moment, the key up) it springs back to 0 over 120 ms, through vcWheelSet,
  // so Record takes the return too. While held it is touched, as Record needs
@@ -8468,23 +8474,23 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
  function skPutCond(p,s,c){if(!c&&!Array.isArray(p.cond))return;const cyc=(p.n||1)*(p.res||16);if(!Array.isArray(p.cond))p.cond=new Array(cyc).fill(null);while(p.cond.length<cyc)p.cond.push(null);p.cond[s]=c?JSON.parse(JSON.stringify(c)):null}
  function skCondTidy(p){if(!Array.isArray(p.cond))return;const c=Array.from({length:(p.n||1)*(p.res||16)},(_,s)=>p.cond[s]||null),   // (cleaned, never dropped: a step's rule waits for its note to come back)
   T=window.SLICETUNE,k=T?T.conds(c,c.length):c.some(Boolean)?c:undefined;if(k)p.cond=k;else delete p.cond}
- function skRemove(id,steps){const g=skGrid(id);if(!g)return;let k=0;steps.forEach(s=>{if(g.arr[s]>=0){g.arr[s]=-1;k++}});MX.skSel=null;if(k)skEdited(id);else draw()}
+ function skRemove(id,steps){const g=skGrid(id);if(!g)return;const r=PAT.remove(g.pat,steps);MX.skSel=null;if(r){PAT.set(g.p,r.pat);skEdited(id)}else draw()}
  // how far the steps src can move: every one stays in the lane
- function skDelta(g,src,dRow,dStep){const rows=g.rows,cyc=g.arr.length,js=src.map(s=>g.arr[s]);if(!src.length)return [0,0];
-  dRow=Math.max(-Math.min(...js),Math.min(rows-1-Math.max(...js),dRow));dStep=Math.max(-Math.min(...src),Math.min(cyc-1-Math.max(...src),dStep));return [dRow,dStep]}
+ const skDelta=(g,src,dRow,dStep)=>PAT.shift(g.pat,src,dRow,dStep);
  // move the selected steps by dRow rows and dStep steps (copy: the originals stay); what they land on gives way. Each takes
- // its chop along on its own row; on another layer's row it plays that layer's own chop there
- function skMove(id,steps,dRow,dStep,copy){const g=skGrid(id);if(!g)return false;const p=g.p,src=[...steps].filter(s=>g.arr[s]>=0);if(!src.length)return false;
-  [dRow,dStep]=skDelta(g,src,dRow,dStep);if(!dRow&&!dStep)return false;
-  const was=g.arr.slice(),C0=(p.cond||[]).slice(),S0=vcStartsOf(p),inS=new Set(src),moved=src.map(s=>[s+dStep,was[s]+dRow,dRow?s+dStep:skChopAt(p,was[s],s),C0[s]||null,S0[s]||!inS.has(s-1)]);if(skIsVC(p)){vcNst(p);moved.forEach(([t])=>{if(t+1<g.arr.length&&!inS.has(t+1-dStep)&&g.arr[t+1]>=0)p.nst[t+1]=S0[t+1]?1:p.nst[t+1]})}if(!copy)src.forEach(s=>{g.arr[s]=-1;skPutCond(p,s,null)});moved.forEach(([s,j,c,k,b])=>{g.arr[s]=j;skPutChop(p,j,s,c);skPutCond(p,s,k);skPutStart(p,s,b)});if(skIsVC(p))g.arr.forEach((j,s)=>{if(j>=0&&!moved.some(m=>m[0]===s)&&S0[s]&&was[s]===j)p.nst[s]=1});  // (its condition goes with it)
-  skSetSel(id,new Set(moved.map(([s])=>s)));skEdited(id);return true}
+ // its chop along on its own row; on another layer's row it plays that layer's own chop there; its condition goes with it (PAT.move)
+ function skMove(id,steps,dRow,dStep,copy){const g=skGrid(id);return !!g&&skPut(id,PAT.move(g.pat,steps,dRow,dStep,copy))}
  // ⌘D: the selected steps copied right after their own span (an arrangement's duplicate), each with its chop; what they land on gives way, the copies selected
- function skDuplicate(id){const p=MX.slots[id];if(!isSk(p))return;const src=[...skSel(id)].filter(s=>p.seq[s]>=0).sort((a,b)=>a-b);if(!src.length)return;
-  const S0=vcStartsOf(p),inS=new Set(src),span=src[src.length-1]-src[0]+1,cp=src.map(s=>[s+span,p.seq[s],skChopAt(p,p.seq[s],s),(p.cond||[])[s]||null,S0[s]||!inS.has(s-1)]).filter(([t])=>t<p.seq.length);if(!cp.length)return;
-  if(skIsVC(p)){vcNst(p);p.seq.forEach((j,s)=>{if(S0[s])p.nst[s]=1})}cp.forEach(([t,j,c,k,b])=>{p.seq[t]=j;skPutChop(p,j,t,c);skPutCond(p,t,k);skPutStart(p,t,b)});skSetSel(id,new Set(cp.map(([t])=>t)));skEdited(id)}
+ function skDuplicate(id){const g=skGrid(id);if(g)skPut(id,PAT.duplicate(g.pat,skSel(id)))}
+ // a click on an empty cell: row j plays step k (it takes the step's waiting rule; a chopper's note of j right after stays its own), selected
+ function skAddAt(id,j,k){const g=skGrid(id);if(g)skPut(id,PAT.add(g.pat,j,k))}
+ // a double-click on a cell: its step taken out (no selection then), or put there
+ function skToggleAt(id,j,k){const g=skGrid(id);if(!g)return;if(g.at(k)!==j){skAddAt(id,j,k);return}PAT.set(g.p,PAT.remove(g.pat,[k]).pat);MX.skSel=null;skEdited(id)}
+ // ⌘V: the copied steps (MX.skClip: PAT.copy) from step at, selected
+ function skPaste(id,at){const g=skGrid(id);if(g)skPut(id,PAT.paste(g.pat,MX.skClip,at))}
  function skPaintSel(id){const ln=document.querySelector(`[data-sklane="${CSS.escape(id)}"]`),g=skGrid(id);if(!ln||!g)return;ln.querySelectorAll('.mxskc.sel').forEach(c=>c.classList.remove('sel'));
   if(skIsVC(g.p)){const S=skSel(id);ln.querySelectorAll('[data-skcell]').forEach(c=>c.classList.toggle('tsel',S.has(+c.dataset.skcell.split(':')[2])))}   // (a chopper's roll: the selected steps a faint band down every row, as Live's time selection)
-  skSel(id).forEach(s=>{const c=ln.querySelector(`[data-skcell="${CSS.escape(id)}:${g.arr[s]}:${s}"]`);if(c)c.classList.add('sel')});skDockPaint(id)}
+  skSel(id).forEach(s=>{const c=ln.querySelector(`[data-skcell="${CSS.escape(id)}:${g.at(s)}:${s}"]`);if(c)c.classList.add('sel')});skDockPaint(id)}
  // the steps' gestures (a step sequencer's, as Drum Sequencer's grid has them): click an empty cell to put the step
  // there; click a step to select it (⇧ or ⌘: more of them); drag a step (4 px) to move the selection to the loop and
  // step under the pointer (shown as a ghost); drag from an empty cell to select the steps it crosses;
@@ -8493,19 +8499,13 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
  // a chopper's notes, as a piano roll's (Live's gestures): a hit is its run of steps on one chop; a click selects the whole
  // note, its right edge drags its length (every selected note's), a click on an empty step (no move over 4 px) puts a
  // one-step note of its row's chop there, the new selection, every time (a press that moves: a marquee), ⌘C ⌘V copy and paste, ⇧← ⇧→ nudge a bar
- function vcRunAt(arr,k,p){const j=arr[k];if(!(j>=0))return null;const st=p?vcStartsOf(p):null;let a=k,b=k;while(a>0&&arr[a-1]===j&&!(st&&st[a]))a--;while(b<arr.length-1&&arr[b+1]===j&&!(st&&st[b+1]))b++;return [a,b,j]}   // (a note: from its start to the next start)
- function vcResize(id,steps,k0,d){const p=MX.slots[id];if(!skIsVC(p)||!d)return false;const arr=p.seq,cyc=arr.length,runs=[];const seen=new Set();
-  [...steps].forEach(s=>{const r=vcRunAt(arr,s,p);if(r&&!seen.has(r[0])){seen.add(r[0]);runs.push(r)}});if(!runs.length){const r=vcRunAt(arr,k0,p);if(r)runs.push(r)}
-  vcNst(p);const sel=new Set();
-  runs.sort((x,y)=>y[0]-x[0]).forEach(([a,b,j])=>{let e=Math.max(a,Math.min(cyc-1,b+d));if(e>b){let t=b+1;while(t<=e&&!(arr[t]>=0))t++;e=t-1}   // (a tail: never into the next note, it stops at its start)
-   for(let s=a+1;s<=Math.max(b,e);s++){if(s<=e){if(arr[s]!==j)skPutCond(p,s,null);arr[s]=j;p.nst[s]=0}else{arr[s]=-1;skPutCond(p,s,null);p.nst[s]=0}}p.nst[a]=1;
-   for(let s=a;s<=e;s++)sel.add(s)});
-  skSetSel(id,sel);skEdited(id);return true}
+ // (a note: from its start to the next start, PAT.run; its length: PAT.resize, a tail never into the next note, it stops at its start)
+ function vcResize(id,steps,k0,d){const p=MX.slots[id];if(!skIsVC(p)||!d)return false;const g=skGrid(id);return skPut(id,PAT.resize(g.pat,steps,k0,d))}
  {let sk=null;
   const laneOf=id=>document.querySelector(`[data-sklane="${CSS.escape(id)}"]`);
   const cellAt=(x,y)=>{const el=document.elementFromPoint(x,y),c=el&&el.closest&&el.closest('[data-skcell]');if(!c)return null;const [id,j,k]=c.dataset.skcell.split(':');return {id,j:+j,k:+k}};
   const ghost=(d,on)=>{const ln=laneOf(d.id);if(!ln)return;ln.querySelectorAll('.mxskc.ghost,.mxskc.moving').forEach(c=>c.classList.remove('ghost','moving'));ln.classList.toggle('dragging',on);if(!on)return;const g=skGrid(d.id);if(!g)return;
-   (d.src||[]).forEach(s=>{const c=ln.querySelector(`[data-skcell="${CSS.escape(d.id)}:${g.arr[s]}:${s}"]`);if(c&&!d.copy)c.classList.add('moving');const c2=ln.querySelector(`[data-skcell="${CSS.escape(d.id)}:${g.arr[s]+d.dRow}:${s+d.dStep}"]`);if(c2)c2.classList.add('ghost')})};
+   (d.src||[]).forEach(s=>{const c=ln.querySelector(`[data-skcell="${CSS.escape(d.id)}:${g.at(s)}:${s}"]`);if(c&&!d.copy)c.classList.add('moving');const c2=ln.querySelector(`[data-skcell="${CSS.escape(d.id)}:${g.at(s)+d.dRow}:${s+d.dStep}"]`);if(c2)c2.classList.add('ghost')})};
   // the marquee: a rectangle from where the drag began to the pointer, over the steps (gone on release)
   const band=(d,e)=>{const ln=laneOf(d.id);if(!ln)return;let b=ln.querySelector(':scope>.skband');if(!e){if(b)b.remove();return}if(!b){b=document.createElement('i');b.className='skband';ln.appendChild(b)}
    const r=ln.getBoundingClientRect(),x0=Math.min(d.x,e.clientX)-r.left,y0=Math.min(d.y,e.clientY)-r.top;b.style.cssText=`left:${x0}px;top:${y0}px;width:${Math.abs(e.clientX-d.x)}px;height:${Math.abs(e.clientY-d.y)}px`};
@@ -8514,35 +8514,34 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
    if(sk.mode==='note'){if(c&&c.id===sk.id){[sk.dRow,sk.dStep]=skDelta(g,sk.src,c.j-sk.j,c.k-sk.k)}ghost(sk,true);return}
    if(sk.mode==='resize'){if(c&&c.id===sk.id)sk.d=c.k-sk.k;const ln=laneOf(sk.id);if(ln){ln.querySelectorAll('.mxskc.ghost').forEach(x=>x.classList.remove('ghost'));for(let s=sk.r[0];s<=Math.max(sk.r[0],sk.r[1]+sk.d);s++){const x=ln.querySelector(`[data-skcell="${CSS.escape(sk.id)}:${sk.r[2]}:${s}"]`);if(x)x.classList.add('ghost')}}return}
    sk.mode='band';band(sk,e);if(!c||c.id!==sk.id)return;const j0=Math.min(sk.j,c.j),j1=Math.max(sk.j,c.j),k0=Math.min(sk.k,c.k),k1=Math.max(sk.k,c.k),sel=new Set(sk.add?sk.before:[]);
-   for(let s=k0;s<=k1;s++)if(g.arr[s]>=j0&&g.arr[s]<=j1)sel.add(s);skSetSel(sk.id,sel);skPaintSel(sk.id)};
+   for(let s=k0;s<=k1;s++)if(g.at(s)>=j0&&g.at(s)<=j1)sel.add(s);skSetSel(sk.id,sel);skPaintSel(sk.id)};
   const end=e=>{if(!sk||e.pointerId!==sk.ptr)return;const d=sk;sk=null;window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',end);window.removeEventListener('pointercancel',end);ghost(d,false);band(d,null);const g=skGrid(d.id);if(!g)return;d.copy=d.copy||e.altKey;
    if(e.type!=='pointerup'){skPaintSel(d.id);return}
    if(d.mode==='note'){if(d.moved){if(!skMove(d.id,new Set(d.src),d.dRow,d.dStep,d.copy))draw()}else{const sel=skSel(d.id),run=d.r?Array.from({length:d.r[1]-d.r[0]+1},(_,i)=>d.r[0]+i):[d.k];if(d.add&&d.was)run.forEach(s=>sel.delete(s));else if(!d.add){sel.clear();run.forEach(s=>sel.add(s))}skSetSel(d.id,sel);skPaintSel(d.id)}return}  // a click selects; it never sounds the step
    if(d.mode==='resize'){const ln=laneOf(d.id);if(ln)ln.querySelectorAll('.mxskc.ghost').forEach(x=>x.classList.remove('ghost'));if(!d.moved||!vcResize(d.id,skSel(d.id),d.k,d.d||0))skPaintSel(d.id);return}
    if(d.mode==='empty'){if(!d.moved)skPaintSel(d.id);else draw();return}   // (a chopper: a click on an empty step drops the selection; a double-click puts a note)
-   if(d.mode==='add'){if(skIsVC(g.p)){vcNst(g.p);if(g.arr[d.k+1]===d.j)g.p.nst[d.k+1]=1}g.arr[d.k]=d.j;skPutStart(g.p,d.k,1);skSetSel(d.id,new Set([d.k]));MX._skAdded={id:d.id,k:d.k,t:performance.now()};skEdited(d.id);return}
+   if(d.mode==='add'){MX._skAdded={id:d.id,k:d.k,t:performance.now()};skAddAt(d.id,d.j,d.k);return}
    draw()};
   L.addEventListener('pointerdown',e=>{if(st.tab!=='M'||e.button!==0||!e.target.closest)return;const c=e.target.closest('[data-skcell]');if(!c)return;const [id,j,k]=c.dataset.skcell.split(':'),g=skGrid(id);if(!g)return;e.preventDefault();
    const ln=laneOf(id);if(ln&&document.activeElement!==ln)ln.focus({preventScroll:true});
-   const J=+j,K=+k,on=g.arr[K]===J,add=e.shiftKey||e.metaKey||e.ctrlKey,sel=skSel(id),was=on&&sel.has(K),vc=skIsVC(g.p),run=vc&&on?vcRunAt(g.arr,K,g.p):null,cr=c.getBoundingClientRect();
+   const J=+j,K=+k,on=g.at(K)===J,add=e.shiftKey||e.metaKey||e.ctrlKey,sel=skSel(id),was=on&&sel.has(K),vc=skIsVC(g.p),run=vc&&on?g.run(K):null,cr=c.getBoundingClientRect();
    const edge=!!run&&run[1]===K&&e.clientX>cr.right-Math.min(6,cr.width/3);   // (a chopper's note's right edge: its length)
    sk={id,ptr:e.pointerId,x:e.clientX,y:e.clientY,j:J,k:K,moved:false,mode:edge?'resize':on?'note':'add',add,was,copy:e.altKey,before:new Set(sel),dRow:0,dStep:0,src:[],r:run,d:0};
-   if(on&&run){const steps=[];for(let s=run[0];s<=run[1];s++)steps.push(s);if(!was){if(!add)sel.clear();steps.forEach(s=>sel.add(s));skSetSel(id,sel)}sk.src=[...skSel(id)].filter(s=>g.arr[s]>=0);skPaintSel(id)}   // (a chopper: the whole note)
-   else if(on){if(!was){if(!add)sel.clear();sel.add(K);skSetSel(id,sel)}sk.src=[...skSel(id)].filter(s=>g.arr[s]>=0);skPaintSel(id)}
+   if(on&&run){const steps=[];for(let s=run[0];s<=run[1];s++)steps.push(s);if(!was){if(!add)sel.clear();steps.forEach(s=>sel.add(s));skSetSel(id,sel)}sk.src=[...skSel(id)].filter(s=>g.at(s)>=0);skPaintSel(id)}   // (a chopper: the whole note)
+   else if(on){if(!was){if(!add)sel.clear();sel.add(K);skSetSel(id,sel)}sk.src=[...skSel(id)].filter(s=>g.at(s)>=0);skPaintSel(id)}
    else if(!add&&sel.size){skSetSel(id,null);skPaintSel(id)}
    window.addEventListener('pointermove',move);window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end)});
   L.addEventListener('dblclick',e=>{if(st.tab!=='M'||!e.target.closest)return;const c=e.target.closest('[data-skcell]');if(!c)return;const [id,j,k]=c.dataset.skcell.split(':'),g=skGrid(id);if(!g)return;e.preventDefault();const K=+k,J=+j,a=MX._skAdded;
    if(a&&a.id===id&&a.k===K&&performance.now()-a.t<700){MX._skAdded=null;return}  // (the first click of this double put the step there: it stays)
-   if(g.arr[K]===J){g.arr[K]=-1;MX.skSel=null}else{if(skIsVC(g.p)){vcNst(g.p);if(g.arr[K+1]===J)g.p.nst[K+1]=1}g.arr[K]=J;skPutStart(g.p,K,1);skSetSel(id,new Set([K]))}skEdited(id)});
+   skToggleAt(id,J,K)});
   L.addEventListener('keydown',e=>{if(st.tab!=='M'||!e.target.closest)return;const ln=e.target.closest('[data-sklane]');if(!ln)return;const id=ln.dataset.sklane,g=skGrid(id);if(!g)return;const sel=skSel(id);
    if(e.key==='Escape'){if(sk){const d=sk;sk=null;ghost(d,false);band(d,null)}skSetSel(id,null);skPaintSel(id);e.preventDefault();e.stopPropagation();return}
    if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&e.key.toLowerCase()==='d'){skDuplicate(id);e.preventDefault();e.stopPropagation();return}
    if(e.key==='Backspace'||e.key==='Delete'){if(sel.size)skRemove(id,sel);e.preventDefault();e.stopPropagation();return}
-   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='a'){skSetSel(id,new Set(g.arr.map((j,s)=>j>=0?s:-1).filter(s=>s>=0)));skPaintSel(id);e.preventDefault();e.stopPropagation();return}
-   if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&e.key.toLowerCase()==='c'&&sel.size){const ss=[...sel].filter(s=>g.arr[s]>=0).sort((a,b)=>a-b);const S0=vcStartsOf(g.p),inS=new Set(ss);MX.skClip={n:ss.length?ss[ss.length-1]-ss[0]+1:0,steps:ss.map(s=>[s-ss[0],g.arr[s],(g.p.cond||[])[s]||null,S0[s]||!inS.has(s-1)])};e.preventDefault();e.stopPropagation();return}
-   if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&e.key.toLowerCase()==='v'&&MX.skClip&&MX.skClip.steps.length){const C=MX.skClip,cyc=g.arr.length,res=g.p.res||16,ss=[...sel].sort((a,b)=>a-b);   // (at the playhead's step while it plays, else right after the selection)
-    const at=MX.on?((Math.floor((AC.currentTime-MX.t0)/(barLenM()/res))%cyc)+cyc)%cyc:ss.length?ss[ss.length-1]+1:0,put=new Set();
-    if(skIsVC(g.p)){const S0=vcStartsOf(g.p);vcNst(g.p);g.arr.forEach((j,s)=>{if(S0[s])g.p.nst[s]=1})}C.steps.forEach(([o,j,c,b])=>{const t=at+o;if(t>=cyc||j>=g.rows)return;g.arr[t]=j;skPutCond(g.p,t,c);skPutStart(g.p,t,b!==false);put.add(t)});if(put.size){skSetSel(id,put);skEdited(id)}e.preventDefault();e.stopPropagation();return}
+   if((e.metaKey||e.ctrlKey)&&e.key.toLowerCase()==='a'){skSetSel(id,new Set(PAT.lanes(g.pat).map((j,s)=>j>=0?s:-1).filter(s=>s>=0)));skPaintSel(id);e.preventDefault();e.stopPropagation();return}
+   if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&e.key.toLowerCase()==='c'&&sel.size){MX.skClip=PAT.copy(g.pat,sel);e.preventDefault();e.stopPropagation();return}
+   if((e.metaKey||e.ctrlKey)&&!e.shiftKey&&e.key.toLowerCase()==='v'&&MX.skClip&&MX.skClip.hits.length){const cyc=g.steps,res=g.p.res||16,ss=[...sel].sort((a,b)=>a-b);   // (at the playhead's step while it plays, else right after the selection)
+    skPaste(id,MX.on?((Math.floor((AC.currentTime-MX.t0)/(barLenM()/res))%cyc)+cyc)%cyc:ss.length?ss[ss.length-1]+1:0);e.preventDefault();e.stopPropagation();return}
    const dr=e.key==='ArrowUp'?-1:e.key==='ArrowDown'?1:0,ds=(e.key==='ArrowLeft'?-1:e.key==='ArrowRight'?1:0)*(e.shiftKey&&skIsVC(g.p)?(g.p.res||16):1);
    if((dr||ds)&&!e.metaKey&&!e.ctrlKey&&!e.altKey){if(sel.size)skMove(id,sel,dr,ds);e.preventDefault();e.stopPropagation()}});
   // the lane's own clicks: randomize, and the settings (change)
@@ -8640,6 +8639,10 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
  document.addEventListener('click',e=>{if(st.tab!=='M'||!e.target.closest)return;const u=e.target.closest('[data-skuse]');
   if(u){const [id,j]=u.dataset.skuse.split(':');MX.skMenu={id,j:+j,use:true};draw();return}
   const k=e.target.closest('[data-skpick]');if(!k)return;const [id,j,lid]=k.dataset.skpick.split(':');slUse(id,+j,(lyS().list||[]).find(x=>x.id===+lid))});
+ // for the tests and the console: the pattern model, and the grid's edits as its gestures make them
+ window.CRATE.PAT=PAT;window.CRATE.skGridEdit={move:(id,st,dr,ds,cp)=>skMove(id,new Set(st),dr,ds,cp),remove:(id,st)=>skRemove(id,new Set(st)),duplicate:(id,st)=>{skSetSel(id,new Set(st));skDuplicate(id)},
+  resize:(id,st,k0,d)=>vcResize(id,new Set(st),k0,d),add:skAddAt,dbl:skToggleAt,
+  copy:(id,st)=>{const g=skGrid(id);MX.skClip=PAT.copy(g.pat,new Set(st))},paste:(id,at)=>{if(MX.skClip&&MX.skClip.hits.length)skPaste(id,at)}};
  window.CRATE.TR=TRACKS;window.CRATE.skTune=SKT;window.CRATE.mxSig=sig;window.CRATE.MX=MX;window.CRATE.mxState=state;window.CRATE.mxSave=save;window.CRATE.mxRoll=roll;window.CRATE.mxRollAll=rollAll;window.CRATE.mxPlay=play;window.CRATE.mxSync=sync;window.CRATE.lyPut=lyPut;window.CRATE.lyKey=lyKey;window.CRATE.mxRefreshSongs=refreshSongs;Object.assign(window.CRATE,{rkPlan,rkPasses,rackPads,rkComplete,rkSlice,rkStarter,skVarOut,skVarSig,skSetCond,skSetTrackVar,acNow:()=>AC.currentTime,skPass:(id,k)=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?skPassOf(V,k):null},skPassInput:id=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?JSON.parse(JSON.stringify(V.V)):null},skSkipReq:id=>MX.slots[id]?skipReq(MX.slots[id]):null,mdAuto,mdSetPlen:(id,b)=>{const p=MX.slots[id];if(p&&mdSetPlen(p,b)){mdEdited(id);return true}return false},VC_RECORD:()=>VC_RECORD,vcStart:o=>{if(o!==undefined)VC_START=o||{};return JSON.parse(JSON.stringify(VC_START))},kdCapture,TK,tkF,kindOf,mxSnap:snap,lyPart,skipLoops,skFrom,skRun,skDens,skMelody,skDockPaint,vcKey,vcRelease,vcTuneToggle,vcWheelSet,vcPassOf,vcNote,vcSung,vcDebug,vcRetune,vcBake,vcChopBuf,vcAddAt,vcHit,vcCommit,vcMidi,vcChops,vcGen,vcOwnStep,vcTarget,skIsVC,mdKnobMidi:v=>{const id=vcTarget();if(id){cancelAnimationFrame(vcSpring.r||0);vcWheelSet(id,Math.round(Math.max(0,Math.min(1,v))*7),true)}},skEmpty:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skEmpty(p,l):null},skOnChops:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skOnChops(p,l):null},skGen:(id,seed)=>{const p=MX.slots[id];return isSk(p)?skGen(p,seed):null}})}
 // ---------- sliders: keep each one's fill (--a .. --b, see studio.css) in step with its value. The fill runs from the
 // minimum, or from zero when the range spans it (EQ, tune, dB), so "all the way down" and "0" both look off.
@@ -8770,7 +8773,7 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
 // server that was not restarted) this file asks for them, in this order, and the Mashup starts once they are in (on the
 // tab it was on: a redraw while they load stores the tab it shows, which has no Mashup yet).
 {const base=((document.currentScript&&document.currentScript.src)||'').replace(/studio\.js(\?.*)?$/,'')||'studio/',
-  parts=['mx-open.js','mx-layers.js','mx-rack.js','mx-melody.js','mx-variations.js'];
+  parts=['mx-open.js','mx-layers.js','mx-rack.js','mx-pattern.js','mx-melody.js','mx-variations.js'];
  if(parts.every(f=>window.MASHUP[f.slice(3,-3)]))window.MASHUP.main();
  else{let tab=null;try{tab=localStorage.getItem('dcTab')}catch(e){}
   window.MASHUP.start=()=>{try{if(tab!=null)localStorage.setItem('dcTab',tab)}catch(e){}window.MASHUP.main()};
