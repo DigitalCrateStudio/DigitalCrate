@@ -8,7 +8,7 @@ import numpy as np
 from .. import config as C
 from . import core
 from .core import DRUM_ROLES, REVERBS, RVB, rvb_clean, rvb_res
-from .kinds import BOUNCE, CHOPPER, PAD, RACK, role_kind, SHOT, slicer_from, SLICERS, STEM
+from .kinds import BOUNCE, CHOPPER, kind_of, PAD, RACK, role_kind, SHOT, slicer_from, SLICERS, STEM
 from .prep import library
 from .groove import target
 from .align import apply as align_apply
@@ -212,7 +212,7 @@ def track_tag(nums, sid, lane=0):
 
 
 def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", areas="baked", effects="live", reverb=None, to=None, extras=None, glue=True, master=True, racks="midi",
-           hold=None, trans=None, breath=None, nums=None, groove=None, names=None, slicers="audio"):
+           hold=None, trans=None, breath=None, nums=None, groove=None, names=None, slicers="audio", groove_hits=False):
     """The mashup as a Live set: a track per slot; every part a looping clip of exactly its bars at the tempo.
     Parts and the set go to <Ableton samples>/Mashups/<name>/.
 
@@ -291,6 +291,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
     nums: {slot id: n}, the mixer's track numbers (kept for the life of the mix): each Live track's name starts with its
     slot's, "3 Vocals · ...", a slot's second track "3b", its Shadow track "3 Shadow · ..." (track_tag)
 
+    groove_hits: also time one-shot, pad and Vocal Chopper triggers to the section profile.
     groove: the mixer's groove, "" (auto), "straight" or a slot id (mix/groove.py: target), resolved in each section
     from what plays there (a skipper's loops as its id~i): every stem part and skipper loop rendered to it, a rack's
     hits on it (in its notes; with racks "groove", in its Live groove's reference bar with its swing, and a rack whose
@@ -448,6 +449,33 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                            p_.get("hk") == "oct"], sort_keys=True)
     if layout not in ("session", "arrangement", "both", "strip"):
         raise ValueError(f"unknown layout {layout!r}: session, arrangement, both or strip")
+    # Resolve timing before strip planning. The same pattern against two
+    # different profiles needs two voices. Never write profiles into snapshots.
+    lib = library()
+    profiles, grooves = [], []
+    sections = list(sections)
+    for si, sec in enumerate(sections):
+        slots = sec.get("slots") or {}
+        gv = None
+        if groove is not None:
+            gs = {}
+            for sid_ in sec.get("order") or list(slots):
+                p_ = slots.get(sid_) or {}
+                role_ = (sec.get("roles") or {}).get(sid_) or p_.get("stem") or sid_
+                if role_kind(role_, p_) in SLICERS:
+                    frm = slicer_from(p_)
+                    gs.update({f"{sid_}~{i}": dict(q, stem="drums" if frm == "low" else frm)
+                               for i, q in enumerate(p_.get("loops") or ()) if q and q.get("track") is not None})
+                elif p_.get("track") is not None:
+                    gs[sid_] = dict(p_, stem=role_)
+            tg = target(dict(groove=groove, slots=gs), lib)
+            gv = tg["prof"]
+            grooves.append(dict(label=tg["label"], **{"from": tg["from"]}))
+        profiles.append(gv)
+        if groove_hits and gv and any(gv):
+            sections[si] = dict(sec, slots={
+                sid: dict(p, hitGroove=gv) if kind_of(p) in (SHOT, PAD, CHOPPER) else p
+                for sid, p in slots.items()})
     plan = lanes = None
     if layout == "strip":
         from .. import als as _als_s
@@ -463,7 +491,6 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
             return fx_sig((sections[si_].get("slots") or {})[sid_])
         lanes = strip_lanes(plan["spans"], lane_sig)
     from ..export import _safe
-    lib = library()
     if to:  # a place and name you chose: the set there, its parts in "<name> Parts" beside it
         to = Path(to).expanduser()
         dest, set_name = to.parent, _safe(to.stem)
@@ -502,7 +529,6 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                     br_ir = parts / "Submerge hall.wav"
                     sf.write(str(br_ir), BRm.hall_ir(C.SR).T, C.SR, subtype="FLOAT")
     tracks, order = {}, []
-    grooves = []
     locators, n_clips, n_areas, n_fades, n_tune_baked = [], 0, 0, 0, 0
     fx_of, fx_lost = {}, set()   # (a track's devices as its first part sets them; the snapshots whose own settings differ)
     from ..als import fade_events
@@ -530,21 +556,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
         slots = sec.get("slots") or {}
         state = dict(bpm=bpm, key=key, slots={i: p for i, p in slots.items() if p and p.get("track") is not None})
         inf = info(state)["slots"]
-        gv = None   # (the section's groove: its parts as the page's state has them, a skipper's loops as id~i)
-        if groove is not None:
-            gs = {}
-            for sid_ in sec.get("order") or list(slots):
-                p_ = slots.get(sid_) or {}
-                role_ = (sec.get("roles") or {}).get(sid_) or p_.get("stem") or sid_
-                if role_kind(role_, p_) in SLICERS:
-                    frm = slicer_from(p_)
-                    gs.update({f"{sid_}~{i}": dict(q, stem="drums" if frm == "low" else frm)
-                               for i, q in enumerate(p_.get("loops") or ()) if q and q.get("track") is not None})
-                elif p_.get("track") is not None:
-                    gs[sid_] = dict(p_, stem=role_)
-            tg = target(dict(groove=groove, slots=gs), lib)
-            gv = tg["prof"]
-            grooves.append(dict(label=tg["label"], **{"from": tg["from"]}))
+        gv = profiles[si]
         for sid in sec.get("order") or list(slots):
             p = slots.get(sid)
             if not p or (si, sid) not in keep:

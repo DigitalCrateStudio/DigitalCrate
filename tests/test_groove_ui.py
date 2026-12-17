@@ -76,7 +76,7 @@ def ctx(groove_site):
     """A browser context whose info answers carry a groove (straight when the state asks for it) and a swing per slot."""
     from playwright.sync_api import sync_playwright
     with sync_playwright() as pw:
-        browser = pw.chromium.launch(args=["--autoplay-policy=no-user-gesture-required"])
+        browser = pw.chromium.launch(executable_path=os.getenv("DC_TEST_BROWSER"), args=["--autoplay-policy=no-user-gesture-required"])
         context = browser.new_context(viewport={"width": 1440, "height": 1000})
         page = context.new_page()
         errors, renders, swing = [], [], {"v": 0.18}
@@ -202,3 +202,64 @@ def test_the_bass_line_shows_its_alignment_and_the_menu_item_turns_it_off(ctx):
     assert page.evaluate("(()=>{const M=CRATE.MX,id=M.order.find(i=>M.roles[i]==='bass');return [M.slots[id].alignOff,M.slots[id].align]})()") == [True, None]
     page.evaluate(f"{row}.querySelector('[data-trmore]').click()")
     assert page.evaluate(f"{row}.querySelector('[data-mxalign]').getAttribute('aria-pressed')") == "false"
+
+
+def test_groove_hits_is_opt_in_undoable_and_saved(ctx):
+    page, _, _ = ctx
+    fill(page)
+    checkbox = page.locator("#mxgroovehits")
+    assert not checkbox.is_checked()
+    before = page.evaluate("CRATE.mxSig()")
+    assert "grooveHits" not in page.evaluate("JSON.parse(CRATE.mxSave())")
+    page.click("#mxplay")
+    page.wait_for_function("CRATE.MX.on")
+    origin = page.evaluate("CRATE.MX.t0")
+    checkbox.check()
+    assert page.evaluate("CRATE.MX.on && CRATE.MX.t0") == origin
+    assert page.evaluate("CRATE.mxSig()") != before
+    assert page.evaluate("JSON.parse(localStorage.dcStems).grooveHits")
+    page.click("#mxundo")
+    page.wait_for_function("!CRATE.MX.grooveHits && !document.querySelector('#mxgroovehits').checked")
+    assert page.evaluate("CRATE.mxSig()") == before
+    page.click("#mxredo")
+    page.wait_for_function("CRATE.MX.grooveHits && JSON.parse(localStorage.dcStems).grooveHits")
+    page.reload()
+    page.click("#tabM")
+    assert checkbox.is_checked()
+    checkbox.uncheck()
+    assert "grooveHits" not in page.evaluate("JSON.parse(localStorage.dcStems)")
+
+
+def test_strip_uses_the_groove_of_each_snapshot(ctx):
+    page, _, _ = ctx
+    fill(page)
+    requests = []
+    page.on("request", lambda r: requests.append(r.post_data_json["slot"])
+            if r.url.endswith("api/stems/shotloop") else None)
+
+    def profiles(route):
+        state = route.request.post_data_json["state"]
+        response = route.fetch()
+        body = response.json()
+        profile = SWUNG if state["slots"]["drums"]["track"] == 1 else [0] * 16
+        body["groove"] = {"prof": profile, "from": "drums", "label": "fixture"}
+        route.fulfill(response=response, json=body)
+
+    page.route("**/api/stems/info", profiles)
+    page.evaluate("""() => {
+      const mix = CRATE.MX;
+      mix.bpm = 120;
+      mix.key = 'C';
+      mix.snaps = [1,2].map(track => ({
+        order:['drums','os'], roles:{drums:'drums', os:'oneshot'}, duck:{},
+        slots:{drums:{stem:'drums',track,bar0:0,n:1,k:1},
+               os:{stem:'oneshot',sample:'stem:1:drums:0:1:1:0:0:0',steps:[1],n:1,every:1}}
+      }));
+    }""")
+    page.check("#mxgroovehits")
+    page.click("#snplay")
+    page.wait_for_function("CRATE.PB.ready && CRATE.PB.playing")
+    assert sorted([r.get("hitGroove", []) for r in requests]) == [[], SWUNG]
+    assert page.evaluate("CRATE.PB.rows.find(r=>r.id==='os').kind") == "change"
+    assert page.evaluate("CRATE.PB.voice('os','a').buf !== CRATE.PB.voice('os','b').buf")
+    assert page.evaluate("CRATE.MX.snaps.every(s=>!('hitGroove' in s.slots.os))")

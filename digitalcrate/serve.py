@@ -977,6 +977,7 @@ class Handler(SimpleHTTPRequestHandler):
                                                 breath=req.get("breath") if isinstance(req.get("breath"), dict) else None,
                                                 nums=req.get("nums") if isinstance(req.get("nums"), dict) else None,
                                                 names=req.get("names") if isinstance(req.get("names"), dict) else None,
+                                                groove_hits=req.get("grooveHits") is True,
                                                 groove=req.get("groove") if isinstance(req.get("groove"), str) else None))
                 if what == "rackloop":  # a drum rack's pattern as one loop at the tempo (the play strip plays it)
                     rack = req.get("rack") or {}

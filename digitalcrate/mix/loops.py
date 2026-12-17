@@ -722,6 +722,9 @@ def skip_render(p, bpm, groove=None, key=None):
     if vc:   # (a Vocal Chopper: its chops, its wheel, Tune, and the key every hit is tuned in)
         q.update(VOCAL["fields"](p), key=str(key or p.get("key") or ""), vc=VOCAL["v"],
                  clean=VOCAL["clean"](loops, p.get("clean")))   # (the songs it plays clean, resolved once: its name and its render agree)
+        profile = _groove_arg(p.get("hitGroove"))
+        if profile:
+            q["hitGroove"] = profile
         # Only renders with a reverse rule can contain the old full-chop
         # reversal. Keep other render keys and the source material cache.
         from .slicetune import skip_fx_list
@@ -752,6 +755,9 @@ def shot_render(p, bpm, key):
     rendered loops. Its level and effects are left to the player. -> the WAV"""
     q = {k: p.get(k) for k in SHOT_KEYS}
     q.update({k: p[k] for k in SHOT_VARS if p.get(k)})
+    profile = _groove_arg(p.get("hitGroove"))
+    if profile:
+        q["hitGroove"] = profile
     s = str(q.get("sample") or "")
     f = None if is_stem_sample(s) else _rack_file(s)
     when = f.stat().st_mtime if f else 0
@@ -971,12 +977,22 @@ def oneshot_loop(p, bpm, key, out, areas=True):
             o += piece.shape[1] - (xf_ if i < len(parts) - 1 else 0)
         return hit(1.0, out[:, :max(1, o)])
 
+    profile = _groove_arg(p.get("hitGroove"))
+
+    def boundary(s):
+        return s * step + groove_shift(profile, s, step)
+
     for st in steps_:
-        a = int(round(st * step))
+        a = int(round(boundary(st))) % N
         if p.get("hold"):  # held until the next hit (or once round, with one hit), going round its loop
             later = [s2 for s2 in steps_ if s2 > st]
             g = (later[0] if later else n * 16 if every > 1 else steps_[0] + n * 16) - st  # (a track that rests every other time round: to the end of its turn)
             gap = g * step
+            if profile:
+                # A held pad ends on the next moved trigger, or at the
+                # start of its rest bar when it skips a cycle.
+                end = (st + g) * step if later is None and every > 1 else boundary(st + g)
+                gap = round(end) - round(boundary(st))
             runs = []  # [steps (quarter steps where an area is that fine), shift]: the hold, split where the pitch changes
             for j in range(int(g * sub)):
                 r = _pr_at(pr, (st + j / sub) % (16 * n))
@@ -984,6 +1000,16 @@ def oneshot_loop(p, bpm, key, out, areas=True):
                     runs[-1][0] += 1
                 else:
                     runs.append([1, r])
+            if profile and len(runs) > 1:
+                # Pitch areas travel with the trigger. Trim or extend the last
+                # area to meet the next trigger without stretching the sample.
+                left = gap / u
+                for i, (count, _) in enumerate(runs):
+                    if left <= count or i == len(runs) - 1:
+                        runs[i][0] = left
+                        del runs[i + 1:]
+                        break
+                    left -= count
             if len(runs) < 2:  # (in an area: tape-style, round its loop, as the mixer plays a held hit)
                 r = runs[0][1] if runs else 0
                 y1 = _sustain(y, int(gap * 2 ** (r / 12)) + 64, pts())

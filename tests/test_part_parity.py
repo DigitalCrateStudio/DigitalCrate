@@ -12,6 +12,7 @@ from digitalcrate.mix import live_export, loops, vchop
 
 STATIC = Path(__file__).resolve().parents[1] / "digitalcrate/static"
 SR = 44100
+PROFILE = [.2, 0, .1, 0, -.2, .2, 0, 0, .25] + [0] * 7
 # End time and left-channel level. At 20 ms into chop 2 the three reads
 # (forward, reversed note, reversed whole chop) all have different levels.
 SIGNAL = [(.25, .125), (.5, .25), (.6, .3125), (.75, .375), (1, .5)]
@@ -29,15 +30,19 @@ RUNS = [(0, 2, 0, False), (4, 1, 1, True), (8, 1, 1, False),
         (16, 2, 0, False), (20, 1, 1, True), (24, 1, 0, False)]
 
 
-def check_runs(runs, bpm, rate, vocal, browser):
+def check_runs(runs, bpm, rate, vocal, browser, enabled=False):
     step = 15 / bpm
+
+    def time(k):
+        return (k + (PROFILE[k % 16] if enabled else 0)) * step
+
     if vocal:
         # Both players reverse the note window. Reading the full tail gives .5.
-        expected = [(k * step, (k + length) * step,
+        expected = [(time(k), time(k + length),
                      .375 if reverse else (.3125 if j else .125))
                     for k, length, j, reverse in RUNS]
     else:
-        expected = [(k * step, k * step + duration, level)
+        expected = [(time(k), time(k) + duration, level)
                     for k, duration, level in [(0, .25, .375), (8, .125, .1875)]]
         if browser:
             expected += [(a + 16 * step, b + 16 * step, v) for a, b, v in expected]
@@ -47,7 +52,7 @@ def check_runs(runs, bpm, rate, vocal, browser):
         if not vocal and not browser:
             # LINE reaches zero on the last frame. The half gate truncates
             # 5512.5 frames to 5512 before the fade, independently of onset.
-            length = 11025 if start == 0 else 5512
+            length = 11025 if start == time(0) else 5512
             assert b == round(start * rate) + length - 1, run
         else:
             assert abs(b - round(end * rate)) <= 1, run
@@ -70,16 +75,18 @@ def signal(tmp_path, monkeypatch, stems_scratch):
     return path
 
 
-def render(root, bpm):
+def render(root, bpm, enabled=False):
+    timing = {"hitGroove": PROFILE} if enabled else {}
     shot, chop = root / "shot.wav", root / "chop.wav"
-    assert loops.oneshot_loop(SHOT, bpm, "C", shot) == 4
-    assert vchop.vchop_loop(CHOP, bpm, chop, key="C") == 8
+    assert loops.oneshot_loop(dict(SHOT, **timing), bpm, "C", shot) == 4
+    assert vchop.vchop_loop(dict(CHOP, **timing), bpm, chop, key="C") == 8
     return [sf.read(f, dtype="float32")[0] for f in (shot, chop)]
 
 
 @pytest.mark.parametrize("bpm", [100, 97.3])
-def test_dry_bounce(signal, bpm):
-    shot, chop = render(signal.parent, bpm)
+@pytest.mark.parametrize("enabled", [False, True])
+def test_dry_bounce(signal, bpm, enabled):
+    shot, chop = render(signal.parent, bpm, enabled)
     bar = round(240 / bpm * SR)
     assert (len(shot), len(chop)) == (bar, 2 * bar)
     plan = vchop.chop_plan(CHOP, bpm, key="C")
@@ -88,7 +95,7 @@ def test_dry_bounce(signal, bpm):
     for vocal, audio in enumerate((shot, chop)):
         edges = np.flatnonzero(np.diff(audio[:, 0] != 0, prepend=False, append=False))
         runs = [(a, *audio[a + SR // 50], b) for a, b in edges.reshape(-1, 2)]
-        check_runs(runs, bpm, SR, vocal, browser=False)
+        check_runs(runs, bpm, SR, vocal, browser=False, enabled=enabled)
 
 
 @pytest.mark.parametrize("duration", [3000, 9000, 12000])
@@ -104,7 +111,7 @@ def test_reverse_window_precedes_wheel(duration, bend):
     np.testing.assert_array_equal(actual, expected)
 
 
-def export(root, bpm, mode):
+def export(root, bpm, mode, enabled):
     from digitalcrate import als
     try:
         als.template()
@@ -113,20 +120,24 @@ def export(root, bpm, mode):
     section = dict(label="Parts", order=["s", "v"], slots=dict(s=SHOT, v=CHOP))
     path = root / f"{mode}.als"
     live_export.export(mode, bpm, "C", [section], bars=2, layout="both", effects="dry",
-                       slicers=mode, to=path, reveal=False, extras=())
+                       slicers=mode, to=path, reveal=False, extras=(), groove="fixture", groove_hits=enabled)
+    assert "hitGroove" not in SHOT and "hitGroove" not in CHOP
     with gzip.open(path) as f:
         return ET.parse(f).find("LiveSet/Tracks")
 
 
 @pytest.mark.parametrize("bpm", [100, 97.3])
-def test_live_parts(signal, bpm):
+@pytest.mark.parametrize("enabled", [False, True])
+def test_live_parts(signal, bpm, enabled, monkeypatch):
+    monkeypatch.setattr(live_export, "target", lambda state, lib: {
+        "prof": PROFILE, "label": "fixture", "from": "fixture"})
     root = signal.parent
-    shot, chop = render(root, bpm)
-    tracks = export(root, bpm, "audio")
+    shot, chop = render(root, bpm, enabled)
+    tracks = export(root, bpm, "audio", enabled)
     shot_track, chop_track = tracks.findall("AudioTrack")
     check_audio(root, shot_track, shot, 4)
     check_audio(root, chop_track, chop, 8)
-    editable = export(root, bpm, "chops")
+    editable = export(root, bpm, "chops", enabled)
     shot_track, = editable.findall("AudioTrack")
     check_audio(root, shot_track, shot, 4)
     track, = editable.findall("MidiTrack")
@@ -153,8 +164,12 @@ def test_live_parts(signal, bpm):
                 assert int(note.get("Velocity")) == 100
                 notes.append((float(note.get("Time")), key, float(note.get("Duration"))))
         # Live leaves 2% of each run clear before the next note.
-        assert sorted(notes) == [(0, 60, .49), (1, 62, .245), (2, 61, .245),
-                                 (4, 60, .49), (5, 62, .245), (6, 60, .245)]
+        if enabled:
+            assert sorted(notes) == [(.05, 60, .4655), (.95, 62, .343), (2.0625, 61, .18375),
+                                     (4.05, 60, .4655), (4.95, 62, .343), (6.0625, 60, .18375)]
+        else:
+            assert sorted(notes) == [(0, 60, .49), (1, 62, .245), (2, 61, .245),
+                                     (4, 60, .49), (5, 62, .245), (6, 60, .245)]
 
 
 def clips(track, kind, beats):
@@ -180,8 +195,9 @@ def check_audio(root, track, expected, beats):
 
 
 PLAYER = r"""
-async ({p, bpm, rate, vocal, signal}) => {
+async ({p, bpm, rate, vocal, signal, enabled, profile}) => {
   const bar=240/bpm, MX={on:true,t0:.1,slots:{p},order:['p']}, barLenM=()=>bar;
+  MX.grooveHits=enabled; MX.info={groove:{prof:profile}};
   window.AC=new OfflineAudioContext(2,Math.ceil((.1+2*bar)*rate),rate);
   const buf=AC.createBuffer(2,rate,rate);
   let from=0;
@@ -219,7 +235,8 @@ async ({p, bpm, rate, vocal, signal}) => {
 
 
 @pytest.mark.ui
-def test_browser_parts():
+@pytest.mark.parametrize("enabled", [False, True])
+def test_browser_parts(enabled):
     from playwright.sync_api import sync_playwright
 
     # The one-shot scheduler is local to the Studio closure.
@@ -235,10 +252,69 @@ def test_browser_parts():
             for bpm in (100, 97.3):
                 for rate in (44100, 48000):
                     for vocal, part in enumerate((SHOT, CHOP)):
-                        args = dict(p=part, bpm=bpm, rate=rate, vocal=vocal, signal=SIGNAL)
+                        args = dict(p=part, bpm=bpm, rate=rate, vocal=vocal, signal=SIGNAL,
+                                    enabled=enabled, profile=PROFILE)
                         got = page.evaluate(player, args)
-                        check_runs(got["runs"], bpm, rate, vocal, browser=True)
+                        check_runs(got["runs"], bpm, rate, vocal, browser=True, enabled=enabled)
                         if vocal:
                             assert got["log"] == [[k, j] for k, _, j, _ in RUNS]
         finally:
             browser.close()
+
+
+@pytest.mark.parametrize("part", [SHOT, CHOP], ids=["shot", "chopper"])
+def test_hit_groove_cache_and_strip(signal, part):
+    from digitalcrate.mix import strip
+
+    render_part = loops.shot_render if part is SHOT else loops.skip_render
+    legacy = render_part(part, 100, key="C")
+    assert render_part(dict(part, hitGroove=[0] * 16), 100, key="C") == legacy
+    grooved = dict(part, hitGroove=PROFILE)
+    other = dict(part, hitGroove=[0, .2] * 8)
+    path = render_part(grooved, 100, key="C")
+    assert path != legacy and path != render_part(other, 100, key="C")
+    assert path.read_bytes() != legacy.read_bytes()
+    assert strip.same_audio(grooved, dict(grooved))
+    assert not strip.same_audio(grooved, part)
+    assert not strip.same_audio(grooved, other)
+
+
+@pytest.mark.parametrize("res,step,beat", [(8, 2, .95), (16, 4, .95), (32, 11, 1.4)])
+def test_chopper_subdivisions(signal, res, step, beat):
+    seq = [-1] * res
+    seq[step] = 0
+    part = dict(CHOP, res=res, seq=seq, cond=None, hitGroove=PROFILE)
+    hit, = vchop.chop_plan(part, 100)["hits"]
+    assert hit["startBeat"] == pytest.approx(beat)
+    assert hit["endBeat"] > hit["startBeat"]
+
+
+def test_early_downbeat_and_late_last_step(signal):
+    profile = [-.2] + [0] * 14 + [.25]
+    shot = dict(SHOT, hitGroove=profile, steps=[0], gate={"0": .25})
+    chop = dict(CHOP, hitGroove=profile, seq=[0] + [-1] * 14 + [1], cond=None)
+    path = signal.parent / "wrap.wav"
+    loops.oneshot_loop(shot, 100, "C", path)
+    y, _ = sf.read(path)
+    assert y[-882, 0] > .3 and y[0, 0] > .3
+    assert not y[int(.05 * SR):int(2.36 * SR)].any()
+    vchop.vchop_loop(chop, 100, path)
+    y, _ = sf.read(path)
+    # Step 15 enters 37.5 ms late and yields to step zero 30 ms early.
+    assert y[round(2.27 * SR), 0] == 0
+    assert y[round(2.31 * SR), 0] == pytest.approx(.3125)
+    assert y[-882, 0] == pytest.approx(.125)
+    assert y[0, 0] == pytest.approx(.125)
+
+
+def test_held_pad_ends_at_shifted_retrigger(signal, monkeypatch):
+    monkeypatch.setattr(loops, "held_loop", lambda *args: (100, 20000, 200))
+    part = dict(SHOT, stem="pad", steps=[0, 4], hold=True, off=0, trim=None,
+                back=False, vel={"4": .5}, hitGroove=PROFILE)
+    path = signal.parent / "held.wav"
+    loops.oneshot_loop(part, 100, "C", path)
+    y, _ = sf.read(path)
+    for edge in (.03, .57):
+        i = round(edge * SR)
+        assert y[i, 0] == 0
+        assert min(y[i - 441, 0], y[i + 441, 0]) > .05

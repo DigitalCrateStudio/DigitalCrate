@@ -2,6 +2,13 @@
 // Offset and span are source seconds. Loop points are absolute buffer seconds.
 // Duration, decay and fades run on the output clock.
 (window.MASHUP=window.MASHUP||{}).voice=function(live){
+ // Matches hits.groove_shift. The profile is in fractions of a 16th.
+ function grooveShift(mix,k,step,res=16){
+  const g=mix.grooveHits&&mix.info?.groove?.prof;
+  if(!g)return 0;
+  const pos=k*16/res,i=Math.floor(pos),a=g[i%16];
+  return (a+(pos-i)*(g[(i+1)%16]-a))*step*res/16;
+ }
  function connectSource(ctx,destination,buffer){
   const source=ctx.createBufferSource();
   source.buffer=buffer;
@@ -86,5 +93,5 @@
   live?.add(voice);
   return voice;
  }
- return {start,layer};
+ return {start,layer,grooveShift};
 };

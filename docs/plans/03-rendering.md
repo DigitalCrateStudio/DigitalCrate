@@ -81,9 +81,11 @@ Use the same resolved notes for harmony in `mix/cycles.py` where the pass is kno
 
 ### R4 · Introduce groove as a separate sound change
 
-Pin straight and swung versions side by side. Apply the same timing offset exactly once on the page, in the server planner via `hits.groove_shift`, and in editable MIDI placement. Check subdivisions, negative or late offsets, first and last steps, stutter spacing, chokes, odd tempos and transitions. Distinguish a layer already warped to groove from a newly triggered voice.
+**Phase 5.9.** Enable **shots + chops** beside Master Groove to hear one-shots, pads and Vocal Chopper notes follow the selected profile. The switch affects newly scheduled hits without restarting playback. Undo restores the previous setting. The mix saves `grooveHits` only when enabled. New tracks inherit the mix setting. New and older mixes default to off. None and Straight leave these triggers on the grid.
 
-Proposed compatibility choice: old mixes retain their original one-shot and chopper timing until explicitly enabled. Provide an audition toggle and undo. Define defaults for newly inserted tracks separately. Coordinate the saved setting, signatures, snapshot comparison, prepared buffers and export caches with the state plan. Preserve old cache keys for legacy timing. Keep the two ignored-groove tests in `test_kind_pins.py` as legacy tests and add enabled cases. Approve by ear on drums against chopped vocals before changing new-track defaults. Leave any fade or resampler unification for its own decision.
+The 16 profile values are offsets in sixteenths. Eighth notes read every other value and 32nd notes interpolate between them. An early downbeat wraps to the end of a bounced loop. One-shot sample lengths stay fixed, held pads last until the moved retrigger and Chopper notes move both edges. Racks and continuous slicer layers keep their existing timing paths.
+
+The strip and Live export resolve each snapshot's profile before comparing parts. Only playback copies and render requests carry `hitGroove`. Prepared sources and saved snapshots do not. The editable Chopper clip keeps its 98% gate on the adjusted duration. `tests/test_part_parity.py` compares both modes against browser audio, bounces and Live clips. Retain the legacy pins and review drums against chopped vocals by ear before changing defaults.
 
 ### R5 · Show export fidelity before writing files
 

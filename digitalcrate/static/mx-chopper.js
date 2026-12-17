@@ -274,7 +274,8 @@
    p._vs={t0:MX.t0,sl,key:p._vm.key,k:Math.ceil((Math.max(now+0.03,MX.t0)-MX.t0)/sl-1e-6)-1}}
   const V=p._vs,K=Math.floor((now+0.25-MX.t0)/sl),a=vcAccAmt(p)/100;
   for(let k=V.k+1;k<=K;k++){if(k<0)continue;const P=Math.floor(k/cyc),s=k-P*cyc,r=vcPassOf(p,P),run=r.runs.find(x=>x[0]===s);if(!run)continue;
-   const [s0,L,j,f]=run,t=MX.t0+k*sl,D=L*sl,vel=Array.isArray(p.acc)?(p.acc[s0]?100+27*a:100-60*a)/100:1;
+   const [s0,L,j,f]=run,offset=voices.grooveShift(MX,k,sl,res),t=MX.t0+k*sl+offset;
+   const D=L*sl+voices.grooveShift(MX,k+L,sl,res)-offset,vel=Array.isArray(p.acc)?(p.acc[s0]?100+27*a:100-60*a)/100:1;
    const wl=vcWheelAt(p,k),bend=Array.from({length:L},(_,m)=>[Math.max(t,AC.currentTime+0.003)+m*sl,vcWheelAt(p,k+m)]),e=vcHit(id,p,j,bend[0][0],D,{mel:vcMel(p,P,s0),bend,vel,fx:f,step:k});
    if(e){e.wheel=wl;S.push(e);const lg=p._vlog||(p._vlog=[]);lg.push({step:k,j,wheel:wl,tuned:e.tuned,span:e.span});if(lg.length>64)lg.shift()}}   // (_vlog: the hits as scheduled, for the console and the tests)
   V.k=Math.max(V.k,K);for(let i=S.length-1;i>=0;i--)if(S[i].end<now-0.2)S.splice(i,1);

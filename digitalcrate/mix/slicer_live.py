@@ -353,6 +353,9 @@ def build_chopper(p, bpm, parts, reg, dest, groove=None, key=None):
         if reg["keys"][k] is None:
             continue
         t0, D = (h["k"] * cyc + h["s0"]) * sb, h["L"] * sb
+        if "startBeat" in h:
+            t0 = (h["k"] * cyc * sb + h["startBeat"]) % (cyc * pl["P"] * sb)
+            D = h["endBeat"] - h["startBeat"]
         vel = max(1, min(127, int(round(h.get("vel", NOTE_VEL)))))   # (Generate's feel: its accent; it lasts as long as its note)
         if kind == "stut":
             r = int((h["fx"] or {}).get("n") or STUTTER_N)

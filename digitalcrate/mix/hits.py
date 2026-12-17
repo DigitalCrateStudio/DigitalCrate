@@ -37,9 +37,8 @@ Wrap (mix_hits): what happens to a hit that rings past the loop's end
     CUT   cut at the end (the chopper: its last pass's hits do not come round)
 
 Groove: the rack follows the mixer's groove by moving each hit (groove_shift, in loops.rack_hits); a Step Slicer by
-having each layer's loop rendered on the groove (render), so its chops carry it. One-shots and the chopper place their
-hits on the grid (known, pinned; turning it on changes the sound): their planners would add groove_shift to each hit's
-start, as the rack's does.
+having each layer's loop rendered on the groove (render), so its chops carry it. One-shots and the chopper use a
+resolved hitGroove profile only when the mix opts in. Their sources stay unchanged.
 """
 from dataclasses import dataclass
 from functools import lru_cache
@@ -281,4 +280,11 @@ def write_loop(out, mix, subtype):
 def groove_shift(groove, s, step):
     """How much later the mixer's groove (16 shares of a 16th, mix/groove.py) puts a hit on 16th s: in the units of
     step. 0 without a groove."""
-    return float(groove[s % 16]) * step if groove else 0.0
+    if not groove:
+        return 0.0
+    # Interpolate subdivisions between adjacent 16ths, including the wrap.
+    i = int(s // 1)
+    a = float(groove[i % 16])
+    if i == s:
+        return a * step
+    return (a + (s - i) * (float(groove[(i + 1) % 16]) - a)) * step

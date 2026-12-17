@@ -195,6 +195,8 @@ def _tune_sig(p):
 
 def same_audio(a, b):
     """BL.sameAudio: the same audio on both sides (one voice keeps looping; its level and effects glide)."""
+    if (a or {}).get("hitGroove") != (b or {}).get("hitGroove"):
+        return False
     if is_shot(a) or is_shot(b):
         return audible(a) and audible(b) and is_shot(a) and is_shot(b) and a.get("stem") == b.get("stem") and part_sig(a) == part_sig(b)
     if is_skip(a) or is_skip(b):
