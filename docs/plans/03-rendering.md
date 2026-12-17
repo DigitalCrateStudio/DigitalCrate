@@ -67,6 +67,16 @@ Run the same fixture through the browser planner, Python and the Live clip reade
 
 The open hat reads 20–820 ms at double speed. Live stores a 0.225-beat MIDI note and the region and transpose on the Drum Sampler. Velocity 116 approximates the 0.6 hit gain within half a velocity step (0.2 dB), with another −6 dB on the pad. The bounce wraps the tail into frame zero. A fresh browser start has no preceding hit, so compare the choke at the second downbeat. Offline browser audio covers 44.1 and 48 kHz. The Live check reads the set and copied media. Device sound and choke timing still need a Live render.
 
+**Phase 5.7 one-shot and Vocal Chopper baseline.** `tests/test_part_parity.py` supplies the same synthetic stereo signal after source preparation at 100 and 97.3 BPM. Browser checks use offline Web Audio at 44.1 and 48 kHz. Session and Arrangement audio files match the dry 44.1 kHz bounces sample for sample. The editable Chopper clip has six deterministic notes across eight beats. Live notes occupy 98% of each run.
+
+| Part | Pass 0 | Pass 1 |
+| --- | --- | --- |
+| Reversed one-shot, trimmed to 250–750 ms and pitched up an octave | Beat 0 plays 250 ms. Beat 2 plays 125 ms at half gain | Same pattern at beats 4 and 6 |
+| Chopper, two 500 ms regions, Tune off | Chop 1 at beat 0, reversed chop 2 at beat 1, fallback chop 2 at beat 2 | Chop 1 at beat 4, reversed chop 2 at beat 5, selected chop 1 at beat 6 |
+
+- **Short reverse needs a listening decision.** At 100 BPM, `vcHit` reverses the first 150 ms of chop 2. Python's `hits.voice` reverses the full chop then plays its last 150 ms backward. The editable Simpler uses the full region with Reverse enabled. Verify the actual Live result before changing either renderer. Compare both readings on syllables and preserve legacy playback until a choice is approved.
+- **One-shot gate rounding.** At 97.3 BPM the second hit in the bounce reaches silence at frame 59,899, two frames before the rounded ideal end. Python truncates the half gate to 5,512 frames and the linear fade ends at zero on its last frame. Pin this calculation in the one-shot test and retain the one-frame tolerance elsewhere.
+
 Use the same resolved notes for harmony in `mix/cycles.py` where the pass is known. A recommendation before playback should use expected note weights over the cycle, with no consumption of playback randomness. Verify a silent step contributes nothing and a transposed chopper contributes its played pitch.
 
 ### R4 · Introduce groove as a separate sound change
