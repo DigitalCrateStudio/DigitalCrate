@@ -5861,7 +5861,7 @@ window.MASHUP.main=function(){
   TK_SHAPE={fadein:'S',fadeout:'S',half:'S',back:'S',alignOff:'S'},   // (a part's Shape: its fades, the fade editor's snap (half), its direction, its alignment on or off)
   TK_SHOT={...TK_MIX,...TK_SONG,...TK_SHAPE,sample:'P',n:'P',sid:'I',sub:'I',cat:'I',dur:'I',key:'I',fit:'I',semis:'I',wbuf:'R',wbufs:'R',abufs:'R',steps:'C',every:'C',loopA:'C',shotCond:'C',shotFill:'C',shotSeed:'C',trim:['C',null],pr:'C',warp:['S',0],fin:['S',0],fout:['S',0],hold:'S',gate:'S',
    vel:'C',handVel:'C',shotSwing:'S',shotTime:'S',shotDynamics:'S',feelSeed:'S',density:'S',run:'S',accAmt:'S',rseed:'C'},   // (Generate's: a step's strength, the density, a run, Accent, the last press's seed)
-  TK_SLICE={...TK_MIX,...TK_SONG,loops:'P',n:'P',from:'C',seq:'C',res:['S',16],run:'S',density:'S',ck:'I',rseed:'C',pitch:'C',pseed:'C',formant:'S',cond:'C',acond:'S',fill:'S',vary:'S',drift:'S',plen:'C',acc:'C',accAmt:'S',speed:'S',tune:'PS'};
+  TK_SLICE={...TK_MIX,...TK_SONG,shotSwing:'S',shotTime:'S',shotDynamics:'S',feelSeed:'S',loops:'P',n:'P',from:'C',seq:'C',res:['S',16],run:'S',density:'S',ck:'I',rseed:'C',pitch:'C',pseed:'C',formant:'S',cond:'C',acond:'S',fill:'S',vary:'S',drift:'S',plen:'C',acc:'C',accAmt:'S',speed:'S',tune:'PS'};
  const TK={
   stem:{...TK_MIX,...TK_SONG,...TK_SHAPE,track:'P',bar0:'P',n:'P',k:['P',1],off:['P',0],ct:['P',0],cut:'P',xf:'P',legacyLoop:['P',false],kit:['P',false],hup:'P',bounce:'P',cond:['P',0],tune:'PS',speed:'S',pr:'C',sub:'I',semis:'I'},   // a song's stem, a loop of it (cond: its Clean level; tune: Tune; pr: pitch areas; semis: its shift to the key)
   oneshot:TK_SHOT,vox:TK_SHOT,pad:TK_SHOT,   // (a vox track is a one-shot track dealt voices only, a pad one that holds its sample: they differ in how they are dealt, not in what they keep)
@@ -6090,7 +6090,7 @@ window.MASHUP.main=function(){
   skKey,skOrder,skPutStart,skGrid,skEdited,
   skContour,skSel,skSetSel,skIsVC,VC_RECORD,vcTuneOn,vcWauto,vcSung,vcRetune,skChanged,skPaintSel});
  // the Variations editor of a Step Slicer, a Vocal Chopper and a drum rack: static/mx-variations.js
- const {skVaryHTML,skDockPaint,skSetCond,rkSetCond,skSetTrackVar}=MASHUP.variations({TR,isSk,isRk,MX,draw,L,osVaryHTML,
+ const {skVaryHTML,skDockPaint,skSetCond,rkSetCond,skSetTrackVar}=MASHUP.variations({TR,isSk,isRk,MX,draw,L,osVaryHTML,osFeelHTML,
   rkCondOf:(...a)=>rkCondOf(...a),rkChanged:(...a)=>rkChanged(...a),skCond,skTrack,skSel,skIsVC,vcChops,vcKeyName,
   mdHTML,skChanged,skPutCond,skCondTidy,skPaintSel});
  skdLoad();kdLoad();  // (the slicers' and every kind's saved defaults: once, at load)
@@ -6274,14 +6274,6 @@ window.MASHUP.main=function(){
   const [a,b]=ab;
   return Number.isInteger(a)&&[1,2,3,4,8].includes(b)&&a>=1&&a<=b?b:0;
  }
- // Stateless so hold lookahead, preview and playback agree even after a jump.
- function osDraw(seed,pass,s){
-  if(!Number.isInteger(seed)||seed<1||seed>0x7fffffff)seed=1;
-  let x=seed^Math.imul(pass%8+1,0x9e3779b9)^Math.imul(s+1,0x85ebca6b);
-  x=Math.imul(x^(x>>>16),0x85ebca6b);
-  x=Math.imul(x^(x>>>13),0xc2b2ae35);
-  return ((x^(x>>>16))>>>0)/4294967296;
- }
  function osStepOn(p,pass,s){
   const rule=p.shotCond?.[s];if(!rule)return true;
   const {ab,w}=rule,b=osRulePeriod(p,ab);
@@ -6289,7 +6281,7 @@ window.MASHUP.main=function(){
    const fill=b>0&&pass%b===b-1;
    if(fill!==(ab==='fill'))return false;
   }else if(b&&pass%b!==ab[0]-1)return false;
-  return !Number.isFinite(w)||w<0||w>=1||(w>0&&osDraw(p.shotSeed,pass,s)<w);
+  return !Number.isFinite(w)||w<0||w>=1||(w>0&&voices.draw(p.shotSeed,pass,s)<w);
  }
  // A skipped retrigger leaves the pad ringing. A whole silent pass stops it on the grid.
  function osHoldEnd(p,pass,s,cyc){
@@ -6333,7 +6325,7 @@ window.MASHUP.main=function(){
     <output>${v}%</output></label>`;
   };
   return TR.card('feel',`<b class="trfxlabel">Feel</b>
-   ${slider('shotSwing','Swing',40,'Delay every second sixteenth by this fraction of a step.')}
+   ${slider('shotSwing','Swing',40,'Delay every second grid step by this fraction of a step.')}
    ${slider('shotTime','Timing',100,'Vary timing by up to 12 ms. Each hit keeps its offset each time around.')}
    ${slider('shotDynamics','Velocity',100,'Vary levels by up to 15% around the strengths in the grid.')}
    <button class="tbtn" type="button" data-osnewfeel="${id}" title="Change timing and velocity variation. Hit chances stay the same." ${feel.shotTime||feel.shotDynamics?'':'disabled'}>New feel</button>`,!!Object.keys(feel).length);
@@ -6378,32 +6370,21 @@ window.MASHUP.main=function(){
  }
  // The feel repeats every pattern, independent of the pass used to resolve chance.
  // The transport starts 50 ms ahead plus any early groove, covering the 12 ms local push.
- function osFeelAmount(v,max=1){return Number.isFinite(v)?Math.min(max,Math.max(0,v)):0}
- function osOffset(p,k,st,cyc){
-  const master=voices.grooveShift(MX,k,st),swing=osFeelAmount(p.shotSwing,.4),time=osFeelAmount(p.shotTime);
-  if(!swing&&!time)return master;
-  const s=k%cyc,offset=master+(s%2?swing*st:0)+(2*osDraw(p.feelSeed,0,s)-1)*.012*time;
-  return Math.max(-.45*st,Math.min(.45*st,offset));
- }
- function osStrength(p,s){
-  const v=p.vel?.[s]??1,dynamics=osFeelAmount(p.shotDynamics);
-  if(!dynamics)return v;
-  return Math.max(0,Math.min(1,v*(1+(2*osDraw(p.feelSeed,1,s)-1)*.15*dynamics)));
- }
  function osTick(){if(!MX.on)return;const now=AC.currentTime,st=barLenM()/16;rackTick(now,st);skipTick(now);
   MX.order.forEach(id=>{const p=MX.slots[id];if(!isOS(id)||!p||!p.buf||!(p.steps||[]).length)return;
    if(!p._c){chain(id);apply(id)}const cyc=(p.n||1)*16;let k=p._next!=null?p._next:Math.ceil((now-MX.t0)/st-1e-6);
    for(;MX.t0+k*st<now+0.25;k++){
     const pass=Math.floor(k/cyc),s0=k%cyc;
     if(k<0||!osPassOn(p,pass)||!p.steps.includes(s0)||!osStepOn(p,pass,s0))continue;
-    const offset=osOffset(p,k,st,cyc);
+    const {offset,gain}=voices.feel(p,s0,st,voices.grooveShift(MX,k,st));
+    const strength=Math.min(1,Math.max(0,(p.vel?.[s0]??1)*gain));
     let hold=0,holdSteps=0;
     if(p.hold){
      const end=osHoldEnd(p,pass,s0,cyc);
      holdSteps=(end??cyc)-s0;
-     hold=holdSteps*st+(end==null?0:osOffset(p,k+holdSteps,st,cyc))-offset;
+     hold=holdSteps*st+(end==null?0:voices.feel(p,(k+holdSteps)%cyc,st,voices.grooveShift(MX,k+holdSteps,st)).offset)-offset;
     }
-    try{osHits(p,k,Math.max(now,MX.t0+k*st+offset),(p.gate||{})[s0]||1,hold,st,cyc,osStrength(p,s0),offset,holdSteps)}catch(e){console.error('one-shot',id,e)}}  // one track's failed hit must not stop the others (or be retried forever)
+    try{osHits(p,k,Math.max(now,MX.t0+k*st+offset),(p.gate||{})[s0]||1,hold,st,cyc,strength,offset,holdSteps)}catch(e){console.error('one-shot',id,e)}}  // one track's failed hit must not stop the others (or be retried forever)
    p._next=k})}
  function play(on){if(!on&&MX.mdRec)mdRecEnd(false);heard();MX.on=on;stopBtn();clearInterval(osT);osLive.forEach(x=>{try{x.stop()}catch(e){}});osLive.clear();
   if(on){AC.resume();MX.t0=AC.currentTime+0.05-Math.min(0,voices.grooveShift(MX,0,barLenM()/16));MX.order.forEach(id=>{if(MX.slots[id])MX.slots[id]._next=null});MX.order.forEach(startSrc);osT=setInterval(osTick,50);osTick()}else MX.order.forEach(s=>stopSrc(s));draw()}  // (draw starts the play lines)
@@ -6718,7 +6699,8 @@ window.MASHUP.main=function(){
  function hpush(id){const p=MX.slots[id];if(!has(p))return;const H=MX.hist[id]||(MX.hist[id]=[]),at=MX.hpos[id]??-1,sn=snap(id,p);
   if(sameHistoryPart(H[at],sn)&&JSON.stringify(H[at].cond||0)===JSON.stringify(sn.cond||0)&&TR.tuneSig(H[at])===TR.tuneSig(sn)&&H[at].hk===sn.hk&&!!H[at].back===!!sn.back&&(H[at].fadein||0)===(sn.fadein||0)&&(H[at].fadeout||0)===(sn.fadeout||0))return;H.length=at+1;H.push(sn);if(H.length>40)H.shift();MX.hpos[id]=H.length-1}
  async function hgo(id,d){const H=MX.hist[id]||[],at=(MX.hpos[id]??-1)+d;if(at<0||at>=H.length)return;out('replaced',id,{by:'history'});const p=MX.slots[id]||(MX.slots[id]={db:-2});
-  if(isOS(id)){delete p.loopA;delete p.shotCond;delete p.shotFill;delete p.shotSeed;delete p.handVel;delete p.shotSwing;delete p.shotTime;delete p.shotDynamics;delete p.feelSeed}
+  if(isOS(id)){delete p.loopA;delete p.shotCond;delete p.shotFill;delete p.shotSeed;delete p.handVel}
+  if(isOS(id)||isSk(p)){delete p.shotSwing;delete p.shotTime;delete p.shotDynamics;delete p.feelSeed}
   MX.hpos[id]=at;delete p._hkRequest;delete p.hk;delete p.eq8;delete p.fxOrder;delete p.rvb;delete p.tenv;delete p.wob;delete p._viewKey;Object.assign(p,H[at],{since:performance.now(),harm:null,hup:undefined,buf:null,_hc:null,_key:null,_next:null,wbuf:null,_wkey:null,_warpRequest:null});if(p.shotCond)p.shotCond=p.shotCond.slice();if(p.handVel)p.handVel={...p.handVel};if(MX.roles[id]!==H[at].stem&&H[at].stem)MX.roles[id]=H[at].stem;out('restored',id,{by:'history'});await sync()}
  // 🎲 without the wait: once the mixer settles, each unlocked stem slot's next part is picked, rendered and decoded in
  // the background. A click then swaps it in at once, if nothing it was chosen against has changed since (the other
@@ -7465,7 +7447,7 @@ window.MASHUP.main=function(){
   if(ds.osnewfeel){
    const p=MX.slots[ds.osnewfeel];
    p.feelSeed=(p.feelSeed||1)%2147483647+1;
-   UN.t=0;save();UN.t=0;markSave();skDockPaint(ds.osnewfeel);return
+   UN.t=0;saveFeel(ds.osnewfeel);UN.t=0;skDockPaint(ds.osnewfeel);return
   }
   if(ds.osdraw){
    const p=MX.slots[ds.osdraw];
@@ -7494,6 +7476,16 @@ window.MASHUP.main=function(){
   if(e.altKey){try{await api('api/stems/source',{track:tid});toast('the song’s file is shown in Finder')}catch(err){toast(err.message)}return}
   if(!S.some(s=>String(s[F_.tid])===String(tid))){toast('no samples were cut from this song · ⌥-click shows its file in Finder');return}
   showTracks([tid],{label:`${p.artist||''} — ${p.title||''}`})});
+ function saveFeel(id){
+  const p=MX.slots[id],entry=MX.hist[id]?.[MX.hpos[id]];
+  if(entry&&(isSk(entry)||entry.sample)){
+   const feel=BLEND.shotFeel(p);
+   for(const k of ['shotSwing','shotTime','shotDynamics','feelSeed']){
+    if(k in feel)entry[k]=feel[k];else delete entry[k];
+   }
+  }
+  save();markSave()
+ }
  function osSetFeel(t){
   const {osfeel:id,feelkey:key}=t.dataset,p=MX.slots[id];
   if(!p||!['shotSwing','shotTime','shotDynamics'].includes(key))return;
@@ -7569,7 +7561,7 @@ window.MASHUP.main=function(){
    osSetFeel(t);
    const p=MX.slots[ds.osfeel];
    if(!p.shotTime&&!p.shotDynamics)delete p.feelSeed;
-   save();markSave();return
+   saveFeel(ds.osfeel);return
   }
   if(ds.oswhich){skSetSel(ds.oswhich,t.value==='all'?null:new Set([+t.value]));skPaintSel(ds.oswhich);return}
   if(ds.osfill){

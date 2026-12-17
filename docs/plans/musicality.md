@@ -37,14 +37,18 @@ Saved mixes keep their existing sound until edited. Older saves only stored the 
 
 ### Compare local Feel
 
-Use **Variations → Feel** on a one-shot, vocal one-shot or pad. Try a closed hi-hat on every sixteenth against a steady kick and snare. Start with all three sliders at zero. At 96 BPM, try Swing at 30%, Timing at 80% and Velocity at 100%. Listen for the second hat in each pair to land later while the kick stays in place.
+Use **Variations → Feel** on a one-shot, vocal one-shot, pad, Step Slicer or Vocal Chopper. Try a closed hi-hat on every sixteenth against a steady kick and snare. Start with all three sliders at zero. At 96 BPM, try Swing at 30%, Timing at 80% and Velocity at 100%. Listen for the second hat in each pair to land later while the kick stays in place.
 
-- **Swing** delays every second sixteenth by up to 40% of a step.
+- **Swing** delays every second grid step by up to 40% of a step. On a sixteenth grid, steps 2, 4, 6 and so on move later.
 - **Timing** shifts each hit by up to 12 ms either way at 100%.
 - **Velocity** varies the played level by up to 15% at 100%, capped at full strength. The grid keeps the edited strengths.
 - **New feel** changes the timing and velocity choices together. Hit chance uses a separate draw. The same step keeps the same feel each time through the pattern.
 
 Repeat with Master Groove enabled for hits. Its shift is added once. With local swing or timing active, the total shift is limited to 45% of a step in either direction so neighboring hits stay in order. Try a held pad across the wrap. Its release should meet the shifted retrigger or stop at the straight boundary before a silent pass. Compare the saved mix and Live audio over the same bars.
+
+For a fuller comparison, hold the drums and bass steady. Play a four-bar phrase three times with hats, gated chords and short vocal answers. Start straight, then try 15% swing with light variation, then 36% swing with stronger variation. Listen for whether the last vocal answer still leads naturally into the downbeat.
+
+The Step Slicer moves its gates over continuously playing layers. Master Groove is already part of each layer. Velocity applies to the whole run. The Vocal Chopper moves each note start and release, including any Master Groove offset enabled for hits. Live audio preserves the render. Editable slicer MIDI plays individual chops, so moving a note can expose a different part of the source than moving a gate over a running loop.
 
 ## Audit
 

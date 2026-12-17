@@ -8,7 +8,7 @@ import numpy as np
 from .. import config as C
 from . import core
 from .core import _cache_output
-from .kinds import CHOPPER, is_stem_sample, RACK, RACK_KEYS, RACK_VARS, SHOT_KEYS, SHOT_VARS, SKIP_LAYER_KEYS, _shot_draw, shot_events, shot_feel, shot_phrase, slicer_from, slicer_kind
+from .kinds import CHOPPER, is_stem_sample, RACK, RACK_KEYS, RACK_VARS, SHOT_KEYS, SHOT_VARS, SKIP_LAYER_KEYS, feel_offset_gain, shot_events, shot_feel, shot_phrase, slicer_from, slicer_kind
 from .common import equal_power, load_audio
 from .hits import ALL, groove_shift, Hit, INTERP, LINE, MID, mix_hits, ONCE, REPITCH, TAIL, tape, voice, write_loop
 from .render import clean_pr, clean_tenv, half_bar, parse_cut, parse_tune, _pr_at, render, transients_loop
@@ -565,19 +565,25 @@ def _skip_feel(p, steps):
     return F if skip_feel_on(F, steps) else {}
 
 
-def _skip_feel_env(feel, P, steps, total, S, gate):
+def _skip_feel_env(feel, P, steps, total, gate, edge, gains):
     """Each layer's feel over P passes (slicetune.skip_feel_runs on each pass's line, gate): its accent's velocity over
     each of its runs. -> {layer: gains by sample}"""
     env = {}
     for k in range(P):
         for s0, L, j, vel in skip_feel_runs(gate[k * steps:(k + 1) * steps], feel):
-            e = env.setdefault(j, np.ones(total, np.float32))
-            a, b = int(round((k * steps + s0) * total / S)), int(round((k * steps + s0 + L) * total / S))
-            e[a:b] = vel
+            if j not in env:
+                env[j] = np.ones(total, np.float32)
+            e = env[j]
+            a, b = edge(k * steps + s0), edge(k * steps + s0 + L)
+            vel *= gains[s0]
+            start = a % total
+            e[start:start + b - a] = vel
+            if start + b - a > total:
+                e[:start + b - a - total] = vel
     return env
 
 
-def _skip_varied(out, var, P, seq, loops, frm, n, steps, bpm, loop_of, gains, feel=None, pass_offset=0):
+def _skip_varied(out, var, P, seq, loops, frm, n, steps, bpm, loop_of, gains, feel=None, pass_offset=0, local=None):
     """skip_loop with Variations (slicetune.skip_vary) or the feel: P passes of the cycle as one loop, each as the mixer
     plays it. Each pass each layer plays its chops in that pass's order with that pass's effects (skip_cut), then is
     gated on the steps it owns that pass (their fades as the page's gate). The empty chops (skip_empty) are those of each
@@ -595,11 +601,25 @@ def _skip_varied(out, var, P, seq, loops, frm, n, steps, bpm, loop_of, gains, fe
         layers.append({"order": q.get("order"), "em": em})
     V = dict(t, seq=[j if isinstance(j, int) and not isinstance(j, bool) else -1 for j in (seq[:steps] + [-1] * steps)[:steps]],
              cond=var.get("cond"), layers=layers)
+    # Each layer runs on the original clock. Move only its gates and accents,
+    # including across pass boundaries where its neighbor might own no steps.
+    seconds = n * 4 * 60.0 / float(bpm) / steps
+    offsets, levels = (zip(*(feel_offset_gain(local, s, seconds) for s in range(steps))) if local
+                       else ([0.] * steps, [1.] * steps))
+
+    def edge(s):
+        return round(s * total / S + offsets[s % steps] * C.SR)
+
+    if local and local.get("shotDynamics") and not feel:
+        feel = dict(acc=[0] * steps, accAmt=0)
     gate, Z = [], {}
     for k in range(P):
         r = skip_repeats(skip_vary(V, pass_offset + k), V)   # (a repeat: the hit again on the step after it, where that rests)
         gate += r["seq"]
-        for i in set(j for j in r["seq"] if j >= 0):
+        active = set(j for j in r["seq"] if j >= 0)
+        if offsets[0]:
+            active.update(range(len(loops)))
+        for i in active:
             y = loop_of(i)
             if y is None:
                 continue
@@ -607,12 +627,12 @@ def _skip_varied(out, var, P, seq, loops, frm, n, steps, bpm, loop_of, gains, fe
             fx = [f if r["seq"][s] == i else None for s, f in enumerate(r["fx"])]
             fx = fx if any(fx) else None
             Z.setdefault(i, {})[k] = skip_cut(y, order, xin, fx) if order or fx else y
-    env = _skip_feel_env(feel, P, steps, total, S, gate) if feel else {}
+    env = _skip_feel_env(feel, P, steps, total, gate, edge, levels) if feel else {}
     hits = []
     for i, by in Z.items():   # (each layer's passes end to end, gated on the steps it owns: read where it lands)
         full = np.concatenate([by[k] if k in by else np.zeros((2, N), np.float32) for k in range(P)], axis=1)
         for s0, L in _gate_runs(gate, i, S):
-            a, b = int(round(s0 * total / S)), int(round((s0 + L) * total / S))
+            a, b = edge(s0), edge(s0 + L)
             if 0 < b - a <= total:
                 hits.append(Hit(at=a, src=full, a=a, n=b - a, wrap_read=True, fade=(MID, XI, X) if L < S else None, env=env.get(i)))
     write_loop(out, mix_hits(hits, total, ALL), "FLOAT")
@@ -679,8 +699,9 @@ def skip_loop(p, bpm, out, groove=None, key=None, passes=None, pass_offset=0):
     var = _skip_vars(p, steps)
     P = passes or (skip_passes(var.get("cond"), skip_track(var), steps) if var else 1)
     feel = _skip_feel(p, steps)
-    if var or feel:   # (Variations or the feel: P passes as one loop)
-        return _skip_varied(out, var, P, seq, loops, frm, n, steps, bpm, loop_of, gains, feel, pass_offset)
+    local = shot_feel(p)
+    if var or feel or local:   # (Variations or the feel: P passes as one loop)
+        return _skip_varied(out, var, P, seq, loops, frm, n, steps, bpm, loop_of, gains, feel, pass_offset, local)
     hits = []
     for s0, L, i, c0 in _skip_runs(seq, loops, steps):   # (each run read from its loop where its first chop is)
         y = loop_of(i)
@@ -734,6 +755,7 @@ def skip_render(p, bpm, groove=None, key=None):
         q["key"] = str(key or p.get("key") or "")
     var = _skip_vars(p, n * res)   # (Variations: a slicer without them hashes as before)
     q.update(var)
+    q.update(shot_feel(p))
     if vc:   # (a Vocal Chopper: its chops, its wheel, Tune, and the key every hit is tuned in)
         q.update(VOCAL["fields"](p), key=str(key or p.get("key") or ""), vc=VOCAL["v"],
                  clean=VOCAL["clean"](loops, p.get("clean")))   # (the songs it plays clean, resolved once: its name and its render agree)
@@ -1004,19 +1026,12 @@ def oneshot_loop(p, bpm, key, out, areas=True):
     profile = _groove_arg(p.get("hitGroove"))
 
     feel = shot_feel(p)
-    seed = feel.get("feelSeed", 1)
-    swing, timing = feel.get("shotSwing", 0), feel.get("shotTime", 0)
-    dynamics = feel.get("shotDynamics", 0)
-    moved = bool(profile or swing or timing)
+    moved = bool(profile or feel.get("shotSwing") or feel.get("shotTime"))
 
     def boundary(s):
         shift = groove_shift(profile, s, step)
-        if swing or timing:
-            if s % 2:
-                shift += swing * step
-            if timing:
-                shift += (2 * _shot_draw(seed, s % (16 * n), 0) - 1) * .012 * C.SR * timing
-            shift = max(-.45 * step, min(.45 * step, shift))
+        if feel.get("shotSwing") or feel.get("shotTime"):
+            shift = feel_offset_gain(feel, s % (16 * n), step / C.SR, shift / C.SR)[0] * C.SR
         return s * step + shift
 
     # Keep local step controls on every pass. A completely silent turn cuts the preceding hold.
@@ -1078,8 +1093,8 @@ def oneshot_loop(p, bpm, key, out, areas=True):
             h = ring(local, gate.get(local, 1.0))
         h.at = a
         gain = vel.get(local, 1.0)
-        if dynamics:
-            gain *= 1 + (2 * _shot_draw(seed, local, 1) - 1) * .15 * dynamics
+        if feel.get("shotDynamics"):
+            gain *= feel_offset_gain(feel, local, step / C.SR)[1]
             gain = max(0., min(1., gain))
         if gain != 1.0:
             h.gain = gain

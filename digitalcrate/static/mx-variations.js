@@ -1,7 +1,7 @@
 // DigitalCrate — the Mashup's Variations editor (TR mode 'vary'): its card, its numbers and its edits.
 // A part of the Mashup in a file of its own (docs/plans/component-library.md, phase 3): studio.js calls
 // MASHUP.variations(hooks) where this code stood, with what it needs of the Mashup by name, and gets back what it calls.
-(window.MASHUP=window.MASHUP||{}).variations=function({TR,isSk,isRk,MX,draw,L,osVaryHTML,rkCondOf,rkChanged,skCond,skTrack,skSel,
+(window.MASHUP=window.MASHUP||{}).variations=function({TR,isSk,isRk,MX,draw,L,osVaryHTML,osFeelHTML,rkCondOf,rkChanged,skCond,skTrack,skSel,
   skIsVC,vcChops,vcKeyName,mdHTML,skChanged,skPutCond,skCondTidy,skPaintSel}){
  // ---------- the Variations editor of a Step Slicer (TR mode 'vary', the tab after FX): how its loop changes from pass
  // to pass (static/slicetune.js vary). Steps: the lane's selected lit steps (skSel) and their condition (p.cond): Chance
@@ -31,7 +31,7 @@
   const pick=rk?tgt:`<select class="skvtgt" data-skvtgt="${id}" aria-label="What these rules are for">${nsel?`<option value="sel" selected>${nsel} selected step${nsel===1?'':'s'}</option>`:''}<option value="all"${cur==='all'?' selected':''}>All steps${hasFx(p.acond)?' •':''}</option>${vc?vcChops(p).map((x,j)=>`<option value="c:${j}"${cur==='c:'+j?' selected':''}>Chop ${vcKeyName(j)}${hasFx((p.ccond||[])[j])?' •':''}</option>`).join(''):''}</select>`;
   const steps=device('steps',`<b class="trfxlabel" title="the steps selected in the roll, else ${vc?'the selected chop (every hit of it), else ':''}every lit step · scroll over a lit step: its chance">${pick}${old}</b>${rk?num('skvw','Chance')+plays:''}${effect}`,at.length>0||at.chop!=null);   // (a slicer's and a chopper's: every rule a row)
   const move=device('move',`<b class="trfxlabel">Movement <button type="button" class="tbtn trdie" data-skvdie="${id}" aria-label="New draw" title="a new draw of every pass: chances, plays, effects, vary, drift and the melody's notes (what is placed stays)">${TR.DIE}</button></b>${num('skvary','Change chops')}${num('skdrift','Density drift')}${num('skfill','Fill')}`,!!(skTrack(p).vary||skTrack(p).drift||skTrack(p).fill));
-  return `<div class="trfxrail skvrail">${steps}${move}</div>`}
+  return `<div class="trfxrail skvrail">${steps}${move}${!rk&&osFeelHTML?osFeelHTML(id,p):''}</div>`}
  // the docks' numbers (TR.num), each edit kept as one (skSetCond, skSetTrackVar, mdEdited: saved, ↶ ↷, drawn)
  TR.P.skvw={min:0,max:100,step:5,def:100,unit:'pct',after:'skip',tip:'how often these steps play their own sound; when one does not, another layer that sounds there plays instead (never silence)',get:(p,id)=>{const c=skScopeCond(id).c;return Math.round((c.w===undefined?1:c.w)*100)},put:(p,id,v)=>skSetCond(id,skScope(id),{w:v>=100?null:v/100})};
  // each effect's row in the card: its chance (skvc_<row>, 0: off), its loops (Loop skva_ of skvb_: 1 of 1 every loop), a

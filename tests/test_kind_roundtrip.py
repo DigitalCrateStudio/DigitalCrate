@@ -155,14 +155,14 @@ def melody(n):
     return "[" + ",".join("{n:%d,g:0.5}" % (i % 5) if i % 4 == 0 else ("{n:7,w:0.5,alts:[{n:9}]}" if i % 8 == 2 else "null")
                           for i in range(n)) + "]"
 
-SLICER = MIX + """;(p)=>{const cyc=16;Object.assign(p,{run:[2,4],density:0.6,fill:4,vary:30,drift:10,pseed:5,plen:2,formant:'move',accAmt:70,
+SLICER = MIX + """;(p)=>{const cyc=16;Object.assign(p,{run:[2,4],density:0.6,fill:4,vary:30,drift:10,pseed:5,plen:2,formant:'move',accAmt:70,shotSwing:.18,shotTime:.3,shotDynamics:.6,feelSeed:34,
   acc:Array.from({length:cyc},(_,s)=>s%4?0:1),seq:Array.from({length:cyc},(_,s)=>s%3===2?-1:s%p.loops.length),
   cond:Object.assign(new Array(cyc).fill(null),{0:{w:0.5},4:{ab:[1,2],fx:'stutter',fxn:3},8:{fx:'reverse',fw:0.5}}),
   acond:{fx:[{fx:'repeat',fw:0.4,ab:[1,3]}]},pitch:""" + melody(32) + """});
   p.loops.forEach((l,i)=>{l.semis=i-1;if(i===0)l.order=Array.from({length:cyc},(_,s)=>cyc-1-s)})}"""
 
 CHOPPER = MIX + """;(p)=>{const C=p.chops.length,cyc=(p.n||1)*(p.res||16);Object.assign(p,{trans:3,tune:{amt:0.6,spd:40},formant:'keep',
-  vnew:'1/16',accAmt:65,acond:{fx:[{fx:'reverse',fw:0.6,ab:[1,2]}]},acc:Array.from({length:cyc},(_,s)=>s%4?0:1),handChops:true,clean:false,
+  vnew:'1/16',accAmt:65,shotSwing:.25,shotTime:.5,shotDynamics:.7,feelSeed:22,acond:{fx:[{fx:'reverse',fw:0.6,ab:[1,2]}]},acc:Array.from({length:cyc},(_,s)=>s%4?0:1),handChops:true,clean:false,
   coff:Array.from({length:C},(_,j)=>j%3-1),ccond:Array.from({length:C},(_,j)=>j===1?{fx:'reverse',fw:0.5}:null),
   nst:Array.from({length:cyc},(_,s)=>p.seq[s]>=0&&s%2===0?1:0),fill:2,vary:-20,drift:15,pseed:4,
   wauto:Array.from({length:cyc},(_,s)=>s%8===0?2:null),pitch:""" + melody(16) + """})}"""
@@ -596,9 +596,9 @@ DEFAULTS = {
                  "density", "run", "accAmt", "shotSwing", "shotTime", "shotDynamics", "feelSeed"],
     "pad": ["db", "eq", "eq8", "fxOrder", "rvb", "tenv", "fin", "fout"],
     "drum_rack": ["db", "eq", "eq8", "fxOrder", "rvb", "tenv", "swing", "human", "seed", "tall", "wide", "fill", "vary", "drift", "run", "density"],
-    "step_slicer": ["db", "eq", "eq8", "fxOrder", "rvb", "tenv", "acond", "fill", "vary", "drift", "accAmt", "run", "density"],   # (not formant: saved only with a melody)
+    "step_slicer": ["db", "eq", "eq8", "fxOrder", "rvb", "tenv", "acond", "fill", "vary", "drift", "accAmt", "run", "density", "shotSwing", "shotTime", "shotDynamics", "feelSeed"],   # (not formant: saved only with a melody)
     "vocal_chopper": ["db", "eq", "eq8", "fxOrder", "rvb", "tenv", "trans", "tune", "formant", "vnew", "clean", "acond", "fill", "vary",
-                      "drift", "accAmt", "vbars"],
+                      "drift", "accAmt", "vbars", "shotSwing", "shotTime", "shotDynamics", "feelSeed"],
 }
 
 

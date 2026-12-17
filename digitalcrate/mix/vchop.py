@@ -18,6 +18,7 @@ import numpy as np
 
 from .. import config as C
 from . import core
+from .kinds import feel_offset_gain, shot_feel
 from . import loops as LP
 from .loops import _amt, _feel_arr, feel_fields   # (the feel's fields: loops reads them too)
 from .core import _cache_output
@@ -839,16 +840,29 @@ def chop_plan(p, bpm, groove=None, key=None, passes=None, pass_offset=0):
             hits.append(dict(k=k, s0=s0, L=L, j=j, fx=f, A=int(_js_round(a * M)), B=int(_js_round(b * M)), sung=sung[j],
                              note=note, note0=note0, bend=bend, vel=vel, gsteps=len(bend) if glided else 0))
     profile = LP._groove_arg(p.get("hitGroove"))
-    if profile:
-        # Resolve both note edges in beats once for audio and editable MIDI.
-        def beat(s):
-            return s * 4 / res + groove_shift(profile, s * 16 / res, .25)
+    feel = shot_feel(p)
+    timed = bool(profile or feel.get("shotSwing") or feel.get("shotTime"))
+    if timed or feel:
+        # Resolve each boundary on its own grid step. The last edge shares
+        # the next pass's first offset, even across a held note.
+        beat_seconds = 60 / float(bpm)
+        step_seconds = 4 * beat_seconds / res
+
+        def boundary(s):
+            master = groove_shift(profile, s * 16 / res, .25)
+            if not feel:
+                return s * 4 / res + master, 1.
+            offset, gain = feel_offset_gain(feel, s % cyc, step_seconds, master * beat_seconds)
+            return s * 4 / res + offset / beat_seconds, gain
 
         for h in hits:
-            h["startBeat"] = beat(h["s0"])
-            h["endBeat"] = beat(h["s0"] + h["L"])
+            start, gain = boundary(h["s0"])
+            h["vel"] *= gain
+            if timed:
+                h["startBeat"] = start
+                h["endBeat"] = boundary(h["s0"] + h["L"])[0]
     N = int(round(n * 4 * 60.0 / float(bpm) * C.SR))
-    return dict(profile=profile, meta=meta, mat=mat, chops=chops, sung=sung, cyc=cyc, N=N, P=P, n=n, res=res, mode=mode, f0=f0, hop=hop, hits=hits,
+    return dict(profile=profile, timed=timed, meta=meta, mat=mat, chops=chops, sung=sung, cyc=cyc, N=N, P=P, n=n, res=res, mode=mode, f0=f0, hop=hop, hits=hits,
                 glide=spd / 1000)
 
 
@@ -867,7 +881,7 @@ def vchop_loop(p, bpm, out, groove=None, key=None, passes=None, pass_offset=0):
     cache, hits = {}, []
     for h in pl["hits"]:
         z = chop_audio(cache, pl["mat"], pl["f0"], pl["hop"], h["A"], h["B"], h["note"], pl["mode"])
-        if pl["profile"]:
+        if pl["timed"]:
             a0 = int(_js_round(h["startBeat"] * N / (4 * pl["n"])))
             D = int(_js_round(h["endBeat"] * N / (4 * pl["n"]))) - a0
         else:
@@ -876,7 +890,7 @@ def vchop_loop(p, bpm, out, groove=None, key=None, passes=None, pass_offset=0):
         hits.append(chop_hit(z, D, h["fx"], h.get("vel", 100), h.get("bend"), D / h["gsteps"] if h.get("gsteps") else N / cyc,   # (a glide's steps: evenly over the hit)
                              pl.get("glide", 0), at=(h["k"] * N + a0) % (N * P)))
     # An early first hit begins at the end of the preceding cycle.
-    write_loop(out, mix_hits(hits, N * P, ONCE if pl["profile"] else CUT), "FLOAT")
+    write_loop(out, mix_hits(hits, N * P, ONCE if pl["timed"] else CUT), "FLOAT")
     return pl["n"] * 4 * P
 
 

@@ -101,6 +101,24 @@ def shot_feel(p):
     return out
 
 
+def feel_offset_gain(p, local_step, step_seconds, master_offset=0):
+    """Timing in seconds and gain for a local step. Each pass uses the same two seeded draws."""
+    feel = shot_feel(p)
+    seed = feel.get("feelSeed", 1)
+    swing, timing = feel.get("shotSwing", 0), feel.get("shotTime", 0)
+    offset = master_offset
+    if swing or timing:
+        if local_step % 2:
+            offset += swing * step_seconds
+        if timing:
+            offset += (2 * _shot_draw(seed, local_step, 0) - 1) * .012 * timing
+        offset = max(-.45 * step_seconds, min(.45 * step_seconds, offset))
+    gain = 1.
+    if "shotDynamics" in feel:
+        gain += (2 * _shot_draw(seed, local_step, 1) - 1) * .15 * feel["shotDynamics"]
+    return offset, gain
+
+
 def shot_plays(p, step, pass_index):
     """Test a lit step against track and step rules on the same zero-based absolute pattern pass."""
     a, b = _shot_track(p)

@@ -27,7 +27,7 @@ import numpy as np
 
 from .. import config as C
 from . import slicetune
-from .kinds import CHOPPER, slicer_kind
+from .kinds import CHOPPER, feel_offset_gain, shot_feel, slicer_kind
 
 STUTTER_N = 4
 NOTE_VEL = 100
@@ -102,7 +102,7 @@ def empty_map(y, steps, frm):
     return skip_empty(y, frm, steps)
 
 
-def plan(p, ok=None):
+def plan(p, ok=None, *, bpm=120):
     """The slicer's clip as a plan: {steps, res, P, beats, hits: [{t (beat), len (beats), layer, chop, step, kind, prob}]},
     for the passes' P. kind: "" the chop, "rev" its reversed pad, "stut" its stutter's pad (a repeat is the chop again,
     on a pad of its own so it never doubles the plain note). A rest, a layer with no loop, a chop taken out (-1) and a
@@ -166,24 +166,36 @@ def plan(p, ok=None):
                           if q != i and _sounds(loops[q]) and chop_at(q, s) >= 0 and ok(q, s)), None)
                 if q is not None:
                     hits.append(dict(t=t0, len=sb * 0.98, layer=q, chop=chop_at(q, s), step=s, kind="", prob=1 - w))
-    hits = _felt(p, hits, seq, steps, sb)
+    hits = _felt(p, hits, seq, steps, sb, bpm, P)
     return dict(steps=steps, res=res, P=P, beats=P * n * 4.0, hits=hits)
 
 
-def _felt(p, hits, seq, steps, sb):
-    """The slicer's feel (Generate's accent a step: loops._skip_feel, slicetune.skip_feel_runs on its line) on its notes,
-    as the mixer plays it: each note at its run's velocity (NOTE_VEL, more or less with the accent). A slicer without the
-    feel keeps its notes as they were."""
+def _felt(p, hits, seq, steps, sb, bpm, passes):
+    """Fit subdivisions between shifted grid edges. Strength belongs to the whole run."""
     from .loops import _skip_feel
     F = _skip_feel(p, steps)
-    if not F:
+    local = shot_feel(p)
+    if not F and not local:
         return hits
+    rate = bpm / 60
+    edges = [feel_offset_gain(local, s, sb / rate) for s in range(steps)]
     line = [j if isinstance(j, int) and not isinstance(j, bool) else -1 for j in (list(seq[:steps]) + [-1] * steps)[:steps]]
     at = {}
-    for s0, L, j, vel in slicetune.skip_feel_runs(line, F):
-        for s in range(s0, s0 + L):
-            at[s] = vel
-    return [dict(h, vel=max(1, min(127, int(round(NOTE_VEL * at[h["step"]]))))) if h["step"] in at else h for h in hits]
+    if F or local.get("shotDynamics"):
+        for s0, length, _, vel in slicetune.skip_feel_runs(line, F or dict(acc=[0] * steps, accAmt=0)):
+            for s in range(s0, s0 + length):
+                at[s] = vel * edges[s0][1]
+    for h in hits:
+        s = h["step"]
+        if s in at or local.get("shotDynamics"):
+            h["vel"] = max(1, min(127, round(NOTE_VEL * at.get(s, edges[s][1]))))
+        if local.get("shotSwing") or local.get("shotTime"):
+            start = edges[s][0] * rate
+            end = edges[(s + 1) % steps][0] * rate
+            fraction = h["t"] / sb - np.floor(h["t"] / sb + 1e-9)
+            h["t"] = (h["t"] + start + fraction * (end - start)) % (passes * steps * sb)
+            h["len"] *= 1 + (end - start) / sb
+    return hits
 
 
 def _layer_audio(p, i, bpm, groove=None, key=None):
@@ -247,7 +259,7 @@ def _slug(s):
     return hashlib.sha1(str(s).encode()).hexdigest()[:8]
 
 
-def _fixed_plan(p, empty, passes, pass_offset):
+def _fixed_plan(p, empty, passes, pass_offset, *, bpm=120):
     """Use the audio renderer’s seeded decisions and local note times for this pass range."""
     from . import loops as L
     n, res, layers, seq, _ = L._skip_shape(p)
@@ -278,7 +290,7 @@ def _fixed_plan(p, empty, passes, pass_offset):
             for j in range(repeat):
                 notes.append(dict(t=(k * steps + step + j / repeat) * sb, len=sb / repeat * (.9 if stutter else .98),
                                   layer=i, chop=chop, step=step, kind=kind, prob=1., decay=.8 ** j))
-        for h in _felt(p, notes, r["seq"], steps, sb):
+        for h in _felt(p, notes, r["seq"], steps, sb, bpm, count):
             h["vel"] = max(1, round(h.get("vel", NOTE_VEL) * h.pop("decay")))
             hits.append(h)
     return dict(steps=steps, res=res, P=count, beats=count * n * 4., hits=hits)
@@ -326,7 +338,7 @@ def build(p, bpm, parts, reg, dest, groove=None, key=None, label="", *, passes=N
         c = s if audio[q][2] else (o[s] if o else s)
         return c >= 0 and not empty[q][c]
 
-    pl = _fixed_plan(p, empty, passes, pass_offset) if fixed else plan(p, ok)
+    pl = _fixed_plan(p, empty, passes, pass_offset, bpm=bpm) if fixed else plan(p, ok, bpm=bpm)
     notes = []
     for h in pl["hits"]:
         i, kind = h["layer"], h["kind"]

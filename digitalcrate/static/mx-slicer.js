@@ -29,7 +29,7 @@
  async function skdWait(){if(!skdMap.p)skdLoad();await skdMap.p}
  function skdFor(stem){const d=skdMap()[stem];return d?JSON.parse(JSON.stringify(d)):null}
  function skdCapture(p){const o={};['eq','dly','dt','fb','eqOn','dlyOn','rev','revOn','harm','speed','tune'].forEach(k=>{if(p[k]!==undefined)o[k]=p[k]});
-  const v={};['vary','drift','fill','formant'].forEach(k=>{if(p[k]!==undefined&&p[k]!==0&&p[k]!==null)v[k]=p[k]});
+  const v=BLEND.shotFeel(p);['vary','drift','fill','formant'].forEach(k=>{if(p[k]!==undefined&&p[k]!==0&&p[k]!==null)v[k]=p[k]});
   return JSON.parse(JSON.stringify({count:p.loops.length,n:p.n||1,res:p.res||16,run:skRun(p.run),density:skDens(p.density),db:p.db,fx:{...o,...BLEND.fxFields(p)},var:v}))}
  function skdUntouched(p){return isSk(p)&&!!p._skd0&&JSON.stringify(skdCapture(p))===p._skd0}
  async function skdSave(id){const p=MX.slots[id];if(!isSk(p))return;const stem=skFrom(p.from);
@@ -63,10 +63,10 @@
  function skTrack(p){const T=window.SLICETUNE;return T?T.trackOf(p):{fill:[2,4,8].includes(+p.fill)?+p.fill:0,vary:Math.max(-100,Math.min(100,Math.round(+p.vary)||0)),drift:Math.max(0,Math.min(50,Math.round(+p.drift)||0)),seed:Math.max(1,Math.round(+p.pseed)||1)}}
  function skVarOut(p){if(isRk(p)){const t=skTrack(p);return {fill:t.fill||undefined,vary:t.vary||undefined,drift:t.drift||undefined,pseed:t.seed>1?t.seed:undefined}}   // (a rack's: its steps' conditions are its pads')
   if(!isSk(p))return {};const t=skTrack(p),pl=SK_PLENS.includes(+p.plen)&&+p.plen!==(p.n||1)?+p.plen:undefined;
-  return {cond:skCond(p),acond:p.acond&&window.SLICETUNE?SLICETUNE.cleanCond(p.acond)||undefined:p.acond||undefined,fill:t.fill||undefined,vary:t.vary||undefined,drift:t.drift||undefined,pseed:t.seed>1?t.seed:undefined,plen:pl,...(skIsVC(p)?vcOut(p):skFeelOut(p))}}  // (a chopper's own: vcOut; a slicer's feel: skFeelOut)
+  return {...BLEND.shotFeel(p),cond:skCond(p),acond:p.acond&&window.SLICETUNE?SLICETUNE.cleanCond(p.acond)||undefined:p.acond||undefined,fill:t.fill||undefined,vary:t.vary||undefined,drift:t.drift||undefined,pseed:t.seed>1?t.seed:undefined,plen:pl,...(skIsVC(p)?vcOut(p):skFeelOut(p))}}  // (a chopper's own: vcOut; a slicer's feel: skFeelOut)
  // the same as a signature's part (BL.skipSig; mix/strip.py _skip_vsig): null when the slicer has none. dirty: for
  // the mix's dirty check, without what is worked out from the material (TK's D fields: a chopper's ctgt)
- function skVarSig(p,dirty){const v=skVarOut(p);if(dirty)tkF(kindOf(p),'D').forEach(k=>delete v[k]);const vc=skIsVC(p)?[v.chops||null,v.wauto||null,v.autotune===false?0:1,v.acc||null,v.accAmt??50,v.ctgt||null,v.formant||0,v.trans||0,v.tune||null,v.coff||null,...(v.handChops?[1]:[]),...(v.nst?[['nst',v.nst]]:[]),...(v.clean===false?[['clean',0]]:[]),...(v.ccond?[['ccond',v.ccond]]:[])]:null,fe=!vc&&(v.acc||v.accAmt!=null)?['feel',v.acc||null,v.accAmt??50]:null;return v.cond||v.acond||v.fill||v.vary||v.drift||v.plen||vc||fe?[v.cond||null,v.fill||0,v.vary||0,v.drift||0,v.pseed||1,v.plen||0,...(vc?[vc]:[]),...(fe?[fe]:[]),...(v.acond?[['acond',v.acond]]:[])]:null}
+ function skVarSig(p,dirty){const v=skVarOut(p),local=BLEND.shotFeel(p),hasLocal=Object.keys(local).length;if(dirty)tkF(kindOf(p),'D').forEach(k=>delete v[k]);const vc=skIsVC(p)?[v.chops||null,v.wauto||null,v.autotune===false?0:1,v.acc||null,v.accAmt??50,v.ctgt||null,v.formant||0,v.trans||0,v.tune||null,v.coff||null,...(v.handChops?[1]:[]),...(v.nst?[['nst',v.nst]]:[]),...(v.clean===false?[['clean',0]]:[]),...(v.ccond?[['ccond',v.ccond]]:[])]:null,fe=!vc&&(v.acc||v.accAmt!=null)?['feel',v.acc||null,v.accAmt??50]:null;return v.cond||v.acond||v.fill||v.vary||v.drift||v.plen||vc||fe||hasLocal?[v.cond||null,v.fill||0,v.vary||0,v.drift||0,v.pseed||1,v.plen||0,...(vc?[vc]:[]),...(fe?[fe]:[]),...(hasLocal?[['local',local]]:[]),...(v.acond?[['acond',v.acond]]:[])]:null}
  function skMelody(p,key){const t=skPitch(p);return t?{pitch:t,pseed:p.pseed>1?p.pseed:undefined,formant:p.formant==='move'?'move':undefined,...(key&&skFrom(p.from)==='vocals'?{key:skKey()}:{})}:{}}
  function skKey(){return MX.key||(MX.info&&MX.info.key)||''}
  // the chops: each layer's loop re-cut in another order. l.order[s] is the chop (the loop's own step) that plays at step s
@@ -346,12 +346,26 @@
  // whose audio or the clock changed, is dropped; a new one joins
  function skipTick(now){MX.order.forEach(id=>{const p=MX.slots[id];if(role(id)!=='skip'||!isSk(p)||!(p.seq||[]).length)return;if(skIsVC(p)){vcTick(id,p,now);return}
    if(!p._c){chain(id);apply(id)}const res=p.res||16,sl=barLenM()/res,cyc=p.seq.length,X=0.004,XI=skXin(skFrom(p.from)),S=p._sk||(p._sk=[]),VV=skVarNow(p),per=skPerPass(p,VV);
+   // Move gates and accents together. The layer's source clock never moves.
+   const timing=p.shotSwing>0||p.shotTime>0,dynamics=p.shotDynamics>0,FE=skFeelOn(p)?skFeelOut(p):null;
+   const edge=k=>MX.t0+k*sl+(timing?voices.feel(p,k%cyc,sl).offset:0);
+   function runGain(k){
+    const s=k%cyc,f=FE&&skFeelAt(p,VV,Math.floor(k/cyc),s,FE);
+    return (f?f[3]:1)*(dynamics?voices.feel(p,s,sl).gain:1);
+   }
    for(let i=S.length-1;i>=0;i--){const e=S[i];if(!p.loops.includes(e.l)||e.buf!==skBuf(p,e.l)||e.sl!==sl||e.t0!==MX.t0||!!e.passes!==per){skVoiceStop(e);S.splice(i,1)}}
    p.loops.forEach((l,i)=>{if(!l._buf||S.some(e=>e.l===l))return;const B=skBuf(p,l),when=Math.max(now+0.03,MX.t0),g=AC.createGain();
-    const norm=AC.createGain(),fg=AC.createGain();norm.gain.value=l._gain||1;g.connect(fg);fg.connect(norm);norm.connect(p._c.in);const k=Math.floor((when-MX.t0)/sl+1e-6),v=k>=0&&skLayerAt(p,VV,k,cyc)===i?1:0;   // (fg: the feel's accent, 1 without it)
-    g.gain.setValueAtTime(v,when);if(per){S.push({l,g,fg,buf:B,v,k,t:when,sl,t0:MX.t0,passes:new Map()});return}   // (its passes: below)
+    const norm=AC.createGain(),fg=AC.createGain();norm.gain.value=l._gain||1;g.connect(fg);fg.connect(norm);norm.connect(p._c.in);
+    let k=Math.floor((when-MX.t0)/sl+1e-6);
+    if(timing){if(edge(k)>when)k--;else if(edge(k+1)<=when)k++}
+    const v=k>=0&&skLayerAt(p,VV,k,cyc)===i?1:0;
+    if(v&&(timing||dynamics)&&(FE||dynamics)){
+     let first=k;while(first%cyc&&skLayerAt(p,VV,first-1,cyc)===i)first--;
+     fg.gain.setValueAtTime(runGain(first),when);
+    }
+    g.gain.setValueAtTime(v,when);if(per){S.push({l,g,fg,fgOn:dynamics||!!FE,buf:B,v,k,t:when,sl,t0:MX.t0,passes:new Map()});return}   // (its passes: below)
     const src=voices.layer(AC,g,B,when,MX.t0);if(!src)return;
-    S.push({l,src,g,fg,buf:B,v,k,t:when,sl,t0:MX.t0})});
+    S.push({l,src,g,fg,fgOn:dynamics||!!FE,buf:B,v,k,t:when,sl,t0:MX.t0})});
    // a sung layer (the slicer has a melody): each pass of its cycle its own source, started on the pass's line (or where the voice joins) and
    // stopped on the next, playing that pass's bake when it is back and the layer as it is when not; bakes asked 2 passes ahead
    S.forEach(e=>{if(!e.passes)return;const d=e.buf.duration,j=p.loops.indexOf(e.l),k0=Math.floor((Math.max(e.t,now)-MX.t0)/d),k1=Math.floor((now+0.25-MX.t0)/d);
@@ -360,15 +374,14 @@
      e.passes.set(k,{src,tuned:!!pb&&pb.tuned,end:pe});SKT.log.push({id,j,pass:k,tuned:!!pb&&pb.tuned,cut:!!pb&&!pb.tuned,at:st});if(SKT.log.length>400)SKT.log.shift()}
     for(let k=k0;k<=k0+2;k++)skPassBuf(p,VV,e.l,j,k);   // (made 2 passes ahead)
     e.passes.forEach((x,k)=>{if(x.end<now-0.1)e.passes.delete(k)})});
-   const K=Math.ceil((now+0.25-MX.t0)/sl),FE=skFeelOn(p)?skFeelOut(p):null;   // (the feel: each run at its accent's level, as long as its note)
-   // the feel (Generate's: SLICETUNE.feelRuns on each pass's line): where a layer's run starts, its accent's level over the
-   // run, which sounds as long as it is (the note's length); the server's render does the same
-   S.forEach(e=>{const i=p.loops.indexOf(e.l);if(!FE&&e.fgOn){e.fg.gain.cancelScheduledValues(0);e.fg.gain.setValueAtTime(1,Math.max(e.t,now));e.fgOn=false}
-    for(let k=e.k+1;k<=K;k++){if(k<0)continue;const want=skLayerAt(p,VV,k,cyc)===i?1:0,s=((k%cyc)+cyc)%cyc;
-     if(FE&&want&&(s===0||skLayerAt(p,VV,k-1,cyc)!==i)){let L=1;while(s+L<cyc&&skLayerAt(p,VV,k+L,cyc)===i)L++;const P=Math.floor(k/cyc),f=skFeelAt(p,VV,P,s,FE),t=Math.max(e.t,MX.t0+k*sl);
-      if(f){e.fg.gain.setValueAtTime(f[3],t);e.fgOn=true;
-       SKT.flog.push({id,j:i,k,s,L,vel:f[3]});if(SKT.flog.length>400)SKT.flog.shift()}}
-     if(want===e.v)continue;const t=MX.t0+k*sl;
+   const K=Math.ceil((now+0.25-MX.t0)/sl);
+   S.forEach(e=>{const i=p.loops.indexOf(e.l);if(!FE&&!dynamics&&e.fgOn){e.fg.gain.cancelScheduledValues(0);e.fg.gain.setValueAtTime(1,Math.max(e.t,now));e.fgOn=false}
+    for(let k=e.k+1;k<=K;k++){if(k<0)continue;const want=skLayerAt(p,VV,k,cyc)===i?1:0,s=k%cyc;
+     if((FE||dynamics)&&want&&(s===0||skLayerAt(p,VV,k-1,cyc)!==i)){
+      const vel=runGain(k);e.fg.gain.setValueAtTime(vel,Math.max(e.t,edge(k)));e.fgOn=true;
+      let L=1;while(s+L<cyc&&skLayerAt(p,VV,k+L,cyc)===i)L++;
+      SKT.flog.push({id,j:i,k,s,L,vel});if(SKT.flog.length>400)SKT.flog.shift()}
+     if(want===e.v)continue;const t=edge(k);
      if(want){const t0=Math.max(e.t,t);e.g.gain.setValueAtTime(0,t0);e.g.gain.linearRampToValueAtTime(1,t0+XI)}else{const t0=Math.max(e.t,t-X);e.g.gain.setValueAtTime(1,t0);e.g.gain.linearRampToValueAtTime(0,Math.max(t0+0.0005,t))}e.v=want}e.k=Math.max(e.k,K)});
    if(MX.mdRec&&MX.mdRec.id===id)mdRecTick(id,p,now,sl)})}
  const skVoiceStop=(e,t=AC.currentTime)=>{try{e.g.gain.cancelScheduledValues(t);e.g.gain.setTargetAtTime(0,t,0.006);if(e.src)e.src.stop(t+0.05)}catch(x){}

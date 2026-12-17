@@ -104,3 +104,19 @@ def test_fixed_rack_clips_use_selected_passes_and_explicit_timing(tmp_path, monk
     pad["sample"] = "missing.wav"
     with pytest.raises(ValueError, match="rack pad 1"):
         stems.export("Fixed", 100, "C", [sec], **opts)
+
+
+@pytest.mark.parametrize("fixed", [False, True])
+def test_local_feel_on_slicer_midi_runs_and_stutters(fixed):
+    from digitalcrate.mix.kinds import feel_offset_gain
+    p = _slicer(seq=[-1, 0, 0, 1] + [-1] * 12, fill=0, shotSwing=.25, shotTime=.8,
+                shotDynamics=1, feelSeed=42, cond={3: dict(fx="stutter", fxn=3, fw=1)})
+    empty = {i: [False] * 16 for i in range(2)}
+    out = slicer_live._fixed_plan(p, empty, 1, 0, bpm=96) if fixed else slicer_live.plan(p, bpm=96)
+    hits = out["hits"]
+    def beat(s):
+        return s / 4 + feel_offset_gain(p, s, 60 / 96 / 4)[0] * 96 / 60
+    assert [h["t"] for h in hits[:2]] == pytest.approx([beat(1), beat(2)])
+    assert [h["vel"] for h in hits[:2]] == [round(100 * feel_offset_gain(p, 1, 60 / 96 / 4)[1])] * 2
+    assert [h["t"] for h in hits[2:]] == pytest.approx(np.linspace(beat(3), beat(4), 3, endpoint=False))
+    assert [h["len"] for h in hits[2:]] == pytest.approx([.3 * (beat(4) - beat(3))] * 3)

@@ -9,6 +9,26 @@
   const pos=k*16/res,i=Math.floor(pos),a=g[i%16];
   return (a+(pos-i)*(g[(i+1)%16]-a))*step*res/16;
  }
+ // Stateless so hold lookahead, preview and playback agree even after a jump.
+ function draw(seed,pass,s){
+  if(!Number.isInteger(seed)||seed<1||seed>0x7fffffff)seed=1;
+  let x=seed^Math.imul(pass%8+1,0x9e3779b9)^Math.imul(s+1,0x85ebca6b);
+  x=Math.imul(x^(x>>>16),0x85ebca6b);
+  x=Math.imul(x^(x>>>13),0xc2b2ae35);
+  return ((x^(x>>>16))>>>0)/4294967296;
+ }
+ // Each local step repeats the same timing and dynamics across passes.
+ function feel(p,s,step,master=0){
+  const amount=(v,max=1)=>Number.isFinite(v)?Math.min(max,Math.max(0,v)):0;
+  const swing=amount(p.shotSwing,.4),time=amount(p.shotTime),dynamics=amount(p.shotDynamics);
+  let offset=master;
+  if(swing||time){
+   offset+=(s%2?swing*step:0)+(2*draw(p.feelSeed,0,s)-1)*.012*time;
+   offset=Math.max(-.45*step,Math.min(.45*step,offset));
+  }
+  const gain=dynamics?1+(2*draw(p.feelSeed,1,s)-1)*.15*dynamics:1;
+  return {offset,gain};
+ }
  function connectSource(ctx,destination,buffer){
   const source=ctx.createBufferSource();
   source.buffer=buffer;
@@ -93,5 +113,5 @@
   live?.add(voice);
   return voice;
  }
- return {start,layer,grooveShift};
+ return {start,layer,grooveShift,draw,feel};
 };

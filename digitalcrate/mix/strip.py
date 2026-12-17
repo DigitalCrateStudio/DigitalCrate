@@ -75,12 +75,13 @@ def _skip_sig(p):
              for x in (y or {} for y in p["loops"])]
     mel = [["pitch", p.get("pitch"), _or(p.get("pseed"), 1), _or(p.get("formant"), "keep")]] if p.get("pitch") else []   # (a drawn melody: other audio)
     v = _skip_vsig(p)
+    local = shot_feel(p)
     vc = []
     if slicer_kind(p) == CHOPPER:   # (a Vocal Chopper: its chops, wheel and Tune are other audio)
         from .vchop import chopper_fields
         vc = [["vchop", chopper_fields(p)]] + ([["clean", False]] if p.get("clean") is False else [])   # (its songs as they are, not cleaned: other audio)
     return json.dumps([_or(p.get("from"), "drums"), loops, _or(p.get("seq"), []), _or(p.get("res"), 16), _or(p.get("n"), 1)] + mel
-                      + ([["vary", v]] if v else []) + vc, sort_keys=True)
+                      + ([["vary", v]] if v else []) + vc + ([["local", local]] if local else []), sort_keys=True)
 
 
 def _skip_vsig(p):
