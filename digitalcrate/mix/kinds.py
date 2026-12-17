@@ -98,6 +98,7 @@ RACK_KEYS = ("n", "every", "swing", "human", "seed", "pads")
 RACK_VARS = ("fill", "vary", "drift", "pseed")   # (the Variations: in a render's key only when set, so a rack without them hashes as before)
 RACK_PAD_MORE = ("label", "flam", "tune", "start", "end", "decay", "choke", "takes", "pins", "order", "seed", "cond")   # (a pad's settings past the first ones: BL.rackMore)
 SHOT_KEYS = ("sample", "steps", "every", "n", "trim", "warp", "fin", "fout", "off", "ct", "back", "hold", "gate", "pr")
+SHOT_VARS = ("vel",)   # (a step's strength, {step: 0..1}: in a render's key only when set, so a one-shot without it hashes as before)
 SKIP_KEYS = ("from", "loops", "seq", "res", "n")
 SKIP_LAYER_KEYS = ("track", "bar0", "n", "k", "semis", "order")   # (a slicer layer's, as the render keeps it; "bounce" only when set)
 
@@ -111,8 +112,8 @@ KINDS = {
     STEM: dict(plays=("stem", "track", "bar0", "n", "k", "legacyLoop", "cond", "off", "ct", "cut", "xf", "pr", "fadein",
                       "fadeout", "back", "tenv", "tune"), settings=MIX_SETTINGS),
     BOUNCE: dict(plays=("bounce", "ct"), settings=MIX_SETTINGS),   # (loops.bounce_render: the file, your cents)
-    SHOT: dict(plays=SHOT_KEYS, settings=MIX_SETTINGS),
-    PAD: dict(plays=SHOT_KEYS, settings=MIX_SETTINGS),
+    SHOT: dict(plays=SHOT_KEYS + SHOT_VARS, settings=MIX_SETTINGS),
+    PAD: dict(plays=SHOT_KEYS + SHOT_VARS, settings=MIX_SETTINGS),
     RACK: dict(plays=RACK_KEYS + RACK_VARS, pad=RACK_PAD_MORE, settings=MIX_SETTINGS),
     SLICER: dict(plays=SKIP_KEYS, layer=SKIP_LAYER_KEYS, settings=MIX_SETTINGS),
     CHOPPER: dict(plays=SKIP_KEYS, layer=SKIP_LAYER_KEYS, settings=MIX_SETTINGS),

@@ -2664,6 +2664,9 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
   // a one-shot, vocal one-shot or pad track (a library sample on a step pattern, no song part): it plays when it has steps
   BL.isShot = p => !!p && p.track == null && !Array.isArray(p.pads) && !!p.sample;
   BL.shotPlays = p => BL.isShot(p) && (p.steps || []).length > 0;
+  // a one-shot's strengths ({step: 0..1}, the rack's vel: only lit steps under 1), undefined when none (so a one-shot
+  // without them renders, signs and is sent as before)
+  BL.shotVel = p => { const on = new Set(p.steps || []), o = {}; Object.entries(p.vel || {}).forEach(([k, v]) => { if (on.has(+k) && +v >= 0 && +v < 1) o[k] = +v; }); return Object.keys(o).length ? o : undefined; };
   BL.audible = p => !!p && p.mute !== true && (p.track != null || BL.rackPlays(p) || BL.shotPlays(p) || BL.skipPlays(p));
   // the same audio: volume, EQ, delay and lock do not count. A one-shot track is the same only when all it sets is
   // (its pattern, piece, pitch and pitch areas, and its level and effects too: any of them is a transition)
@@ -2729,7 +2732,7 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
         ...(p.back || p.hold || (p.gate && Object.keys(p.gate).length) ? ['shot', !!p.back, p.gate || {}, !!p.hold] : []),
         ...(p.cut && p.cut.length ? ['cut', p.cut, p.xf || 0] : []), ...(p.pr && p.pr.length ? ['pr', p.pr] : []),
         ...(p.fadein || p.fadeout ? ['fade', p.fadein || 0, p.fadeout || 0] : []), ...(p.alignOff ? ['alignOff'] : []),
-        ...(BL.tenvOn(p) ? ['tenv', BL.tenvOf(p)] : []), ...(p.wob?.on ? ['wob', BL.wobOf(p).len, BL.wobOf(p).amt] : [])] : null;
+        ...(BL.tenvOn(p) ? ['tenv', BL.tenvOf(p)] : []), ...(p.wob?.on ? ['wob', BL.wobOf(p).len, BL.wobOf(p).amt] : []), ...(p.sample && BL.shotVel(p) ? ['vel', BL.shotVel(p)] : [])] : null;
     return raw ? x : JSON.stringify(x);
   };
   // Include the default setting for tracks that have never had their Duck control touched.
@@ -3074,7 +3077,7 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
   const keyFor = info => H.MX.key || (info || {}).key || '';
   // what a one-shot track's loop is rendered from (its level and effects are the chain's)
   const shotSig = (p, key) => JSON.stringify([p.sample, p.steps || [], p.every || 1, p.n || 1, p.trim || null, p.warp || 0, p.fin || 0, p.fout || 0,
-    p.off || 0, p.ct || 0, !!p.back, !!p.hold, p.gate || {}, p.pr || [], key || '']);
+    p.off || 0, p.ct || 0, !!p.back, !!p.hold, p.gate || {}, p.pr || [], key || '', ...(BL.shotVel(p) ? [['vel', BL.shotVel(p)]] : [])]);
   // the mixer's groove profile, as a request carries it and as a short signature (a spliced part keeps its own timing)
   const gProf = p => { const g = H.MX.info && H.MX.info.groove; return g && g.prof && !(p.cut && p.cut.length) ? g.prof : undefined; };
   const gSig = prof => prof ? '|g' + prof.reduce((h, x) => (h * 31 + Math.round(x * 1000)) | 0, 7).toString(36) : '';
@@ -3097,7 +3100,7 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
         const r = BL.isSkip(p) ? await window.CRATE.api('api/stems/skiploop', { bpm: H.MX.bpm, skip: { groove: gProf(p), from: p.from || 'drums', n: p.n || 1, res: p.res || 16, seq: p.seq || [], ...(window.CRATE.skVarOut ? window.CRATE.skVarOut(p) : {}), ...(p.pitch ? { pitch: p.pitch, pseed: p.pseed || 1, formant: p.formant, key: tk || null } : {}), ...(!p.pitch && (p.from === 'vocals' || (p.loops || []).some(l => l.bounce)) ? { key: tk || null } : {}), loops: (p.loops || []).map(l => ({ track: l.track, bar0: l.bar0, n: p.from === 'vocals' ? l.n || p.vbars || 4 : p.n || 1, k: l.k || 1, semis: l.semis || 0, ...(l.order ? { order: l.order } : {}), ...(l.bounce ? { bounce: l.bounce } : {}) })) } })
           : BL.isRack(p) ? await window.CRATE.api('api/stems/rackloop', { bpm: H.MX.bpm, rack: { groove: gProf(p), n: p.n || 1, every: p.every || 1, swing: p.swing || 0, human: p.human || 0, seed: p.seed || 1, pads: p.pads } })
           : BL.isShot(p) ? await window.CRATE.api('api/stems/shotloop', { bpm: H.MX.bpm, key: tk || null, slot: { sample: p.sample, steps: p.steps || [], every: p.every || 1, n: p.n || 1,
-            trim: p.trim || null, warp: p.warp || 0, fin: p.fin || 0, fout: p.fout || 0, off: p.off || 0, ct: p.ct || 0, back: !!p.back, hold: !!p.hold, gate: p.gate || {}, pr: p.pr || [] } })
+            trim: p.trim || null, warp: p.warp || 0, fin: p.fin || 0, fout: p.fout || 0, off: p.off || 0, ct: p.ct || 0, back: !!p.back, hold: !!p.hold, gate: p.gate || {}, pr: p.pr || [], ...(BL.shotVel(p) ? { vel: BL.shotVel(p) } : {}) } })
           : await window.CRATE.api('api/stems/render', TRACKS.bounceRq(p, { track: p.track, stem: p.stem, bar0: p.bar0, n: p.n, k: p.k || 1, bpm: H.MX.bpm, semis: TRACKS.semis(semis, p), legacy: !!p.legacyLoop, cond: p.cond, tune: TRACKS.tuneReq(p, tk), cut: p.cut && p.cut.length ? p.cut : undefined, xf: p.xf || undefined, pr: p.pr && p.pr.length ? p.pr : undefined, groove: gProf(p) }, tk));
         if (r.tune_pending) {   // (this loop plays untuned; once its singing is tracked the cache forgets it, and the next build is tuned)
           const t0 = Date.now(), again = async () => { let x = null; try { x = await window.CRATE.api('api/stems/render', TRACKS.bounceRq(p, { track: p.track, stem: p.stem, bar0: p.bar0, n: p.n, k: p.k || 1, bpm: H.MX.bpm, semis: TRACKS.semis(semis, p), legacy: !!p.legacyLoop, cond: p.cond, tune: TRACKS.tuneReq(p, tk), cut: p.cut && p.cut.length ? p.cut : undefined, xf: p.xf || undefined, pr: p.pr && p.pr.length ? p.pr : undefined, groove: gProf(p) }, tk)); } catch (e) { } if (x && !x.tune_pending) PB.cache.delete(key); else if (Date.now() - t0 < 900000) setTimeout(again, 3000); };
@@ -5801,7 +5804,8 @@ window.MASHUP.main=function(){
    eq8:'SK',fxOrder:'SK',rvb:'SK',wob:'SK',tenv:'SK',hk:'P',imp:'I',align:'D',since:'R',buf:'R',err:'R',rated:'R',score:'R',of:'R',_c:'RK'},   // (hk: harmonics an octave up)
   TK_SONG={artist:'I',title:'I',bars:'I',why:'I',alt:'I'},   // (the song a part was dealt from; alt: which take of it, in a snapshot)
   TK_SHAPE={fadein:'S',fadeout:'S',half:'S',back:'S',alignOff:'S'},   // (a part's Shape: its fades, the fade editor's snap (half), its direction, its alignment on or off)
-  TK_SHOT={...TK_MIX,...TK_SONG,...TK_SHAPE,sample:'P',n:'P',sid:'I',sub:'I',cat:'I',dur:'I',key:'I',fit:'I',semis:'I',wbuf:'R',wbufs:'R',abufs:'R',steps:'C',every:'C',trim:['C',null],pr:'C',warp:['S',0],fin:['S',0],fout:['S',0],hold:'S',gate:'S'},
+  TK_SHOT={...TK_MIX,...TK_SONG,...TK_SHAPE,sample:'P',n:'P',sid:'I',sub:'I',cat:'I',dur:'I',key:'I',fit:'I',semis:'I',wbuf:'R',wbufs:'R',abufs:'R',steps:'C',every:'C',trim:['C',null],pr:'C',warp:['S',0],fin:['S',0],fout:['S',0],hold:'S',gate:'S',
+   vel:'C',density:'S',run:'S',accAmt:'S',rseed:'C'},   // (Generate's: a step's strength, the density, a run, Accent, the last press's seed)
   TK_SLICE={...TK_MIX,...TK_SONG,loops:'P',n:'P',from:'C',seq:'C',res:['S',16],run:'S',density:'S',ck:'I',rseed:'C',pitch:'C',pseed:'C',formant:'S',cond:'C',acond:'S',fill:'S',vary:'S',drift:'S',plen:'C',acc:'C',accAmt:'S',speed:'S',tune:'PS'};
  const TK={
   stem:{...TK_MIX,...TK_SONG,...TK_SHAPE,track:'P',bar0:'P',n:'P',k:['P',1],off:['P',0],ct:['P',0],cut:'P',xf:'P',legacyLoop:['P',false],kit:['P',false],hup:'P',bounce:'P',cond:['P',0],tune:'PS',speed:'S',pr:'C',sub:'I',semis:'I'},   // a song's stem, a loop of it (cond: its Clean level; tune: Tune; pr: pitch areas; semis: its shift to the key)
@@ -5845,7 +5849,9 @@ window.MASHUP.main=function(){
  // settings, a one-shot's sample and steps. h: as the history keeps it (no semis; steps and trim copies of their own)
  const partHead=(id,p)=>({stem:role(id),track:p.track,bar0:p.bar0,n:p.n,k:p.k||1,cut:p.cut&&p.cut.length?p.cut.map(c=>c.slice()):undefined,xf:p.cut&&p.cut.length&&p.xf||undefined,off:p.off||0,ct:p.ct||0}),
   partInst=p=>{const sk=isSk(p),rk=isRk(p);return {pads:rackPads(p),loops:skipLoops(p),from:sk?skFrom(p.from):undefined,seq:sk?(p.seq||[]).slice():undefined,res:sk?p.res||16:undefined,run:sk||rk&&p.run?skRun(p.run):undefined,density:sk||rk&&p.density!=null?skDens(p.density):undefined,ck:sk&&p.ck?1:undefined,rseed:(sk||rk)&&p.rseed||undefined,...(sk?skMelody(p):{}),...(sk||rk?skVarOut(p):{}),swing:rk&&p.swing||undefined,human:rk&&p.human||undefined,seed:rk&&p.seed||undefined,tall:rk&&p.tall||undefined,wide:rk&&p.wide||undefined}},
-  partShot=(p,h)=>({sample:p.sample,sid:p.sid,sub:p.sub,cat:p.cat,dur:p.dur,key:p.key,...(h?{}:{semis:p.semis}),steps:h?(p.steps||[]).slice():p.steps,every:p.every,trim:h?(p.trim?p.trim.slice():null):p.trim||null,warp:p.warp||0,fin:p.fin||0,fout:p.fout||0,back:p.back||undefined,hold:p.hold||undefined,gate:p.gate&&Object.keys(p.gate).length?{...p.gate}:undefined,pr:p.pr&&p.pr.length?p.pr.map(x=>x.slice()):undefined});
+  partShot=(p,h)=>({sample:p.sample,sid:p.sid,sub:p.sub,cat:p.cat,dur:p.dur,key:p.key,...(h?{}:{semis:p.semis}),steps:h?(p.steps||[]).slice():p.steps,every:p.every,trim:h?(p.trim?p.trim.slice():null):p.trim||null,warp:p.warp||0,fin:p.fin||0,fout:p.fout||0,back:p.back||undefined,hold:p.hold||undefined,gate:p.gate&&Object.keys(p.gate).length?{...p.gate}:undefined,pr:p.pr&&p.pr.length?p.pr.map(x=>x.slice()):undefined,...(p.sample?osGenOut(p):{})});
+ // a one-shot's Generate fields as written (each left out when unset, so a one-shot from before them is written as it was)
+ const osGenOut=p=>({vel:BLEND.shotVel(p),density:p.density!=null?skDens(p.density):undefined,run:p.run?skRun(p.run):undefined,rseed:p.rseed||undefined,accAmt:p.accAmt!=null?vcAccAmt(p):undefined});
  // the mixer as save() writes it (fields left unset are undefined, so JSON drops them)
  const mixNow=()=>(renum(),{v:5,num:MX.num,numNext:MX.numNext,sel:MX.snapSel??undefined,loose:MX.loose||undefined,bpm:MX.bpm,key:MX.key,groove:MX.groove||'',names:MX.names&&Object.keys(MX.names).length?MX.names:undefined,name:MX.name||'',savedSig:MX.savedSig||null,snapsOf:MX.snapsOf||null,fx:MX.fx!==false,reverb:MX.reverb,master:{on:MX.mast.on},glue:{on:MX.glue.on},duck:MX.duck||{},snaps:MX.snaps||[],trans:MX.trans||[],autoHold:MX.autoHold||8,breath:BREATH.saved(MX),order:MX.order,roles:MX.roles,slots:Object.fromEntries(MX.order.filter(s=>MX.slots[s]).map(s=>{const p=MX.slots[s];
    return [s,{...partHead(s,p),bars:p.bars,why:p.why,artist:p.artist,title:p.title,bounce:p.bounce||undefined,...partInst(p),...partShot(p),fit:p.fit,db:p.db||0,mute:!!p.mute,lock:!!p.lock,...BLEND.fxFields(p),eq:p.eq||[0,0,0],dly:p.dly||0,dt:p.dt||'1/8',fb:p.fb??0.35,eqOn:p.eqOn!==false,dlyOn:p.dlyOn!==false,rev:p.rev||0,revOn:p.revOn!==false,harm:p.harm==null?null:BLEND.harmAmt(p),hup:p.hup||undefined,legacyLoop:p.legacyLoop||undefined,kit:p.kit||undefined,hk:p.hk==='oct'?'oct':undefined,cond:p.cond||undefined,tune:p.tune?{...p.tune}:undefined,fadein:p.fadein||undefined,fadeout:p.fadeout||undefined,half:p.half||undefined,speed:p.speed||undefined,imp:p.imp||undefined,alignOff:p.alignOff||undefined,align:BLEND.alignOn(p)?{ms:+p.align.ms||0,pol:p.align.pol<0?-1:1}:undefined}]}))});
@@ -5879,6 +5885,7 @@ window.MASHUP.main=function(){
     if(p.eq8||p.fxOrder||BLEND.rvbClean(p.rvb))part.push('fx',BLEND.fxFields(p));
     if(isRk(p)&&(p.swing||p.human))part.push('groove',p.swing||0,p.human||0,p.seed||1);
     if(isRk(p)&&(p.fill||p.vary||p.drift))part.push('vary',skTrack(p));
+    if(p.sample&&Object.values(osGenOut(p)).some(x=>x!==undefined))part.push('gen',osGenOut(p));   // (a one-shot's Generate: its strengths and settings)
    }
    return [role(id),part];
   })});
@@ -6110,7 +6117,7 @@ window.MASHUP.main=function(){
  const osLoop=p=>{if(!p.buf)return null;const q=osPlay(p,p.buf,p.wbuf,1,0,true),i=!p.warp&&!p.back&&typeof byPath!=='undefined'?byPath.get(p.sample):null;
   return window.CRATE.holdLoop(q.buf,q.from,q.len,i==null?null:window.CRATE.libLoop(i,q.buf))};
  // (o: a piece of a held hit split where a pitch area begins or ends: r its semitones, adv the seconds of the buffer
- // played before it, fi / fo its own fades in seconds)
+ // played before it, fi / fo its own fades in seconds; v: the hit's strength, a gain, 1 when left out)
  function osHit(id,p,when,frac=1,hold=0,o={}){const h=hold>0?osLoop(p):null,q=osPlay(p,p.buf,p.wbuf,frac,o.r||0,!!h);  // (held round its loop: an area shifts it tape-style)
   if(hold>0){if(h){q.buf=h.buf;q.loop=[h.a,h.b];q.out=hold;q.len=undefined}else q.out=Math.min(q.out,hold)}
   if(o.adv){if(q.loop){const [a,b]=q.loop;let f=q.from+o.adv;if(f>=b)f=a+(f-a)%(b-a);q.from=f}  // (round its seamless loop, where it has got to)
@@ -6118,7 +6125,7 @@ window.MASHUP.main=function(){
   if(o.cap)q.out=Math.min(q.out,o.cap);  // (a sound ringing into an area: this piece stops where the pitch changes)
   const fi=Math.min(q.out/2,Math.max(0.003,o.fi??(p.fin||0)/1000)),fo=Math.min(q.out/2,Math.max(0.003,o.fo??(p.fout||0)/1000));
   const src=AC.createBufferSource(),g=AC.createGain();src.buffer=q.buf;src.playbackRate.value=q.rate;src.connect(g);g.connect(p._c.in);
-  g.gain.setValueAtTime(0,when);g.gain.linearRampToValueAtTime(1,when+fi);g.gain.setValueAtTime(1,when+q.out-fo);g.gain.linearRampToValueAtTime(0,when+q.out);
+  const lv=o.v??1;g.gain.setValueAtTime(0,when);g.gain.linearRampToValueAtTime(lv,when+fi);g.gain.setValueAtTime(lv,when+q.out-fo);g.gain.linearRampToValueAtTime(0,when+q.out);
   if(q.loop){src.loop=true;src.loopStart=q.loop[0];src.loopEnd=q.loop[1];src.start(when,q.from);src.stop(when+q.out+0.02)}
   else if(q.len===undefined||q.out<q.len/q.rate-1e-4){src.start(when,q.from);src.stop(when+q.out+0.02)}
   else src.start(when,q.from,q.len);
@@ -6128,15 +6135,15 @@ window.MASHUP.main=function(){
  // steps of the mixer's clock, so "every 2nd / 4th" holds split too), each piece going on from where the sample had got
  // to, at its own pitch, the joins crossfaded over 25 ms (tape-style: a piece shifted up also runs faster).
  const PRXF=0.025;
- function osHits(id,p,k,when,frac,hold,st,cyc){const r0=TR.prAt(p.pr,k%cyc);
-  if(!(p.pr||[]).length)return [osHit(id,p,when,frac,hold,{r:r0})];
+ function osHits(id,p,k,when,frac,hold,st,cyc,v=1){const r0=TR.prAt(p.pr,k%cyc);
+  if(!(p.pr||[]).length)return [osHit(id,p,when,frac,hold,{r:r0,v})];
   const held=hold>0,n=held?Math.round(hold/st):Math.ceil(osPlay(p,p.buf,p.wbuf,frac,0).len/0.5/st)+1,cuts=[];  // (not held: as far as it can ring, an octave down)
   const dj=TR.prFine(p.pr)?0.25:1;  // (an area on quarter steps: looked for that finely)
   for(let j=dj,r=r0;j<n;j+=dj){const x=TR.prAt(p.pr,(k+j)%cyc);if(x!==r){cuts.push([j,x]);r=x}}
-  if(!cuts.length)return [osHit(id,p,when,frac,hold,{r:r0})];
+  if(!cuts.length)return [osHit(id,p,when,frac,hold,{r:r0,v})];
   const out=[],end=held?MX.t0+k*st+hold:Infinity;let t=when,r=r0,adv=0;
   for(let i=0;i<=cuts.length;i++){const last=i===cuts.length,t1=last?end:MX.t0+(k+cuts[i][0])*st,dur=t1-t;
-   if(dur>0.003){const o={r,adv,fi:i?PRXF:undefined,fo:last?undefined:PRXF};if(!held&&!last)o.cap=dur+PRXF;
+   if(dur>0.003){const o={r,adv,fi:i?PRXF:undefined,fo:last?undefined:PRXF,v};if(!held&&!last)o.cap=dur+PRXF;
     const s=osHit(id,p,t,frac,held?dur+(last?0:PRXF):0,o);if(!s)break;out.push(s);adv+=dur*osPlay(p,p.buf,p.wbuf,1,r,held&&!!osLoop(p)).rate}
    if(!last){t=Math.max(t,t1);r=cuts[i][1]}}
   return out}
@@ -6145,7 +6152,7 @@ window.MASHUP.main=function(){
    if(!p._c){chain(id);apply(id)}const cyc=(p.n||1)*16;let k=p._next!=null?p._next:Math.ceil((now-MX.t0)/st-1e-6);
    for(;MX.t0+k*st<now+0.25;k++){if(k<0||Math.floor(k/cyc)%(p.every||1)||!p.steps.includes(k%cyc))continue;
     let hold=0;if(p.hold){const s0=k%cyc,later=p.steps.filter(x=>x>s0)[0];hold=((later!=null?later:(p.every||1)>1?cyc:Math.min(...p.steps)+cyc)-s0)*st}  // (held to the next hit; the last one to the first again, or, on a track that rests every other time round, to the end of its turn)
-    try{osHits(id,p,k,Math.max(now,MX.t0+k*st),(p.gate||{})[k%cyc]||1,hold,st,cyc).forEach(s=>{if(s)osLive.add(s)})}catch(e){console.error('one-shot',id,e)}}  // one track's failed hit must not stop the others (or be retried forever)
+    try{osHits(id,p,k,Math.max(now,MX.t0+k*st),(p.gate||{})[k%cyc]||1,hold,st,cyc,(p.vel||{})[k%cyc]??1).forEach(s=>{if(s)osLive.add(s)})}catch(e){console.error('one-shot',id,e)}}  // one track's failed hit must not stop the others (or be retried forever)
    p._next=k})}
  function play(on){if(!on&&MX.mdRec)mdRecEnd(false);heard();MX.on=on;stopBtn();clearInterval(osT);osLive.forEach(x=>{try{x.stop()}catch(e){}});osLive.clear();
   if(on){AC.resume();MX.t0=AC.currentTime+0.05;MX.order.forEach(id=>{if(MX.slots[id])MX.slots[id]._next=null});MX.order.forEach(startSrc);osT=setInterval(osTick,50);osTick()}else MX.order.forEach(s=>stopSrc(s));draw()}  // (draw starts the play lines)
@@ -6491,7 +6498,7 @@ window.MASHUP.main=function(){
   if(has(old))out('replaced',stem,{by:via});const pre_=r.part.pre;delete r.part.pre;
   if(has(old)&&!(MX.hist[stem]||[]).length)hpush(stem);  // what was there before the first roll can be gone back to as well
   stopSrc(stem);const keep=old?{...tkKept(old),fadein:old.fadein,fadeout:old.fadeout,back:isOS(stem)?undefined:old.back,half:old.half,alignOff:old.alignOff,_v:old._v,_viewMode:old._viewMode,_preset:old._preset}  /* (harmonics follow the part: a new one decides again) */:{db:role(stem)==='vocals'?0:-2};
-  if(isOS(stem)&&old&&old.sample){r.part.n=old.n;r.part.every=old.every;if((old.steps||[]).length)r.part.steps=old.steps.slice()}  // a new sound (the die, a best fit, one you chose): where you placed its hits stays
+  if(isOS(stem)&&old&&old.sample){r.part.n=old.n;r.part.every=old.every;if((old.steps||[]).length){r.part.steps=old.steps.slice();const v=BLEND.shotVel(old);if(v)r.part.vel=v}['density','run','accAmt','rseed'].forEach(k=>{if(old[k]!=null)r.part[k]=JSON.parse(JSON.stringify(old[k]))})}  // a new sound (the die, a best fit, one you chose): where you placed its hits stays, at their strengths, and Generate's settings
   MX.slots[stem]=Object.assign(keep,r.part,{hk:'oct',ct:r.part.ct||0,since:performance.now(),buf:null,_key:null,_next:null});spDeal(stem,old);if(MX.pr&&MX.pr.id===stem)MX.pr=null;rec.push(isOS(stem)?r.part.sample:r.part.track);if(rec.length>80)rec.splice(0,rec.length-80);try{localStorage.setItem('dcStemsRecent',JSON.stringify(MX.recent))}catch(e){}hpush(stem);
   if(pre_){const np=MX.slots[stem];api('api/stems/dealt',{pre:pre_,via}).then(x=>{if(x&&x.imp&&!np.imp)np.imp=x.imp}).catch(()=>{})}  // a prefetched deal is recorded once it plays (its id is kept with the next save)
   if(hit){const p=MX.slots[stem];p.buf=hit.buf;p.sub=hit.sub;p._hc=hit.hc;initHarm(stem);p._key=renderKey(p,MX.bpm,TR.semis(p.semis||0,p));p._playingLoop={track:p.track,bar0:p.bar0,n:p.n,k:p.k};startSrc(stem);if(hit.pend)tunePoll(stem,p,p._key,hit.pend);draw()}  // it's playing already; sync only confirms
@@ -6807,11 +6814,12 @@ window.MASHUP.main=function(){
    const audition=os?`<button class="tbtn" data-mxaud="${id}" title="hear it once">▶</button>`:'';
    const sm=trSM(id,p);
    const mix=trVol(id,p);
-   const part=os?`<div class="mxwave mxsteps" data-mxwave="${id}" style="--n:${n*16};--b:${n}"><div class="mxsg" data-pgrid="${id}" tabindex="-1">${Array.from({length:n*16},(_,j)=>`<button class="mxst${on.has(j)?' on':''}${on.has(j)&&skSel(id).has(j)?' sel':''}${on.has(j)&&(p.gate||{})[j]===0.5?' g2':on.has(j)&&(p.gate||{})[j]===0.25?' g4':''}${j%16===0?' bar':j%4===0?' beat':''}" data-mxstep="${id}:${j}" title="bar ${Math.floor(j/16)+1}, beat ${Math.floor(j%16/4)+1}${j%4?' + '+(j%4)+'/16':''}${on.has(j)?' · plays '+({0.5:'the first half',0.25:'the first quarter'}[(p.gate||{})[j]]||'all')+' of the piece · ⇧-click: half, a quarter, all':''}"></button>`).join('')}</div>
+   const part=os?`<div class="mxwave mxsteps" data-mxwave="${id}" style="--n:${n*16};--b:${n}"><div class="mxsg" data-pgrid="${id}" tabindex="-1">${Array.from({length:n*16},(_,j)=>{const v=on.has(j)?(p.vel||{})[j]??1:1;return `<button class="mxst${on.has(j)?' on':''}${on.has(j)&&skSel(id).has(j)?' sel':''}${on.has(j)&&(p.gate||{})[j]===0.5?' g2':on.has(j)&&(p.gate||{})[j]===0.25?' g4':''}${j%16===0?' bar':j%4===0?' beat':''}" data-mxstep="${id}:${j}"${v<1?` style="--v:${v}"`:''} title="bar ${Math.floor(j/16)+1}, beat ${Math.floor(j%16/4)+1}${j%4?' + '+(j%4)+'/16':''}${on.has(j)?' · plays '+({0.5:'the first half',0.25:'the first quarter'}[(p.gate||{})[j]]||'all')+' of the piece at '+Math.round(v*100)+'% · ⇧-click: half, a quarter, all · scroll: its strength':''}"></button>`}).join('')}</div>
     <canvas class="mxosw"></canvas><div class="mxsax">${Array.from({length:n},(_,j)=>`<span style="--f:${fit[j]!=null?Math.max(0,Math.min(1,(fit[j]-0.5)*2)).toFixed(2):0}" title="${fit[j]!=null?`fits this bar's harmony ${Math.round(fit[j]*100)}%`:''}">${j+1}</span>`).join('')}</div><i></i>${prBands(id,p,live)}</div>`
     :`<div class="mxwave trwave" data-mxwave="${id}" tabindex="0" aria-label="${esc(label(id))} waveform" title="Cmd/Ctrl-drag to add a loop section${p.cut?.length?' · drag a section by its numbered tab to move it in the song (⌥← ⌥→ nudge the picked one)':''}"><canvas></canvas><i></i><span class="trtip" hidden></span>${TR.zoomButtons}</div>`;
-   const tch=!os&&p.track!=null&&(R==='drums'||R==='tops')?TR.num(id,'tenv','transients'):'';   // (a drum loop's Transients: the header's drag number, as a Step Slicer's)
-   return `${open}<div class="trh">${name}${sm}<span class="trgroup trpick">${die}${audition}${history}</span>${src}${rate}<div class="trbars">${os?cycle:TR.barsText(p)}</div>${tch}
+   const tch=!os&&p.track!=null&&(R==='drums'||R==='tops')?TR.num(id,'tenv','transients'):'';
+   const gen=os?`<span class="trgroup">${TR.num(id,'osdens','density')}<span class="trgroup skrun" title="a run: how many steps from one hit to the next, at least and at most"><span class="mxlab">run</span>${TR.num(id,'osrun0','')}–${TR.num(id,'osrun1','')}</span>${TR.num(id,'osacc','Accent')}<button type="button" class="tbtn trfine" data-osgen="${id}" title="a new pattern: hits ${osRun(p)[0]===osRun(p)[1]?osRun(p)[0]:osRun(p)[0]+' to '+osRun(p)[1]} step${osRun(p)[1]===1?'':'s'} apart in a motif, phrases ending in a fill, ${Math.round(osDens(p)*100)}% of the cycle at most, about one hit in three accented">Generate</button></span>`:'';   // (a drum loop's Transients: the header's drag number, as a Step Slicer's)
+   return `${open}<div class="trh">${name}${sm}<span class="trgroup trpick">${die}${audition}${history}</span>${src}${rate}<div class="trbars">${os?cycle:TR.barsText(p)}</div>${tch}${gen}
     <span class="trgroup">${TR.num(id,'st')}${TR.num(id,'ct')}</span><span class="trgroup">${mix}</span>${more}${shut}</div>
     ${!os?sectionsHTML(id,p):''}${part}${TR.actions(id)}${TR.dock(id)}</div>${spliceHTML(id)}${BLEND.cpHTML(id)}${bestHTML(id)}${find}`;
   };
@@ -7092,6 +7100,7 @@ window.MASHUP.main=function(){
   if(ds.mxharm){const p=MX.slots[ds.mxharm];p.harm=!BLEND.harmAmt(p);apply(ds.mxharm);save();draw();return}
   if(ds.mxnudge){const [id,w,d]=ds.mxnudge.split(':'),p=MX.slots[id],D=p.buf?p.buf.duration:1,t=osTrim(p).slice(),stp=(e.shiftKey?0.001:0.005)/D;
    t[+w]=Math.max(0,Math.min(1,t[+w]+(+d)*stp));if(t[1]-t[0]<0.004/D)return;p.trim=t;save();refreshShot(id);osTrimDraw(id,p);const box=document.querySelector(`[data-mxwave="${id}"]`);if(box)osWave(id,p,box);return}
+  if(ds.osgen){if(isOS(ds.osgen))GEN.press(ds.osgen);return}   // (a one-shot's Generate: GEN, its options at PG_OPT)
   if(ds.mxstep){const [id,k]=ds.mxstep.split(':'),p=MX.slots[id],st2=new Set(p.steps||[]);
    if(e.shiftKey){const g=p.gate||(p.gate={}),cur=g[+k]||1;st2.add(+k);if(cur===1)g[+k]=0.5;else if(cur===0.5)g[+k]=0.25;else delete g[+k]}
    else{const t=PAT.of(p);PAT.set(p,st2.has(+k)?PAT.remove(t,[+k]).pat:PAT.add(t,0,+k).pat);save();markSave();draw();refits();return}   // (a click: the step on or off, through the pattern model)
@@ -7240,13 +7249,48 @@ window.MASHUP.main=function(){
  // one pattern model for every pattern kind: static/mx-pattern.js (docs/plans/component-library.md phase 4). The grids'
  // edits read a part's pattern through it and write it back through it, into the kind's own fields (here: the rack uses it)
  const {PAT}=MASHUP.pattern({isSk,isRk,skIsVC,vcChops,vcStartsOf,vcNst,skIsOrder:(...a)=>skIsOrder(...a),skFixOrder:(...a)=>skFixOrder(...a),skPutCond,skPutChop});
+ // one Generate for every pattern kind: static/mx-generate.js (phase 4 step 3); each kind gives its options (GEN.kind)
+ const {GEN}=MASHUP.generate({MX,PAT,skDens});
+ // A one-shot's Generate (one-shot, vox and pad: the one Generate, GEN, with these options; its numbers and button in the
+ // row's header, as a chopper's). It has one sound, so a run is how far apart its hits are: the generator's pattern on
+ // two voices, a hit wherever the voice changes (runs of run[0]..run[1] steps; a phrase's fill a burst of them); the
+ // density keeps the top of the generator's rank, never more hits than the pattern has (no rest is filled past it).
+ // Its accents are the slicer's (STEPGEN.feel: about one hit in three), as strengths: an accented hit full, the others
+ // as much softer as Accent says, by the slicer's ratio of an accent to the rest ((100 - 60a) / (100 + 27a): 0.62 at
+ // the default 50, 0.31 at 100, none at 0). A press writes the pattern through PAT: every hit new, each at its strength
+ // (no gates); the density keeps its hits as they are (their gate and strength) and puts the pattern's back at the
+ // strength of the last press's accents. Fields: p.density (0.25 when unset), p.run ([2, 4]), p.accAmt (50), p.rseed
+ // (the last press's seed), and p.vel {step: strength under 1} (the rack's shape), which the wheel also sets
+ function osDens(p){return p.density==null?0.25:skDens(p.density)}
+ function osRun(p){return Array.isArray(p.run)?skRun(p.run):[2,4]}
+ function osStrength(p,seed){const G=window.STEPGEN,a=vcAccAmt(p)/100;if(!G||!G.feel||!a)return null;const acc=G.feel({steps:16*(p.n||1),res:16,seed}).acc,soft=Math.round((100-60*a)/(100+27*a)*100)/100;return s=>acc[s]?1:soft}
+ GEN.kind('shot',{voices:()=>2,fill:()=>0,steps:p=>16*(p.n||1),res:()=>16,run:osRun,dens:osDens,ok:()=>()=>true,onsets:()=>null,ready:()=>true,
+  shape:(p,P)=>{const lay=P.lay.map((v,s)=>v>=0&&(!s||P.lay[s-1]!==v)?0:-1);return {lay,rank:P.rank,order:P.order.filter(s=>lay[s]===0),seed:P.seed}},
+  read:p=>{const cyc=16*(p.n||1),seq=new Array(cyc).fill(-1);(p.steps||[]).forEach(s=>{if(s>=0&&s<cyc)seq[s]=0});return seq},
+  write:(p,seq)=>{const pat=PAT.of(p),v=p.rseed?osStrength(p,p.rseed):null,had=new Set(pat.hits.map(h=>h.s)),on=seq.map((x,s)=>x>=0?s:-1).filter(s=>s>=0);
+   PAT.set(p,{...pat,hits:[...pat.hits.filter(h=>seq[h.s]>=0),...on.filter(s=>!had.has(s)).map(s=>({s,len:1,lane:0,v:v?v(s):1}))]})},
+  put:(p,seq,seed)=>{if(!seq)return;const pat=PAT.of(p),v=osStrength(p,seed),keep={};Object.keys(pat.keep).forEach(k=>{keep[k]={gate:null,v:1}});
+   PAT.set(p,{...pat,hits:seq.map((x,s)=>x>=0?{s,len:1,lane:0,v:v?v(s):1}:null).filter(Boolean),keep});p.rseed=seed},
+  done:(id,what)=>{if(what==='press')UN.t=0;if(MX.skSel&&MX.skSel.id===id)MX.skSel=null;save();markSave();draw();refits()}});   // (a press: an undo step of its own; a density drag: one step, as a number's)
+ TR.P.osdens={min:0,max:100,step:6.25,def:25,unit:'pct',after:'skip',fmt:v=>`${Math.round(v)} %`,tip:'how much of the cycle Generate plays: down, the weakest hits go; up, they come back (at most what the run leaves room for)',get:p=>osDens(p)*100,put:(p,id,v)=>GEN.density(id,v/100)};
+ [0,1].forEach(i=>{TR.P['osrun'+i]={min:1,max:64,step:1,def:i?4:2,unit:'',after:'skip',tip:i?'the longest run: how many steps at most from one hit to the next (held, how long a hit holds)':'the shortest run: how many steps at least from one hit to the next',get:p=>osRun(p)[i],
+  put:(p,id,v)=>{const r=osRun(p);r[i]=Math.max(1,Math.min(64,Math.round(v)||1));if(i&&r[1]<r[0])r[0]=r[1];if(!i&&r[0]>r[1])r[1]=r[0];p.run=skRun(r);save();markSave();draw()}}});
+ // Accent moved: every hit's strength again from the last press's accents (a strength set by hand goes too); none yet: kept for the next press
+ TR.P.osacc={min:0,max:100,step:5,def:50,unit:'pct',after:'skip',tip:'how much softer the hits that are not accented are (about one in three is accented); moving it sets every hit\'s strength again from the last Generate',get:p=>vcAccAmt(p),
+  put:(p,id,v)=>{if(v===50)delete p.accAmt;else p.accAmt=v;if(p.rseed){const f=osStrength(p,p.rseed),pat=PAT.of(p);PAT.set(p,{...pat,hits:pat.hits.map(h=>({...h,v:f?f(h.s):1}))})}save();markSave();draw()}};
+ // scroll over a one-shot's step: its strength, a tenth at a time (down to nothing: the hit is off; up on an empty step:
+ // a soft hit), as on the rack. ⇧-click stays its gate. The selection stays
+ L.addEventListener('wheel',e=>{if(st.tab!=='M'||!e.target.closest)return;const t=e.target.closest('[data-mxstep]');if(!t)return;const [id,k]=t.dataset.mxstep.split(':'),p=MX.slots[id],s=+k;if(!p||!isOS(id))return;e.preventDefault();
+  const pat=PAT.of(p),h=pat.hits.find(x=>x.s===s),v=h?h.v:0,nv=Math.round(Math.max(0,Math.min(1,v+(e.deltaY<0?0.1:-0.1)))*10)/10;if(nv===v)return;
+  let r=pat;if(nv<=0)r=PAT.remove(pat,[s]).pat;else if(h)h.v=nv;else{r=PAT.add(pat,0,s).pat;r.hits.find(x=>x.s===s).v=nv}
+  PAT.set(p,r);save();markSave();draw();refits()},{passive:false});
  // drum rack tracks: static/mx-rack.js. rackPads (a rack as saved) stays here, below: save and the dirty check read
  // it while the page loads, before this line has run
  const {rkSet,rkStarter,rkComplete,rackRoll,syncRack,rkPasses,rkCondOf,rkPlan,rackTick,rkChanged,rackMore,rackRow,
   rkBeatsLoad,rkRefocus,rkSlice,rkWaves}=MASHUP.rack({api,TR,F_,isRk,has,tkKept,MX,role,save,markSave,chain,apply,
   osLive,play,decode,sync,hpush,hgo,favMiss,dbv,draw,L,rackPads,trSM,trVol,trHist,kindList,kindOf,skFrom,kdMap,
   skFromName:(...a)=>skFromName(...a),skDens,skRun,skTrack,skNum,skIsVC,vcChops,rkSetCond:(...a)=>rkSetCond(...a),lyS,
-  rateHTML,PAT,skSel});
+  rateHTML,PAT,skSel,GEN});
  function rackPads(p){return isRk(p)?p.pads.map(x=>{const o={sample:x.sample,name:x.name||'',kind:x.kind||'perc',steps:(x.steps||[]).slice(),vel:x.vel&&Object.keys(x.vel).length?{...x.vel}:undefined,db:x.db||0,mute:!!x.mute};
    rkSet(o,'label',x.label);rkSet(o,'flam',x.flam&&x.flam.slice());rkSet(o,'cond',rkCondOf(x,16*(p.n||1)));rkSet(o,'tune',x.tune);rkSet(o,'start',x.start);rkSet(o,'end',x.end);rkSet(o,'decay',x.decay);rkSet(o,'choke',x.choke);
    if(rkSet(o,'takes',x.takes&&x.takes.slice()).takes){rkSet(o,'pins',x.pins&&Object.fromEntries(Object.entries(x.pins).filter(([,v])=>v)));if(x.order==='shuffle')o.order='shuffle';rkSet(o,'seed',x.seed)}return o}):undefined}
@@ -7552,9 +7596,6 @@ window.MASHUP.main=function(){
  const skChopAt=(p,j,s)=>{const o=skOrder(p,p.loops[j]);return o?o[s]:s};
  function skPutChop(p,j,s,c){if(skIsVC(p))return;const l=p.loops[j];if(!l)return;const o=skOrder(p,l)?l.order.slice():Array.from({length:(p.n||1)*(p.res||16)},(_,k)=>k);o[s]=c;skSetOrder(l,o)}
  // every place a layer does not play back to its own chop, so what an empty cell would put there is what is drawn under it
- // Generate (its button; a chopper's 🎲, a new chopper and Find chops run it too): a new seed, its pattern (skGen; a
- // chopper's, vcGen), its runs its notes, its feel
- function skGenerate(p){p.rseed=1+Math.floor(Math.random()*2147483646);p.seq=skGen(p,p.rseed);delete p.nst;vcFeel(p,p.rseed);MX.skSel=null}
  function skTidy(p){(p.loops||[]).forEach((l,j)=>{const o=skOrder(p,l);if(o)skSetOrder(l,o.map((c,s)=>(p.seq||[])[s]===j?c:s))});vcNstTidy(p)}
  // a chopper's notes (THE RULE: the roll holds notes, not runs): p.nst[s] 1 where a note begins; a lit step without it
  // goes on with the note before (the same chop there), else it begins one. Without p.nst (saved before, or a fresh
@@ -7759,14 +7800,21 @@ window.MASHUP.main=function(){
  function skOnChops(p,l){if(!l||!l._buf||l._bn!==(p.n||1))return null;const cyc=(p.n||1)*(p.res||16),key=l._bk+'|'+cyc;if(l._ob===l._buf&&l._ok2===key)return l._oc;
   const sl=l._buf.duration/cyc,out=new Array(cyc).fill(false);
   skAttacks(l._buf).forEach(t=>{const c=Math.floor((t+0.03)/sl);if(c>=0&&c<cyc&&t<=c*sl+sl/3)out[c]=true});l._ob=l._buf;l._ok2=key;l._oc=out;return out}
- // the slicer's pattern for a seed (STEPGEN.pattern: {lay, rank, order, seed}); null while stepgen.js is not in
- function skPattern(p,seed){if(skIsVC(p))return vcPattern(p,seed);const G=window.STEPGEN,L=p.loops||[];if(!G)return null;const R=p.res||16;
-  return G.pattern({voices:L.length,steps:(p.n||1)*R,res:R,run:skRun(p.run),seed,ok:skOk(p),onsets:L.map(l=>skOnChops(p,l))})}
- // the density on a sequence and its pattern (STEPGEN.nest: nested; steps changed by hand stay where they can); without
- // a pattern, skDensify
- function skNest(p,seq,pat,dens){if(skIsVC(p)){const n=vcChops(p).length;return pat&&window.STEPGEN?window.STEPGEN.nest(seq,pat,skDens(dens),()=>true,n):skDensify(seq,n,skDens(dens),()=>true)}const L=p.loops||[];return pat&&window.STEPGEN?window.STEPGEN.nest(seq,pat,skDens(dens),skOk(p),L.length):skDensify(seq,L.length,skDens(dens),skOk(p))}
- // a press of randomize: its pattern at the density (skipRandom's runs while stepgen.js is not in)
- function skGen(p,seed){if(skIsVC(p))return vcGen(p,seed);const pat=skPattern(p,seed),cyc=(p.n||1)*(p.res||16);return pat?skNest(p,new Array(cyc).fill(-1),pat,p.density):skipRandom((p.loops||[]).length,cyc,skRun(p.run),skDens(p.density),skOk(p),p.res||16,seed)}
+ // Generate on the Step Slicer and the Vocal Chopper (its button; a chopper's 🎲, a new chopper and Find chops run it too):
+ // the one Generate, GEN (static/mx-generate.js), with these options. A slicer's layers are its voices, skOk which sound
+ // where and skOnChops their onsets; a chopper's chops are its voices, each sounding anywhere (only the density makes
+ // rests), each starting where it was sung in its bar (vcOwnStep). Without stepgen.js: skipRandom's runs, and skDensify
+ // for the density. A press writes p.seq (its notes begin again: no p.nst) and its feel (vcFeel); skChanged tidies after.
+ // p.rseed: the press's seed, kept with the slicer (↶ ↷, ⌘Z and saving give the same pattern back)
+ const SK_GEN={steps:p=>(p.n||1)*(p.res||16),res:p=>p.res||16,run:p=>skRun(p.run),dens:p=>skDens(p.density),read:p=>p.seq,write:(p,seq)=>{p.seq=seq},
+  put:(p,seq,seed)=>{p.rseed=seed;p.seq=seq;delete p.nst;MX.skSel=null},feel:(p,seed)=>vcFeel(p,seed),done:id=>{MX.skSel=null;skChanged(id)}};
+ GEN.kind('slice',{...SK_GEN,voices:p=>(p.loops||[]).length,ok:p=>skOk(p),onsets:p=>(p.loops||[]).map(l=>skOnChops(p,l)),ready:()=>true,
+  thin:(p,seq,d)=>skDensify(seq,(p.loops||[]).length,d,skOk(p)),alone:(p,seed)=>skipRandom((p.loops||[]).length,SK_GEN.steps(p),skRun(p.run),skDens(p.density),skOk(p),p.res||16,seed)});
+ GEN.kind('chop',{...SK_GEN,voices:p=>vcChops(p).length,ok:()=>()=>true,ready:p=>vcChops(p).length>0,
+  onsets:p=>{const cyc=SK_GEN.steps(p);return vcChops(p).map((c,j)=>{const o=new Array(cyc).fill(false),s=vcOwnStep(p,j);if(s!=null)o[s]=true;return o})},
+  thin:(p,seq,d)=>skDensify(seq,vcChops(p).length,d,()=>true),
+  alone:p=>{const n=vcChops(p).length,blank=new Array(SK_GEN.steps(p)).fill(-1);return n?skDensify(blank,n,skDens(p.density),()=>true):blank},
+  after:(p,out)=>{if(vcChops(p).length&&skDens(p.density)>0&&!out.some(j=>j>=0)){const s=vcOwnStep(p,0);out[s!=null?s:0]=0}return out}});   // (a density over 0 never leaves the roll empty)
  // the mixer's state with this track's loops in it as drums parts, so the dice leaves their songs out as it does the other tracks'
  function skipState(id,loops,from){const s=state();loops.forEach((l,i)=>{s.slots[id+'~'+i]={stem:skStem(skFrom(from)),track:l.track,bar0:l.bar0,n:l.n||1,k:l.k||1,off:0}});return s}
  const skLoopOf=(q,n,speed=1)=>({track:q.track,bar0:q.bar0,n,k:(q.k||1)*speed,semis:q.semis||0,artist:q.artist||'',title:q.title||''});
@@ -7807,7 +7855,7 @@ window.MASHUP.main=function(){
  // back as many as went to rests, with layers that sound. Part of the deal's step (↶ ↷ and ⌘Z), not one of its own;
  // the other layers' chops and the melody stay
  function skRepair(id,p){const L=p.loops||[],old=!p.ck;if(!(old||p._gen||L.some(l=>l._deal))||!L.every(l=>l._buf||l._err)||!L.some(l=>l._buf))return;
-  if(p._gen){delete p._gen;L.forEach(l=>{delete l._deal});p.ck=1;save();UN.t=performance.now();p.seq=skGen(p,p.rseed);vcFeel(p,p.rseed);skChanged(id);return}  // (a fresh slicer: randomize's pattern, in the deal's step)
+  if(p._gen){delete p._gen;L.forEach(l=>{delete l._deal});p.ck=1;save();UN.t=performance.now();p.seq=GEN.fresh(p,p.rseed);vcFeel(p,p.rseed);skChanged(id);return}  // (a fresh slicer: randomize's pattern, in the deal's step)
   const dealt=new Set();L.forEach((l,j)=>{if((old||l._deal)&&l._buf)dealt.add(j);delete l._deal});p.ck=1;  // (ck: its steps checked; a slicer saved before there was a check has every layer's checked once, as a deal's are)
   const ok=skOk(p,true),seq=(p.seq||[]).slice();let lost=0,moved=0;
   for(let s=0;s<seq.length;s++){const j=seq[s];if(!(j>=0)||!dealt.has(j)||ok(j,s))continue;const k=skAlt(ok,L.length,j,s,[seq[s-1],seq[s+1]]);seq[s]=k;if(k<0)lost++;else moved++}
@@ -8021,7 +8069,7 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
   if(find)delete p.handChops;   // (asked for: the found chops, chopped by hand no more)
   if(p.handChops&&!find){delete p._gen;save();UN.t=performance.now();p.vsig=sig;p.chops=[];p.seq=new Array((p.n||1)*(p.res||16)).fill(-1);MX.skSel=null;MX.vcSel=null;skChanged(id);return}   // (chopped by hand: new loops, no chops proposed; Find chops brings them)   // (some loops are as they were: only the others' chops found again)
   delete p._gen;p.chops=(m.chops||[]).slice(0,VC_MAX).map(c=>[+(+c[0]).toFixed(5),+(+c[1]).toFixed(5)]).filter(c=>c[1]>c[0]);p.vsig=sig;
-  save();UN.t=performance.now();skGenerate(p);delete p.cnotes;MX.skSel=null;skChanged(id)}   // (its Variations stay: THE RULE at skSetCond)
+  save();UN.t=performance.now();GEN.make(p);delete p.cnotes;MX.skSel=null;skChanged(id)}   // (its Variations stay: THE RULE at skSetCond)
  // k of a loop's syllables (m.lprop[i]: [a, b, score, note] fractions of the material), spread over it as the server
  // proposes (mix/vchop.py spread_chops): the best in each of k equal stretches, singing a note none before sings where
  // one does, then the best of the rest. -> [[a, b]] in order
@@ -8084,13 +8132,6 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
  function vcOwnStep(p,j){const m=p._vm,c=vcChops(p)[j],b=c&&vcBitAt(p,c[0]*m.dur);if(!b)return null;const cell=m.lbar&&m.lbar[b[0]]>0?m.lbar[b[0]]/(p.res||16):m.cell;if(!(cell>0))return null;   // (its loop's own bar: it plays at its own speed)
  
   return (()=>{const cyc=(p.n||1)*(p.res||16),k=Math.floor((b[3]+c[0]*m.dur-b[5])/cell+1e-6);return ((k%cyc)+cyc)%cyc})()}   // (b: [loop, c0, c1, its start in the loop, end, its start here, end] s)
- // Generate: STEPGEN's pattern with the chops as its voices, each starting where it was sung in its bar (its onset),
- // every chop sounding anywhere (they are found where there is sound: only the density makes rests)
- function vcPattern(p,seed){const G=window.STEPGEN,C=vcChops(p);if(!G||!C.length)return null;const R=p.res||16,cyc=(p.n||1)*R;
-  return G.pattern({voices:C.length,steps:cyc,res:R,run:skRun(p.run),seed,ok:()=>true,onsets:C.map((c,j)=>{const o=new Array(cyc).fill(false),s=vcOwnStep(p,j);if(s!=null)o[s]=true;return o})})}
- function vcGen(p,seed){const cyc=(p.n||1)*(p.res||16),n=vcChops(p).length,pat=vcPattern(p,seed);if(!n)return new Array(cyc).fill(-1);
-  const out=pat?window.STEPGEN.nest(new Array(cyc).fill(-1),pat,skDens(p.density),()=>true,n):skDensify(new Array(cyc).fill(-1),n,skDens(p.density),()=>true);
-  if(skDens(p.density)>0&&!out.some(j=>j>=0)){const s=vcOwnStep(p,0);out[s!=null?s:0]=0}return out}   // (a density over 0 never leaves the roll empty)
  // its feel for a press (STEPGEN.feel: each step's accent, from the press's seed; a hit's length is its note's, its pitch its chop's)
  function vcFeel(p,seed){const G=window.STEPGEN;if(!G||!G.feel)return;const f=G.feel({steps:(p.n||1)*(p.res||16),res:p.res||16,density:skDens(p.density),seed});delete p.glen;delete p.oct;p.acc=f.acc}   // (Generate's feel, on a chopper or a slicer: its accents)
  // pass k of its line (SLICETUNE.chopPass: the Variations), once while nothing it rests on changes; runs: its hits
@@ -8309,8 +8350,8 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
  TR.P.vctrans={min:-12,max:12,step:1,def:0,unit:'st',after:'skip',tip:'every chop up or down by this many semitones (with Tune on, then on the nearest note of the key)',get:p=>vcTrans(p),put:(p,id,v)=>{if(v)p.trans=v;else delete p.trans;vcRetune(id);skChanged(id)}};
  ['tamt','tspd'].forEach(k=>{const P=TR.P[k],put=P&&P.put;if(put)P.put=(p,id,v)=>{put(p,id,v);if(skIsVC(p))vcRetune(id)}});   // (Strength, Glide: a chopper's voices re-targeted as they move)
  // density (a slicer's in fortieths, a chopper's in sixteenths) and a run's shortest and longest: the header's drag numbers,
- // each move the sequence nested again at once (skNest: what the pattern placed goes and comes back in its order)
- const skDensPut=(p,id,v)=>{p.density=skDens(v/100);p.seq=p.rseed?skNest(p,p.seq,skPattern(p,p.rseed),p.density):skDensify(p.seq,skIsVC(p)?vcChops(p).length:p.loops.length,p.density,skIsVC(p)?()=>true:skOk(p));MX.skSel=null;skChanged(id)};
+ // each move the sequence nested again at once (GEN.density: what the pattern placed goes and comes back in its order)
+ const skDensPut=(p,id,v)=>GEN.density(id,skDens(v/100));
  TR.P.vcdens={min:0,max:100,step:6.25,def:87.5,unit:'pct',after:'skip',fmt:v=>`${Math.round(v)} %`,tip:'how much of the cycle plays: down, the weakest notes go; up, they come back',get:p=>skDens(p.density)*100,put:skDensPut};
  TR.P.skdens={min:0,max:100,step:2.5,def:87.5,unit:'pct',after:'skip',fmt:v=>`${Math.round(v)} %`,tip:'how much of the cycle plays: down, whole runs become rests; up, rests fill with a layer',get:p=>skDens(p.density)*100,put:skDensPut};
  [0,1].forEach(i=>{TR.P['skrun'+i]={min:1,max:64,step:1,def:i?3:1,unit:'',after:'skip',tip:i?'the longest run: how many steps one chop holds at most':'the shortest run: how many steps one chop holds at least',get:p=>skRun(p.run)[i],put:(p,id,v)=>{const r=skRun(p.run);r[i]=Math.max(1,Math.min(64,Math.round(v)||1));if(i&&r[1]<r[0])r[0]=r[1];if(!i&&r[0]>r[1])r[1]=r[0];p.run=skRun(r);skChanged(id)}}});
@@ -8589,7 +8630,7 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
    if((dr||ds)&&!M&&!e.altKey){if(none)return;if(sel.size)skMove(id,sel,dr,ds);e.preventDefault();e.stopPropagation()}});
   // the lane's own clicks: randomize, and the settings (change)
   L.addEventListener('click',e=>{if(st.tab!=='M'||!e.target.closest)return;const b=e.target.closest('[data-skrand]');if(!b)return;const id=b.dataset.skrand,p=MX.slots[id];if(!isSk(p))return;
-   skGenerate(p);skChanged(id)});
+   GEN.press(id)});
   // a layer's name opens its menu (one a page, this session only): shuffle its chops (every chop once, where it plays), or
   // the song's order; a click elsewhere or Esc shuts it
   const skMenuShut=()=>{if(!MX.skMenu)return;MX.skMenu=null;document.querySelectorAll('.skmenu').forEach(m=>m.remove());document.querySelectorAll('[data-skmenu][aria-expanded="true"]').forEach(b=>{b.setAttribute('aria-expanded','false');b.classList.remove('on')})};
@@ -8601,11 +8642,7 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
    if(b.dataset.skshuf){const cyc=(p.n||1)*(p.res||16),e=skEmpty(p,l),snd=e?e.map((x,c)=>x?-1:c).filter(c=>c>=0):[];  // (its sounding chops only, while it has any)
     skSetOrder(l,snd.length?skDealChops(cyc,snd,(p.seq||[]).map((x,s)=>x===+j?s:-1).filter(s=>s>=0)):skShuffled(cyc))}else delete l.order;MX.skSel=null;skChanged(id)});
   L.addEventListener('click',e=>{if(st.tab!=='M'||!e.target.closest)return;const x=e.target.closest('[data-skx]');if(x){const [id,j]=x.dataset.skx.split(':');skipRemoveLoop(id,+j);return}const b=e.target.closest('[data-skdie]');if(!b)return;const [id,j]=b.dataset.skdie.split(':');skipDealOne(id,+j)});
-  // the density slider as it moves: the sequence thinned or filled at once, the cells repainted; the step is kept on release
-  const skPaintCells=id=>{const ln=laneOf(id),p=MX.slots[id];if(!ln||!isSk(p))return;ln.querySelectorAll('[data-skcell]').forEach(c=>{const [,j,k]=c.dataset.skcell.split(':');c.classList.toggle('on',p.seq[+k]===+j)});MX.skSel=null;skPaintSel(id)};
-  L.addEventListener('input',e=>{if(st.tab!=='M')return;const t=e.target,ds=t.dataset||{};if(!ds.skdens)return;const id=ds.skdens,p=MX.slots[id];if(!isSk(p))return;p.density=skDens(t.value);p.seq=p.rseed?skNest(p,p.seq,skPattern(p,p.rseed),p.density):skDensify(p.seq,p.loops.length,p.density,skOk(p));const o=t.parentElement&&t.parentElement.querySelector('output');if(o)o.textContent=Math.round(p.density*100)+'%';skPaintCells(id)});
   L.addEventListener('change',async e=>{if(st.tab!=='M')return;const t=e.target,ds=t.dataset||{};
-   if(ds.skdens){const id=ds.skdens,p=MX.slots[id];if(!isSk(p))return;p.density=skDens(t.value);p.seq=p.rseed?skNest(p,p.seq,skPattern(p,p.rseed),p.density):skDensify(p.seq,p.loops.length,p.density,skOk(p));MX.skSel=null;skChanged(id);return}
    if(ds.skfrom){const id=ds.skfrom,p=MX.slots[id];if(!isSk(p))return;const v=skFrom(t.value);if(v===skFrom(p.from))return;const D=skdUntouched(p)?skdFor(v):null;p.from=v;save();draw();await skipRoll(id,false,'from',D||false);return}
    if(ds.skcount){const id=ds.skcount,p=MX.slots[id];if(!isSk(p))return;const want=+t.value;
     if(want<p.loops.length&&skIsVC(p)){p.loops=p.loops.slice(0,want);skChanged(id,true)}  // (a chopper: its waveform made again from the loops that stay)
@@ -8686,7 +8723,7 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
  window.CRATE.PAT=PAT;window.CRATE.skGridEdit={move:(id,st,dr,ds,cp)=>skMove(id,new Set(st),dr,ds,cp),remove:(id,st)=>skRemove(id,new Set(st)),duplicate:(id,st)=>{skSetSel(id,new Set(st));skDuplicate(id)},
   resize:(id,st,k0,d)=>vcResize(id,new Set(st),k0,d),add:skAddAt,dbl:skToggleAt,
   copy:(id,st)=>{const g=skGrid(id);MX.skClip=PAT.copy(g.pat,new Set(st))},paste:(id,at)=>{if(MX.skClip&&MX.skClip.hits.length)skPaste(id,at)}};
- window.CRATE.TR=TRACKS;window.CRATE.skTune=SKT;window.CRATE.mxSig=sig;window.CRATE.MX=MX;window.CRATE.mxState=state;window.CRATE.mxSave=save;window.CRATE.mxRoll=roll;window.CRATE.mxRollAll=rollAll;window.CRATE.mxPlay=play;window.CRATE.mxSync=sync;window.CRATE.lyPut=lyPut;window.CRATE.lyKey=lyKey;window.CRATE.mxRefreshSongs=refreshSongs;Object.assign(window.CRATE,{rkPlan,rkPasses,rackPads,rkComplete,rkSlice,rkStarter,skVarOut,skVarSig,skSetCond,skSetTrackVar,acNow:()=>AC.currentTime,skPass:(id,k)=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?skPassOf(V,k):null},skPassInput:id=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?JSON.parse(JSON.stringify(V.V)):null},skSkipReq:id=>MX.slots[id]?skipReq(MX.slots[id]):null,mdAuto,mdSetPlen:(id,b)=>{const p=MX.slots[id];if(p&&mdSetPlen(p,b)){mdEdited(id);return true}return false},VC_RECORD:()=>VC_RECORD,vcStart:o=>{if(o!==undefined)VC_START=o||{};return JSON.parse(JSON.stringify(VC_START))},kdCapture,TK,tkF,kindOf,mxSnap:snap,lyPart,skipLoops,skFrom,skRun,skDens,skMelody,skDockPaint,vcKey,vcRelease,vcTuneToggle,vcWheelSet,vcPassOf,vcNote,vcSung,vcDebug,vcRetune,vcBake,vcChopBuf,vcAddAt,vcHit,vcCommit,vcMidi,vcChops,vcGen,vcOwnStep,vcTarget,skIsVC,mdKnobMidi:v=>{const id=vcTarget();if(id){cancelAnimationFrame(vcSpring.r||0);vcWheelSet(id,Math.round(Math.max(0,Math.min(1,v))*7),true)}},skEmpty:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skEmpty(p,l):null},skOnChops:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skOnChops(p,l):null},skGen:(id,seed)=>{const p=MX.slots[id];return isSk(p)?skGen(p,seed):null}})}
+ window.CRATE.TR=TRACKS;window.CRATE.skTune=SKT;window.CRATE.mxSig=sig;window.CRATE.MX=MX;window.CRATE.mxState=state;window.CRATE.mxSave=save;window.CRATE.mxRoll=roll;window.CRATE.mxRollAll=rollAll;window.CRATE.mxPlay=play;window.CRATE.mxSync=sync;window.CRATE.lyPut=lyPut;window.CRATE.lyKey=lyKey;window.CRATE.mxRefreshSongs=refreshSongs;Object.assign(window.CRATE,{rkPlan,rkPasses,rackPads,rkComplete,rkSlice,rkStarter,skVarOut,skVarSig,skSetCond,skSetTrackVar,acNow:()=>AC.currentTime,skPass:(id,k)=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?skPassOf(V,k):null},skPassInput:id=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?JSON.parse(JSON.stringify(V.V)):null},skSkipReq:id=>MX.slots[id]?skipReq(MX.slots[id]):null,mdAuto,mdSetPlen:(id,b)=>{const p=MX.slots[id];if(p&&mdSetPlen(p,b)){mdEdited(id);return true}return false},VC_RECORD:()=>VC_RECORD,vcStart:o=>{if(o!==undefined)VC_START=o||{};return JSON.parse(JSON.stringify(VC_START))},kdCapture,TK,tkF,kindOf,mxSnap:snap,lyPart,skipLoops,skFrom,skRun,skDens,skMelody,skDockPaint,vcKey,vcRelease,vcTuneToggle,vcWheelSet,vcPassOf,vcNote,vcSung,vcDebug,vcRetune,vcBake,vcChopBuf,vcAddAt,vcHit,vcCommit,vcMidi,vcChops,vcGen:(p,seed)=>GEN.fresh(p,seed),vcOwnStep,vcTarget,skIsVC,mdKnobMidi:v=>{const id=vcTarget();if(id){cancelAnimationFrame(vcSpring.r||0);vcWheelSet(id,Math.round(Math.max(0,Math.min(1,v))*7),true)}},skEmpty:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skEmpty(p,l):null},skOnChops:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skOnChops(p,l):null},skGen:(id,seed)=>{const p=MX.slots[id];return isSk(p)?GEN.fresh(p,seed):null},skOk,skDensify,GEN})}
 // ---------- sliders: keep each one's fill (--a .. --b, see studio.css) in step with its value. The fill runs from the
 // minimum, or from zero when the range spans it (EQ, tune, dB), so "all the way down" and "0" both look off.
 {const paint=el=>{const mn=+el.min||0,mx=el.max===''?100:+el.max,v=+el.value,span=mx-mn||1,p=Math.max(0,Math.min(1,(v-mn)/span)),z=mn<0&&mx>0?(0-mn)/span:0;
@@ -8816,7 +8853,7 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
 // server that was not restarted) this file asks for them, in this order, and the Mashup starts once they are in (on the
 // tab it was on: a redraw while they load stores the tab it shows, which has no Mashup yet).
 {const base=((document.currentScript&&document.currentScript.src)||'').replace(/studio\.js(\?.*)?$/,'')||'studio/',
-  parts=['mx-open.js','mx-layers.js','mx-rack.js','mx-pattern.js','mx-melody.js','mx-variations.js'];
+  parts=['mx-open.js','mx-layers.js','mx-rack.js','mx-pattern.js','mx-generate.js','mx-melody.js','mx-variations.js'];
  if(parts.every(f=>window.MASHUP[f.slice(3,-3)]))window.MASHUP.main();
  else{let tab=null;try{tab=localStorage.getItem('dcTab')}catch(e){}
   window.MASHUP.start=()=>{try{if(tab!=null)localStorage.setItem('dcTab',tab)}catch(e){}window.MASHUP.main()};

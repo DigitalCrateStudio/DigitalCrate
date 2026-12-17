@@ -8,7 +8,7 @@ import numpy as np
 from .. import config as C
 from . import core
 from .core import _cache_output
-from .kinds import CHOPPER, is_stem_sample, RACK_KEYS, RACK_VARS, SHOT_KEYS, SKIP_LAYER_KEYS, slicer_from, slicer_kind
+from .kinds import CHOPPER, is_stem_sample, RACK_KEYS, RACK_VARS, SHOT_KEYS, SHOT_VARS, SKIP_LAYER_KEYS, slicer_from, slicer_kind
 from .common import equal_power, load_audio
 from .hits import ALL, groove_shift, Hit, INTERP, LINE, MID, mix_hits, ONCE, REPITCH, TAIL, tape, voice, write_loop
 from .render import clean_pr, clean_tenv, half_bar, parse_cut, parse_tune, _pr_at, render, transients_loop
@@ -745,6 +745,7 @@ def shot_render(p, bpm, key):
     in, as the mixer plays it), cached by what it plays: the play strip plays it, as it plays the other parts'
     rendered loops. Its level and effects are left to the player. -> the WAV"""
     q = {k: p.get(k) for k in SHOT_KEYS}
+    q.update({k: p[k] for k in SHOT_VARS if p.get(k)})
     s = str(q.get("sample") or "")
     f = None if is_stem_sample(s) else _rack_file(s)
     when = f.stat().st_mtime if f else 0
@@ -853,6 +854,7 @@ def rack_pad_cell(x, f, take=False):
 def oneshot_loop(p, bpm, key, out, areas=True):
     """A one-shot slot's pattern as a loop: its sample (shifted to the key, trimmed, at your pitch offset) at each of
     its steps, in a file exactly as long as the pattern takes to come round (cycle x every). -> beats
+    vel: a step's strength ({step: 0..1}, only where under 1, as a rack pad's): that hit's gain, as the mixer plays it.
     areas: pitch areas rendered in, as the mixer plays them: a hit starts at its step's shift and, held or just
     ringing, changes pitch at each area edge while it sounds, carrying on from where it was. An area changes the pitch
     and not the timing (a held hit: tape-style, on its loop)."""
@@ -882,6 +884,7 @@ def oneshot_loop(p, bpm, key, out, areas=True):
         return Hit(at=0, src=src, n=max(1, int(src.shape[1] * frac)), fade=(LINE, p.get("fin") or 3, p.get("fout") or 3))
 
     gate = {int(k): float(v) for k, v in (p.get("gate") or {}).items()}
+    vel = {int(k): float(v) for k, v in (p.get("vel") or {}).items()}
     n, every = int(p.get("n") or 1), int(p.get("every") or 1)
     pr = clean_pr(p.get("pr"), 16 * n) if areas else []
     shifted = {0: y}
@@ -1008,6 +1011,8 @@ def oneshot_loop(p, bpm, key, out, areas=True):
         else:
             h = ring(int(st), gate.get(int(st), 1.0))
         h.at = a
+        if vel.get(int(st), 1.0) != 1.0:   # (its strength: a gain on the hit, after its fades, as the page's osHit)
+            h.gain = vel[int(st)]
         hits.append(h)
     write_loop(out, mix_hits(hits, N, ONCE), "PCM_24")   # (one that rings past the end: into the start of the next time round, once)
     return beats

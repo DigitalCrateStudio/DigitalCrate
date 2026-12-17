@@ -1,6 +1,7 @@
 # Plan: one component library for the Mashup
 
-Status: phase 0 is done (see "What phase 0 found"); on the page, phase 1 and phase 2 are done (see "Phase 1 (page)" and "Phase 2 (page)"), phase 3 for five parts (see "Phase 3 (page)"), and steps 1 and 2 of phase 4, the pattern model and one grid (see "Phase 4 step 1 (page)" and "Phase 4 step 2 (page)"). Each phase below ships on its own and leaves the app working.
+Status: phase 0 is done (see "What phase 0 found"); on the page, phase 1 and phase 2 are done (see "Phase 1 (page)" and "Phase 2 (page)"), phase 3 for five parts (see "Phase 3 (page)"), and steps 1 to 3 of phase 4, the pattern model, one grid and one Generate (see "Phase 4 step 1 (page)", "Phase 4 step 2
+(page)" and "Phase 4 step 3"). Each phase below ships on its own and leaves the app working.
 
 ## The problem
 
@@ -41,7 +42,7 @@ On top of those sit components that any track can load when its kind allows it:
 | Region editor | Move, resize, add, delete regions on a waveform; fades; snap | All, separately | All, one editor |
 | Pattern grid / roll | Steps or notes; select, move, copy, duplicate, resize | Slicer, chopper, rack, one-shot (one grid since phase 4 step 2; resize on the chopper) | All pattern kinds |
 | Pitch | Shift, cents, areas, Tune to key, drawn melody, wheel | Split across kinds | Any pitched source |
-| Generate | Density, run, accent, lean toward a played part | Rack, slicer, chopper | One-shots too |
+| Generate | Density, run, accent, lean toward a played part | Rack, slicer, chopper, one-shots (one wrapper since phase 4 step 3) | |
 | Variations | Chance, "loop a of b", repeat, reverse, stutter, glide | Rack, slicer, chopper | One-shots too |
 | Feel | Swing, humanize, follow the Master Groove | Rack | All pattern kinds |
 | Shape | Fades, reverse, transients | Split across kinds | All |
@@ -362,7 +363,7 @@ PAT.of(slicer) ->
  keep: {'1': {cond: {w: 0.5}}}}                                     // a step's rule waiting for its note to come back
 PAT.of(chopper).hits[0] -> {s: 0, len: 2, lane: 3, v: 1, conds: [null, {w: 0.5}]}  // a note: its steps, a rule a step
 PAT.of(rack).hits[1]    -> {s: 8, len: 1, lane: 0, v: 0.6, flam: 1}                // pad 0, its strength and a flam
-PAT.of(oneShot).hits[1] -> {s: 6, len: 1, lane: 0, v: 1, gate: 0.5}
+PAT.of(oneShot).hits[1] -> {s: 6, len: 1, lane: 0, v: 1, gate: 0.5}       // (v: its strength since phase 4 step 3)
 ```
 
 - `kind`: `shot` (one-shot, vox, pad), `rack`, `slice`, `chop`. `cyc`: steps a cycle. `steps`: the steps the grid edits
@@ -546,6 +547,85 @@ saved form and one undo step; fast clicks and a wobbling click still toggle. The
   does not keep today (no `vel`; its hits are planned at the track's level), on the page and in `mix/loops.py`
   `oneshot_loop`.
 - Undo: a Generate press is one step; the rack's and one-shot's `PG_OPT.done` set `UN.t=0`, Generate should too.
+
+## Phase 4 step 3
+
+One Generate for every pattern kind, and one-shots (one-shot, vox and pad) get it, with a strength a step.
+
+**What a user can do now, on a one-shot, vox or pad track:** the header has the chopper's Generate group: **density**
+(25% at first), **run** (2 to 4 steps at first), **Accent** (50) and **Generate**, all drag numbers (`TR.num`). A press
+writes a new pattern, as its own undo step (`UN.t=0`), and drops the track's grid selection. The density nests along
+the last press's pattern; Accent sets every hit's strength again from that press's accents. **Scrolling** over a step
+sets its strength a tenth at a time, as on the rack (down to nothing takes the hit out; up on an empty step puts a hit
+at 0.1). The wheel was free on a one-shot (⇧-click is its gate, ⇧-drag a pitch area); the selection stays, as the
+rack's wheel keeps it. A softer hit is drawn fainter (`--v`, the rack's look). On a pad with hold, the run is how long
+each hit holds. Nothing changed for the rack, the Step Slicer or the Vocal Chopper.
+
+**The wrapper** is `static/mx-generate.js` (a part: `MASHUP.generate({MX, PAT, skDens})`, called in studio.js after
+`PAT` and before the rack; in `STUDIO_PARTS` after `mx-pattern.js`). `GEN.kind(name, options)` takes a kind's options
+by `PAT.kind`'s name; `GEN.pattern(p, seed)`, `GEN.nest(p, seq, pat, dens)`, `GEN.fresh(p, seed)` (a press's sequence),
+`GEN.make(p)` (a press's change, not kept: a chopper's new chops run it in their own step), `GEN.press(id)` and
+`GEN.density(id, d)`. Every kind works on one line of steps (a voice a step, -1 a rest) and STEPGEN; the options say
+how a kind differs:
+
+| Option | Rack (mx-rack.js) | Slicer, chopper (studio.js) | One-shot (studio.js) |
+|---|---|---|---|
+| voices, ok, onsets | pads, not muted, its kind's starter | layers, `skOk`, `skOnChops`; chops, always, `vcOwnStep` | 2, always, none |
+| run, dens | `skRun`, `skDens` | the same | `[2, 4]`, 0.25 when unset |
+| ready, can | with pads | slicer always; chopper with chops | always |
+| shape, fill | | | a hit where the voice changes; fill 0 (no rest filled past the pattern) |
+| thin, alone, after | none (no pattern: the setting waits) | `skDensify`; `skipRandom` (slicer), `skDensify` (chopper); never empty (chopper) | none |
+| read, write | `rkSeq`, `rkSetSeq` | `p.seq` | `p.steps`, through `PAT` (new hits at the press's strength) |
+| put, feel | pads' steps, full strength, no flams or pins; starters without STEPGEN | `p.seq`, no `nst`, `vcFeel` | through `PAT`: every hit new, at its strength, no gates |
+| done | `rkChanged` | `MX.skSel=null; skChanged` | `UN.t=0` on a press; selection dropped; save and redraw |
+
+It replaced the rack's `rkPattern`, `rkGenerate` and `rkDensity`, and the slicer's and chopper's `skGenerate`,
+`skPattern`, `skNest`, `skGen`, `vcPattern`, `vcGen` and `skDensPut`'s body (it is `GEN.density` now), and two dead
+listeners for a density slider no longer drawn (`data-skdens`). `rkSeq`, `rkSetSeq`, `vcFeel`, `skipRandom` and
+`skDensify` stay as each kind's own. `CRATE.skGen`, `CRATE.vcGen` and `CRATE.GEN` are test hooks.
+
+**Through PAT where lossless:** only the one-shot writes through `PAT`. The rack's press and density, and the slicer's
+and chopper's, keep writing their fields directly: `PAT.set` would keep a rack's rule differently, leave stale
+strengths that `rkSetSeq` cleans, and give a hit put on a place what waits there, so a rewrite through it is not the
+same rewrite.
+
+**The one-shot's new fields** (`TK_SHOT`): `vel` (C: `{step: strength}`, the rack's shape, only lit steps under 1),
+`density`, `run`, `accAmt` (S: "Save as default" keeps them) and `rseed` (C). Each is written only when set
+(`osGenOut`, at the end of `partShot`), so a one-shot from before is saved, kept in history and Layers exactly as before
+(`test_save_history_and_layers_write_the_track_as_before` holds its frozen writers with this one addition). Where the
+strength reaches:
+
+- `PAT`: a one-shot hit's `v` (a step field beside `gate`; a move, copy or paste carries it; a hit taken out takes it).
+- The page's player: `osTick` passes it to `osHits`/`osHit`, a gain on the hit's envelope.
+- `BL.shotVel(p)` (the strengths of lit steps under 1, or undefined) feeds `shotSig`, the `api/stems/shotloop` request,
+  `BL.partSig` (`'vel'` at its end) and `partShot`; `sig()` pushes `'gen'` with the five fields only when any is set,
+  so an older mix's saved signature still matches (no `MX._sigOld` needed).
+- The server: `kinds.SHOT_VARS = ("vel",)`, in `shot_render`'s key (`sl-`) only when set, as `RACK_VARS`;
+  `oneshot_loop` sets the hit's gain (after its fades, as `osHit` does); `strip.part_sig` adds `"vel"` only when set.
+- The Live export: a one-shot goes to Live as its rendered pattern (`oneshot_loop`; one-shots have no MIDI form), so
+  its strengths are in the part's audio at the gain the mixer plays: the rack's audio form (`rack_loop`) puts its
+  strengths in the same way; its MIDI form uses `als.drum_velocity`. An editable one-shot form (a Simpler with notes
+  at `drum_velocity`) would need its own calibration against a bounce. To check by ear: export a one-shot with soft
+  hits and bounce it in Live against the mixer.
+
+**Pins:** `tests/test_generate.py` holds the three wrappers as they were (`FROZEN`, line for line, on the page's
+helpers) and, for 5 rack, 4 slicer and 4 chopper cases (seeds, cycle lengths, step sizes, a muted pad, pad kinds),
+runs 11 steps each (a density before any press, Generate, density and run changes, a reroll) through `FROZEN` and
+through the page's own controls with `Math.random` seeded alike: 143 steps, the same before and after the fold.
+`tests/test_shot_strength.py`: the render with strengths, the cache key without them, the strip's signature, the Live
+export's part.
+
+**What step 4 (the slicer and chopper in files of their own) needs to know:**
+
+- The slicer's and chopper's Generate options are `SK_GEN` and the two `GEN.kind('slice')`, `GEN.kind('chop')` calls
+  (studio.js, where `skPattern` stood, after `skOnChops`); they move with the slicer and need `GEN`, `skOk`,
+  `skOnChops`, `skDensify`, `skipRandom`, `vcChops`, `vcOwnStep`, `vcFeel`, `skChanged` and `MX`. They run at load,
+  so `GEN` must exist first (it is made before the rack). `GEN.make` is called by `vcAdopt`, `GEN.fresh` by
+  `skRepair`, `GEN.press` by the `data-skrand` button, `GEN.density` by `skDensPut` (`TR.P.skdens`, `TR.P.vcdens`).
+- The one-shot's options, its `TR.P` numbers (`osdens`, `osrun0`, `osrun1`, `osacc`) and its wheel are right after
+  `MASHUP.generate`'s call, before the reload's first draw (`TR.num` needs them then); `osDens`, `osRun` and
+  `osStrength` are function declarations for the same reason.
+- `vcAccAmt` (the chopper's) is also the one-shot's Accent reading; it would need to stay reachable from the core.
 
 ## Phases 1, 2 and 5 (server): done
 

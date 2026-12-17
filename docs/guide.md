@@ -396,7 +396,7 @@ dry and where you set them, never past them, a few tracks at a time:
 
 - **One-shot tracks** play a library sample at chosen moments. Set a cycle of 1, 2, 4 or 8 bars and click a step to
   place or remove a hit. The die picks a sample that fits. A new sample, from the die, a best fit or your own choice,
-  keeps your steps.
+  keeps your steps, their strengths and Generate's settings.
   - **Choose a sample** searches the library, **▶** plays it once, and **✦ Mashup** in the sample panel sends the
     current sample to a one-shot track.
   - The sample follows the mashup's key, and the pitch numbers also change its speed. Bar numbers under the steps
@@ -409,12 +409,23 @@ dry and where you set them, never past them, a few tracks at a time:
     to shape hits, and **warp** to fit the piece to ¼, ½, 1 or 2 bars at the mixer tempo while keeping its pitch, or
     to any length in beats (a 16th note is 0.25; type anything finer). **◀ reverse** plays the piece backwards.
   - **⇧-click** a hit to have it play the first half of the piece, then a quarter, then all of it again.
+  - **Scroll** over a step to set its strength a tenth at a time, as on a drum rack: a softer hit is drawn fainter,
+    scrolling it down to nothing takes it out, and scrolling up on an empty step puts a soft hit there. Strengths play
+    in the mixer, the play strip and the Live set (rendered into the one-shot's audio there).
+  - **Generate** (in the track's header) writes a pattern: hits a **run** apart (at least and at most that many
+    steps from one hit to the next; 2 to 4 at first), in a motif over the bar, varied over longer cycles and ending
+    in a fill. **density** is how much of the cycle plays (25% at first): down, the weakest hits go; up, they come
+    back along the same pattern, never more than the run leaves room for. About one hit in three is accented, and
+    **Accent** sets how much softer the rest are (0 leaves every hit full); moving it sets every hit's strength again
+    from the last Generate. Each press is a new pattern, its own undo step, and drops the selection. A change to the
+    run waits for the next press or density move. Generate works the same on vocal one-shot and pad tracks; on a pad
+    with **∞ hold**, the run is how long each hit holds.
   - **Selecting hits:** press on the steps and drag across them to select the hits there (a press that moves less
     than a few pixels is still a click, so clicks never wait or get lost). **⌘A** selects every hit, **Esc** drops
     the selection. Drag a selected hit to move the selection (**⌥-drag** copies it); **⌘C** and **⌘V** copy and
     paste it (right after the selection, or at the playhead while it plays); **⌘D** copies it right after itself;
     **Backspace** or **Delete** takes it out; **←** and **→** move it a step, **⇧←** and **⇧→** a bar. A hit's
-    length (half, a quarter) goes with it. A click on a step still turns it on or off and drops the selection.
+    length (half, a quarter) and strength go with it. A click on a step still turns it on or off and drops the selection.
   - The **Harmonics** switch adds overtones to low one-shots.
 - **Pad tracks** hold a library pad (a held chord, strings, a vocal bed) under the cycle: add one with **＋ →
   Pad**. The die deals one whose notes sit on every bar's harmony, shifted to the key. It starts as one hit that

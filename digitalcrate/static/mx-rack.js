@@ -3,7 +3,7 @@
 // MASHUP.rack(hooks) where this code stood, with what it needs of the Mashup by name, and gets back what it calls.
 (window.MASHUP=window.MASHUP||{}).rack=function({api,TR,F_,isRk,has,tkKept,MX,role,save,markSave,chain,apply,osLive,
   play,decode,sync,hpush,hgo,favMiss,dbv,draw,L,rackPads,trSM,trVol,trHist,kindList,kindOf,skFrom,kdMap,skFromName,
-  skDens,skRun,skTrack,skNum,skIsVC,vcChops,rkSetCond,lyS,rateHTML,PAT,skSel}){
+  skDens,skRun,skTrack,skNum,skIsVC,vcChops,rkSetCond,lyS,rateHTML,PAT,skSel,GEN}){
  // ---------------------------------------------------------------- drum rack tracks
  // A rack track holds pads: library drum hits, each with its own steps on the track's cycle, played as they are (never
  // shifted to the key) through the track's one chain, with the sketchpad drum lane's features (swing, humanize, flams,
@@ -314,14 +314,14 @@
   if(!pads.length){toast('no hits found in that loop');return}
   if(MX.slots[id]!==p)return;Object.assign(p,{pads,n,artist:s[F_.artist]||'',title:s[F_.title]||'',_next:null});MX.rkQ='';MX.rkPe=null;hpush(id);rkChanged(id,true);
   toast(`${pads.length} slices, each on its step · move, retune or drop them`)}
- // Generate: static/stepgen.js (window.STEPGEN, the slicer's randomize), the pads its voices: one a step (a rest where
- // none), a home pad, a motif in phrases over the cycle, the sound changing more often than it stays, p.run steps a run,
- // p.density of the cycle playing (nested: moving it keeps the pattern). A drum pad leans to where its kind's starter
- // plays (its onsets: kicks on the downbeats, snares on the backbeat); a vocal chop or a slice, anywhere. A muted pad
- // is left out. p.rseed: the press's seed, kept with the rack. Without stepgen.js: each kind's starter pattern
- function rkPattern(p,seed){const G=window.STEPGEN,P=p.pads||[];if(!G||!P.length)return null;const n=p.n||1,cyc=16*n;
-  return G.pattern({voices:P.length,steps:cyc,res:16,run:skRun(p.run),seed,ok:j=>!P[j].mute,
-   onsets:P.map(x=>{if(!RK_KINDS.includes(x.kind)||x.kind==='perc')return null;const o=new Array(cyc).fill(false);rkStarter(x.kind,n).steps.forEach(s=>{if(s<cyc)o[s]=true});return o})})}
+ // Generate (the one Generate, GEN: static/mx-generate.js), the pads its voices: one a step (a rest where none), a home
+ // pad, a motif in phrases over the cycle, the sound changing more often than it stays, p.run steps a run, p.density of
+ // the cycle playing (nested: moving it keeps the pattern). A drum pad leans to where its kind's starter plays (its
+ // onsets: kicks on the downbeats, snares on the backbeat); a vocal chop or a slice, anywhere. A muted pad is left out.
+ // p.rseed: the press's seed, kept with the rack. Without stepgen.js: each kind's starter pattern. A press writes the
+ // pads' steps directly (every strength full, no flams or pins; a step's rule stays), as it always has: PAT.set would
+ // keep a rule's place differently and leave stale strengths, so the rack keeps its own writer
+ const rkNoMute=p=>j=>!p.pads[j].mute;
  // the rack as one line of steps: the first pad on each step (-1: a rest)
  function rkSeq(p){const cyc=16*(p.n||1),seq=new Array(cyc).fill(-1);(p.pads||[]).forEach((x,j)=>(x.steps||[]).forEach(s=>{if(s>=0&&s<cyc&&seq[s]<0)seq[s]=j}));return seq}
  // a line of steps onto the pads: each pad plays where the line has it (strengths, flams and pins kept on the steps it keeps);
@@ -329,13 +329,12 @@
  function rkSetSeq(p,seq){const first=rkSeq(p);(p.pads||[]).forEach((x,j)=>{const keep=new Set((x.steps||[]).filter(s=>first[s]!==j));seq.forEach((v,s)=>{if(v===j)keep.add(s)});
   x.steps=[...keep].sort((u,v)=>u-v);const on=new Set(x.steps);if(x.vel)Object.keys(x.vel).forEach(k=>{if(!on.has(+k))delete x.vel[k]});if(x.flam){x.flam=x.flam.filter(s=>on.has(s));if(!x.flam.length)delete x.flam}
   if(x.pins)Object.keys(x.pins).forEach(k=>{if(!on.has(+k))delete x.pins[k]})})}
- function rkGenerate(id){const p=MX.slots[id];if(!p?.pads?.length)return;const seed=1+Math.floor(Math.random()*2147483646),pat=rkPattern(p,seed);
-  if(!pat){const seen=new Set();p.pads.forEach(x=>{Object.assign(x,seen.has(x.kind)?{steps:[],vel:{}}:rkStarter(x.kind,p.n||1));delete x.flam;delete x.pins;seen.add(x.kind)});rkChanged(id);return}
-  const seq=window.STEPGEN.nest(new Array(16*(p.n||1)).fill(-1),pat,skDens(p.density),j=>!p.pads[j].mute,p.pads.length);
-  p.pads.forEach((x,j)=>{x.steps=seq.map((v,s)=>v===j?s:-1).filter(s=>s>=0);x.vel={};delete x.flam;delete x.pins});p.rseed=seed;rkChanged(id)}
- // the density moved: the line thinned or filled along the last Generate's pattern (none yet: kept for the next press)
- function rkDensity(id,v){const p=MX.slots[id];if(!isRk(p))return;p.density=skDens(v);const pat=p.rseed?rkPattern(p,p.rseed):null;
-  if(pat)rkSetSeq(p,window.STEPGEN.nest(rkSeq(p),pat,p.density,j=>!p.pads[j].mute,p.pads.length));rkChanged(id)}
+ GEN.kind('rack',{voices:p=>p.pads.length,steps:p=>16*(p.n||1),res:()=>16,run:p=>skRun(p.run),dens:p=>skDens(p.density),ok:rkNoMute,ready:p=>p.pads.length>0,can:p=>!!p.pads.length,
+  onsets:p=>{const n=p.n||1,cyc=16*n;return p.pads.map(x=>{if(!RK_KINDS.includes(x.kind)||x.kind==='perc')return null;const o=new Array(cyc).fill(false);rkStarter(x.kind,n).steps.forEach(s=>{if(s<cyc)o[s]=true});return o})},
+  read:rkSeq,write:rkSetSeq,
+  put:(p,seq,seed)=>{if(!seq){const seen=new Set();p.pads.forEach(x=>{Object.assign(x,seen.has(x.kind)?{steps:[],vel:{}}:rkStarter(x.kind,p.n||1));delete x.flam;delete x.pins;seen.add(x.kind)});return}
+   p.pads.forEach((x,j)=>{x.steps=seq.map((v,s)=>v===j?s:-1).filter(s=>s>=0);x.vel={};delete x.flam;delete x.pins});p.rseed=seed},
+  done:id=>rkChanged(id)});   // (a press or a density: the selection goes, as any rkChanged without MX._pgKeep)
  // the open pads' sample pictures (the drum lane's padWave), drawn after the mixer is
  function rkWaves(){if(!MX.rkPe)return;const [id,j]=MX.rkPe.split(':'),x=MX.slots[id]?.pads?.[+j],c=document.querySelector(`canvas[data-rkpc="${MX.rkPe}"]`);if(x&&x._buf&&c)SKP.padWave(c,{buf:x._buf,start:x.start||0,end:x.end||null})}
  const rkAudition=async path=>{try{const b=await decode(url(path));AC.resume();const s=AC.createBufferSource();s.buffer=b;s.connect(AC.destination);s.start()}catch(e){}};
@@ -346,7 +345,7 @@
   if(ds.rktall){const p=MX.slots[ds.rktall];if(!p)return;p.tall=!p.tall||undefined;save();draw();return}
   if(ds.rkclear){const p=MX.slots[ds.rkclear];if(!isRk(p))return;p.pads.forEach(x=>{x.steps=[];x.vel={};delete x.flam;delete x.pins});rkChanged(ds.rkclear);return}
   if(ds.rkdouble){const p=MX.slots[ds.rkdouble];if(!isRk(p)||(p.n||1)>=4)return;rkSetLen(p,(p.n||1)*2);rkChanged(ds.rkdouble);return}
-  if(ds.rkstarter){rkGenerate(ds.rkstarter);return}
+  if(ds.rkstarter){GEN.press(ds.rkstarter);return}
   if(ds.rkfind){if(MX.rkFind&&MX.rkFind.id===ds.rkfind&&!MX.rkFind.anchor){MX.rkFind=null;draw();return}rkFind(ds.rkfind,false,null);return}
   if(ds.rkfclose){MX.rkFind=null;draw();return}
   if(ds.rkfuse){rkFindUse(ds.rkfuse);return}
@@ -407,14 +406,14 @@
   if(ds.rkq!=null){MX.rkQ=t.value;draw();const q=$('rkq');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}return}  // (the list is drawn again: the box keeps the cursor)
   if(ds.rkdb){const [id,j]=ds.rkdb.split(':'),x=MX.slots[id]?.pads?.[+j];if(x){x.db=+t.value;t.title=dbv(x.db)}return}
   if(ds.rkswing){const p=MX.slots[ds.rkswing];if(p){p.swing=+t.value;if(o)o.textContent=Math.round(p.swing*100)+'%'}return}  // (heard as it is scheduled)
-  if(ds.rkdens){if(o)o.textContent=Math.round(skDens(t.value)*100)+'%';return}  // (applied on release: rkDensity)
+  if(ds.rkdens){if(o)o.textContent=Math.round(skDens(t.value)*100)+'%';return}  // (applied on release: GEN.density)
   if(ds.rkhuman){const p=MX.slots[ds.rkhuman];if(p){p.human=+t.value;if(p.human&&!p.seed)p.seed=1+Math.floor(Math.random()*99999);if(o)o.textContent=Math.round(p.human*100)+'%'}return}
   const pk=ds.rktune||ds.rkdecay;if(pk){const [id,j]=pk.split(':'),x=MX.slots[id]?.pads?.[+j];if(!x)return;
    if(ds.rktune){x.tune=tuneSet(t,x.tune);if(o)o.textContent=tuneTxt(x.tune)}else{x.decay=+decayS(+t.value).toFixed(3);if(o)o.textContent=x.decay?x.decay.toFixed(2)+' s':'natural'}}});
  L.addEventListener('change',e=>{if(st.tab!=='M')return;const t=e.target,ds=t.dataset||{};
   if(ds.rkdb||ds.rktune||ds.rkdecay){rkChanged((ds.rkdb||ds.rktune||ds.rkdecay).split(':')[0]);return}
   if(ds.rkswing||ds.rkhuman){rkChanged(ds.rkswing||ds.rkhuman);return}
-  if(ds.rkdens){rkDensity(ds.rkdens,t.value);return}
+  if(ds.rkdens){if(isRk(MX.slots[ds.rkdens]))GEN.density(ds.rkdens,skDens(t.value));return}
   if(ds.rkrun){const [id,i]=ds.rkrun.split(':'),p=MX.slots[id];if(!isRk(p))return;const r=skRun(p.run),v=Math.max(1,Math.min(64,Math.round(+t.value)||1));r[+i]=v;if(+i===1&&v<r[0])r[0]=v;if(+i===0&&v>r[1])r[1]=v;p.run=skRun(r);rkChanged(id);return}
   if(ds.rklabel||ds.rkkind||ds.rkchoke||ds.rkord){const k=ds.rklabel||ds.rkkind||ds.rkchoke||ds.rkord,[id,j]=k.split(':'),x=MX.slots[id]?.pads?.[+j];if(!x)return;
    if(ds.rklabel){const v=t.value.trim().slice(0,24);if(v&&v!==x.kind)x.label=v;else delete x.label}

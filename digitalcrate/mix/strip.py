@@ -166,6 +166,8 @@ def part_sig(p):
         x += ["fade", _or(p.get("fadein"), 0), _or(p.get("fadeout"), 0)]
     if _tenv(p.get("tenv")) < 100:
         x += ["tenv", _tenv(p.get("tenv"))]
+    if is_shot(p) and p.get("vel"):   # (a one-shot's strengths, only when set: BL.partSig's "vel")
+        x += ["vel", p["vel"]]
     return json.dumps(x, sort_keys=True)
 
 
