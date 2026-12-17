@@ -66,6 +66,40 @@ For Develop and Simplify, keep the bass, chords, melody and drums identical. Lis
 
 For a first comparison in C, hold a G in the melody over C–G–Am–F, then try C–G/B–B♭–F/A. Listen for the descending bass and the color of the borrowed B♭. Compare a richer treatment such as Cmaj9–G13/B–B♭maj13–Fmaj9/A with the same bass contour. Keep tempo, timbre, playback level and rhythm matched. Let people lock the bass, melody or favorite chord and change only the selected bars. Audition the last chord returning to the first. Show optional note names and voicings for users who want to edit or export them.
 
+## Creative direction across tracks
+
+**Proposal for Explore.** Let a musician steer a passage while hearing the rest of the mix. For example, keep the drums driving and the bass steady while making the chords less settled. A quiet vocal answer could enter in the space left by the hook. Keep the musician’s chosen parts fixed throughout the comparison.
+
+Treat these dimensions as listening questions. Start with one choice at a time. Only add a control when listeners can hear what it does and use it to make a decision.
+
+| Dimension | Range to explore | First audible change |
+| --- | --- | --- |
+| Harmonic clarity | Ambiguous to defined | Sustain a common tone through the turnaround or land on the tonic. |
+| Emotional character | Melancholic to euphoric | Compare alternate inner voices under the same melody. Let listeners describe the effect in their own words. |
+| Movement | Static to restless | Hold a bass pedal or let the bass walk between chords. |
+| Familiarity | Conventional to unexpected | Substitute one borrowed chord while keeping the melody and chord density fixed. |
+| Rhythm | Floating to propulsive | Place an answering part in the gaps or reinforce the main pulse. Preserve the guide track’s timing. |
+| Texture | Pristine to weathered | Compare clean and softened attacks on the same source at matched loudness. |
+| Development | Hypnotic to transformative | Repeat an eight-bar motif with one changing detail, then try a longer variation across 16 or 32 bars. |
+| Space | Intimate to expansive | Compare short room reflections with a longer tail. Listen for whether the next phrase stays clear. |
+
+### First listening experiment
+
+Use a sparse four-bar hook with a sustained G over the third bar. Keep the drums, tempo, instrument, register, rhythm and playback loudness comparable. Let each version loop twice. The bass follows the same roots across all four versions.
+
+| | Familiar route | Borrowed chord in bar 3 |
+| --- | --- | --- |
+| Simple voicings | C – Am – F – G | C – Am – Fm – G |
+| Richer voicings | Cmaj9 – Am9 – Fmaj9 – G13 | Cmaj9 – Am9 – Fm9 – G13 |
+
+First compare across one row. Listen for the A moving down to A♭ under the sustained G and for the return home. Then compare down one column. Does the added chord detail help the hook or crowd it? Shuffle the order, hide labels until after listening and include “keep the original.” Ask separately which version felt more surprising and which one the musician would use. A simple borrowed chord may be the favorite.
+
+### Phase 6 integration
+
+1. Use the existing A/B workflow as the interaction model. Keep the original available, show what changed and let the musician pin the melody, bass or a bar. Save and export the accepted version only.
+2. For **Answer**, use the guide’s actual sounding intervals, including sustained notes and gaps. Compare a sparse reply with intentional doubling. For **Push** and **Resolve**, change the approach to the next downbeat while keeping earlier bars fixed.
+3. Offer a project direction as an optional input to [recommendations](02-recommendations.md). Keep the present behavior when unset. A request for a darker passage applies to that passage. Only remember preferences across projects by explicit choice, locally and with a reset. An audition or discard alone supplies no taste label.
+
 ## Audit
 
 | Area | What already works | Where to improve |

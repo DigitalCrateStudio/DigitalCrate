@@ -10,6 +10,8 @@
 
 **Harmony direction** · Give musicians separate choices for [mood, harmonic movement and chord detail](musicality.md#harmony-by-mood). Keep familiar pop progressions alongside more unusual turns and jazz harmony. Compare them over the same melody.
 
+**Creative direction** · During Phase 6, test [musical choices across tracks](musicality.md#creative-direction-across-tracks) in Explore. Start with a listening comparison that varies harmonic familiarity and chord detail independently. Keep the project’s direction separate from a listener’s long-term preferences.
+
 ## Read by outcome
 
 | Plan | First change a musician can use | Evidence to expand |
