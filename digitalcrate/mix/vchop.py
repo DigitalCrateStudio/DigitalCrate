@@ -731,7 +731,29 @@ def hit_audio(z, D, f, vel=100, bend=None, steps=None, glide=0.0):
     return voice(chop_hit(z, D, f, vel, bend, steps, glide))
 
 
-def chop_plan(p, bpm, groove=None, key=None):
+def _chop_cycle(p, cyc, count):
+    """Pass decisions shared by the export preview and the renderer."""
+    cond, t = chop_conds(p, cyc, count), skip_track(p)   # (each step's own condition over its chop's)
+    from .loops import _skip_plen
+    ps = _skip_plen(p, cyc)
+    pitch = pitch_clean(p.get("pitch"), ps)
+    wauto = _clean_wauto(p.get("wauto")) if VC_RECORD else None
+    P = skip_passes(cond, t, cyc, pitch)
+    if wauto and len(wauto) != cyc:   # (the wheel's take has its own length: its period in passes too)
+        per = len(wauto) * cyc // gcd(len(wauto), cyc) // cyc
+        P = P * per // gcd(P, per)
+    return P, cond, t, pitch, wauto
+
+
+def chop_passes(p, cyc):
+    """The automatic pass count without loading audio, when the chops are known."""
+    chops = _clean_chops(p.get("chops"), {})
+    if not chops and not p.get("handChops") and p.get("ccond"):
+        return None  # proposed chops depend on the source audio
+    return _chop_cycle(p, cyc, len(chops))[0]
+
+
+def chop_plan(p, bpm, groove=None, key=None, passes=None):
     """A chopper's passes as hits: the material, and for each of P passes the hits chop_pass and chop_runs give, each
     with what it sings (chop_note). -> dict(meta, mat, chops, cyc, N (samples a cycle), P, mode, hits [{k, s0, L, j, fx,
     A, B, sung, note}]); None when it has no material."""
@@ -750,21 +772,15 @@ def chop_plan(p, bpm, groove=None, key=None):
     chops = _clean_chops(p.get("chops"), {} if p.get("handChops") else meta)   # (chopped by hand: none proposed)
     f0, hop = np.asarray(meta["f0"], np.float64), float(meta["hop"])
     seq = [int(j) if _isint(j) else -1 for j in (list(p.get("seq") or ()) + [-1] * cyc)[:cyc]]
-    cond, t = chop_conds(p, cyc, len(chops)), skip_track(p)   # (each step's own condition over its chop's)
-    from .loops import _skip_plen
-    ps = _skip_plen(p, cyc)
-    pitch = pitch_clean(p.get("pitch"), ps)
-    wauto, wheel = _clean_wauto(p.get("wauto")) if VC_RECORD else None, _wheel(p)
+    P, cond, t, pitch, wauto = _chop_cycle(p, cyc, len(chops))
+    wheel = _wheel(p)
     tune, amt, spd = tune_of(p)
     try:
         trans = max(-12, min(12, int(_js_round(float(p.get("trans") or 0)))))   # (the Tune card's Transpose)
     except (TypeError, ValueError):
         trans = 0
     mode, K = "keep" if p.get("formant") == "keep" else "move", key_of(key)
-    P = skip_passes(cond, t, cyc, pitch)
-    if wauto and len(wauto) != cyc:   # (the wheel's take has its own length: its period in passes too)
-        per = len(wauto) * cyc // gcd(len(wauto), cyc) // cyc
-        P = P * per // gcd(P, per)
+    P = passes or P
     sung0 = [chop_sung(f0, hop, a, b, M) for a, b in chops]
     ctgt = _clean_ctgt(p.get("ctgt"), len(chops)) or [None] * len(chops)   # (each chop's own note: the page's spread)
     coff = [max(-12, min(12, x)) if x is not None else 0 for x in (_clean_ctgt(p.get("coff"), len(chops)) or [0] * len(chops))]   # (each chop's own offset, -12..12)
@@ -835,16 +851,17 @@ def chop_plan(p, bpm, groove=None, key=None):
                 glide=spd / 1000)
 
 
-def vchop_loop(p, bpm, out, groove=None, key=None):
+def vchop_loop(p, bpm, out, groove=None, key=None, passes=None):
     """A chopper's cycle as P passes in one loop (stereo float32 WAV at the library's rate): each pass's hits
     (chop_plan) placed on their steps, each its chop as it sings (chop_audio), for its run's steps at most (chop_hit, mix/hits.py).
     No material: one silent cycle. -> beats"""
     import soundfile as sf
-    pl = chop_plan(p, bpm, groove, key)
+    pl = chop_plan(p, bpm, groove, key, passes=passes)
     if pl is None:
         n = max(1, int(p.get("n") or 1))
-        sf.write(str(out), np.zeros((int(round(n * 4 * 60.0 / float(bpm) * C.SR)), 2), np.float32), C.SR, subtype="FLOAT")
-        return n * 4
+        frames = round(n * 4 * 60.0 / float(bpm) * C.SR)
+        sf.write(str(out), np.zeros((frames * (passes or 1), 2), np.float32), C.SR, subtype="FLOAT")
+        return n * 4 * (passes or 1)
     N, cyc, P = pl["N"], pl["cyc"], pl["P"]
     cache, hits = {}, []
     for h in pl["hits"]:
@@ -863,4 +880,4 @@ def vchop_loop(p, bpm, out, groove=None, key=None):
 
 
 # loops (before this module) renders a chopper through these (its VOCAL hooks; stems imports every module first)
-LP.VOCAL.update(loop=vchop_loop, fields=chopper_fields, v=VC_V)
+LP.VOCAL.update(loop=vchop_loop, passes=chop_passes, fields=chopper_fields, v=VC_V)

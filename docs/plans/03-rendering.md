@@ -95,7 +95,11 @@ The preview cannot verify source media or determine which fallback layers contai
 
 **Phase 5.11.** To export audio and MIDI together, choose editable Drum Racks or playable chops, then check individual tracks under **Render patterns as audio**. Each checked track exports its existing rendered loop for each snapshot, including any additional strip lanes. Unchecked tracks keep the selected format. Effects follow the separate effects setting. Tracks already exported as audio have no checkbox. Choices last until the dialog closes and leave saved mixes unchanged.
 
-The preview and export share the same mixer slot IDs. The report lists eligible tracks in `fidelity.audioChoices`. Mixed rack and slicer summaries count audio and editable Live tracks separately. Rendered patterns loop over the existing cycle. Selecting a custom pass range, capturing a particular live take and creating a bus reference mix remain future work.
+The preview and export share the same mixer slot IDs. The report lists eligible tracks in `fidelity.audioChoices`. Mixed rack and slicer summaries count audio and editable Live tracks separately. The default is to render the existing cycle.
+
+**Phase 5.12.** When at least one rack, Step Slicer or Vocal Chopper exports as audio, **Rendered pattern length** offers **Auto** or 1–8 passes. Auto keeps each pattern’s existing cycle. A number prints the first N passes of every rendered pattern in each snapshot, using the saved seeds and conditions. One rack pass includes the wait between repeats set by Every. The clip loops over the printed range with the instrument’s usual tail handling. MIDI clips, one-shots, pads and the Arrangement timeline keep their existing lengths.
+
+The preview and export share `audioPasses` and report each rendered pattern’s section, bars per pass, Auto count and loop length under `fidelity.patterns`. Auto counts can be unknown when vocal conditions depend on proposed chops. With a fixed count the preview warns about partial Auto cycles and incomplete loops in Arrangement. Closing the dialog resets the choice. Arbitrary start passes, capturing a particular live take and creating a bus reference mix remain future work.
 
 | Situation | Editable choice | Preserve a fixed performance |
 |---|---|---|

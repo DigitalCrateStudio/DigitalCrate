@@ -313,6 +313,10 @@ def test_a_rack_with_variations_renders_its_passes_as_one_loop(tmp_path):
     bar = len(y) // 4
     low = lambda a: float(np.abs(np.fft.rfft(a[:2048])[:8]).max())                     # (80 Hz: the kick)
     assert low(y[:]) > 10 * low(y[bar:]) + 1e-6
+    assert rack_loop(dict(rack, every=2), 120, out, root=tmp_path, passes=3) == 24
+    printed = sf.read(out)[0][:, 0].reshape(6, bar)
+    assert low(printed[0]) > 10 * low(printed[2]) + 1e-6
+    assert not printed[1::2].any()
     assert rack_loop(_rack(tmp_path), 120, out, root=tmp_path) == 4
 
 
@@ -340,10 +344,17 @@ def test_the_server_renders_p_passes_as_one_loop(tmp_path, monkeypatch, stems_sc
     assert np.allclose(y[:, at], lv[1][:, at], atol=1e-5)                            # (pass 0: A)
     for k in (1, 2, 3):
         assert np.allclose(y[:, k * N:][:, at], lv[2][:, at], atol=1e-5)             # (passes 1-3: B in its place)
+    assert stems.skip_loop(p, bpm, out, passes=5) == 20
+    printed = sf.read(out)[0].T
+    assert printed.shape[1] == 5 * N
+    assert np.allclose(printed[:, 4 * N:][:, at], lv[1][:, at], atol=1e-5)
     assert stems.skip_loop(dict(part, vary=100), bpm, out) == 8                       # (vary: 2 passes)
     assert stems.skip_loop(dict(part, fill=8, cond=[{"ab": "fill"}] + [None] * 15), bpm, out) == 32
     assert stems.skip_loop(dict(part, cond=[{"ab": [1, 3]}, {"ab": [1, 8]}] + [None] * 14), bpm, out) == 32   # (at most 8)
     assert stems.skip_loop(part, bpm, out) == 4
+    plain = sf.read(out)[0]
+    assert stems.skip_loop(part, bpm, out, passes=3) == 12
+    np.testing.assert_array_equal(sf.read(out)[0], np.tile(plain, (3, 1)))
     f0 = stems.skip_render(part, bpm)
     assert stems.skip_render(dict(part, pseed=99), bpm) == f0                         # (a seed alone changes nothing)
     assert stems.skip_render(dict(part, vary=-40), bpm) != f0

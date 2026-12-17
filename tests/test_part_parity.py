@@ -350,7 +350,8 @@ def test_slicer_preview_conditions(form):
 
 
 @pytest.mark.parametrize("layout", ["session", "arrangement", "both", "strip"])
-def test_print_one_chopper_keep_other_editable(signal, layout):
+@pytest.mark.parametrize("passes", [None, 3])
+def test_print_one_chopper_keep_other_editable(signal, layout, passes):
     from digitalcrate import als
     try:
         als.template()
@@ -360,7 +361,7 @@ def test_print_one_chopper_keep_other_editable(signal, layout):
     root = signal.parent / "selective"
     path = root / "Parts.als"
     options = dict(layout=layout, effects="dry", to=path, reveal=False, extras=(),
-                   slicers="chops", audio_tracks=["v1"], names=dict(v1="Printed", v2="Editable"))
+                   slicers="chops", audio_tracks=["v1"], audio_passes=passes, names=dict(v1="Printed", v2="Editable"))
     preview = live_export.export("Parts", 100, "C", sections, preview=True, **options)
     assert not root.exists()
     assert [(c["id"], c["audio"]) for c in preview["audioChoices"]] == [("v1", True), ("v2", False)]
@@ -375,8 +376,24 @@ def test_print_one_chopper_keep_other_editable(signal, layout):
     assert list(midi.iter("MidiNoteEvent"))
     expected = root / "expected.wav"
     vchop.vchop_loop(CHOP, 100, expected, key="C")
+    reference = sf.read(expected)[0]
+    if passes:
+        reference = np.concatenate([reference, reference[:len(reference) // 2]])
+    assert preview["audioPasses"] == passes
+    assert all(p["autoPasses"] == 2 and p["loopBars"] == (passes or 2) for p in preview["patterns"])
+    assert ("2-pass Auto cycle" in str(preview["tracks"])) == bool(passes)
+    assert all(float(c.find("Loop/LoopEnd").get("Value")) == 8 for c in midi.iter("MidiClip"))
     clips = list(audio.iter("AudioClip"))
     assert len(clips) >= 2
     for clip in clips:
         ref = root / clip.find("SampleRef/FileRef/RelativePath").get("Value")
-        np.testing.assert_array_equal(sf.read(ref)[0], sf.read(expected)[0])
+        assert float(clip.find("Loop/LoopEnd").get("Value")) == (passes or 2) * 4
+        np.testing.assert_array_equal(sf.read(ref)[0], reference)
+
+
+@pytest.mark.parametrize("count", [0, -1, True, 1.5, "3", 9])
+def test_bad_audio_pass_count_does_not_create_files(tmp_path, count):
+    path = tmp_path / "bad" / "bad.als"
+    with pytest.raises(ValueError, match="passes"):
+        live_export.export("bad", 100, "C", [], to=path, audio_passes=count, reveal=False)
+    assert not path.parent.exists()

@@ -8,7 +8,7 @@ import numpy as np
 from .. import config as C
 from . import core
 from .core import _cache_output
-from .kinds import CHOPPER, is_stem_sample, RACK_KEYS, RACK_VARS, SHOT_KEYS, SHOT_VARS, SKIP_LAYER_KEYS, slicer_from, slicer_kind
+from .kinds import CHOPPER, is_stem_sample, RACK, RACK_KEYS, RACK_VARS, SHOT_KEYS, SHOT_VARS, SKIP_LAYER_KEYS, slicer_from, slicer_kind
 from .common import equal_power, load_audio
 from .hits import ALL, groove_shift, Hit, INTERP, LINE, MID, mix_hits, ONCE, REPITCH, TAIL, tape, voice, write_loop
 from .render import clean_pr, clean_tenv, half_bar, parse_cut, parse_tune, _pr_at, render, transients_loop
@@ -276,13 +276,14 @@ def _rk_voice(x, y, take, v):
     return voice(rack_hit(x, y, take, v))
 
 
-def rack_loop(p, bpm, out, root=None, groove=None):
+def rack_loop(p, bpm, out, root=None, groove=None, passes=None):
     """A drum rack slot's pattern as a loop, played as the page plays it (rack_hits): each pad's sample as it is
     (drums are never shifted to the key), trimmed, tuned and decayed as set, its takes in turn, at its level and each
     hit's own strength, swing, humanize and flams included, choke groups cutting each other off. The file is exactly
-    as long as the pattern takes to come round (cycle x every x rack_passes). Muted pads are left out; a hit rings on
+    cycle x every x passes, defaulting to the full rack cycle. Muted pads are left out; a hit rings on
     past the end into the start. groove: the mixer's groove (rack_hits). -> beats"""
     n, every, P = max(1, int(p.get("n") or 1)), max(1, int(p.get("every") or 1)), rack_passes(p)
+    P = passes or P
     beats = n * every * 4 * P
     N = int(round(beats * 60.0 / float(bpm) * C.SR))
     step = 60.0 / float(bpm) / 4
@@ -632,7 +633,18 @@ def _gate_runs(seq, i, steps):
     return [tuple(r) for r in runs]
 
 
-def skip_loop(p, bpm, out, groove=None, key=None):
+def pattern_passes(p, kind):
+    """The automatic audio cycle for Live's export preview, without rendering media."""
+    if kind == RACK:
+        return rack_passes(p)
+    steps = max(1, int(p.get("n") or 1)) * max(1, int(p.get("res") or 16))
+    if kind == CHOPPER:
+        return VOCAL["passes"](p, steps)
+    var = _skip_vars(p, steps)
+    return skip_passes(var.get("cond"), skip_track(var), steps) if var else 1
+
+
+def skip_loop(p, bpm, out, groove=None, key=None, passes=None):
     """A step slicer's cycle as one loop: n bars at bpm, step s of the cycle playing its loop's own samples at the same
     place (a drums part rendered whole at the tempo, n bars long), or the chop its loop's order puts there. The cycle is
     cut into runs of continuous sound (_skip_runs: consecutive steps on one loop whose chops follow each other); each
@@ -644,7 +656,7 @@ def skip_loop(p, bpm, out, groove=None, key=None):
     its loop). A vocals part is a Vocal Chopper: its own render (vchop.vchop_loop; a drawn melody is the chopper's).
     -> beats"""
     if slicer_kind(p) == CHOPPER:
-        return VOCAL["loop"](p, bpm, out, groove=groove, key=key)
+        return VOCAL["loop"](p, bpm, out, groove=groove, key=key, passes=passes)
     n, res, loops, seq, frm = _skip_shape(p)
     beats = n * 4
     N = int(round(beats * 60.0 / float(bpm) * C.SR))
@@ -663,9 +675,9 @@ def skip_loop(p, bpm, out, groove=None, key=None):
         return audio[i]
 
     var = _skip_vars(p, steps)
-    P = skip_passes(var.get("cond"), skip_track(var), steps) if var else 1
+    P = passes or (skip_passes(var.get("cond"), skip_track(var), steps) if var else 1)
     feel = _skip_feel(p, steps)
-    if var or P > 1 or feel:   # (Variations or the feel: P passes as one loop)
+    if var or feel:   # (Variations or the feel: P passes as one loop)
         return _skip_varied(out, var, P, seq, loops, frm, n, steps, bpm, loop_of, gains, feel)
     hits = []
     for s0, L, i, c0 in _skip_runs(seq, loops, steps):   # (each run read from its loop where its first chop is)
@@ -675,8 +687,9 @@ def skip_loop(p, bpm, out, groove=None, key=None):
         a, b = int(round(s0 * N / steps)), int(round((s0 + L) * N / steps))
         if 0 < b - a <= N:   # (a run over the whole cycle is the loop itself: no seam)
             hits.append(Hit(at=a, src=y, a=int(round(c0 * N / steps)), n=b - a, wrap_read=True, fade=(MID, XI, X) if L < steps else None))
-    write_loop(out, mix_hits(hits, N, ALL), "FLOAT")
-    return beats
+    mix = mix_hits(hits, N, ALL)
+    write_loop(out, np.tile(mix, (1, P)) if P > 1 else mix, "FLOAT")
+    return beats * P
 
 
 def skip_layer(q, frm, n, bpm, key, groove, tv=100):

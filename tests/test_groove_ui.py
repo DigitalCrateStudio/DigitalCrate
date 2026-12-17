@@ -310,16 +310,26 @@ def test_print_tracks_are_scoped_to_one_live_export(ctx):
     page.click("#mxexport")
     a = page.locator('[data-print-track="a"]')
     b = page.locator('[data-print-track="b"]')
+    assert not page.is_visible("#mxexpasses")
     a.check(timeout=6000)
     page.wait_for_function("document.querySelector('#mxexpreview').textContent.includes('pattern and pad')")
     assert "Kit <one>" in page.inner_text("#mxexaudio")
     assert a.is_checked() and not b.is_checked()
+    assert page.input_value("#mxexpasses") == ""
+    page.select_option("#mxexpasses", "3")
+    page.wait_for_function("document.querySelector('#mxexpreview').textContent.includes('3 bars')")
     page.select_option("#mxexlay", "both")
     page.wait_for_selector('[data-print-track="a"]:checked')
+    assert page.input_value("#mxexpasses") == "3"
+    assert "partway" in page.inner_text("#mxexpreview")
     page.click("#mxexmodal [data-close]")
     page.click("#mxexport")
     assert not a.is_checked()
     b.check()
+    page.wait_for_selector("#mxexpasses")
+    assert page.input_value("#mxexpasses") == ""
+    page.select_option("#mxexpasses", "5")
     page.click("#mxexgo")
     page.wait_for_function("document.getElementById('modal').hidden")
+    assert sent[0]["audioPasses"] == 5
     assert sent[0]["audioTracks"] == ["b"] and sent[0]["racks"] == "midi"
