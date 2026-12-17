@@ -1,8 +1,10 @@
 # DigitalCrate · Studio roadmap
 
-**Proposal based on revision `7b485eb`.** Keep the [component library plan](component-library.md) as the delivery sequence for Mashup. Its browser work is through phase 4 and Python already has the phase 5 hit renderer. The six numbers here identify opportunities, not new phases. The plans below describe proposed work. No benchmark result or listening test is implied.
+**Current position after component phase 5 (`001092b`).** Follow the [component library plan](component-library.md) for delivery order. The six links below identify areas of work. Their numbers are independent of component phases.
 
-**Start with one rack pattern whose open hat crosses the bar and is choked by the next hit.** Follow it from the grid through playback, bounce and Live. This exposes differences in timing, wrapping and voice lifetime before moving code. In parallel, pin bounced stem comparisons and the cost of editing during playback. The first visible feature should be reversible rhythm audition on a one-shot.
+[Playback, bounce and Live](03-rendering.md) now includes a shared browser voice layer, opt-in Master Groove for hits, export previews, selected pass ranges, fixed MIDI and snapshot reference WAVs. Browser and server strip playback distinguish changed bounced stems. The Live drum rack calibration bounce at 120 BPM and 44.1 kHz had no missing MIDI clicks or clipping. The rack comparisons measured zero sample lag and a level difference within 0.34 dB. The listening check passed for those rack examples. Other instruments and effects still need their own Live listening checks when changed.
+
+**Next milestone** · Program a one-shot to play on the fourth loop of a four-loop phrase, then audition a second rhythm without losing the first. Keep the existing Generate action available throughout.
 
 ## Read by outcome
 
@@ -17,22 +19,30 @@
 
 ## Delivery order
 
-### Now · Capture behavior and fix a narrow bug
+### Baselines and remaining parallel work
 
-These changes can be reviewed independently. Keep the first three primarily in tests and diagnostics.
+Phase 5 covered items 1 and 3. The Brave scheduling probe covers interactive edits and fresh decodes. Deliberate stalls, warm and cold benchmarks and the recommendation coverage review remain independent follow-ups.
 
 1. **3 / R1.** Create a synthetic rack and two-pass event trace. Record source identity, intended beat, duration, choke and wrap behavior. Save the current render pin. Compare browser and server before choosing any new semantics. File discrepancies individually.
 2. **5 / P1–P2.** Reuse that fixture with deliberate main-thread stalls and a just-ahead edit. Establish warm and cold benchmark reports. A correct event that arrives late belongs here.
 3. **6 / 6A.** Compare two snapshots where only the bounced file changes. Pin browser and server outcomes, then fix both sides together. Keep the bug fix separate from player extraction.
 4. **2 / step 1.** Check coverage of real impressions and accepted parts using read-only aggregates. Exclude synthetic and benchmark sessions. Freeze current recommendation results on seeded fixtures. No collection-wide analysis job is needed to make this decision.
 
-### Component phase 5 · Share playback mechanics
+### Component phase 5 · Share playback mechanics (delivered)
 
 Follow R2–R3 one player at a time. Use the track inventory from 6B to distinguish source identity from mix settings. Test interrupted loads, repeated playback and bar boundaries on each change. A deliberate audible fix gets its own listening review. Keep new groove semantics separate and preserve legacy playback. Start the source-versus-instrument survey in 1A and proposal generation in 4A while the browser work proceeds.
 
 ### Component phase 6 · Deliver the first creative workflow
 
-Add one-shot Variations and Feel using the field review gate. Keep master groove, local swing and seeded humanization distinguishable. Prove an offset is applied once. Release Explore for one-shot rhythm after its preview and Keep paths agree. The existing Generate button stays available. Delay persistent trials until saved-state recovery is tested.
+| Step | Musician-facing outcome | Ready when |
+| --- | --- | --- |
+| 6.1 · One-shot loop selection | Choose which loop in a phrase plays the pattern, such as 4 of 4 | Existing Every settings still play on loop 1 of each group. A four-pass fixture agrees in Brave, bounce and Live audio. Undo, reload, snapshots and cache keys preserve the selection. |
+| 6.2 · One-shot Variations | Use the Variations card to place a hit on selected passes, set chance and play fills | The track rule and hit rules have a documented order. Playback and export resolve the same seeded choices. A skipped hit does not cut a held sound. |
+| 6.3 · Feel | Add local swing and seeded humanization to one-shots, Step Slicer and Chopper, one instrument at a time | Zero settings preserve existing renders. With Master Groove enabled, each timing offset is applied once. Check early downbeats, retriggers and loop boundaries. |
+| 6.4 · Rhythm proposals | Generate a repeatable alternative that changes only the selected rhythm | Identical seeds reproduce the candidate. Source, trim, tuning and effects survive. Generating a candidate leaves the accepted part and history unchanged. |
+| 6.5 · Explore | Compare A and B beside Generate, then Keep or Discard | Switch at the next bar during playback and immediately when stopped. Keep creates one undo step. Discard restores the prior dirty state. Save and export use the accepted part. |
+
+Start with a synthetic one-shot in 6.1. Compare the legacy Every 4 pattern against 4 of 4, including the wrap back to loop 1. Use focused tests for each change and a short listening review for new timing behavior. Follow the [track-state field review](06-track-state.md) for new saved controls and the [Explore plan](04-experimentation.md) for audition and recovery. Defer persistent trials until recovery is tested.
 
 Begin recommendation scoring in the background for evaluation only. When the audition path can replace a source safely, let the proposed vocal shortlist feed that same path. If evidence is thin, continue shipping Explore independently.
 
