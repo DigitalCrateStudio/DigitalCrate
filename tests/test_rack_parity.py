@@ -1,13 +1,15 @@
-"""Phase 5.1. Compare two passes of the rack player with the bounce and Live note plan.
+"""Compare two passes of the rack player with the bounce and exported Live clips.
 
 Run with --ui for Chromium's offline audio graph. The scheduling trace can also run
 without a browser using Node or Playwright's bundled Node executable.
 """
+import gzip
 import json
 import os
 from pathlib import Path
 import shutil
 import subprocess
+import xml.etree.ElementTree as ET
 
 import numpy as np
 import pytest
@@ -25,13 +27,18 @@ RACK = dict(n=1, swing=0.2, pads=[
 ])
 
 
-def test_bounce_and_live_wrap(tmp_path, monkeypatch):
+@pytest.fixture
+def rack_samples(tmp_path):
     """Left channel is the ringing open hat. Right channel is the closer."""
     sr = 44100
     for j, pad in enumerate(RACK["pads"]):
         y = np.zeros((sr, 2), dtype="float32")
         y[:, 1 - j] = 0.5
         sf.write(tmp_path / pad["sample"], y, sr)
+    return tmp_path
+
+
+def bounce(rack_samples, monkeypatch, bpm):
     planned = []
     mix = loops.mix_hits
 
@@ -40,8 +47,14 @@ def test_bounce_and_live_wrap(tmp_path, monkeypatch):
         return mix(hits, frames, wrap)
 
     monkeypatch.setattr(loops, "mix_hits", capture)
-    out = tmp_path / "bounce.wav"
-    assert loops.rack_loop(RACK, 100, out, root=tmp_path, groove=GROOVE) == 4
+    out = rack_samples / "bounce.wav"
+    assert loops.rack_loop(RACK, bpm, out, root=rack_samples, groove=GROOVE) == 4
+    return planned, out
+
+
+def test_bounce_and_live_wrap(rack_samples, monkeypatch):
+    sr = 44100
+    planned, out = bounce(rack_samples, monkeypatch, 100)
     closed, opened = planned
     assert (closed.t, opened.t) == pytest.approx((0, 2.295))
     assert (closed.choke, opened.choke) == (1, 1)
@@ -110,8 +123,15 @@ async ({part, groove, bpm, late, rate}) => {
   const level = (j,ms) => audio.getChannelData(j)[Math.round((t0+bar+ms/1000)*rate)];
   // The final pickup plays out naturally, so its trimmed end is audible.
   window.rackLive = live;
-  return [level(0,-10),level(0,4),level(0,60),level(1,10),
-          level(0,15300*step+398),level(0,15300*step+401)];
+  // Each channel has one attack per bar, separated by silence.
+  const onsets = [];
+  for (const j of [1,0]) {
+    const x = audio.getChannelData(j);
+    for (let i=1; i<x.length; i++)
+      if (x[i-1]===0 && x[i]>0) onsets.push(i-Math.round(t0*rate));
+  }
+  return {onsets:onsets.sort((a,b)=>a-b), levels:[level(0,-10),level(0,4),level(0,60),level(1,10),
+          level(0,15300*step+398),level(0,15300*step+401)]};
 }
 """
 
@@ -120,8 +140,7 @@ def inputs(bpm, late=False, rate=0):
     return dict(part=RACK, groove=GROOVE, bpm=bpm, late=late, rate=rate)
 
 
-@pytest.mark.parametrize("bpm,late", [(100, False), (97.3, False), (100, True)])
-def test_two_pass_schedule(bpm, late):
+def browser_trace(bpm, late=False):
     node = shutil.which("node")
     if not node:
         playwright = pytest.importorskip("playwright")
@@ -130,7 +149,12 @@ def test_two_pass_schedule(bpm, late):
             pytest.skip("Node unavailable")
     js = "globalThis.window=globalThis;\n" + VOICE_JS.read_text() + "\n" + RACK_JS.read_text()
     js += f"\n({PLAYER})({json.dumps(inputs(bpm, late))}).then(x=>console.log(JSON.stringify(x)))"
-    trace = json.loads(subprocess.check_output([node], input=js, text=True))
+    return json.loads(subprocess.check_output([node], input=js, text=True))
+
+
+@pytest.mark.parametrize("bpm,late", [(100, False), (97.3, False), (100, True)])
+def test_two_pass_schedule(bpm, late):
+    trace = browser_trace(bpm, late)
     step = 15 / bpm
     plan = [(j, 0.1 + k * step + dt, v) for k in range(32)
             for j, dt, v, _, _ in loops.rack_hits(RACK, k, step, groove=GROOVE)]
@@ -155,7 +179,8 @@ def test_two_pass_schedule(bpm, late):
 
 
 @pytest.mark.ui
-def test_browser_choke_envelope():
+@pytest.mark.parametrize("bpm", [100, 97.3])
+def test_browser_choke_envelope(bpm):
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as pw:
@@ -165,9 +190,116 @@ def test_browser_choke_envelope():
             page.add_script_tag(path=str(VOICE_JS))
             page.add_script_tag(path=str(RACK_JS))
             for rate in (44100, 48000):
-                got = page.evaluate(PLAYER, inputs(100, rate=rate))
+                got = page.evaluate(PLAYER, inputs(bpm, rate=rate))
+                expected = [round(beat * 60 / bpm * rate) for beat in (0, 3.825, 4, 7.825)]
+                assert got["onsets"] == pytest.approx(expected, abs=1)
                 peak = 0.5 * 0.6 * 10 ** (-6 / 20)
-                assert got == pytest.approx([peak, peak / np.e, 0, 0.5, peak / 2, 0], abs=0.002)
+                assert got["levels"] == pytest.approx([peak, peak / np.e, 0, 0.5, peak / 2, 0], abs=0.002)
                 page.wait_for_function("rackLive.size === 0", timeout=2000)
         finally:
             browser.close()
+
+
+def export_rack(root, monkeypatch, bpm):
+    from digitalcrate import als
+    from digitalcrate.mix import live_export
+
+    try:
+        als.template()
+    except FileNotFoundError:
+        pytest.skip("Live's installed set template is required")
+    monkeypatch.setattr(loops.C, "LIB_ROOT", root)
+    # Supply the synthetic profile at the same boundary as the browser and bounce.
+    monkeypatch.setattr(live_export, "target", lambda state, lib: {
+        "prof": GROOVE, "label": "fixture", "from": "fixture"})
+    section = dict(label="Hats", order=["r"], slots={"r": dict(RACK, stem="rack")})
+    path = root / "Hats.als"
+    result = live_export.export("Hats", bpm, "C", [section], bars=2, layout="both",
+                                groove="fixture", to=path, reveal=False, extras=())
+    assert result["racks"]["form"] == "midi"
+    with gzip.open(path) as f:
+        live = ET.parse(f).find("LiveSet")
+    assert float(live.find(".//Mixer/Tempo/Manual").get("Value")) == bpm
+    track, = live.findall("Tracks/MidiTrack")
+    return track
+
+
+def clip_notes(clip):
+    """Read the actual editable loop, including any silent or probabilistic notes."""
+    assert clip.find("Disabled").get("Value") == "false"
+    assert clip.find("Loop/LoopOn").get("Value") == "true"
+    for field in ("LoopStart", "StartRelative"):
+        assert float(clip.find(f"Loop/{field}").get("Value")) == 0
+    assert float(clip.find("Loop/LoopEnd").get("Value")) == 4
+    notes = []
+    for lane in clip.iter("KeyTrack"):
+        key = int(lane.find("MidiKey").get("Value"))
+        for note in lane.iter("MidiNoteEvent"):
+            assert note.get("IsEnabled", "true") == "true"
+            assert float(note.get("Probability", 1)) == 1
+            assert float(note.get("Duration")) == pytest.approx(.225)
+            notes.append((float(note.get("Time")), key, int(note.get("Velocity"))))
+    return sorted(notes)
+
+
+@pytest.mark.parametrize("bpm", [100, 97.3])
+def test_exported_rack_parity(rack_samples, monkeypatch, stems_scratch, bpm):
+    track = export_rack(rack_samples, monkeypatch, bpm)
+    seq = track.find("DeviceChain/MainSequencer")
+    session, = seq.findall("ClipSlotList/*/ClipSlot/Value/MidiClip")
+    arrangement, = seq.findall("ClipTimeable/ArrangerAutomation/Events/MidiClip")
+    assert float(arrangement.find("CurrentStart").get("Value")) == 0
+    assert float(arrangement.find("CurrentEnd").get("Value")) == 8
+    notes = clip_notes(session)
+    assert notes == clip_notes(arrangement) == [(0, 36, 127), (3.825, 37, 116)]
+
+    pads = {128 - int(b.find("BranchInfo/ReceivingNote").get("Value")): b
+            for b in track.find(".//DrumGroupDevice/Branches")}
+    hits, wav = bounce(rack_samples, monkeypatch, bpm)
+    trace = browser_trace(bpm)
+    pcm, sr = sf.read(wav)
+    frames = len(pcm)
+    assert len(hits) == 2 and len(trace) == 4
+    assert pcm[0, 1] == pytest.approx(.5)
+    # Skip the preceding pass's wrapped tail when locating the open hat.
+    pickup = sr + np.flatnonzero(pcm[sr:, 0])[0]
+    assert abs(pickup - hits[1].at) <= 1
+    assert frames == round(4 * 60 / bpm * sr)
+    for j, ((beat, key, velocity), hit) in enumerate(zip(notes, hits, strict=True)):
+        pad = pads[key]
+        assert pad.find("MixerDevice/Speaker/Manual").get("Value") == "true"
+        assert int(pad.find("BranchInfo/ChokeGroup").get("Value")) == hit.choke == 1
+        cell = pad.find(".//DrumCell")
+        ref = cell.find("UserSample/Value/SampleRef/FileRef/RelativePath").get("Value")
+        copied = rack_samples / ref
+        assert copied.parent == rack_samples / "Hats Parts"
+        name = RACK["pads"][j]["sample"]
+        assert copied.read_bytes() == (rack_samples / name).read_bytes()
+        audio, rate = sf.read(copied, dtype="float32", always_2d=True)
+        assert rate == sr and len(audio) == sr
+        np.testing.assert_array_equal(audio.T, hit.src)
+
+        def setting(field):
+            return float(cell.find(f"Voice_{field}/Manual").get("Value"))
+
+        start = setting("PlaybackStart") * len(audio)
+        span = setting("PlaybackLength") * len(audio)
+        assert abs(start - hit.a) <= 1 and abs(start + span - hit.b) <= 1
+        assert setting("Transpose") == hit.shift
+        assert setting("VelocityToVolume") == 1
+        volume = float(pad.find("MixerDevice/Volume/Manual").get("Value"))
+        # Live rounds velocity to the nearest 0.4 dB at full velocity sensitivity.
+        assert abs(20 * np.log10(hit.gain / volume) - (velocity - 127) * .4) <= .2
+
+        for cycle in range(2):
+            event = trace[2 * cycle + j]
+            assert event["name"] == name
+            live_frame = round((4 * cycle + beat) * 60 / bpm * sr)
+            browser_frame = round((event["time"] - .1) * sr)
+            bounce_frame = cycle * frames + hit.at
+            positions = (live_frame, browser_frame, bounce_frame)
+            assert max(positions) - min(positions) <= 1, (cycle, name, positions)
+            assert abs(event["offset"] * sr - start) <= 1
+            assert abs(event["span"] * sr - span) <= 1
+            assert event["speed"] == pytest.approx(2 ** (hit.shift / 12))
+            assert event["gain"] == pytest.approx(hit.gain)

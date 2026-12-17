@@ -58,6 +58,15 @@ For each move compare the old and new browser traces and offline output. Exercis
 
 Run the same fixture through the browser planner, Python and the Live clip reader. Diagnose the first mismatch in order of choice, placement, region, expression and output. For fixed inputs require identical source IDs, decisions, repeat counts and pass numbers. Start with a proposed tolerance of one output frame for dry deterministic event boundaries after rate conversion. Record a narrow exception if the baseline demonstrates a specific quantization constraint. Never widen the global tolerance to accommodate a single renderer.
 
+**Phase 5.6 rack baseline.** The synthetic hats in `tests/test_rack_parity.py` use 20% swing and a fixed groove offset of 0.1 step on the pickup. The browser schedule, Python bounce and exported Session and Arrangement clips agree within one output frame at 100 and 97.3 BPM. The four-beat loop repeats twice in the eight-beat arrangement.
+
+| Pass | Closed hat (key 36) | Open hat (key 37) | Boundary |
+| --- | --- | --- | --- |
+| 0 | Beat 0, velocity 127 | Beat 3.825, velocity 116 | Open hat crosses beat 4 |
+| 1 | Beat 4, velocity 127 | Beat 7.825, velocity 116 | Closed hat at beat 4 chokes the preceding pickup |
+
+The open hat reads 20–820 ms at double speed. Live stores a 0.225-beat MIDI note and the region and transpose on the Drum Sampler. Velocity 116 approximates the 0.6 hit gain within half a velocity step (0.2 dB), with another −6 dB on the pad. The bounce wraps the tail into frame zero. A fresh browser start has no preceding hit, so compare the choke at the second downbeat. Offline browser audio covers 44.1 and 48 kHz. The Live check reads the set and copied media. Device sound and choke timing still need a Live render.
+
 Use the same resolved notes for harmony in `mix/cycles.py` where the pass is known. A recommendation before playback should use expected note weights over the cycle, with no consumption of playback randomness. Verify a silent step contributes nothing and a transposed chopper contributes its played pitch.
 
 ### R4 · Introduce groove as a separate sound change
