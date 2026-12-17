@@ -2,9 +2,34 @@
 // Offset and span are source seconds. Loop points are absolute buffer seconds.
 // Duration, decay and fades run on the output clock.
 (window.MASHUP=window.MASHUP||{}).voice=function(live){
- function start(ctx,destination,buffer,time,{offset,span,rate,gain,decay,fade,fadeIn,loop,duration,bend,glide}){
-  const source=ctx.createBufferSource(),level=ctx.createGain(),amp=level.gain;
+ function connectSource(ctx,destination,buffer){
+  const source=ctx.createBufferSource();
   source.buffer=buffer;
+  source.connect(destination);
+  return source;
+ }
+ // The Slicer's gate spans many steps. Join at the transport phase for a
+ // continuous loop, or at the elapsed time in a pass with an exact stop.
+ function layer(ctx,gate,buffer,time,origin,end){
+  const source=connectSource(ctx,gate,buffer),elapsed=time-origin;
+  source.onended=()=>source.disconnect();
+  try{
+   if(end==null){
+    const d=buffer.duration;
+    source.loop=true;
+    source.start(time,((elapsed%d)+d)%d);
+   }else{
+    source.start(time,elapsed);
+    source.stop(end);
+   }
+  }catch(error){
+   source.disconnect();
+   return null;
+  }
+  return source;
+ }
+ function start(ctx,destination,buffer,time,{offset,span,rate,gain,decay,fade,fadeIn,loop,duration,bend,glide}){
+  const level=ctx.createGain(),amp=level.gain,source=connectSource(ctx,level,buffer);
   source.playbackRate.value=rate;
   // Bend points are [absolute time, semitones]. The first sets the initial pitch.
   if(bend){
@@ -18,7 +43,6 @@
     last=shift;
    }
   }
-  source.connect(level);
   level.connect(destination);
   if(loop){
    source.loop=true;
@@ -62,5 +86,5 @@
   live?.add(voice);
   return voice;
  }
- return {start};
+ return {start,layer};
 };

@@ -5991,11 +5991,12 @@ window.MASHUP.main=function(){
  // one Generate for every pattern kind: static/mx-generate.js (phase 4 step 3); each kind gives its options (GEN.kind)
  const {GEN}=MASHUP.generate({MX,PAT,skDens:(...a)=>skDens(...a)});
  // the Step Slicer: static/mx-slicer.js; the pattern grid: static/mx-grid.js; the Vocal Chopper: static/mx-chopper.js
+ const layerVoices=MASHUP.voice();
  const {SK_PLENS,skChanged,skCond,skCondTidy,skContour,skCutOf,skDens,skDensify,skDensPut,skdLoad,skdSave,skEmpty,
   skFixOrder,skFrom,skFromName,skipLoops,skipReq,skipRoll,skipRow,skipStop,skipTick,skipWaves,skIsOrder,skKey,
   skLaneBars,skLayerAt,skListen,skMelody,skOk,skOnChops,skOrder,skPassOf,skPlen,skPsteps,skPutChop,skPutCond,
   skPutStart,skRun,skStem,SKT,skTip,skTrack,skVarNow,skVarOut,skVarSig,skVoiceStop,skWave,slBounce,syncSkip,VC_SLOW,
-  VC_SLOW_MS,vcNst,vcStartsOf}=MASHUP.slicer({api,apply,barLenM:(...a)=>barLenM(...a),chain,decode,draw,
+  VC_SLOW_MS,vcNst,vcStartsOf}=MASHUP.slicer({voices:layerVoices,api,apply,barLenM:(...a)=>barLenM(...a),chain,decode,draw,
   favMiss:(...a)=>favMiss(...a),GEN,gProf:(...a)=>gProf(...a),gSig:(...a)=>gSig(...a),has,hint:(...a)=>hint(...a),
   hpush,ICON,isRk,isSk,kindOf,L,LY_GROUPS,lyDraw,lyIn,lyOpen,lyS,markSave,mdCount:(...a)=>mdCount(...a),
   mdKey:(...a)=>mdKey(...a),mdName:(...a)=>mdName(...a),mdRecTick:(...a)=>mdRecTick(...a),MX,PITCHED,rateHTML,role,
@@ -6011,7 +6012,7 @@ window.MASHUP.main=function(){
  const {skFeelOut,skIsVC,VC_ALL,VC_NEW,VC_RECORD,vcAccAmt,vcAddAt,vcAll,vcBake,vcBars,vcChopBuf,vcChops,vcClear,
   vcCommit,vcConds,vcDealN,vcDebug,vcFeel,vcFind,vcHarm,vcHit,vcKey,vcKeyName,vcMidi,vcNote,vcOut,vcOwnStep,vcPassOf,
   vcPickPaint,vcPickPart,vcPickSet,vcReadHeads,vcRelease,vcRetune,vcRow,vcSpring,vcSung,vcSync,vcTarget,vcTick,
-  vcTuneOn,vcTuneToggle,vcView,vcWauto,vcWheelSet}=MASHUP.chopper({voices:MASHUP.voice(),api,apply,barLenM:(...a)=>barLenM(...a),chain,
+  vcTuneOn,vcTuneToggle,vcView,vcWauto,vcWheelSet}=MASHUP.chopper({voices:layerVoices,api,apply,barLenM:(...a)=>barLenM(...a),chain,
   decode,draw,F_,GEN,gProf:(...a)=>gProf(...a),hint:(...a)=>hint(...a),hpush,isSk,L,lyS,
   mdKnobOf:(...a)=>mdKnobOf(...a),mdRecTick:(...a)=>mdRecTick(...a),MX,PG_CELL,pgGrid,rateHTML,role,save,skChanged,
   skCond,skDens,skDensPut,skDockPaint:(...a)=>skDockPaint(...a),skFrom,skGrid,skKey,skLaneBars,skNum,skPaintSel,

@@ -3,7 +3,7 @@
 // Chopper (static/mx-chopper.js) is a slicer of vocals and shares all of this. A part of the Mashup in a file of its own
 // (docs/plans/component-library.md, phase 4 step 4): studio.js calls MASHUP.slicer(hooks) before the saved mix is restored
 // (restore, save and the first draw read it), and skListen() where the header's listeners stood, after the chopper's.
-(window.MASHUP=window.MASHUP||{}).slicer=function({api,apply,barLenM,chain,decode,draw,favMiss,GEN,gProf,gSig,has,
+(window.MASHUP=window.MASHUP||{}).slicer=function({voices,api,apply,barLenM,chain,decode,draw,favMiss,GEN,gProf,gSig,has,
   hint,hpush,ICON,isRk,isSk,kindOf,L,LY_GROUPS,lyDraw,lyIn,lyOpen,lyS,markSave,mdCount,mdKey,mdName,mdRecTick,MX,
   PITCHED,rateHTML,role,save,skFeelOut,skIsVC,skNum,skSel,skTenvBuf,state,stopSrc,sync,tkF,tkKept,TR,trHist,trSM,
   trVol,UN,vcAll,vcBars,vcChops,vcConds,vcDealN,vcFeel,vcOut,vcOwnStep,vcPickPaint,vcRetune,vcRow,vcSync,vcTick,
@@ -337,15 +337,16 @@
  function skipTick(now){MX.order.forEach(id=>{const p=MX.slots[id];if(role(id)!=='skip'||!isSk(p)||!(p.seq||[]).length)return;if(skIsVC(p)){vcTick(id,p,now);return}
    if(!p._c){chain(id);apply(id)}const res=p.res||16,sl=barLenM()/res,cyc=p.seq.length,X=0.004,XI=skXin(skFrom(p.from)),S=p._sk||(p._sk=[]),VV=skVarNow(p),per=skPerPass(p,VV);
    for(let i=S.length-1;i>=0;i--){const e=S[i];if(!p.loops.includes(e.l)||e.buf!==skBuf(p,e.l)||e.sl!==sl||e.t0!==MX.t0||!!e.passes!==per){skVoiceStop(e);S.splice(i,1)}}
-   p.loops.forEach((l,i)=>{if(!l._buf||S.some(e=>e.l===l))return;const B=skBuf(p,l),when=Math.max(now+0.03,MX.t0),d=B.duration,g=AC.createGain(),tuned=per;
+   p.loops.forEach((l,i)=>{if(!l._buf||S.some(e=>e.l===l))return;const B=skBuf(p,l),when=Math.max(now+0.03,MX.t0),g=AC.createGain();
     const norm=AC.createGain(),fg=AC.createGain();norm.gain.value=l._gain||1;g.connect(fg);fg.connect(norm);norm.connect(p._c.in);const k=Math.floor((when-MX.t0)/sl+1e-6),v=k>=0&&skLayerAt(p,VV,k,cyc)===i?1:0;   // (fg: the feel's accent, 1 without it)
-    g.gain.setValueAtTime(v,when);if(tuned){S.push({l,g,fg,buf:B,v,k,t:when,sl,t0:MX.t0,passes:new Map()});return}   // (its passes: below)
-    const src=AC.createBufferSource();src.buffer=B;src.loop=true;src.connect(g);try{src.start(when,(((when-MX.t0)%d)+d)%d)}catch(e){return}S.push({l,src,g,fg,buf:B,v,k,t:when,sl,t0:MX.t0})});
+    g.gain.setValueAtTime(v,when);if(per){S.push({l,g,fg,buf:B,v,k,t:when,sl,t0:MX.t0,passes:new Map()});return}   // (its passes: below)
+    const src=voices.layer(AC,g,B,when,MX.t0);if(!src)return;
+    S.push({l,src,g,fg,buf:B,v,k,t:when,sl,t0:MX.t0})});
    // a sung layer (the slicer has a melody): each pass of its cycle its own source, started on the pass's line (or where the voice joins) and
    // stopped on the next, playing that pass's bake when it is back and the layer as it is when not; bakes asked 2 passes ahead
    S.forEach(e=>{if(!e.passes)return;const d=e.buf.duration,j=p.loops.indexOf(e.l),k0=Math.floor((Math.max(e.t,now)-MX.t0)/d),k1=Math.floor((now+0.25-MX.t0)/d);
     for(let k=k0;k<=k1;k++){if(e.passes.has(k))continue;const ps=MX.t0+k*d,pe=ps+d,st=Math.max(ps,e.t,AC.currentTime+0.005);if(st>=pe-0.001)continue;
-     const pb=skPassBuf(p,VV,e.l,j,k),src=AC.createBufferSource();src.buffer=pb?pb.buf:e.buf;src.connect(e.g);try{src.start(st,st-ps);src.stop(pe)}catch(x){continue}
+     const pb=skPassBuf(p,VV,e.l,j,k),src=voices.layer(AC,e.g,pb?pb.buf:e.buf,st,ps,pe);if(!src)continue;
      e.passes.set(k,{src,tuned:!!pb&&pb.tuned,end:pe});SKT.log.push({id,j,pass:k,tuned:!!pb&&pb.tuned,cut:!!pb&&!pb.tuned,at:st});if(SKT.log.length>400)SKT.log.shift()}
     for(let k=k0;k<=k0+2;k++)skPassBuf(p,VV,e.l,j,k);   // (made 2 passes ahead)
     e.passes.forEach((x,k)=>{if(x.end<now-0.1)e.passes.delete(k)})});
