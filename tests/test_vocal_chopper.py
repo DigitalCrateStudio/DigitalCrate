@@ -1901,7 +1901,17 @@ def test_undo_and_redo_take_a_choppers_edits_back_in_what_it_saves_shows_and_pla
     check(lambda: page.click(f'[data-mxroll="{sid}"]'), "its die")
     # ⌘Z while the die's new loops still load: as it was, its material in, not loading
     before, shown0 = _still(page), page.evaluate(SHOWN)
+    held = []   # (the die's material held back until the ⌘Z is in: a cached one comes in a few ms, too soon to undo under)
+
+    def hold(route):
+        if held:
+            route.continue_()
+        else:
+            held.append(route)
+    page.route("**/api/stems/vchop", hold)
     page.click(f'[data-mxroll="{sid}"]')
     page.wait_for_function(f"{P}._vload", timeout=20000)
     page.keyboard.press("Meta+z")
+    held[0].continue_()   # (it comes in late: not its own now)
+    page.unroute("**/api/stems/vchop", hold)
     assert _still(page) == before and page.evaluate(SHOWN) == shown0

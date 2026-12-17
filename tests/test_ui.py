@@ -145,7 +145,8 @@ def site(tmp_path_factory):
     port = _port()
     srv = subprocess.Popen([sys.executable, "-m", "digitalcrate", "serve", "--port", str(port), "--no-browser"], env=env,
                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    base = f"http://localhost:{port}/"
+    base = f"http://127.0.0.1:{port}/"   # (not localhost: Chromium tries ::1 first, and on an ephemeral port that
+    # connect can now and then join itself and read back its own request)
     for _ in range(90):
         try:
             urllib.request.urlopen(base + "api/ping", timeout=1)

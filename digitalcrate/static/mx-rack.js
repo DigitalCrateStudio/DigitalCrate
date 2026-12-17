@@ -3,7 +3,7 @@
 // MASHUP.rack(hooks) where this code stood, with what it needs of the Mashup by name, and gets back what it calls.
 (window.MASHUP=window.MASHUP||{}).rack=function({api,TR,F_,isRk,has,tkKept,MX,role,save,markSave,chain,apply,osLive,
   play,decode,sync,hpush,hgo,favMiss,dbv,draw,L,rackPads,trSM,trVol,trHist,kindList,kindOf,skFrom,kdMap,skFromName,
-  skDens,skRun,skTrack,skNum,skIsVC,vcChops,rkSetCond,lyS,rateHTML,PAT}){
+  skDens,skRun,skTrack,skNum,skIsVC,vcChops,rkSetCond,lyS,rateHTML,PAT,skSel}){
  // ---------------------------------------------------------------- drum rack tracks
  // A rack track holds pads: library drum hits, each with its own steps on the track's cycle, played as they are (never
  // shifted to the key) through the track's one chain, with the sketchpad drum lane's features (swing, humanize, flams,
@@ -127,7 +127,9 @@
    for(;MX.t0+k*st<now+0.25;k++){if(k<0)continue;
     rkPlan(p,k,st).forEach(h=>{const x=p.pads[h.j];if(!x||!x._buf)return;try{const t=Math.max(now,MX.t0+k*st+h.dt),src=rkHit(p,x,t,h.v,h.w);if(!src)return;osLive.add(src);if(x.choke&&!h.grace)rkChoke(p,x.choke,src,t)}catch(e){console.error('drum rack',id,e)}})}
    p._next=k})}
- function rkChanged(id,resync){const p=MX.slots[id];if(!p)return;const entry=MX.hist[id]?.[MX.hpos[id]];if(isRk(entry)){entry.pads=rackPads(p);['swing','human','seed','n','fill','vary','drift','pseed','density','run','rseed'].forEach(k=>entry[k]=p[k])}  // (↶ ↷ keep the rack as you left it)
+ // a rack changed, kept as an edit; the grid's selection lasts while only the grid's gestures, a step's own clicks and the
+ // wheel change the rack (MX._pgKeep), any other change drops it
+ function rkChanged(id,resync){const p=MX.slots[id];if(!p)return;if(MX._pgKeep!==id&&MX.skSel&&MX.skSel.id===id)MX.skSel=null;MX._pgKeep=null;const entry=MX.hist[id]?.[MX.hpos[id]];if(isRk(entry)){entry.pads=rackPads(p);['swing','human','seed','n','fill','vary','drift','pseed','density','run','rseed'].forEach(k=>entry[k]=p[k])}  // (↶ ↷ keep the rack as you left it)
   save();markSave();draw();if(resync)sync()}
  // a new length: longer, the pattern comes round again (its strengths, flams and pins with it); shorter, cut
  function rkSetLen(p,n){const was=p.n||1;if(n===was)return;p.pads.forEach(x=>{if(Array.isArray(x.cond)){const c0=Array.from({length:was*16},(_,s)=>x.cond[s]||null),o=[];for(let r=0;r<Math.ceil(n/was);r++)o.push(...c0);x.cond=o.slice(0,n*16)}});  // (a pad's conditions as its steps)
@@ -161,9 +163,9 @@
     ${skNum('rkevery',id,'Plays',[[1,'every time'],[2,'every 2nd'],[4,'every 4th']],p.every||1,'how often it plays',1)}`;
   const mix=trVol(id,p);
   // the lane: a row a pad, its name at the left in its kind's color. Taller (↕), a row is big enough to click its steps
-  const lane=`<div class="mxrklane${tall?' tall':''}" ${tall?'':`data-rkedit="${id}"`} style="--rows:${Math.max(1,p.pads.length)}" title="${tall?'click a step: a hit · Shift-click: softer · Alt-click: a flam · scroll: its strength · click a name to hear it':"the rack's hits, a row a pad · click to edit"}">${p.pads.length?p.pads.map((x,j)=>{const on=new Set(x.steps);
+  const S=skSel(id),lane=`<div class="mxrklane${tall?' tall':''}" ${tall?`data-pgrid="${id}" tabindex="-1"`:`data-rkedit="${id}"`} style="--rows:${Math.max(1,p.pads.length)}" title="${tall?'click a step: a hit · Shift-click: softer · Alt-click: a flam · scroll: its strength · drag across steps: select them · drag a selected hit: move the selection (Alt: a copy) · click a name to hear it':"the rack's hits, a row a pad · click to edit"}">${p.pads.length?p.pads.map((x,j)=>{const on=new Set(x.steps);
     return `<div class="mxrkr${x.mute?' muted':''}" style="--n:${n*16};--kc:${rkCol(x.kind)}"><b class="mxrkl"${tall?` data-rkplay="${id}:${j}"`:''} title="${esc(rkLab(x))} · ${esc(x.name)}">${esc(rkLab(x))}</b>${Array.from({length:n*16},(_,k)=>{const L=rkStepLook(x,k,on.has(k));
-     const M=on.has(k)?rkMark((x.cond||[])[k]):null;return `<i class="${on.has(k)?L.cls.slice(1)+(M&&M.dim?' cw':''):k%16===0?'b':k%4===0?'q':''}"${L.attrs}${tall?` data-rkstep="${id}:${j}:${k}" title="${rkTip(x,k,on.has(k))}${M?M.tip:''}"`:''}>${M&&M.m?`<b class="skm">${M.m}</b>`:''}</i>`}).join('')}</div>`}).join(''):'<span class="sub">no pads yet: Edit adds them</span>'}${p.pads.length?`<i class="mxrkph" data-rkph="${id}" style="--o:53px"></i>`:''}</div>`;
+     const M=on.has(k)?rkMark((x.cond||[])[k]):null;return `<i class="${on.has(k)?L.cls.slice(1)+(M&&M.dim?' cw':'')+(tall&&S.has(j+':'+k)?' sel':''):k%16===0?'b':k%4===0?'q':''}"${L.attrs}${tall?` data-rkstep="${id}:${j}:${k}" title="${rkTip(x,k,on.has(k))}${M?M.tip:''}"`:''}>${M&&M.m?`<b class="skm">${M.m}</b>`:''}</i>`}).join('')}</div>`}).join(''):'<span class="sub">no pads yet: Edit adds them</span>'}${p.pads.length?`<i class="mxrkph" data-rkph="${id}" style="--o:53px"></i>`:''}</div>`;
   return `${open}<div class="trh">${name}${sm}<span class="trgroup trpick">${die}${history}</span>${src}${rateHTML(id,p)}<div class="trbars">${cycle}</div>
     <span class="trgroup"><button type="button" class="tbtn trfine" data-rkedit="${id}" aria-expanded="${MX.rkOpen===id}" title="the pads and their steps, swing, takes, the kit finder">Edit</button><button type="button" class="tbtn trfine" data-rktall="${id}" aria-pressed="${!!p.tall}" title="${p.tall?'shorter: the lane back to its usual height':'taller: a row a pad, its name and its steps to click right here'}">↕</button></span><span class="trgroup">${mix}</span>${more}${shut}</div>
     ${lane}${TR.actions(id)}${TR.dock(id)}</div>${BLEND.cpHTML(id)}${rackHTML(id)}`}
@@ -274,7 +276,7 @@
  function rackHTML(id){const p=MX.slots[id];if(MX.rkOpen!==id||!isRk(p))return'';const n=p.n||1,q=(MX.rkQ||'').toLowerCase().trim(),in_=new Set(p.pads.map(x=>x.sample));
   const match=i=>q.split(/\s+/).every(w=>`${S[i][F_.artist]} ${S[i][F_.title]} ${S[i][F_.sub]} ${rkKind(S[i][F_.sub])} ${S[i][F_.kind]}`.toLowerCase().includes(w));
   const full=p.pads.length>=RK_MAX,found=q&&!full?rkHits().filter(i=>!in_.has(S[i][F_.path])&&match(i)).slice(0,14):[],loops=q?rkPoolNow().loops.filter(match).slice(0,4):[];
-  return `<div class="mxtrimbox mxrkbox" data-rkbox="${id}"><div class="mxrkhead"><b>Drum rack</b><span class="sub">click a step: a hit · Shift-click: softer · Alt-click: a flam · scroll: its strength</span><span style="flex:1"></span>
+  return `<div class="mxtrimbox mxrkbox" data-rkbox="${id}"><div class="mxrkhead"><b>Drum rack</b><span class="sub">click a step: a hit · Shift-click: softer · Alt-click: a flam · scroll: its strength · drag across steps: select them</span><span style="flex:1"></span>
     <label title="delays every other 16th: 0 is straight">swing <input type="range" min="0" max="0.6" step="0.05" value="${p.swing||0}" data-rkswing="${id}"><output>${Math.round((p.swing||0)*100)}%</output></label>
     <label title="loosens timing (up to ±12 ms) and strength (up to ±15%), the same every time round and in the export">humanize <input type="range" min="0" max="1" step="0.05" value="${p.human||0}" data-rkhuman="${id}"><output>${Math.round((p.human||0)*100)}%</output></label>
     <button class="tbtn" data-rkdouble="${id}" ${n>=4?'disabled':''} title="twice as long: the pattern comes round again (1, 2, 4 bars), ready to vary">×2</button>
@@ -284,12 +286,12 @@
     <button class="tbtn${MX.rkFind&&MX.rkFind.id===id&&!MX.rkFind.anchor?' on':''}" data-rkfind="${id}" title="hits for the kinds this kit is missing, that sound like they were recorded with the pads you have">complete the kit</button>
     ${(MX.rkSk||[]).length?`<select data-rksk="${id}" title="copy a saved sketch's drum lane in: its pads, their pattern, swing, takes, flams and trims"><option value="">from a sketch…</option>${MX.rkSk.map((x,j)=>`<option value="${j}">${esc(x.name)}</option>`).join('')}</select>`:''}
     <button class="tbtn" data-rkclear="${id}" title="take every hit off; the pads stay">clear steps</button><button class="tbtn" data-rkedit="${id}">done</button></div>
-   ${p.pads.map((x,j)=>{const on=new Set(x.steps),pe=MX.rkPe===`${id}:${j}`;return `<div class="mxrkrow" style="--kc:${rkCol(x.kind)}"><button class="tbtn" data-rkplay="${id}:${j}" title="hear this pad">▶</button>
+   <div class="mxrkgrid" data-pgrid="${id}:e" tabindex="-1">${p.pads.map((x,j)=>{const on=new Set(x.steps),pe=MX.rkPe===`${id}:${j}`,S=skSel(id);return `<div class="mxrkrow" style="--kc:${rkCol(x.kind)}"><button class="tbtn" data-rkplay="${id}:${j}" title="hear this pad">▶</button>
      <input class="mxrklab" data-rklabel="${id}:${j}" value="${esc(x.label||'')}" placeholder="${esc(x.kind)}" maxlength="24" aria-label="Pad name" title="this pad's name: shown in the lane, and its name when exported (empty: its kind)">
      <button type="button" class="mxrkname${pe?' on':''}" data-rkpe="${id}:${j}" aria-expanded="${pe}" title="${esc(x.name)}${x._err?' · '+esc(x._err):''} · this pad's settings: trim, tune, decay, choke, takes, copy, a kit around it">${pe?'▾':'▸'} ${esc(x.name)}${x.tune||x.decay||x.end||x.choke?' ✎':''}${(x.takes||[]).length?` · ${x.takes.length+1} takes`:''}</button>
      <span class="mxrkdice"${rkAt().has(x.sample)?'':' style="visibility:hidden"'}><button class="tbtn trdie" data-rkswap="${id}:${j}" title="another ${esc(x.kind)} from the same song (or the one that sounds most like this kit when it has no more)">${TR.DIE}<small>song</small></button><button class="tbtn trdie" data-rkout="${id}:${j}" title="another ${esc(x.kind)} from any other song in your library">${TR.DIE}<small>other</small></button></span>
-     <div class="mxrksteps" style="--n:${n*16}">${Array.from({length:n*16},(_,k)=>{const L=rkStepLook(x,k,on.has(k));return `<button class="mxst${L.cls}${k%16===0?' bar':k%4===0?' beat':''}" data-rkstep="${id}:${j}:${k}"${L.attrs} title="${rkTip(x,k,on.has(k))}"></button>`}).join('')}<i class="mxrkph" data-rkph="${id}"></i></div>
-     <input type="range" min="-24" max="6" step="0.5" value="${x.db||0}" data-rkdb="${id}:${j}" aria-label="Pad volume" title="${dbv(x.db)}"><button class="tbtn${x.mute?' on':''}" data-rkmute="${id}:${j}" title="mute this pad">M</button><button class="tbtn" data-rkrm="${id}:${j}" title="take this pad out">×</button></div>${pe?rkPadHTML(id,p,x,j):''}`}).join('')}
+     <div class="mxrksteps" style="--n:${n*16}">${Array.from({length:n*16},(_,k)=>{const L=rkStepLook(x,k,on.has(k));return `<button class="mxst${L.cls}${on.has(k)&&S.has(j+':'+k)?' sel':''}${k%16===0?' bar':k%4===0?' beat':''}" data-rkstep="${id}:${j}:${k}"${L.attrs} title="${rkTip(x,k,on.has(k))}"></button>`}).join('')}<i class="mxrkph" data-rkph="${id}"></i></div>
+     <input type="range" min="-24" max="6" step="0.5" value="${x.db||0}" data-rkdb="${id}:${j}" aria-label="Pad volume" title="${dbv(x.db)}"><button class="tbtn${x.mute?' on':''}" data-rkmute="${id}:${j}" title="mute this pad">M</button><button class="tbtn" data-rkrm="${id}:${j}" title="take this pad out">×</button></div>${pe?rkPadHTML(id,p,x,j):''}`}).join('')}</div>
    <div class="mxrkadd">${`<input id="rkq" data-rkq="${id}" placeholder="${full?`a rack holds ${RK_MAX} pads · a drum loop: slice it into pads, in place of these`:'+ pad: search your drum hits (kick, snare, hat, an artist, a song…) · a drum loop: slice it into pads'}" value="${esc(MX.rkQ||'')}">${found.map(i=>`<button class="tbtn" data-rkadd="${id}:${i}" title="${esc(rkName(i))}"><b>${esc(rkKind(S[i][F_.sub]))}</b> ${esc(rkName(i))}</button>`).join('')}${loops.map(i=>`<button class="tbtn" data-rkslice="${id}:${i}" title="cut ${esc(rkName(i))} at its hits: a pad a hit, each on its step (in place of these pads)"><b>loop</b> ${esc(rkName(i))} · slice into pads</button>`).join('')}${q&&!found.length&&!loops.length?'<span class="sub">nothing like that</span>':''}`}</div>${rkFindHTML(id)}${rkBeatsHTML(id,p)}</div>`}
  // the kit finder for a rack: around one pad (build a kit around this) or the whole kit (complete the kit)
  async function rkFind(id,keep,anchor){const p=MX.slots[id];if(!isRk(p))return;const prev=MX.rkFind&&MX.rkFind.id===id&&keep?MX.rkFind:{};
@@ -363,7 +365,7 @@
    else if(e.altKey){const f=new Set(x.flam||[]);if(on&&f.has(s))f.delete(s);else f.add(s);x.flam=[...f].sort((u,v)=>u-v);add()}  // ⌥: a flam (a soft grace hit 20 ms before)
    else if(e.shiftKey&&on){const v=(x.vel||{})[s]??1,nv=v>=0.9?0.6:v>=0.5?0.35:1;x.vel=x.vel||{};if(nv===1)delete x.vel[s];else x.vel[s]=nv}
    else{const t=PAT.of(a.p);PAT.set(a.p,on?PAT.remove(t,[a.j+':'+s]).pat:PAT.add(t,a.j,s).pat)}   // (a click: the step on or off, through the pattern model; its strength, flam and pin go with it)
-   rkChanged(a.id);return}
+   MX._pgKeep=a.id;rkChanged(a.id);return}
   if(ds.rkplay){if(!x._buf)return;AC.resume();BLEND.out(MX,AC);if(!a.p._c){chain(a.id);apply(a.id)}osLive.add(rkHit(a.p,x,AC.currentTime+0.01,1,0));return}
   if(ds.rktkplay){if(!x._buf)return;AC.resume();BLEND.out(MX,AC);if(!a.p._c){chain(a.id);apply(a.id)}const src=rkHit(a.p,x,AC.currentTime+0.01,1,+a.how);if(src)osLive.add(src);return}
   if(ds.rkmute){x.mute=!x.mute;rkChanged(a.id);return}
@@ -392,9 +394,9 @@
    hpush(a.id);toast(`${rkLab(x)}: ${x.name}${S[i][F_.tid]===tid?' (same song)':''} · ↶ goes back`);rkChanged(a.id,true);return}});
  // scroll over a step: its strength, a tenth at a time (to nothing: the hit is off), as in the drum lane
  L.addEventListener('wheel',e=>{if(st.tab!=='M')return;const t=e.target.closest&&e.target.closest('[data-rkstep]');if(!t)return;e.preventDefault();
-  if(e.altKey){const [id,j,k]=t.dataset.rkstep.split(':'),x=MX.slots[id]?.pads?.[+j];if(!x||!x.steps.includes(+k))return;const c=(x.cond||[])[+k]||{},w=Math.round(Math.max(0,Math.min(1,(c.w===undefined?1:c.w)+(e.deltaY<0?0.1:-0.1)))*10)/10;rkSetCond(id,[+j*1024+ +k],{w:w>=1?null:w});return}   // (⌥: its chance; the Variations)
+  if(e.altKey){const [id,j,k]=t.dataset.rkstep.split(':'),x=MX.slots[id]?.pads?.[+j];if(!x||!x.steps.includes(+k))return;const c=(x.cond||[])[+k]||{},w=Math.round(Math.max(0,Math.min(1,(c.w===undefined?1:c.w)+(e.deltaY<0?0.1:-0.1)))*10)/10;MX._pgKeep=id;if(!rkSetCond(id,[+j*1024+ +k],{w:w>=1?null:w}))MX._pgKeep=null;return}   // (⌥: its chance; the Variations)
   const [id,j,k]=t.dataset.rkstep.split(':'),x=MX.slots[id]?.pads?.[+j],s=+k;if(!x)return;const on=x.steps.includes(s),v=on?(x.vel||{})[s]??1:0,nv=Math.round(Math.max(0,Math.min(1,v+(e.deltaY<0?0.1:-0.1)))*10)/10;
-  if(nv===v)return;x.vel=x.vel||{};if(nv<=0){x.steps=x.steps.filter(q=>q!==s);delete x.vel[s];if(x.flam)x.flam=x.flam.filter(q=>q!==s)}else{if(!on)x.steps=[...x.steps,s].sort((u,w)=>u-w);if(nv>=1)delete x.vel[s];else x.vel[s]=nv}rkChanged(id)},{passive:false});
+  if(nv===v)return;x.vel=x.vel||{};if(nv<=0){x.steps=x.steps.filter(q=>q!==s);delete x.vel[s];if(x.flam)x.flam=x.flam.filter(q=>q!==s)}else{if(!on)x.steps=[...x.steps,s].sort((u,w)=>u-w);if(nv>=1)delete x.vel[s];else x.vel[s]=nv}MX._pgKeep=id;rkChanged(id)},{passive:false});
  // drag the start / end lines of a pad's picture
  L.addEventListener('mousedown',e=>{const c=e.target.closest&&e.target.closest('canvas[data-rkpc]');if(!c||st.tab!=='M')return;const [id,j]=c.dataset.rkpc.split(':'),x=MX.slots[id]?.pads?.[+j];if(!x||!x._buf||!c._view)return;e.preventDefault();
   const B=x._buf,tAt=ev=>Math.max(0,Math.min(B.duration,(ev.clientX-c.getBoundingClientRect().left)/c.clientWidth*c._view)),t0=tAt(e),which=Math.abs(t0-(x.start||0))<=Math.abs(t0-(x.end||B.duration))?'start':'end';

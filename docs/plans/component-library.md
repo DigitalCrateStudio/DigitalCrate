@@ -1,6 +1,6 @@
 # Plan: one component library for the Mashup
 
-Status: phase 0 is done (see "What phase 0 found"); on the page, phase 1 and phase 2 are done (see "Phase 1 (page)" and "Phase 2 (page)"), phase 3 for five parts (see "Phase 3 (page)"), and step 1 of phase 4, the pattern model (see "Phase 4 step 1 (page)"). Each phase below ships on its own and leaves the app working.
+Status: phase 0 is done (see "What phase 0 found"); on the page, phase 1 and phase 2 are done (see "Phase 1 (page)" and "Phase 2 (page)"), phase 3 for five parts (see "Phase 3 (page)"), and steps 1 and 2 of phase 4, the pattern model and one grid (see "Phase 4 step 1 (page)" and "Phase 4 step 2 (page)"). Each phase below ships on its own and leaves the app working.
 
 ## The problem
 
@@ -39,7 +39,7 @@ On top of those sit components that any track can load when its kind allows it:
 | Component | Does | Kinds that have it today | Kinds that could |
 |---|---|---|---|
 | Region editor | Move, resize, add, delete regions on a waveform; fades; snap | All, separately | All, one editor |
-| Pattern grid / roll | Steps or notes; select, move, copy, duplicate, resize | Slicer, chopper (full); one-shot, rack (basic) | All pattern kinds |
+| Pattern grid / roll | Steps or notes; select, move, copy, duplicate, resize | Slicer, chopper, rack, one-shot (one grid since phase 4 step 2; resize on the chopper) | All pattern kinds |
 | Pitch | Shift, cents, areas, Tune to key, drawn melody, wheel | Split across kinds | Any pitched source |
 | Generate | Density, run, accent, lean toward a played part | Rack, slicer, chopper | One-shots too |
 | Variations | Chance, "loop a of b", repeat, reverse, stutter, glide | Rack, slicer, chopper | One-shots too |
@@ -473,6 +473,79 @@ What step 2 should do (one-shots and the rack on the slicer's and chopper's grid
 - `skDuplicate` and paste on the rack keep `vel`, `flam` and `pin` (the clip carries every field but a slicer's chop).
 - Undo: each edit ends in `skEdited` (slicer, chopper) or `rkChanged` (rack) or `save();markSave();draw();refits()`
   (one-shot); keep each kind's.
+
+## Phase 4 step 2 (page)
+
+The drum rack's grids (the tall lane and the Edit grid) and a one-shot's steps (one-shot, vox, pad) take the Step
+Slicer's and Vocal Chopper's gestures, through the same code: the first change a user sees in this project.
+
+**What a user can do now, on the rack and a one-shot:** a marquee (a press on an empty step or a hit not selected that
+moves 6 px or more; on the rack ⇧ or ⌘ adds to the selection), ⌘A (the grid has the focus), Esc, a selected hit dragged
+to move the selection (on the rack across pads too; ⌥ copies), ⌘C ⌘V (a clip of the grid's own kind: `MX.rkHits`,
+`MX.osHits`; the slicer and chopper keep sharing `MX.skClip`), ⌘D, Backspace or Delete, ← → a step, ⇧← ⇧→ a bar, and
+on the rack ↑ ↓ a pad. The selection is drawn as the slicer's (`sel`: the same tint and outline; `ghost` and `moving`
+while dragged). Each of these is its own undo step.
+
+**Kept as it was:** a click on a lit step takes it out, on an empty step puts a hit, at once (the click is the rack's
+and the one-shot's own click handler, on release; nothing waits for a double-click, and two quick clicks are on and
+off). ⇧ strength, ⌥ flam, ⌘ pin and the wheel (⌥: chance) on the rack, ⇧ gate and the ⇧-drag of a pitch area on a
+one-shot, the rack's copy steps and paste steps buttons. Each modifier click and the wheel keep the selection; a plain
+click drops it. Save, snapshots, undo and the server's requests are unchanged in shape: every edit is `PAT.set`.
+
+**The click and the drag.** A press on a cell starts the gesture at once (`pointerdown`), and only a move of 6 px
+(the slicer's 4) makes it a drag: a marquee, or, from a selected hit, a move. A press that never gets that far does
+nothing of its own; the browser's click that follows is the step's toggle, as before. When it was a drag, the click
+that ends it is swallowed (`MX._pgDrag`, a capture listener on the list, cleared on the next tick, as the one-shot's
+pitch-area drag does with `MX._prDragged`), and the track is selected as that click would have. So clicks are never
+delayed and a hand's wobble under 6 px stays a click. A one-shot's ⇧ press is left to the pitch area and the gate.
+
+**The kind options** (`PG_OPT` in studio.js, beside `pgGrid`): `cell` (the cells' data attribute; `one`: `'id:step'`),
+`slop` (4 or 6 px), `clip`, `done` (how an edit is kept: `skEdited` for the slicer and chopper; `rkChanged` or the
+one-shot's save and redraw, each after `UN.t=0`), `tap` (a click toggles; the keys Esc, Delete and the arrows act on a
+selection only; a press selects nothing), `notes` (the chopper: whole-note selection and the right edge's length),
+`bar` (⇧ arrows by a bar: chopper, rack, one-shot), `band` (the chopper's time band in `skPaintSel`) and `shift` (a
+one-shot's ⇧ press is not a marquee's). These replace the three `skIsVC` checks step 1 found.
+
+**The code.** `pgGrid(id)` is `skGrid` for every pattern kind (`{p, pat, o, rows, steps, at, on, place, pos, lit, all,
+inside, run}`); `skGrid(id)` is `pgGrid` for a slicer or chopper only (the melody and the slicer's ⌘A use it). The
+selection, `MX.skSel`, holds places: a mono grid's steps (as before, so the slicer's pins are unchanged), a rack's
+`'pad:step'`. `skPut`, `skRemove`, `skMove`, `skDuplicate`, `skPaste`, `skPaintSel` and `vcResize` take any grid. The
+gestures find a cell by `[data-skcell], [data-rkstep], [data-mxstep]` and its box by `[data-sklane], [data-pgrid]`: the
+rack's tall lane (`data-pgrid="id"`), its Edit grid's rows (a new wrapper, `.mxrkgrid`, `data-pgrid="id:e"`) and a
+one-shot's `.mxsg` (`data-pgrid="id"`); each box takes the focus on a press (tabindex -1, not a tab stop) and keeps it
+through a redraw (`TR.retainFocus`). The keys act only when the focus is on the box or a cell (a pad's own controls in
+Edit keep theirs). A rack's selection lasts while only the grid, a step's modifier clicks and the wheel change the rack:
+any other `rkChanged` (generate, clear, a pad taken out, a new length, a kit swap) drops it (`MX._pgKeep`).
+
+**What travels with a moved rack hit:** its strength, flam, pin and Variations rule (`PAT.move` clones the cell). A pin
+names a take by number, so on another pad it plays that pad's take of that number (`takeIdx` clamps to its last), or
+the pad's own sample when it has no takes; `rackPads` saves pins only on a pad with takes, as before, so there the pin
+lasts until the mix is saved and opened again. A pad's takes list is the pad's own and stays. A one-shot hit takes its
+gate.
+
+**Left off:** resize on the rack and a one-shot (a hit there is one step long; `notes` is off); double-click as a
+toggle there (two clicks already are on and off); the Variations dock does not yet narrow to a rack's selection
+(`skScope` reads every hit, as before). Selection after an undo on the rack or a one-shot may name places that changed;
+an edit only acts on lit places, so a stale one is harmless.
+
+**Tests.** `tests/test_pattern_grid.py`: each gesture on the rack (the tall lane and Edit) and on a one-shot, with the
+saved form and one undo step; fast clicks and a wobbling click still toggle. The step 1 pins all pass unchanged.
+
+**What step 3 (one Generate wrapper, so one-shots get density, run and accent) needs to know:**
+
+- Generate rewrites a whole pattern; on the rack it should drop the grid's selection (any `rkChanged` without
+  `MX._pgKeep` does), and on a one-shot it should do the same (`MX.skSel=null` when `MX.skSel.id` is the track), as the
+  slicer's does.
+- A one-shot has no `run`, `density`, `rseed` or `acc` fields today; adding them means new fields in the kind table
+  (`TK`, S letters for "save as default"), in `partShot`, in `shotSig` and the `api/stems/shotloop` request, and in
+  `sig()` only with care (its list is positional). `PAT.of` reads a one-shot as one lane, mono, `res` 16, so
+  `STEPGEN.pattern({voices: 1, ...})` and `nest` fit it as they fit the rack (`rkPattern`, `rkDensity`).
+- The rack's `rkPattern`, `rkSeq`, `rkSetSeq` and `rkDensity` and the slicer's `skGen`, `skNest`, `skDensPut` are the
+  three wrappers to fold. Accent is the slicer's and chopper's `acc` (a step's own, not on PAT's hits); the rack's
+  equivalent is its strengths (`vel`, a hit's `v`). A one-shot accent would need a per-step strength, which a one-shot
+  does not keep today (no `vel`; its hits are planned at the track's level), on the page and in `mix/loops.py`
+  `oneshot_loop`.
+- Undo: a Generate press is one step; the rack's and one-shot's `PG_OPT.done` set `UN.t=0`, Generate should too.
 
 ## Phases 1, 2 and 5 (server): done
 

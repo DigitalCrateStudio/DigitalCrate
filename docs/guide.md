@@ -409,6 +409,12 @@ dry and where you set them, never past them, a few tracks at a time:
     to shape hits, and **warp** to fit the piece to ¼, ½, 1 or 2 bars at the mixer tempo while keeping its pitch, or
     to any length in beats (a 16th note is 0.25; type anything finer). **◀ reverse** plays the piece backwards.
   - **⇧-click** a hit to have it play the first half of the piece, then a quarter, then all of it again.
+  - **Selecting hits:** press on the steps and drag across them to select the hits there (a press that moves less
+    than a few pixels is still a click, so clicks never wait or get lost). **⌘A** selects every hit, **Esc** drops
+    the selection. Drag a selected hit to move the selection (**⌥-drag** copies it); **⌘C** and **⌘V** copy and
+    paste it (right after the selection, or at the playhead while it plays); **⌘D** copies it right after itself;
+    **Backspace** or **Delete** takes it out; **←** and **→** move it a step, **⇧←** and **⇧→** a bar. A hit's
+    length (half, a quarter) goes with it. A click on a step still turns it on or off and drops the selection.
   - The **Harmonics** switch adds overtones to low one-shots.
 - **Pad tracks** hold a library pad (a held chord, strings, a vocal bed) under the cycle: add one with **＋ →
   Pad**. The die deals one whose notes sit on every bar's harmony, shifted to the key. It starts as one hit that
@@ -442,6 +448,16 @@ and through Glue with Drums and Tops.
   leaning to the downbeats and a snare to the backbeat; each press a new one. **density** is how much of the cycle
   plays: down, whole runs become rests; up, rests fill with a pad, along the same pattern. **run** is how many steps
   it stays on one pad, at least and at most. Both work as in a Step Slicer.
+- **Selecting hits** works in the tall lane and in Edit, as on a one-shot: drag across the steps (from an empty step
+  or a hit not yet selected) to select the hits there, on as many pads as it crosses (**⇧-drag** or **⌘-drag** adds to
+  the selection); **⌘A** selects every hit and **Esc** drops the selection. A press that moves less than a few pixels
+  is still a click, so a click always turns its step on or off at once. Drag a selected hit to move the selection,
+  along the bar and onto other pads (**⌥-drag** copies it); **⌘C** and **⌘V** copy and paste it (each hit back on its
+  own pad, right after the selection, or at the playhead while it plays); **⌘D** copies it right after itself;
+  **Backspace** or **Delete** takes it out; **←** **→** move it a step (**⇧** a bar), **↑** **↓** a pad. A hit takes
+  its strength, flam, pin and Variations rule with it, to another pad too; a pin there names that pad's take of the
+  same number, or its last (it is saved only while that pad has takes). Shift-, Alt- and ⌘-clicks and the scroll wheel
+  keep the selection; a plain click drops it. **copy steps** and **paste steps** still copy a whole pad.
 - **Each pad** has a play button, a name box (type your own name, such as "Boom"; empty shows its kind; the name
   is kept with the rack and is the pad's name when exported), two dice: **song** (another hit of that kind from the
   same song, or the one that sounds most like the kit when the song has no more) and **other** (another hit of

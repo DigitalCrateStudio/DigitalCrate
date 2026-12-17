@@ -536,6 +536,10 @@ input[type=range]{touch-action:none}body.vdragging,body.vdragging *{cursor:ns-re
 .vcpickh{display:flex;align-items:center;gap:6px;font-size:11px}.vcpickh .trbars{font:600 11px/1 -apple-system,BlinkMacSystemFont,sans-serif;color:var(--ink)}
 .vcpick .trwave{height:48px}
 .skband{position:absolute;z-index:4;pointer-events:none;box-sizing:border-box;border:1px solid var(--acc);background:color-mix(in srgb,var(--acc) 12%,transparent)}   /* the lane's marquee while it is dragged */
+.mxsg,.mxrkgrid{position:relative}[data-pgrid]{outline:none}   /* a rack's or a one-shot's grid: its marquee's box, focused by a press */
+.mxrkr i.on.sel,.mxsg .mxst.on.sel,.mxrksteps .mxst.on.sel{background:#7fb0c936;box-shadow:inset 0 0 0 1.5px var(--acc2);opacity:1}   /* their selection: the slicer's look */
+.mxrkr i.ghost,.mxsg .mxst.ghost,.mxrksteps .mxst.ghost{background:#ffffff1f;box-shadow:inset 0 0 0 1px #ffffff4d;opacity:1}.mxrkr i.on.moving,.mxsg .mxst.on.moving,.mxrksteps .mxst.on.moving{opacity:.35}
+[data-pgrid].dragging,[data-pgrid].dragging .mxst,[data-pgrid].dragging i{cursor:grabbing}
 /* a chop's own pitch: a line across its section, up or down with its offset (shown on hover, and while it is not 0) */
 .vcoff{position:absolute;left:0;right:0;height:7px;margin-top:-3px;top:calc(76% - var(--o,0) * 1.8px);cursor:ns-resize;opacity:0;pointer-events:none;z-index:3}   /* (low in the section: a click in its middle still hears and drags the chop) */
 .vcoff::before{content:"";position:absolute;left:2px;right:2px;top:3px;height:1.5px;background:#fff;box-shadow:0 0 2px #000}
