@@ -1,7 +1,7 @@
 // DigitalCrate — the Mashup's Vocal Chopper: a Step Slicer of vocals as its own track (its chops, piano roll, keys,
 // wheel, Tune, material and bakes). A part of the Mashup in a file of its own (docs/plans/component-library.md, phase 4
 // step 4): studio.js calls MASHUP.chopper(hooks) after the slicer and the grid, before the saved mix is restored.
-(window.MASHUP=window.MASHUP||{}).chopper=function({api,apply,barLenM,chain,decode,draw,F_,GEN,gProf,hint,hpush,isSk,
+(window.MASHUP=window.MASHUP||{}).chopper=function({voices,api,apply,barLenM,chain,decode,draw,F_,GEN,gProf,hint,hpush,isSk,
   L,lyS,mdKnobOf,mdRecTick,MX,PG_CELL,pgGrid,rateHTML,role,save,skChanged,skCond,skDens,skDensPut,skDockPaint,skFrom,
   skGrid,skKey,skLaneBars,skNum,skPaintSel,skPsteps,skPutStart,skRun,skSel,skSetSel,SKT,skTip,skTrack,skVoiceStop,
   skWave,sync,TR,trHist,trSM,trVol,UN,VC_SLOW,VC_SLOW_MS,vcStartsOf}){
@@ -230,7 +230,7 @@
  // The wheel bends it on top, live (its sources' detune), from the key's note to the key's note (chopBend; Tune off:
  // whole semitones), each step a quick glide, as it turns and as Record's line plays. One voice a chop: a hit stops the
  // same chop's voice still sounding (a 5 ms fade at its start). o: {mel, bend: [[time, the wheel there], …] (its first
- // at the start; else the wheel now), vel (its accent's gain), fx (reverse, or a stutter of n), step}.
+ // at the start; else the wheel now), vel (its accent's gain), fx (reverse, pitch or glide), step}.
  // -> a voice {j, t, end, rate, tuned, base (the note it sounds, for the bend), off (its bend now), src, g, srcs}
  function vcBendOff(p,base,w){const T=window.SLICETUNE;return T?T.chopBend(base,w,T.keyOf(skKey()),vcTuneOn(p)):Math.round(+w||0)}
  function vcChoke(p,j,when){(p._sk||[]).forEach(e=>{if(e.j!==j||!(e.t<when)||!(e.end>when)||!e.g)return;try{e.g.gain.cancelScheduledValues(when);e.g.gain.setValueAtTime(1,Math.max(e.t,when-0.005));e.g.gain.linearRampToValueAtTime(0,when);(e.srcs||[]).forEach(s=>s.stop(when+0.01))}catch(x){}e.end=when})}
@@ -244,11 +244,13 @@
   vcChoke(p,j,when);
   const len=Math.max(0.006,Math.min(cb.dur/rate*2,dur)),vel=o.vel??1,g=AC.createGain(),FX=window.SLICETUNE,f=FX&&FX.fxWithout?FX.fxWithout(o.fx||null,'stutter'):o.fx,fG=FX&&FX.fxOf?FX.fxOf(f,'glide'):null,fR=FX&&FX.fxOf?!!FX.fxOf(f,'reverse'):!!(f&&f.fx==='reverse'),srcs=[];g.connect(p._c.in);
   if(fG){const T=window.SLICETUNE,st=T?T.chopGlide(base,fG.d,T.keyOf(skKey()),vcTuneOn(p)):[],L=Math.min(len,cb.dur/rate);bend=[[when,off0],...st.map((x,k)=>[when+L*(k+1)/(st.length+1),off0+x])]}   // (the glide effect: a staircase over the hit, key's note to key's note)   // (×2: room for a bend down an octave, the chop's own end faded in its buffer; a stutter saved before: plain)
-  const seg=(t,l,gain,rev)=>{const s=AC.createBufferSource(),e=AC.createGain(),X=Math.min(0.005,l/3),XI=Math.min(0.004,l/3);s.buffer=rev?vcRevOf(cb,buf):buf;s.playbackRate.value=rate;s.detune.setValueAtTime(off0*100,t);
-   let last=off0;for(const [bt,bo] of bend.slice(1)){if(bt<=t||bt>=t+l)continue;if(bo!==last){if(gl>0)s.detune.setTargetAtTime(bo*100,bt,gl);else s.detune.setValueAtTime(bo*100,bt);last=bo}}s.connect(e);e.connect(g);
-   e.gain.setValueAtTime(0,t);e.gain.linearRampToValueAtTime(gain,t+XI);e.gain.setValueAtTime(gain,Math.max(t+XI,t+l-X));e.gain.linearRampToValueAtTime(0,t+l);
-   const off=rev?Math.max(0,buf.duration-cb.off-l*rate):cb.off;try{s.start(t,off);s.stop(t+l+0.02)}catch(x){return}srcs.push(s)};
-  seg(when,len,vel,fR);   // (reversed, glided, a repeat's: all at once; a chopper has no stutter)
+  // Repeats arrive as individual hits. Reverse only the window this hit plays.
+  const buffer=fR?vcRevOf(cb,buf):buf,offset=fR?Math.max(0,buf.duration-cb.off-len*rate):cb.off;
+  try{
+   const voice=voices.start(AC,g,buffer,when,{offset,rate,gain:vel,duration:len,bend,glide:gl,
+    fadeIn:Math.min(0.004,len/3),fade:Math.min(0.005,len/3)});
+   srcs.push(voice.source);
+  }catch(x){g.disconnect();return null}
   p._vlast={j,base,shift:(nt.tgt!=null&&A<1?nt.shift*A:nt.shift)+off0,tuned,rate};const src=srcs[0]||null,c=vcChops(p)[j],s0=nt.tgt!=null&&A<1?nt.shift*A:nt.shift;return {j,t:when,end:when+Math.min(dur,cb.dur/rate*Math.pow(2,-off0/12)),rate,tuned,base,off:off0,s0,mel:o.mel??null,step:o.step,src,g,srcs,span:c?[c[0],c[1]]:null}}   // (s0: the semitones its source sounds from the chop as it is, before its detune)
  // what chop j sounds now, with its melody note mel and the wheel w: its note (vcNote: its song's pitch, its own line,
  // Transpose, in the key) and the wheel's bend from it. -> {base: its note or null, total: semitones from the chop as it is}

@@ -2,10 +2,22 @@
 // Offset and span are source seconds. Loop points are absolute buffer seconds.
 // Duration, decay and fades run on the output clock.
 (window.MASHUP=window.MASHUP||{}).voice=function(live){
- function start(ctx,destination,buffer,time,{offset,span,rate,gain,decay,fade,fadeIn,loop,duration}){
+ function start(ctx,destination,buffer,time,{offset,span,rate,gain,decay,fade,fadeIn,loop,duration,bend,glide}){
   const source=ctx.createBufferSource(),level=ctx.createGain(),amp=level.gain;
   source.buffer=buffer;
   source.playbackRate.value=rate;
+  // Bend points are [absolute time, semitones]. The first sets the initial pitch.
+  if(bend){
+   let last=bend[0][1];
+   source.detune.setValueAtTime(last*100,time);
+   for(let i=1;i<bend.length;i++){
+    const [at,shift]=bend[i];
+    if(at<=time||at>=time+duration||shift===last)continue;
+    if(glide>0)source.detune.setTargetAtTime(shift*100,at,glide);
+    else source.detune.setValueAtTime(shift*100,at);
+    last=shift;
+   }
+  }
   source.connect(level);
   level.connect(destination);
   if(loop){
@@ -25,7 +37,8 @@
    amp.setValueAtTime(gain,fadeAt);
    amp.linearRampToValueAtTime(0,time+length);
   }
-  const voice={time,
+  // The Chopper tracks sources in its own per-track list for live retuning.
+  const voice={time,source,
    stop(when=0){source.stop(when)},
    release(when){
     amp.cancelScheduledValues(when);
@@ -34,7 +47,7 @@
    },
    dispose(){
     source.onended=null;
-    live.delete(voice);
+    live?.delete(voice);
     source.disconnect();
     level.disconnect();
    }
@@ -46,7 +59,7 @@
    source.start(time,offset);
    source.stop(time+duration+0.02);
   }else source.start(time,offset,span);
-  live.add(voice);
+  live?.add(voice);
   return voice;
  }
  return {start};

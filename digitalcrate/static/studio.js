@@ -6011,7 +6011,7 @@ window.MASHUP.main=function(){
  const {skFeelOut,skIsVC,VC_ALL,VC_NEW,VC_RECORD,vcAccAmt,vcAddAt,vcAll,vcBake,vcBars,vcChopBuf,vcChops,vcClear,
   vcCommit,vcConds,vcDealN,vcDebug,vcFeel,vcFind,vcHarm,vcHit,vcKey,vcKeyName,vcMidi,vcNote,vcOut,vcOwnStep,vcPassOf,
   vcPickPaint,vcPickPart,vcPickSet,vcReadHeads,vcRelease,vcRetune,vcRow,vcSpring,vcSung,vcSync,vcTarget,vcTick,
-  vcTuneOn,vcTuneToggle,vcView,vcWauto,vcWheelSet}=MASHUP.chopper({api,apply,barLenM:(...a)=>barLenM(...a),chain,
+  vcTuneOn,vcTuneToggle,vcView,vcWauto,vcWheelSet}=MASHUP.chopper({voices:MASHUP.voice(),api,apply,barLenM:(...a)=>barLenM(...a),chain,
   decode,draw,F_,GEN,gProf:(...a)=>gProf(...a),hint:(...a)=>hint(...a),hpush,isSk,L,lyS,
   mdKnobOf:(...a)=>mdKnobOf(...a),mdRecTick:(...a)=>mdRecTick(...a),MX,PG_CELL,pgGrid,rateHTML,role,save,skChanged,
   skCond,skDens,skDensPut,skDockPaint:(...a)=>skDockPaint(...a),skFrom,skGrid,skKey,skLaneBars,skNum,skPaintSel,

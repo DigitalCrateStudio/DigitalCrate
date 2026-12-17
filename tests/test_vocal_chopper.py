@@ -1915,3 +1915,46 @@ def test_undo_and_redo_take_a_choppers_edits_back_in_what_it_saves_shows_and_pla
     held[0].continue_()   # (it comes in late: not its own now)
     page.unroute("**/api/stems/vchop", hold)
     assert _still(page) == before and page.evaluate(SHOWN) == shown0
+
+
+def test_reverse_chop_bends_and_retrigger_without_recording(vpage):
+    """A repeat chokes the reversed voice. Only bends inside its window are scheduled."""
+    sid = _chopper(vpage)
+    result = vpage.evaluate("""id => {
+      CRATE.mxPlay(false);
+      const p = CRATE.MX.slots[id], ctx = p._c.in.context;
+      p._sk = [];
+      p.tune = {off:true, spd:30, amt:1};
+      const j = p.chops.reduce((best, c, i, all) =>
+        c[1]-c[0] > all[best][1]-all[best][0] ? i : best, 0);
+      const t = ctx.currentTime + .1, calls = [], create = ctx.createBufferSource;
+      ctx.createBufferSource = function() {
+        const s = create.call(ctx);
+        for (const name of ['setValueAtTime','setTargetAtTime']) {
+          const original = s.detune[name];
+          s.detune[name] = function(value, at, tau) {
+            calls.push([name, value, at-t, tau]);
+            return original.apply(this, arguments);
+          };
+        }
+        return s;
+      };
+      let first;
+      try {
+        first = CRATE.vcHit(id, p, j, t, .1, {fx:{fx:'reverse'},
+          bend:[[t,0],[t+.02,3],[t+.04,3],[t+.1,-1]]});
+      } finally {
+        delete ctx.createBufferSource;
+      }
+      p._sk.push(first);
+      const next = CRATE.vcHit(id, p, j, t+.06, .1, {});
+      p._sk.push(next);
+      const dry = CRATE.vcChopBuf(p,j).buf.getChannelData(0);
+      const rev = first.src.buffer.getChannelData(0);
+      return {calls, cut:first.end-next.t, reversed:rev.every((x,i)=>x===dry[dry.length-1-i])};
+    }""", sid)
+    assert result["reversed"] and result["cut"] == 0
+    initial, glide = result["calls"]
+    assert initial == ["setValueAtTime", 0, 0, None]
+    assert glide[0] == "setTargetAtTime"
+    assert glide[1:] == pytest.approx([300, .02, .01])
