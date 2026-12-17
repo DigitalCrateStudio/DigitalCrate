@@ -1,0 +1,69 @@
+# DigitalCrate · Studio roadmap
+
+**Proposal based on revision `7b485eb`.** Keep the [component library plan](component-library.md) as the delivery sequence for Mashup. Its browser work is through phase 4 and Python already has the phase 5 hit renderer. The six numbers here identify opportunities, not new phases. The plans below describe proposed work. No benchmark result or listening test is implied.
+
+**Start with one rack pattern whose open hat crosses the bar and is choked by the next hit.** Follow it from the grid through playback, bounce and Live. This exposes differences in timing, wrapping and voice lifetime before moving code. In parallel, pin bounced stem comparisons and the cost of editing during playback. The first visible feature should be reversible rhythm audition on a one-shot.
+
+## Read by outcome
+
+| Plan | First change a musician can use | Evidence to expand |
+| --- | --- | --- |
+| [1 · Composable instruments](01-composition.md) | Open a copy of a melodic stem in the Chopper | Both copies reopen and export with the right source and controls |
+| [2 · Contextual recommendations](02-recommendations.md) | Compare three vocals over the playing mix using Fit, Taste or Discover | Matched listening and forward-time results justify changing a default |
+| [3 · Playback, bounce and Live](03-rendering.md) | Keep a chosen performance through export and see fidelity limits | Equivalent decisions, verified audio and a Live round trip |
+| [4 · Reversible experiments](04-experimentation.md) | Hear rhythm B against A, keep or discard in one action | No lost edits, transport restart or accidental feedback |
+| [5 · Performance](05-performance.md) | Drag, generate and switch while the mix stays in time | Measured scheduling headroom, correct edits and bounded resources |
+| [6 · Track state](06-track-state.md) | Hear the right bounced stem after a section change | Paired browser and server fixtures catch omitted fields |
+
+## Delivery order
+
+### Now · Capture behavior and fix a narrow bug
+
+These changes can be reviewed independently. Keep the first three primarily in tests and diagnostics.
+
+1. **3 / R1.** Create a synthetic rack and two-pass event trace. Record source identity, intended beat, duration, choke and wrap behavior. Save the current render pin. Compare browser and server before choosing any new semantics. File discrepancies individually.
+2. **5 / P1–P2.** Reuse that fixture with deliberate main-thread stalls and a just-ahead edit. Establish warm and cold benchmark reports. A correct event that arrives late belongs here.
+3. **6 / 6A.** Compare two snapshots where only the bounced file changes. Pin browser and server outcomes, then fix both sides together. Keep the bug fix separate from player extraction.
+4. **2 / step 1.** Check coverage of real impressions and accepted parts using read-only aggregates. Exclude synthetic and benchmark sessions. Freeze current recommendation results on seeded fixtures. No collection-wide analysis job is needed to make this decision.
+
+### Component phase 5 · Share playback mechanics
+
+Follow R2–R3 one player at a time. Use the track inventory from 6B to distinguish source identity from mix settings. Test interrupted loads, repeated playback and bar boundaries on each change. A deliberate audible fix gets its own listening review. Keep new groove semantics separate and preserve legacy playback. Start the source-versus-instrument survey in 1A and proposal generation in 4A while the browser work proceeds.
+
+### Component phase 6 · Deliver the first creative workflow
+
+Add one-shot Variations and Feel using the field review gate. Keep master groove, local swing and seeded humanization distinguishable. Prove an offset is applied once. Release Explore for one-shot rhythm after its preview and Keep paths agree. The existing Generate button stays available. Delay persistent trials until saved-state recovery is tested.
+
+Begin recommendation scoring in the background for evaluation only. When the audition path can replace a source safely, let the proposed vocal shortlist feed that same path. If evidence is thin, continue shipping Explore independently.
+
+### Component phases 7–8 · Reuse the waveform and pitch editors
+
+Start with two consumers per editor. For regions use a trim and a chop. For pitch use a pitched one-shot and a chopper. Test source-frame positions through zoom, snap, reverse and resampling. Check note and cents changes by comparing events and listening. Profile drags before moving the remaining consumers. Reuse these controls for trial previews and for editing a new instrument copy.
+
+### Component phase 9 · Open new combinations one at a time
+
+Ship the non-vocal Chopper first. Then try a library loop inside the slicer, followed by pitched one-shots and keyboard or MIDI control. Each combination needs explicit source resolution, supported controls, reopening, undo and an export policy. Unsupported combinations stay unavailable with a reason. Continue recommendations and branch recovery independently.
+
+## Decisions shared across plans
+
+| Question | Proposed decision | Responsible plan |
+| --- | --- | --- |
+| What is saved? | Persist the musical part and its settings. Derive capabilities, resolved events, buffers and ranking features. A pinned trial stores a reproducible part, never a live node | 6, with 4 for history |
+| What should sound? | A planner resolves the part for a specified pass, seed and tempo. Consumers use the same musical decisions. Each engine owns its audio objects | 3 |
+| When can a result attach? | Match transport generation, slot, part revision and trial identity as applicable. Drop superseded results without replacing newer work | 5 and 4 |
+| What can be changed? | Source properties and playback mode determine capabilities. Trial locks narrow them. A suggestion cannot bypass either | 1 and 4 |
+| What counts as feedback? | Distinguish shown, heard, kept, saved and explicitly rejected. Existing analytics retain their meanings. Switching and cancelling alone do not imply dislike | 2 |
+| What leaves the app? | Preview experimental state locally. Ordinary save and export use accepted state. Explicit branch or performance export shows its scope and any rendered fallback | 3 and 4 |
+
+## End-to-end release rehearsal
+
+Use generated assets for repeatable automation and a separate listening session for musical judgment.
+
+1. Open a legacy mix with a swung rack, a pitched one-shot, an old vocal slicer and two snapshots containing distinct bounced files. Verify no unexpected dirty indicator or changed render key.
+2. Play through the wrap. Drag a control while a delayed request completes. Confirm the correct bounce, one choke and uninterrupted timing.
+3. Lock the source, audition B, cancel, then repeat and Keep. Undo and redo once. A named save and a fresh browser session must recover the accepted result.
+4. Request vocals over the same passage. Switch rapidly, delay the first response and dismiss the panel. Verify the original survives and logs distinguish heard from merely shown.
+5. Open a melodic stem copy in the Chopper and save it as a branch. Remove a test source, reopen and relink. Confirm the parent still opens unchanged.
+6. Export the accepted branch. Inspect editable notes, media references, conditions and declared exceptions. Open in Live and bounce the same range. Record timing, pitch, tail and editable-device differences.
+
+Run the available subset after each increment. Preserve the smallest failing fixture. Roll back the specific writer, player or ranking policy that failed while retaining readers for any new saved data. Defer universal conversion, automatic score changes, a new scheduler and broad schema rewrites until a concrete case warrants them.
