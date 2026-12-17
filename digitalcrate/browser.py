@@ -139,7 +139,8 @@ def write_browser(d, tags, parts, kits):
 
 # the Mashup's parts (static/mx-*.js, docs/plans/component-library.md phase 3), loaded in this order before studio.js;
 # studio.js has the same list, for a page that comes without them
-STUDIO_PARTS = ("mx-open.js", "mx-layers.js", "mx-rack.js", "mx-pattern.js", "mx-generate.js", "mx-melody.js", "mx-variations.js")
+STUDIO_PARTS = ("mx-open.js", "mx-layers.js", "mx-rack.js", "mx-pattern.js", "mx-generate.js", "mx-slicer.js", "mx-grid.js",
+                "mx-chopper.js", "mx-melody.js", "mx-variations.js")
 STUDIO_TAG = '<script src="studio/studio.js"></script>'
 
 

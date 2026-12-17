@@ -1,4 +1,4 @@
-"""One silent-chop rule: the page's skEmpty (static/studio.js, run under JavaScriptCore's jsc on a stand-in for its
+"""One silent-chop rule: the page's skEmpty (static/mx-slicer.js, run under JavaScriptCore's jsc on a stand-in for its
 AudioBuffer) and loops.skip_empty (the strip's, the exports' and slicer_live.empty_map's) find the same empty chops on
 the same signal: a synthetic vocal with phrases, reverb tails and bleed, and a drum loop with hits, decays and bleed."""
 import json
@@ -14,7 +14,7 @@ from digitalcrate.mix.loops import skip_empty
 from digitalcrate.mix.slicer_live import empty_map
 
 JSC = Path("/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc")
-STUDIO = Path(__file__).resolve().parent.parent / "digitalcrate" / "static" / "studio.js"
+STUDIO = Path(__file__).resolve().parent.parent / "digitalcrate" / "static" / "mx-slicer.js"   # (the Step Slicer's part)
 pytestmark = pytest.mark.skipif(not JSC.exists(), reason="needs JavaScriptCore's jsc")
 CYC = 16
 

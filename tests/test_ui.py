@@ -7344,16 +7344,22 @@ def test_audio_falling_behind_says_so(site, page):
     page.evaluate("delete AC.currentTime; CRATE.MX.on = false")
 
 
-# the mix's output: [time, rms, biggest jump from one sample to the next]. A busy page can make Chromium skip a block
-# or hand the same one over again (CI): a repeat is left out, and a jump is measured across blocks only when they join.
+# the mix's output: [time, rms] a block (a ScriptProcessor: it runs on the page's thread, so a busy page gets its blocks
+# late, bunched, stamped with one playbackTime, or overwritten; fine for a level, not for a jump between two samples).
+# __jump(on): the biggest jump from one sample to the next in the last ~0.7 s (on: only in the 50 ms from where silence
+# ends; null if it doesn't), read from an analyser: the audio thread fills it, the samples as rendered, however busy the page.
 IDLE_TAP = r"""() => { const MX = CRATE.MX, ctx = MX.master.context, src = MX.master;
-  const sp = ctx.createScriptProcessor(1024, 2, 2), sink = ctx.createGain(); sink.gain.value = 0; window.__lv = []; let last = 0, lastT = -1;
-  sp.onaudioprocess = e => { const a = e.inputBuffer.getChannelData(0), pt = e.playbackTime; let s = 0, d = 0;
-    if (pt <= lastT + 1e-6) return;
-    const joined = Math.abs(pt - lastT - a.length / ctx.sampleRate) < 2 / ctx.sampleRate; lastT = pt;
-    for (let i = 0; i < a.length; i++) { s += a[i] * a[i]; if (i || joined) d = Math.max(d, Math.abs(a[i] - last)); last = a[i]; }
-    __lv.push([ctx.currentTime, Math.sqrt(s / a.length), d]); };
-  src.connect(sp); sp.connect(sink); sink.connect(ctx.destination); }"""
+  const sp = ctx.createScriptProcessor(1024, 2, 2), sink = ctx.createGain(); sink.gain.value = 0; window.__lv = [];
+  sp.onaudioprocess = e => { const a = e.inputBuffer.getChannelData(0); let s = 0;
+    for (let i = 0; i < a.length; i++) s += a[i] * a[i];
+    __lv.push([ctx.currentTime, Math.sqrt(s / a.length)]); };
+  src.connect(sp); sp.connect(sink); sink.connect(ctx.destination);
+  const split = ctx.createChannelSplitter(2), an = ctx.createAnalyser(); an.fftSize = 32768;
+  src.connect(split); split.connect(an, 0); an.connect(sink);
+  window.__jump = on => { const a = new Float32Array(an.fftSize); an.getFloatTimeDomainData(a); let i0 = 1, i1 = a.length, d = 0;
+    if (on) { i0 = a.findIndex(x => Math.abs(x) > 1e-4); if (i0 < 1) return null; i1 = Math.min(a.length, i0 + Math.round(0.05 * ctx.sampleRate)); }
+    for (let i = i0; i < i1; i++) d = Math.max(d, Math.abs(a[i] - a[i - 1]));
+    return d; }; }"""
 
 
 def test_muted_tracks_idle_and_come_back(site, page):
@@ -7378,6 +7384,7 @@ def test_muted_tracks_idle_and_come_back(site, page):
     lv = lambda a, b: [x for x in page.evaluate("__lv") if a <= x[0] < b]
     solo = lv(t0 - 1, t0)
     assert np.median([x[1] for x in solo]) > 0.005
+    steady0 = page.evaluate("__jump(false)")                                      # (the solo's own biggest jump)
     page.click('[data-mxmute="vocals"]')                                          # all muted: silence, all idle
     page.wait_for_function(f"{idle}.includes('vocals')", timeout=3000)
     assert page.evaluate("CRATE.MX.slots.vocals._c._br.cv!=null")                 # (the stage stays, idle with it)
@@ -7386,8 +7393,9 @@ def test_muted_tracks_idle_and_come_back(site, page):
     assert max(x[1] for x in lv(t1 - 0.4, t1)) < 1e-4
     page.click("#sncap")                                                          # B: vocals muted
     page.wait_for_function("CRATE.MX.snaps.length===2")
-    # unmuted: back at once, no click. A missing glide clicks every time; a busy CI machine that stalls the audio
-    # makes a jump now and then, so the unmute is tried up to three times and one clean one passes.
+    # unmuted: back at once, no click: where the silence ends (read on the audio thread a quarter second after the unmute),
+    # no jump between two samples bigger than 1.5 times the music's own (the solo's, and the track's once back). A missing
+    # glide clicks every time; a read too late to hold the unmute (a very busy machine) doesn't count, and it is tried again.
     tries = []
     for k in range(3):
         if k:
@@ -7397,12 +7405,14 @@ def test_muted_tracks_idle_and_come_back(site, page):
         page.click('[data-mxmute="vocals"]')
         assert "vocals" not in page.evaluate(idle)
         t2 = page.evaluate("AC.currentTime")
-        page.wait_for_timeout(1500)
+        page.wait_for_timeout(250)
+        jump = page.evaluate("__jump(true)")
+        page.wait_for_timeout(1250)
         back = lv(t2 + 0.3, t2 + 1.3)
         assert np.median([x[1] for x in back]) > 0.5 * np.median([x[1] for x in solo])
-        steady = max(x[2] for x in solo + back)
-        tries.append((max(x[2] for x in lv(t2 - 0.1, t2 + 0.3)), steady))
-        if tries[-1][0] <= 1.5 * steady + 1e-3:
+        steady = max(steady0, page.evaluate("__jump(false)"))
+        tries.append((jump, steady))
+        if jump is not None and jump <= 1.5 * steady + 1e-3:
             break
     else:
         raise AssertionError(("a jump at every unmute", tries))

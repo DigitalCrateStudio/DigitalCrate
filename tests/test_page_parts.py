@@ -233,3 +233,33 @@ def test_a_track_shows_its_device_cards_when_selected(pp, kind):
     devs = [d for _, d in cards]
     assert {"eq", "dly", "rev"} <= set(devs), devs
     assert all(c in ("trdev", "trdev mxoff") for c, d in cards if not d.startswith("br")), cards
+
+
+# ---------------------------------------------------------------- the reload's first draw
+
+# the rows the list shows when the Mashup has just started (MASHUP.main returned), before any later draw
+FIRST = """(()=>{const M=window.MASHUP=window.MASHUP||{};let main;Object.defineProperty(M,'main',{configurable:true,
+ get(){return main},set(f){main=function(){const r=f.apply(this,arguments);window.__first={rows:[...document.querySelectorAll(
+ '#list [data-mxrow]')].map(e=>e.dataset.mxrow),lanes:[...document.querySelectorAll('#list [data-sklane]')].map(e=>e.dataset.sklane)};
+ return r}}})})()"""
+
+
+def test_a_reload_draws_every_track_at_once(pp):
+    """A reload on the Mashup tab draws the saved mix the first time it draws, a Step Slicer's and a Vocal Chopper's
+    rows too (docs/plans/component-library.md phase 4 step 4: their parts are set up before the mix is restored; before,
+    that draw stopped at the first slicer row and a later one showed the mix)."""
+    page, ids = pp["page"], pp["ids"]
+    page.evaluate("CRATE.mxSave();localStorage.setItem('dcTab','M')")
+    p2 = page.context.new_page()
+    errors = []
+    p2.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        p2.add_init_script(FIRST)
+        p2.goto(page.url)
+        p2.wait_for_function("!!window.__first")
+        first = p2.evaluate("window.__first")
+        assert set(ids.values()) <= set(first["rows"]), first
+        assert {ids["skip"], ids["vchop"]} <= set(first["lanes"]), first
+        assert not errors, errors
+    finally:
+        p2.close()

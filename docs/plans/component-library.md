@@ -1,7 +1,8 @@
 # Plan: one component library for the Mashup
 
-Status: phase 0 is done (see "What phase 0 found"); on the page, phase 1 and phase 2 are done (see "Phase 1 (page)" and "Phase 2 (page)"), phase 3 for five parts (see "Phase 3 (page)"), and steps 1 to 3 of phase 4, the pattern model, one grid and one Generate (see "Phase 4 step 1 (page)", "Phase 4 step 2
-(page)" and "Phase 4 step 3"). Each phase below ships on its own and leaves the app working.
+Status: phase 0 is done (see "What phase 0 found"); on the page, phases 1 to 4 are done (see "Phase 1 (page)", "Phase 2
+(page)", "Phase 3 (page)" and "Phase 4 step 1 (page)" to "Phase 4 step 4": the pattern model, one grid, one Generate, and
+the Step Slicer, the pattern grid and the Vocal Chopper in files of their own). Each phase below ships on its own and leaves the app working.
 
 ## The problem
 
@@ -626,6 +627,81 @@ export's part.
   `MASHUP.generate`'s call, before the reload's first draw (`TR.num` needs them then); `osDens`, `osRun` and
   `osStrength` are function declarations for the same reason.
 - `vcAccAmt` (the chopper's) is also the one-shot's Accent reading; it would need to stay reachable from the core.
+
+## Phase 4 step 4
+
+The Step Slicer, the pattern grid and the Vocal Chopper are files of their own, the way phase 3 made the others. Nothing
+a user sees, hears or saves changed, but one thing: the first draw after a reload now shows the mix (below).
+
+| File | What it holds | Lines |
+|---|---|---|
+| `static/mx-slicer.js` | the Step Slicer: `skFrom`, its saved defaults (`skd*`), the layers, chops and orders, the Variations model (`skCond`, `skTrack`, `skVarOut`, `skVarSig`, `skVarOn`, `skVarNow`, `skPassOf`), the tune engine (`SKT`), `skEmpty`, `skDensify`, `SK_GEN` and the slice and chop `GEN.kind` options, deal and roll, `syncSkip`, `skipTick`, `skipRow`, `skSetLen`, `skChanged`, the header's listeners (`skListen`: randomize, the layer menu, ×, die, the header numbers) and Bounce | 495 |
+| `static/mx-grid.js` | the pattern grid, every pattern kind's since step 2: `pgGrid`, `skGrid`, `PG_OPT`, the selection (`skSel`, `skSetSel`), the edits (`skPut`, `skRemove`, `skMove`, `skDuplicate`, `skAddAt`, `skToggleAt`, `skPaste`, `vcResize`), `skPaintSel` and the gestures (`pgListen`) | 133 |
+| `static/mx-chopper.js` | the Vocal Chopper: the `vc*` block (chops, material, bakes, keys, wheel, Tune, roll, row, its listeners and numbers) | 534 |
+
+`studio.js` is down from about 8,860 lines to 7,783. The parts' files run in this order: `mx-open.js`, `mx-layers.js`,
+`mx-rack.js`, `mx-pattern.js`, `mx-generate.js`, `mx-slicer.js`, `mx-grid.js`, `mx-chopper.js`, `mx-melody.js`,
+`mx-variations.js` (`STUDIO_PARTS` and the list at the end of studio.js).
+
+**Where they are set up.** Restore, save, the dirty check and the first draw all read the slicer and the chopper while the
+page loads, so their parts are called before the saved mix is restored (studio.js, just before `skdLoad();kdLoad();`),
+with what they need, in this order: `const L=$('list')` (moved up from the list's listeners), Layers (the slicer's Bounce
+reads `LY_GROUPS`), the pattern model, Generate (the slicer's `GEN.kind` calls run as it is set up), the slicer, the
+grid, the chopper, the melody and the Variations editor (the first draw reaches both). A function one needs from what is
+set up later goes in as `name:(...a)=>name(...a)` (the slicer's `vc*` calls, the grid's `rkChanged`, Layers' `gProf` and
+`snap`, the melody's `barLenM`). No part calls a hook as it is set up; each only defines, puts its `TR.P` numbers and
+`GEN.kind` options in, and listens.
+
+**Listeners keep their order.** Listeners on the same element and event run in the order they were added, and a few of
+the grid's and the chopper's act on the same keys (Backspace on a chopper's lane: the chopper's own listener comes first
+and may stop the grid's). So the grid's gestures and the slicer's header listeners are not added as their parts are set
+up but by `pgListen()` and `skListen({VC_ALL,VC_NEW})`, which studio.js calls where that block stood, after the chopper's,
+melody's and Variations' listeners, as before. The chopper's, the melody's and the Variations' own listeners are now added
+before the core's (the list's click, change and key listeners, the splice and undo keys); each checked: they act on their
+own data attributes and keys, which the core's do not, and none stops or reads another's event (the one shared flag, the
+pressed button for a redrawn click, is set the same either way). Bounce's listener (a click on Use…) is added as the
+slicer is set up, among document click listeners on other elements.
+
+**Moved, not line for line.** The grid's gestures and the slicer's header listeners were one block; it is two, one in
+each file, each inside its `*Listen` function. `VC_SLOW` and `VC_SLOW_MS` (the "reading these songs' vocals" note) moved
+from the chopper's lines into the slicer's file, since the slicer's row shows it and the slicer is set up first; the
+chopper takes them as hooks. The comment on the slicer's saved defaults went with `skdMap`. Every other statement is in
+its file as it was, in its order.
+
+**The first draw, a behavior change.** A reload on the Mashup tab draws the mix right away (`render()` in studio.js
+after `TR.init`). Before, that draw threw at the first slicer or chopper row (`skStem` not set yet, the error dropped),
+the list stayed empty and the next draw (a sync, soon after) showed the mix. Now every row is there at once. Pinned by
+`test_a_reload_draws_every_track_at_once` (tests/test_page_parts.py), which fails on the code before this step.
+
+**Checked.** A static pass over each new file: every free name is one the same code used as a page or browser global in
+studio.js (none was a Mashup name), every hook is used, every returned name is defined. studio.js uses no new free name.
+The load-order pass: nothing that runs while the page loads reaches a part's names before its call, and no part calls a
+hook as it is set up.
+
+**Stayed in studio.js, and why:**
+
+- The save, undo and history core (`TK` to `restore`, `snap`, `hpush`, `hgo`), as before.
+- Every kind's saved defaults (`kd*`) and `VC_START` (written by `CRATE.vcStart`, read by ＋ Vocal Chopper).
+- `skNum` (the list number of the rack's, slicer's, chopper's and Variations' headers), its gestures and the range
+  sliders' vertical drag (every slider on the page): shared widgets, at their place.
+- `rackPads`: restore and the dirty check read it while the page loads, before the rack's call, which stays after the
+  list's listeners for the same reason as above (its listeners keep their place). It could move with an early rack
+  call, after the same check of the rack's listeners.
+- BLEND and TR, as before.
+
+**Tests that read page code as text:** `test_skip_empty_parity.py` (`skEmpty`, run under jsc) and
+`test_slicer_tune.py::test_chops_cut_in_and_their_contour_as_the_page_does` (`skChopRuns`, `skReorder`, jsc) read
+`mx-slicer.js` now. Those run under node (`test_chop_register.py`, `test_stepgen_lean.py`) read `slicetune.js` and
+`stepgen.js`, which did not move.
+
+**Adding a feature to the slicer or the chopper now:** work in `mx-slicer.js` or `mx-chopper.js`. A Mashup name the code
+needs that the file does not have goes in its parameter list and in the call in studio.js (`MASHUP.slicer({...})` or
+`MASHUP.chopper({...})`): as it is when it is set up before the call, as `name:(...a)=>name(...a)` when it is a function
+set up later (the chopper's names in the slicer's call). A name the rest uses goes in the file's `return {...}` and the
+call's `const {...}`. A new listener that shares an element and event with the grid's gestures or the header's goes in
+`pgListen` or `skListen`; one of the chopper's own goes where its code is. Data (not a function) from a later part
+cannot be a hook: put the code in the part set up first, or pass it to a `*Listen` function. `tests/test_fix_js.py`
+checks the file lists and that each part parses.
 
 ## Phases 1, 2 and 5 (server): done
 
