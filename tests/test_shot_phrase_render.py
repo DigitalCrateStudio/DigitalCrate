@@ -141,3 +141,51 @@ def test_live_audio_keeps_the_selected_draw_and_fill(part, tmp_path, monkeypatch
     bars = audio[:, 0].reshape(8, 2 * C.SR)
     assert list(np.flatnonzero(bars[:, 500] > .01) + 1) == [3, 7]
     assert list(np.flatnonzero(bars[:, C.SR + 500] > .01) + 1) == [2, 4, 6, 8]
+
+
+def test_feel_keys_and_chance_are_independent(part):
+    unchanged = dict(part, shotSwing=0, shotTime=0., shotDynamics=0, feelSeed=17)
+    assert kinds.shot_feel(unchanged) == {}
+    assert kinds.shot_feel(dict(shotTime=3, shotSwing=.5, shotDynamics=-1, feelSeed=0)) == dict(shotTime=1., shotSwing=.4)
+    assert kinds.shot_feel(dict(shotSwing=.2, feelSeed=8)) == dict(shotSwing=.2)
+    assert loops.shot_render(part, 120, "C") == loops.shot_render(unchanged, 120, "C")
+    assert strip.same_audio(part, unchanged)
+    shot = dict(part, every=1, loopA=1, shotCond=[{"w": .5}], shotSeed=42)
+    variants = [shot, dict(shot, shotSwing=.1), dict(shot, shotDynamics=.1),
+                dict(shot, shotTime=.1), dict(shot, shotTime=.1, feelSeed=2)]
+    assert all(list(kinds.shot_events(v)) == list(kinds.shot_events(shot)) for v in variants)
+    assert len({loops.shot_render(v, 120, "C") for v in variants}) == len(variants)
+    assert len({strip.part_sig(v) for v in variants}) == len(variants)
+
+
+def test_live_vox_feel_matches_studio_draws_and_strip(part, tmp_path, monkeypatch, stems_scratch):
+    from test_units import _live_set, _mash_env
+    stems, _, _ = _mash_env(stems_scratch, tmp_path, monkeypatch)
+    path = tmp_path / "Feel.als"
+    shot = dict(part, stem="vox", steps=[1, 8], every=1, loopA=1, shotCond=[None] * 8 + [{"ab": [1, 2]}],
+                shotSwing=.2, shotTime=.75, shotDynamics=1, feelSeed=42, vel={"1": .6})
+    stems.export("Feel", 120, "C", [dict(label="A", slots=dict(v=shot))], to=path, effects="dry", reveal=False)
+    clip = next(_live_set(path).iter("AudioClip"))
+    ref = tmp_path / clip.find("SampleRef/FileRef/RelativePath").get("Value")
+    assert ref.read_bytes() == loops.shot_render(shot, 120, "C").read_bytes()
+    y = sf.read(ref)[0][:, 0]
+    # Studio's unsigned 32-bit draws for seed 42, step 1, timing and strength respectively.
+    at = round((.125 * 1.2 + (2 * 1683310514 / 2**32 - 1) * .012 * .75) * C.SR)
+    gain = .6 * (1 + (2 * 2954947138 / 2**32 - 1) * .15)
+    for start in [at, 2 * C.SR + at]:
+        assert y[start] == 0 and y[start + 1] > 0
+        assert y[start + 500] == pytest.approx(.4 * gain, abs=1e-6)
+    assert y[C.SR + 500] == pytest.approx(.4, abs=1e-6)  # positive dynamics cannot exceed full strength
+    assert y[3 * C.SR + 500] == 0
+
+
+def test_held_feel_combines_groove_and_swing_then_clamps(part, monkeypatch):
+    monkeypatch.setattr(loops, "held_loop", lambda *args: (100, 18000, 200))
+    pad = dict(part, stem="pad", hold=True, steps=[0, 1], loopA=1, shotCond=None,
+               shotSwing=.4, hitGroove=[.1, .2] + [0] * 14)
+    y = sf.read(loops.shot_render(pad, 120, "C"))[0][:, 0]
+    for step in [.1, 1.45]:
+        i = round(step * C.SR / 8)
+        assert y[i] == 0 and y[i + 1] > 0
+    assert y[2 * C.SR - 500] > .1
+    assert not y[2 * C.SR:].any()

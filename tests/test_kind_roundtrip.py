@@ -140,7 +140,7 @@ STEM_SPLICED = MIX + """;(p)=>{Object.assign(p,{n:3,cut:[[0,1],[4,1,1,2,2],[null
   pr:[[0,8,3],[16,24,-2]],tune:{amt:0.6,spd:40}})}"""
 
 ONESHOT = MIX + """;(p)=>{Object.assign(p,{n:2,steps:[0,6,10,20],every:2,trim:[0.05,0.7],warp:1,fin:15,fout:120,
-  gate:{6:0.5,10:0.25},hold:true,pr:[[0,8,2]],vel:{6:0.5,20:0.3},density:0.4,run:[3,5],accAmt:70,rseed:4242})}"""
+  gate:{6:0.5,10:0.25},hold:true,pr:[[0,8,2]],vel:{6:0.5,20:0.3},density:0.4,run:[3,5],accAmt:70,rseed:4242,shotSwing:.2,shotTime:.35,shotDynamics:.6,feelSeed:42})}"""
 
 PAD = MIX + """;(p)=>{Object.assign(p,{n:2,steps:[0,16],every:1,trim:[0.1,0.9],fin:200,fout:600,hold:false})}"""
 
@@ -310,7 +310,7 @@ def fresh(b):
 SET = {
     "stem_loop": ["db", "lock", "eq", "eq8", "fxOrder", "rvb", "tenv", "wob", "back", "fadein", "fadeout", "half", "alignOff", "k", "off", "ct"],
     "spliced_stem_loop": ["cut", "xf", "speed", "pr", "tune", "cond", "ct"],
-    "one_shot": ["steps", "every", "trim", "warp", "gate", "hold", "pr", "fin", "fout"],
+    "one_shot": ["steps", "every", "trim", "warp", "gate", "hold", "pr", "fin", "fout", "shotSwing", "shotTime", "shotDynamics", "feelSeed"],
     "pad": ["steps", "trim", "fin", "fout"],
     "drum_rack": ["pads", "swing", "human", "seed", "tall", "wide", "fill", "vary", "drift", "pseed", "run", "density", "rseed", "every"],
     "step_slicer": ["cond", "acond", "pitch", "pseed", "formant", "plen", "fill", "vary", "drift", "acc", "accAmt", "run", "density"],
@@ -479,7 +479,7 @@ def test_undo_takes_the_track_back_to_as_dealt_and_redo_brings_every_field_back(
 # field and in the same order (a saved mix's text, an undo step's, a layer's). The page's code as it was, run on its helpers;
 # the one addition since is a one-shot's Generate fields (gen: phase 4 step 3), each written only when set.
 FROZEN = r"""(ids)=>{const C=CRATE,BLEND=window.BLEND,role=id=>C.MX.roles[id]||id,{rackPads,skipLoops,skFrom,skRun,skDens,skMelody,skVarOut}=C;
-  const gen=p=>p.sample?{vel:BLEND.shotVel(p),density:p.density!=null?skDens(p.density):undefined,run:p.run?skRun(p.run):undefined,rseed:p.rseed||undefined,accAmt:p.accAmt!=null?p.accAmt:undefined}:{};   // (phase 4 step 3: a one-shot's Generate, only when set)
+  const gen=p=>p.sample?{shotSwing:p.shotSwing,shotTime:p.shotTime,shotDynamics:p.shotDynamics,feelSeed:p.feelSeed,vel:BLEND.shotVel(p),density:p.density!=null?skDens(p.density):undefined,run:p.run?skRun(p.run):undefined,rseed:p.rseed||undefined,accAmt:p.accAmt!=null?p.accAmt:undefined}:{};   // (phase 4 step 3: a one-shot's Generate, only when set)
   const refSave=(s,p)=>({stem:role(s),track:p.track,bar0:p.bar0,n:p.n,k:p.k||1,cut:p.cut&&p.cut.length?p.cut.map(c=>c.slice()):undefined,xf:p.cut&&p.cut.length&&p.xf||undefined,off:p.off||0,ct:p.ct||0,bars:p.bars,why:p.why,artist:p.artist,title:p.title,bounce:p.bounce||undefined,pads:rackPads(p),loops:skipLoops(p),from:p.loops?skFrom(p.from):undefined,seq:p.loops?(p.seq||[]).slice():undefined,res:p.loops?p.res||16:undefined,run:p.loops||p.pads&&p.run?skRun(p.run):undefined,density:p.loops||p.pads&&p.density!=null?skDens(p.density):undefined,ck:p.loops&&p.ck?1:undefined,rseed:(p.loops||p.pads)&&p.rseed||undefined,...(p.loops?skMelody(p):{}),...(p.loops||p.pads?skVarOut(p):{}),swing:p.pads&&p.swing||undefined,human:p.pads&&p.human||undefined,seed:p.pads&&p.seed||undefined,tall:p.pads&&p.tall||undefined,wide:p.pads&&p.wide||undefined,sample:p.sample,sid:p.sid,sub:p.sub,cat:p.cat,dur:p.dur,key:p.key,semis:p.semis,steps:p.steps,every:p.every,trim:p.trim||null,warp:p.warp||0,fin:p.fin||0,fout:p.fout||0,back:p.back||undefined,hold:p.hold||undefined,gate:p.gate&&Object.keys(p.gate).length?{...p.gate}:undefined,pr:p.pr&&p.pr.length?p.pr.map(x=>x.slice()):undefined,...gen(p),fit:p.fit,db:p.db||0,mute:!!p.mute,lock:!!p.lock,...BLEND.fxFields(p),eq:p.eq||[0,0,0],dly:p.dly||0,dt:p.dt||'1/8',fb:p.fb??0.35,eqOn:p.eqOn!==false,dlyOn:p.dlyOn!==false,rev:p.rev||0,revOn:p.revOn!==false,harm:p.harm==null?null:BLEND.harmAmt(p),hup:p.hup||undefined,legacyLoop:p.legacyLoop||undefined,kit:p.kit||undefined,hk:p.hk==='oct'?'oct':undefined,cond:p.cond||undefined,tune:p.tune?{...p.tune}:undefined,fadein:p.fadein||undefined,fadeout:p.fadeout||undefined,half:p.half||undefined,speed:p.speed||undefined,imp:p.imp||undefined,alignOff:p.alignOff||undefined,align:BLEND.alignOn(p)?{ms:+p.align.ms||0,pol:p.align.pol<0?-1:1}:undefined});
   const refSnap=(id,p)=>({...BLEND.fxFields(p),stem:role(id),track:p.track,bar0:p.bar0,n:p.n,k:p.k||1,cut:p.cut&&p.cut.length?p.cut.map(c=>c.slice()):undefined,xf:p.cut&&p.cut.length&&p.xf||undefined,off:p.off||0,ct:p.ct||0,legacyLoop:!!p.legacyLoop,kit:p.kit||undefined,hk:p.hk==='oct'?'oct':undefined,cond:p.cond||undefined,tune:p.tune?{...p.tune}:undefined,artist:p.artist,title:p.title,bars:p.bars,why:p.why,alt:p.alt||null,bounce:p.bounce||undefined,pads:rackPads(p),loops:skipLoops(p),from:p.loops?skFrom(p.from):undefined,seq:p.loops?(p.seq||[]).slice():undefined,res:p.loops?p.res||16:undefined,run:p.loops||p.pads&&p.run?skRun(p.run):undefined,density:p.loops||p.pads&&p.density!=null?skDens(p.density):undefined,ck:p.loops&&p.ck?1:undefined,rseed:(p.loops||p.pads)&&p.rseed||undefined,...(p.loops?skMelody(p):{}),...(p.loops||p.pads?skVarOut(p):{}),swing:p.pads&&p.swing||undefined,human:p.pads&&p.human||undefined,seed:p.pads&&p.seed||undefined,tall:p.pads&&p.tall||undefined,wide:p.pads&&p.wide||undefined,sample:p.sample,sid:p.sid,sub:p.sub,cat:p.cat,dur:p.dur,key:p.key,steps:(p.steps||[]).slice(),every:p.every,trim:p.trim?p.trim.slice():null,warp:p.warp||0,fin:p.fin||0,fout:p.fout||0,back:p.back||undefined,hold:p.hold||undefined,gate:p.gate&&Object.keys(p.gate).length?{...p.gate}:undefined,pr:p.pr&&p.pr.length?p.pr.map(x=>x.slice()):undefined,...gen(p),fadein:p.fadein||undefined,fadeout:p.fadeout||undefined,fit:p.fit,imp:p.imp,speed:p.speed||undefined});
   const refLy=(id,p)=>{const o=refSnap(id,p);['fit','imp','alt','why'].forEach(k=>delete o[k]);
@@ -593,7 +593,7 @@ DEFAULTS = {
                   "fadein", "fadeout", "half", "back", "alignOff"],
     "spliced_stem_loop": ["db", "eq", "eq8", "fxOrder", "rvb", "tenv", "speed", "tune"],
     "one_shot": ["db", "eq", "dly", "dt", "fb", "eqOn", "dlyOn", "rev", "revOn", "harm", "eq8", "fxOrder", "rvb", "tenv", "fin", "fout", "hold", "gate",
-                 "density", "run", "accAmt"],
+                 "density", "run", "accAmt", "shotSwing", "shotTime", "shotDynamics", "feelSeed"],
     "pad": ["db", "eq", "eq8", "fxOrder", "rvb", "tenv", "fin", "fout"],
     "drum_rack": ["db", "eq", "eq8", "fxOrder", "rvb", "tenv", "swing", "human", "seed", "tall", "wide", "fill", "vary", "drift", "run", "density"],
     "step_slicer": ["db", "eq", "eq8", "fxOrder", "rvb", "tenv", "acond", "fill", "vary", "drift", "accAmt", "run", "density"],   # (not formant: saved only with a melody)

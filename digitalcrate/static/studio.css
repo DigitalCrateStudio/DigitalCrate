@@ -571,3 +571,6 @@ input[type=range]{touch-action:none}body.vdragging,body.vdragging *{cursor:ns-re
 .osphrase>div span{border-radius:3px;text-align:center;min-width:21px;line-height:21px;background:#171b21;color:var(--mute)}
 .osphrase>div .on{background:var(--VOX,#e0a458);color:#101418;font-weight:600}
 .trdock [data-oschance]{box-sizing:border-box;width:72px;height:24px;font-size:14px}
+.osfeel{display:grid;grid-template-columns:58px 92px 38px;align-items:center;gap:5px;min-height:24px;font-size:13px}
+.osfeel input[type=range]{width:100%;margin:0}
+.osfeel output{text-align:right;font-variant-numeric:tabular-nums}

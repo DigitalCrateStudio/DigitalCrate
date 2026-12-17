@@ -8,7 +8,7 @@ import numpy as np
 from .. import config as C
 from . import core
 from .core import _cache_output
-from .kinds import CHOPPER, is_stem_sample, RACK, RACK_KEYS, RACK_VARS, SHOT_KEYS, SHOT_VARS, SKIP_LAYER_KEYS, shot_events, shot_phrase, slicer_from, slicer_kind
+from .kinds import CHOPPER, is_stem_sample, RACK, RACK_KEYS, RACK_VARS, SHOT_KEYS, SHOT_VARS, SKIP_LAYER_KEYS, _shot_draw, shot_events, shot_feel, shot_phrase, slicer_from, slicer_kind
 from .common import equal_power, load_audio
 from .hits import ALL, groove_shift, Hit, INTERP, LINE, MID, mix_hits, ONCE, REPITCH, TAIL, tape, voice, write_loop
 from .render import clean_pr, clean_tenv, half_bar, parse_cut, parse_tune, _pr_at, render, transients_loop
@@ -770,8 +770,9 @@ def shot_render(p, bpm, key):
     rendered loops. Its level and effects are left to the player. -> the WAV"""
     q = {k: p.get(k) for k in SHOT_KEYS}
     phrase = shot_phrase(p)[1]
+    options = {**phrase, **shot_feel(p)}
     for field in SHOT_VARS:
-        value = p.get(field) if field == "vel" else phrase.get(field)
+        value = p.get(field) if field == "vel" else options.get(field)
         if value:
             q[field] = value
     profile = _groove_arg(p.get("hitGroove"))
@@ -1002,15 +1003,28 @@ def oneshot_loop(p, bpm, key, out, areas=True):
 
     profile = _groove_arg(p.get("hitGroove"))
 
+    feel = shot_feel(p)
+    seed = feel.get("feelSeed", 1)
+    swing, timing = feel.get("shotSwing", 0), feel.get("shotTime", 0)
+    dynamics = feel.get("shotDynamics", 0)
+    moved = bool(profile or swing or timing)
+
     def boundary(s):
-        return s * step + groove_shift(profile, s, step)
+        shift = groove_shift(profile, s, step)
+        if swing or timing:
+            if s % 2:
+                shift += swing * step
+            if timing:
+                shift += (2 * _shot_draw(seed, s % (16 * n), 0) - 1) * .012 * C.SR * timing
+            shift = max(-.45 * step, min(.45 * step, shift))
+        return s * step + shift
 
     # Keep local step controls on every pass. A completely silent turn cuts the preceding hold.
     for st, local, g, rest in shot_events(p):
         a = int(round(boundary(st))) % N
         if p.get("hold"):
             gap = g * step
-            if profile:
+            if moved:
                 end = (st + g) * step if rest else boundary(st + g)
                 gap = round(end) - round(boundary(st))
             runs = []  # [steps (quarter steps where an area is that fine), shift]: the hold, split where the pitch changes
@@ -1020,7 +1034,7 @@ def oneshot_loop(p, bpm, key, out, areas=True):
                     runs[-1][0] += 1
                 else:
                     runs.append([1, r])
-            if profile and len(runs) > 1:
+            if moved and len(runs) > 1:
                 # Pitch areas travel with the trigger. Trim or extend the last
                 # area to meet the next trigger without stretching the sample.
                 left = gap / u
@@ -1063,8 +1077,12 @@ def oneshot_loop(p, bpm, key, out, areas=True):
         else:
             h = ring(local, gate.get(local, 1.0))
         h.at = a
-        if vel.get(local, 1.0) != 1.0:   # (its strength: a gain on the hit, after its fades, as the page's osHit)
-            h.gain = vel[local]
+        gain = vel.get(local, 1.0)
+        if dynamics:
+            gain *= 1 + (2 * _shot_draw(seed, local, 1) - 1) * .15 * dynamics
+            gain = max(0., min(1., gain))
+        if gain != 1.0:
+            h.gain = gain
         hits.append(h)
     write_loop(out, mix_hits(hits, N, ONCE), "PCM_24")   # (one that rings past the end: into the start of the next time round, once)
     return beats

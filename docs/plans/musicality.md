@@ -35,6 +35,17 @@ Repeat with long Step Slicer runs and Vocal Chopper notes. Listen for emphasis a
 
 Saved mixes keep their existing sound until edited. Older saves only stored the resulting one-shot strength. A manual edit matching the generated soft level or full strength can be indistinguishable from a generated value. New wheel edits preserve that distinction.
 
+### Compare local Feel
+
+Use **Variations → Feel** on a one-shot, vocal one-shot or pad. Try a closed hi-hat on every sixteenth against a steady kick and snare. Start with all three sliders at zero. At 96 BPM, try Swing at 30%, Timing at 80% and Velocity at 100%. Listen for the second hat in each pair to land later while the kick stays in place.
+
+- **Swing** delays every second sixteenth by up to 40% of a step.
+- **Timing** shifts each hit by up to 12 ms either way at 100%.
+- **Velocity** varies the played level by up to 15% at 100%, capped at full strength. The grid keeps the edited strengths.
+- **New feel** changes the timing and velocity choices together. Hit chance uses a separate draw. The same step keeps the same feel each time through the pattern.
+
+Repeat with Master Groove enabled for hits. Its shift is added once. With local swing or timing active, the total shift is limited to 45% of a step in either direction so neighboring hits stay in order. Try a held pad across the wrap. Its release should meet the shifted retrigger or stop at the straight boundary before a silent pass. Compare the saved mix and Live audio over the same bars.
+
 ## Audit
 
 | Area | What already works | Where to improve |

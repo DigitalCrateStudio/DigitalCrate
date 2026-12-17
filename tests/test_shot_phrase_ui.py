@@ -120,3 +120,37 @@ def test_wheel_strength_survives_reload_and_accent(shot_page):
     assert saved["handVel"] == saved["vel"] == {"14": .9}
     page.click('[data-mxstep="os:14"]')
     assert "handVel" not in page.evaluate("JSON.parse(localStorage.dcStems).slots.os")
+
+
+def test_local_feel_persists_without_changing_hits_or_chance(shot_page):
+    page = shot_page
+    page.click('[data-tredit="os:vary"]')
+    original = page.evaluate("BLEND.partSig(CRATE.MX.slots.os)")
+    new_feel = page.locator('[data-osnewfeel="os"]')
+    assert new_feel.is_disabled()
+    controls = ["shotSwing", "shotTime", "shotDynamics"]
+    for field in controls:
+        page.locator(f'[data-feelkey="{field}"]').press("End")
+    assert page.evaluate("BLEND.partSig(CRATE.MX.slots.os)") != original
+    new_feel.click()
+    saved = page.evaluate("JSON.parse(localStorage.dcStems).slots.os")
+    assert [saved[k] for k in controls] == [.4, 1, 1]
+    assert saved["feelSeed"] == 2 and "shotSeed" not in saved
+    assert saved["steps"] == [0, 14] and "vel" not in saved
+    page.click("#mxundo")
+    page.wait_for_function("!CRATE.MX.slots.os.feelSeed")
+    page.click("#mxredo")
+    page.wait_for_function("JSON.parse(localStorage.dcStems).slots.os.feelSeed===2")
+    page.click("#sncap")
+    page.wait_for_function("CRATE.MX.snaps[0]?.slots.os.feelSeed===2")
+    page.reload()
+    page.click("#tabM")
+    page.click('[data-tredit="os:vary"]')
+    for field, value in zip(controls, ["40", "100", "100"]):
+        slider = page.locator(f'[data-feelkey="{field}"]')
+        assert slider.input_value() == value
+        slider.press("Home")
+    assert new_feel.is_disabled()
+    assert page.evaluate("BLEND.partSig(CRATE.MX.slots.os)") == original
+    assert not set(controls + ["feelSeed"]).intersection(page.evaluate("JSON.parse(localStorage.dcStems).slots.os"))
+    assert not page.evaluate("BLEND.sameAudio(CRATE.MX.slots.os,CRATE.MX.snaps[0].slots.os)")

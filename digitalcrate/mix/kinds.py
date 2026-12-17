@@ -87,6 +87,20 @@ def _shot_draw(seed, step, pass_index):
     return (x ^ (x >> 16)) / 4294967296
 
 
+def shot_feel(p):
+    """Non-default playback controls, independent of the pattern’s conditional draws."""
+    from math import isfinite
+    out = {}
+    for field, limit in (("shotSwing", .4), ("shotTime", 1.), ("shotDynamics", 1.)):
+        amount = p.get(field)
+        if type(amount) in (float, int) and amount > 0 and isfinite(amount):
+            out[field] = min(limit, float(amount))
+    seed = p.get("feelSeed")
+    if ("shotTime" in out or "shotDynamics" in out) and type(seed) is int and 1 < seed <= 2147483647:
+        out["feelSeed"] = seed
+    return out
+
+
 def shot_plays(p, step, pass_index):
     """Test a lit step against track and step rules on the same zero-based absolute pattern pass."""
     a, b = _shot_track(p)
@@ -206,7 +220,8 @@ RACK_KEYS = ("n", "every", "swing", "human", "seed", "pads")
 RACK_VARS = ("fill", "vary", "drift", "pseed")   # (the Variations: in a render's key only when set, so a rack without them hashes as before)
 RACK_PAD_MORE = ("label", "flam", "tune", "start", "end", "decay", "choke", "takes", "pins", "order", "seed", "cond")   # (a pad's settings past the first ones: BL.rackMore)
 SHOT_KEYS = ("sample", "steps", "every", "n", "trim", "warp", "fin", "fout", "off", "ct", "back", "hold", "gate", "pr")
-SHOT_VARS = ("vel", "loopA", "shotCond", "shotFill", "shotSeed")   # Optional strengths and phrase rules retain legacy keys when unset.
+# Optional playback fields retain legacy keys when unset.
+SHOT_VARS = ("vel", "loopA", "shotCond", "shotFill", "shotSeed", "shotSwing", "shotTime", "shotDynamics", "feelSeed")
 SKIP_KEYS = ("from", "loops", "seq", "res", "n")
 SKIP_LAYER_KEYS = ("track", "bar0", "n", "k", "semis", "order")   # (a slicer layer's, as the render keeps it; "bounce" only when set)
 

@@ -15,7 +15,7 @@ import json
 import math
 
 from .core import rvb_clean
-from .kinds import CHOPPER, is_rack, is_shot, is_skip, js_true as _js, RACK_PAD_MORE, shot_phrase, slicer_kind
+from .kinds import CHOPPER, is_rack, is_shot, is_skip, js_true as _js, RACK_PAD_MORE, shot_feel, shot_phrase, slicer_kind
 
 MAX_SNAPS = 16                                                         # BL.MAX_SNAPS
 LETTERS = "".join(chr(65 + k) for k in range(MAX_SNAPS))               # BL.LETTERS: a snapshot's letter, A to P
@@ -169,7 +169,7 @@ def part_sig(p):
     if is_shot(p) and p.get("vel"):   # (a one-shot's strengths, only when set: BL.partSig's "vel")
         x += ["vel", p["vel"]]
     if is_shot(p):
-        for field, value in shot_phrase(p)[1].items():
+        for field, value in {**shot_phrase(p)[1], **shot_feel(p)}.items():
             x += [field, value]
     return json.dumps(x, sort_keys=True)
 

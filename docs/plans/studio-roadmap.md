@@ -4,7 +4,7 @@
 
 [Playback, bounce and Live](03-rendering.md) now includes a shared browser voice layer, opt-in Master Groove for hits, export previews, selected pass ranges, fixed MIDI and snapshot reference WAVs. Browser and server strip playback distinguish changed bounced stems. The Live drum rack calibration bounce at 120 BPM and 44.1 kHz had no missing MIDI clicks or clipping. The rack comparisons measured zero sample lag and a level difference within 0.34 dB. The listening check passed for those rack examples. Other instruments and effects still need their own Live listening checks when changed.
 
-**Next milestone** · Listen to the new attack-based accents, then add local swing and repeatable timing variation to one-shots. Check how they combine with Master Groove before extending them to other instruments. Keep the existing Generate action available throughout.
+**Next milestone** · Listen to the [one-shot Feel controls](musicality.md#compare-local-feel) against a steady beat. Next, extend local timing to the Step Slicer and Vocal Chopper, checking held runs and retriggers separately. Keep the existing Generate action available throughout.
 
 **Musical direction** · Use the [musicality audit and listening plan](musicality.md) across these workstreams. The first example is a vocal phrase with a one-shot reply in bar 4. Build the manual placement, expressive controls and safe comparison first. Then test whether a generated reply can leave room for the vocal.
 
@@ -40,7 +40,7 @@ Follow R2–R3 one player at a time. Use the track inventory from 6B to distingu
 | --- | --- | --- |
 | 6.1 · One-shot loop selection (implemented, listening pending) | Choose which loop in a phrase plays the pattern, such as 4 of 4 | Existing Every settings still play on loop 1 of each group. A four-pass fixture agrees in Brave, bounce and Live audio. Undo, reload, snapshots and cache keys preserve the selection. |
 | 6.2 · One-shot Variations (implemented, listening pending) | Use the Variations card to place a hit on selected passes, set chance and play fills | The track rule and hit rules have a documented order. Playback and export resolve the same seeded choices. A skipped hit does not cut a held sound. |
-| 6.3 · Feel (generated accents and wheel edits implemented) | Place generated accents on sounding attacks and preserve manual velocities. Add local swing and seeded humanization one instrument at a time | Zero settings preserve existing renders. With Master Groove enabled, each timing offset is applied once. Check early downbeats, retriggers and loop boundaries. |
+| 6.3 · Feel (accents, wheel edits and one-shot timing implemented) | Place generated accents on sounding attacks and preserve manual velocities. Add local swing and seeded humanization one instrument at a time | Zero settings preserve existing renders. With Master Groove enabled, each timing offset is applied once. Check early downbeats, retriggers and loop boundaries. |
 | 6.4 · Rhythm proposals | Generate a repeatable alternative that changes only the selected rhythm | Identical seeds reproduce the candidate. Source, trim, tuning and effects survive. Generating a candidate leaves the accepted part and history unchanged. |
 | 6.5 · Explore | Compare A and B beside Generate, then Keep or Discard | Switch at the next bar during playback and immediately when stopped. Keep creates one undo step. Discard restores the prior dirty state. Save and export use the accepted part. |
 

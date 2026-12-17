@@ -21,15 +21,24 @@ def play():
         page.add_script_tag(path=str(STATIC / "mx-voice.js"))
         page.evaluate("""() => {
           window.CRATE={holdLoop:buf=>({buf,a:0,b:buf.duration})};
-          window.render=async ({part,bars})=>{
-            const rate=44100,AC=new OfflineAudioContext(1,rate*(bars||1)*2,rate);
+          window.render=async ({part,bars,profile,trace})=>{
+            const rate=44100,AC=new OfflineAudioContext(1,rate*((bars||1)*2+.5),rate);
             const buf=AC.createBuffer(1,4410,rate);
             buf.getChannelData(0).fill(1);
             const p={buf,_c:{in:AC.destination},...part};
             const MX={order:['a'],slots:{a:p},on:true,t0:0,grooveHits:true,
-                      info:{groove:{prof:[.2,...Array(15).fill(0)]}}};
+                      info:{groove:{prof:profile||[.2,...Array(15).fill(0)]}}};
             const voices=MASHUP.voice(new Set()),barLenM=()=>2,isOS=()=>true;
             const TR={prAt:()=>0,semis:x=>x},rackTick=()=>{},skipTick=()=>{};
+            const hits=[];
+            if(trace){
+              MX.t0=.05-Math.min(0,voices.grooveShift(MX,0,1/8));
+              const start=voices.start;
+              voices.start=(ctx,dest,b,t,o)=>{
+                hits.push([t-MX.t0,o.duration,o.gain]);
+                return start(ctx,dest,b,t,o);
+              };
+            }
             // PLAYER
             if(!bars)return osPeriod(p);
             let clock=0;
@@ -37,10 +46,13 @@ def play():
             for(;clock<bars*2-.2;clock+=.05)osTick();
             delete AC.currentTime;
             const samples=(await AC.startRendering()).getChannelData(0);
+            if(trace)return hits.map(([t,d,v])=>[t,d,v,samples[Math.round((t+MX.t0+.01)*rate)]]);
             return Array.from({length:bars*16},(_,s)=>samples[Math.round((s/8+.06)*rate)]);
           };
         }""".replace("// PLAYER", player))
-        yield lambda bars, **part: page.evaluate("args=>render(args)", dict(bars=bars, part=part))
+        def render(bars, *, trace=False, profile=None, **part):
+            return page.evaluate("args=>render(args)", dict(bars=bars, part=part, trace=trace, profile=profile))
+        yield render
         browser.close()
 
 
@@ -110,3 +122,27 @@ def test_held_chance_retrigger_uses_the_same_draw(play):
     p = dict(steps=[0, 4], shotCond=cond, shotSeed=12345, hold=True, vel={"4": .5})
     audio = play(4, **p)
     assert audio == pytest.approx(([1] * 4 + [.5] * 12 + [1] * 16) * 2)
+
+
+def test_feel_repeats_with_master_groove_and_starts_early(play):
+    # Seed 1 pushes step 0 early and step 1 late. Its strength draw is independent.
+    hits = play(2, trace=True, profile=[-.2, .1] + [0] * 14, steps=[0, 1],
+                shotTime=1, shotSwing=.2, shotDynamics=1, vel={"0": .5})
+    assert len(hits) == 4
+    for bar in range(2):
+        t, _, gain, level = hits[2 * bar]
+        assert t == pytest.approx(2 * bar - .025 - .01057604357)
+        assert [gain, level] == pytest.approx([.5 * .8872404033] * 2)
+        t, _, gain, level = hits[2 * bar + 1]
+        assert t == pytest.approx(2 * bar + .125 + .0125 + .025 + .00236522479)
+        assert [gain, level] == pytest.approx([1, 1])
+
+
+def test_feel_bounds_holds_and_silent_boundaries(play):
+    hits = play(2, trace=True, profile=[-.4, .2] + [0] * 14, steps=[0, 1], every=2,
+                shotTime=1, shotSwing=.4, shotDynamics=.5, feelSeed=100, hold=True)
+    (t0, d0, _, _), (t1, d1, gain, level) = hits
+    assert [t0, t1] == pytest.approx([-.45 * .125, 1.45 * .125])
+    assert t0 + d0 == pytest.approx(t1)
+    assert t1 + d1 == pytest.approx(2)
+    assert [gain, level] == pytest.approx([(1 + .9243457929) / 2] * 2)

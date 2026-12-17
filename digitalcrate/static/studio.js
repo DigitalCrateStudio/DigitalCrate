@@ -2692,9 +2692,19 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
     }
     return fields;
   };
+  // Local feel repeats with the pattern, independently of chance and fill passes.
+  BL.shotFeel = p => {
+    const fields = {};
+    for (const key of ['shotSwing', 'shotTime', 'shotDynamics']) {
+      if (Number.isFinite(p[key]) && p[key] > 0) fields[key] = Math.min(key === 'shotSwing' ? .4 : 1, p[key]);
+    }
+    if ((fields.shotTime || fields.shotDynamics) && Number.isInteger(p.feelSeed) &&
+        p.feelSeed > 1 && p.feelSeed <= 2147483647) fields.feelSeed = p.feelSeed;
+    return fields;
+  };
   BL.shotPhraseSig = p => {
-    if (!p.sample || (!p.loopA && !p.shotCond)) return [];
-    const fields = BL.shotPhrase(p);
+    if (!p.sample || (!p.loopA && !p.shotCond && !p.shotSwing && !p.shotTime && !p.shotDynamics)) return [];
+    const fields = {...BL.shotPhrase(p), ...BL.shotFeel(p)};
     return Object.keys(fields).length ? ['phrase', fields] : [];
   };
   BL.shotVel = p => { const on = new Set(p.steps || []), o = {}; Object.entries(p.vel || {}).forEach(([k, v]) => { if (on.has(+k) && +v >= 0 && +v < 1) o[k] = +v; }); return Object.keys(o).length ? o : undefined; };
@@ -3143,7 +3153,7 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
         // one-shot, vocal one-shot or pad track: its pattern as one loop in the key (stems.oneshot_loop, pitch areas in)
         const r = BL.isSkip(p) ? await window.CRATE.api('api/stems/skiploop', { bpm: H.MX.bpm, skip: { groove: gProf(p), hitGroove: p.hitGroove, from: p.from || 'drums', n: p.n || 1, res: p.res || 16, seq: p.seq || [], ...(window.CRATE.skVarOut ? window.CRATE.skVarOut(p) : {}), ...(p.pitch ? { pitch: p.pitch, pseed: p.pseed || 1, formant: p.formant, key: tk || null } : {}), ...(!p.pitch && (p.from === 'vocals' || (p.loops || []).some(l => l.bounce)) ? { key: tk || null } : {}), loops: (p.loops || []).map(l => ({ track: l.track, bar0: l.bar0, n: p.from === 'vocals' ? l.n || p.vbars || 4 : p.n || 1, k: l.k || 1, semis: l.semis || 0, ...(l.order ? { order: l.order } : {}), ...(l.bounce ? { bounce: l.bounce } : {}) })) } })
           : BL.isRack(p) ? await window.CRATE.api('api/stems/rackloop', { bpm: H.MX.bpm, rack: { groove: gProf(p), n: p.n || 1, every: p.every || 1, swing: p.swing || 0, human: p.human || 0, seed: p.seed || 1, pads: p.pads } })
-          : BL.isShot(p) ? await window.CRATE.api('api/stems/shotloop', { bpm: H.MX.bpm, key: tk || null, slot: { ...BL.shotPhrase(p), hitGroove: p.hitGroove, sample: p.sample, steps: p.steps || [], every: p.every || 1, n: p.n || 1,
+          : BL.isShot(p) ? await window.CRATE.api('api/stems/shotloop', { bpm: H.MX.bpm, key: tk || null, slot: { ...BL.shotPhrase(p), ...BL.shotFeel(p), hitGroove: p.hitGroove, sample: p.sample, steps: p.steps || [], every: p.every || 1, n: p.n || 1,
             trim: p.trim || null, warp: p.warp || 0, fin: p.fin || 0, fout: p.fout || 0, off: p.off || 0, ct: p.ct || 0, back: !!p.back, hold: !!p.hold, gate: p.gate || {}, pr: p.pr || [], ...(BL.shotVel(p) ? { vel: BL.shotVel(p) } : {}) } })
           : await window.CRATE.api('api/stems/render', TRACKS.bounceRq(p, { track: p.track, stem: p.stem, bar0: p.bar0, n: p.n, k: p.k || 1, bpm: H.MX.bpm, semis: TRACKS.semis(semis, p), legacy: !!p.legacyLoop, cond: p.cond, tune: TRACKS.tuneReq(p, tk), cut: p.cut && p.cut.length ? p.cut : undefined, xf: p.xf || undefined, pr: p.pr && p.pr.length ? p.pr : undefined, groove: gProf(p) }, tk));
         if (r.tune_pending) {   // (this loop plays untuned; once its singing is tracked the cache forgets it, and the next build is tuned)
@@ -5850,7 +5860,7 @@ window.MASHUP.main=function(){
   TK_SONG={artist:'I',title:'I',bars:'I',why:'I',alt:'I'},   // (the song a part was dealt from; alt: which take of it, in a snapshot)
   TK_SHAPE={fadein:'S',fadeout:'S',half:'S',back:'S',alignOff:'S'},   // (a part's Shape: its fades, the fade editor's snap (half), its direction, its alignment on or off)
   TK_SHOT={...TK_MIX,...TK_SONG,...TK_SHAPE,sample:'P',n:'P',sid:'I',sub:'I',cat:'I',dur:'I',key:'I',fit:'I',semis:'I',wbuf:'R',wbufs:'R',abufs:'R',steps:'C',every:'C',loopA:'C',shotCond:'C',shotFill:'C',shotSeed:'C',trim:['C',null],pr:'C',warp:['S',0],fin:['S',0],fout:['S',0],hold:'S',gate:'S',
-   vel:'C',handVel:'C',density:'S',run:'S',accAmt:'S',rseed:'C'},   // (Generate's: a step's strength, the density, a run, Accent, the last press's seed)
+   vel:'C',handVel:'C',shotSwing:'S',shotTime:'S',shotDynamics:'S',feelSeed:'S',density:'S',run:'S',accAmt:'S',rseed:'C'},   // (Generate's: a step's strength, the density, a run, Accent, the last press's seed)
   TK_SLICE={...TK_MIX,...TK_SONG,loops:'P',n:'P',from:'C',seq:'C',res:['S',16],run:'S',density:'S',ck:'I',rseed:'C',pitch:'C',pseed:'C',formant:'S',cond:'C',acond:'S',fill:'S',vary:'S',drift:'S',plen:'C',acc:'C',accAmt:'S',speed:'S',tune:'PS'};
  const TK={
   stem:{...TK_MIX,...TK_SONG,...TK_SHAPE,track:'P',bar0:'P',n:'P',k:['P',1],off:['P',0],ct:['P',0],cut:'P',xf:'P',legacyLoop:['P',false],kit:['P',false],hup:'P',bounce:'P',cond:['P',0],tune:'PS',speed:'S',pr:'C',sub:'I',semis:'I'},   // a song's stem, a loop of it (cond: its Clean level; tune: Tune; pr: pitch areas; semis: its shift to the key)
@@ -5896,7 +5906,7 @@ window.MASHUP.main=function(){
   partInst=p=>{const sk=isSk(p),rk=isRk(p);return {pads:rackPads(p),loops:skipLoops(p),from:sk?skFrom(p.from):undefined,seq:sk?(p.seq||[]).slice():undefined,res:sk?p.res||16:undefined,run:sk||rk&&p.run?skRun(p.run):undefined,density:sk||rk&&p.density!=null?skDens(p.density):undefined,ck:sk&&p.ck?1:undefined,rseed:(sk||rk)&&p.rseed||undefined,...(sk?skMelody(p):{}),...(sk||rk?skVarOut(p):{}),swing:rk&&p.swing||undefined,human:rk&&p.human||undefined,seed:rk&&p.seed||undefined,tall:rk&&p.tall||undefined,wide:rk&&p.wide||undefined}},
   partShot=(p,h)=>({sample:p.sample,sid:p.sid,sub:p.sub,cat:p.cat,dur:p.dur,key:p.key,...(h?{}:{semis:p.semis}),steps:h?(p.steps||[]).slice():p.steps,every:p.every,trim:h?(p.trim?p.trim.slice():null):p.trim||null,warp:p.warp||0,fin:p.fin||0,fout:p.fout||0,back:p.back||undefined,hold:p.hold||undefined,gate:p.gate&&Object.keys(p.gate).length?{...p.gate}:undefined,pr:p.pr&&p.pr.length?p.pr.map(x=>x.slice()):undefined,...(p.sample?osGenOut(p):{})});
  // a one-shot's Generate fields as written (each left out when unset, so a one-shot from before them is written as it was)
- const osGenOut=p=>({...BLEND.shotPhrase(p),vel:BLEND.shotVel(p),handVel:p.handVel?{...p.handVel}:undefined,density:p.density!=null?skDens(p.density):undefined,run:p.run?skRun(p.run):undefined,rseed:p.rseed||undefined,accAmt:p.accAmt!=null?vcAccAmt(p):undefined});
+ const osGenOut=p=>({...BLEND.shotPhrase(p),...BLEND.shotFeel(p),vel:BLEND.shotVel(p),handVel:p.handVel?{...p.handVel}:undefined,density:p.density!=null?skDens(p.density):undefined,run:p.run?skRun(p.run):undefined,rseed:p.rseed||undefined,accAmt:p.accAmt!=null?vcAccAmt(p):undefined});
  // the mixer as save() writes it (fields left unset are undefined, so JSON drops them)
  const mixNow=()=>(renum(),{v:5,num:MX.num,numNext:MX.numNext,sel:MX.snapSel??undefined,loose:MX.loose||undefined,bpm:MX.bpm,key:MX.key,groove:MX.groove||'',grooveHits:MX.grooveHits||undefined,names:MX.names&&Object.keys(MX.names).length?MX.names:undefined,name:MX.name||'',savedSig:MX.savedSig||null,snapsOf:MX.snapsOf||null,fx:MX.fx!==false,reverb:MX.reverb,master:{on:MX.mast.on},glue:{on:MX.glue.on},duck:MX.duck||{},snaps:MX.snaps||[],trans:MX.trans||[],autoHold:MX.autoHold||8,breath:BREATH.saved(MX),order:MX.order,roles:MX.roles,slots:Object.fromEntries(MX.order.filter(s=>MX.slots[s]).map(s=>{const p=MX.slots[s];
    return [s,{...partHead(s,p),bars:p.bars,why:p.why,artist:p.artist,title:p.title,bounce:p.bounce||undefined,...partInst(p),...partShot(p),fit:p.fit,db:p.db||0,mute:!!p.mute,lock:!!p.lock,...BLEND.fxFields(p),eq:p.eq||[0,0,0],dly:p.dly||0,dt:p.dt||'1/8',fb:p.fb??0.35,eqOn:p.eqOn!==false,dlyOn:p.dlyOn!==false,rev:p.rev||0,revOn:p.revOn!==false,harm:p.harm==null?null:BLEND.harmAmt(p),hup:p.hup||undefined,legacyLoop:p.legacyLoop||undefined,kit:p.kit||undefined,hk:p.hk==='oct'?'oct':undefined,cond:p.cond||undefined,tune:p.tune?{...p.tune}:undefined,fadein:p.fadein||undefined,fadeout:p.fadeout||undefined,half:p.half||undefined,speed:p.speed||undefined,imp:p.imp||undefined,alignOff:p.alignOff||undefined,align:BLEND.alignOn(p)?{ms:+p.align.ms||0,pol:p.align.pol<0?-1:1}:undefined}]}))});
@@ -6314,6 +6324,20 @@ window.MASHUP.main=function(){
   const chance=c.w!=null?Math.round(c.w*100)+'%':'';
   return short?loop||chance:[loop,chance].filter(Boolean).join(' · ');
  }
+ function osFeelHTML(id,p){
+  const feel=BLEND.shotFeel(p);
+  const slider=(key,label,max,tip)=>{
+   const v=Math.round((feel[key]||0)*100);
+   return `<label class="osfeel" title="${tip}">${label}
+    <input type="range" min="0" max="${max}" step="1" value="${v}" data-osfeel="${id}" data-feelkey="${key}" aria-label="${label}">
+    <output>${v}%</output></label>`;
+  };
+  return TR.card('feel',`<b class="trfxlabel">Feel</b>
+   ${slider('shotSwing','Swing',40,'Delay every second sixteenth by this fraction of a step.')}
+   ${slider('shotTime','Timing',100,'Vary timing by up to 12 ms. Each hit keeps its offset each time around.')}
+   ${slider('shotDynamics','Velocity',100,'Vary levels by up to 15% around the strengths in the grid.')}
+   <button class="tbtn" type="button" data-osnewfeel="${id}" title="Change timing and velocity variation. Hit chances stay the same." ${feel.shotTime||feel.shotDynamics?'':'disabled'}>New feel</button>`,!!Object.keys(feel).length);
+ }
  function osVaryHTML(id){
   const p=MX.slots[id],steps=p.steps||[],scope=osRuleSteps(id,p),period=osPeriod(p);
   const current=new Set(scope.map(s=>{const ab=p.shotCond?.[s]?.ab;return Array.isArray(ab)?ab.join(':'):ab||'all'}));
@@ -6344,7 +6368,7 @@ window.MASHUP.main=function(){
    canDraw?'Chance repeats every 8 loops. New draw affects all hits.':
    `Each loop lasts ${p.n||1} bar${p.n===1?'':'s'}. Hit rules count silent loops too.`;
   return `<div class="trfxrail skvrail">${TR.card('steps',`<b class="trfxlabel">${pick}</b>${rule}${chance}`,steps.length>0)}
-   ${TR.card('move',phrase,hasFill||canDraw)}
+   ${TR.card('move',phrase,hasFill||canDraw)}${osFeelHTML(id,p)}
    <div class="osphrase"><b>${selected.length?'Selected hits':'Loops with hits'}</b><div>${preview}</div><span class="sub" role="status">${hint}</span></div></div>`;
  }
  function osPhraseEdit(id){
@@ -6352,20 +6376,34 @@ window.MASHUP.main=function(){
   if(p.shotCond&&!p.shotCond.some(Boolean))delete p.shotCond;
   UN.t=0;save();UN.t=0;markSave();draw();refits();
  }
+ // The feel repeats every pattern, independent of the pass used to resolve chance.
+ // The transport starts 50 ms ahead plus any early groove, covering the 12 ms local push.
+ function osFeelAmount(v,max=1){return Number.isFinite(v)?Math.min(max,Math.max(0,v)):0}
+ function osOffset(p,k,st,cyc){
+  const master=voices.grooveShift(MX,k,st),swing=osFeelAmount(p.shotSwing,.4),time=osFeelAmount(p.shotTime);
+  if(!swing&&!time)return master;
+  const s=k%cyc,offset=master+(s%2?swing*st:0)+(2*osDraw(p.feelSeed,0,s)-1)*.012*time;
+  return Math.max(-.45*st,Math.min(.45*st,offset));
+ }
+ function osStrength(p,s){
+  const v=p.vel?.[s]??1,dynamics=osFeelAmount(p.shotDynamics);
+  if(!dynamics)return v;
+  return Math.max(0,Math.min(1,v*(1+(2*osDraw(p.feelSeed,1,s)-1)*.15*dynamics)));
+ }
  function osTick(){if(!MX.on)return;const now=AC.currentTime,st=barLenM()/16;rackTick(now,st);skipTick(now);
   MX.order.forEach(id=>{const p=MX.slots[id];if(!isOS(id)||!p||!p.buf||!(p.steps||[]).length)return;
    if(!p._c){chain(id);apply(id)}const cyc=(p.n||1)*16;let k=p._next!=null?p._next:Math.ceil((now-MX.t0)/st-1e-6);
    for(;MX.t0+k*st<now+0.25;k++){
     const pass=Math.floor(k/cyc),s0=k%cyc;
     if(k<0||!osPassOn(p,pass)||!p.steps.includes(s0)||!osStepOn(p,pass,s0))continue;
-    const offset=voices.grooveShift(MX,k,st);
+    const offset=osOffset(p,k,st,cyc);
     let hold=0,holdSteps=0;
     if(p.hold){
      const end=osHoldEnd(p,pass,s0,cyc);
      holdSteps=(end??cyc)-s0;
-     hold=holdSteps*st+(end==null?0:voices.grooveShift(MX,k+holdSteps,st))-offset;
+     hold=holdSteps*st+(end==null?0:osOffset(p,k+holdSteps,st,cyc))-offset;
     }
-    try{osHits(p,k,Math.max(now,MX.t0+k*st+offset),(p.gate||{})[k%cyc]||1,hold,st,cyc,(p.vel||{})[k%cyc]??1,offset,holdSteps)}catch(e){console.error('one-shot',id,e)}}  // one track's failed hit must not stop the others (or be retried forever)
+    try{osHits(p,k,Math.max(now,MX.t0+k*st+offset),(p.gate||{})[s0]||1,hold,st,cyc,osStrength(p,s0),offset,holdSteps)}catch(e){console.error('one-shot',id,e)}}  // one track's failed hit must not stop the others (or be retried forever)
    p._next=k})}
  function play(on){if(!on&&MX.mdRec)mdRecEnd(false);heard();MX.on=on;stopBtn();clearInterval(osT);osLive.forEach(x=>{try{x.stop()}catch(e){}});osLive.clear();
   if(on){AC.resume();MX.t0=AC.currentTime+0.05-Math.min(0,voices.grooveShift(MX,0,barLenM()/16));MX.order.forEach(id=>{if(MX.slots[id])MX.slots[id]._next=null});MX.order.forEach(startSrc);osT=setInterval(osTick,50);osTick()}else MX.order.forEach(s=>stopSrc(s));draw()}  // (draw starts the play lines)
@@ -6680,7 +6718,7 @@ window.MASHUP.main=function(){
  function hpush(id){const p=MX.slots[id];if(!has(p))return;const H=MX.hist[id]||(MX.hist[id]=[]),at=MX.hpos[id]??-1,sn=snap(id,p);
   if(sameHistoryPart(H[at],sn)&&JSON.stringify(H[at].cond||0)===JSON.stringify(sn.cond||0)&&TR.tuneSig(H[at])===TR.tuneSig(sn)&&H[at].hk===sn.hk&&!!H[at].back===!!sn.back&&(H[at].fadein||0)===(sn.fadein||0)&&(H[at].fadeout||0)===(sn.fadeout||0))return;H.length=at+1;H.push(sn);if(H.length>40)H.shift();MX.hpos[id]=H.length-1}
  async function hgo(id,d){const H=MX.hist[id]||[],at=(MX.hpos[id]??-1)+d;if(at<0||at>=H.length)return;out('replaced',id,{by:'history'});const p=MX.slots[id]||(MX.slots[id]={db:-2});
-  if(isOS(id)){delete p.loopA;delete p.shotCond;delete p.shotFill;delete p.shotSeed;delete p.handVel}
+  if(isOS(id)){delete p.loopA;delete p.shotCond;delete p.shotFill;delete p.shotSeed;delete p.handVel;delete p.shotSwing;delete p.shotTime;delete p.shotDynamics;delete p.feelSeed}
   MX.hpos[id]=at;delete p._hkRequest;delete p.hk;delete p.eq8;delete p.fxOrder;delete p.rvb;delete p.tenv;delete p.wob;delete p._viewKey;Object.assign(p,H[at],{since:performance.now(),harm:null,hup:undefined,buf:null,_hc:null,_key:null,_next:null,wbuf:null,_wkey:null,_warpRequest:null});if(p.shotCond)p.shotCond=p.shotCond.slice();if(p.handVel)p.handVel={...p.handVel};if(MX.roles[id]!==H[at].stem&&H[at].stem)MX.roles[id]=H[at].stem;out('restored',id,{by:'history'});await sync()}
  // 🎲 without the wait: once the mixer settles, each unlocked stem slot's next part is picked, rendered and decoded in
  // the background. A click then swaps it in at once, if nothing it was chosen against has changed since (the other
@@ -6712,7 +6750,7 @@ window.MASHUP.main=function(){
   if(has(old))out('replaced',stem,{by:via});const pre_=r.part.pre;delete r.part.pre;
   if(has(old)&&!(MX.hist[stem]||[]).length)hpush(stem);  // what was there before the first roll can be gone back to as well
   stopSrc(stem);const keep=old?{...tkKept(old),fadein:old.fadein,fadeout:old.fadeout,back:isOS(stem)?undefined:old.back,half:old.half,alignOff:old.alignOff,_v:old._v,_viewMode:old._viewMode,_preset:old._preset}  /* (harmonics follow the part: a new one decides again) */:{db:role(stem)==='vocals'?0:-2};
-  if(isOS(stem)&&old&&old.sample){r.part.n=old.n;r.part.every=old.every;Object.assign(r.part,BLEND.shotPhrase(old));if((old.steps||[]).length){r.part.steps=old.steps.slice();const v=BLEND.shotVel(old);if(v)r.part.vel=v}['density','run','accAmt','rseed','handVel'].forEach(k=>{if(old[k]!=null)r.part[k]=JSON.parse(JSON.stringify(old[k]))})}  // a new sound (the die, a best fit, one you chose): where you placed its hits stays, at their strengths, and Generate's settings
+  if(isOS(stem)&&old&&old.sample){r.part.n=old.n;r.part.every=old.every;Object.assign(r.part,BLEND.shotPhrase(old),BLEND.shotFeel(old));if((old.steps||[]).length){r.part.steps=old.steps.slice();const v=BLEND.shotVel(old);if(v)r.part.vel=v}['density','run','accAmt','rseed','handVel'].forEach(k=>{if(old[k]!=null)r.part[k]=JSON.parse(JSON.stringify(old[k]))})}  // a new sound (the die, a best fit, one you chose): where you placed its hits stays, at their strengths, and Generate's settings
   MX.slots[stem]=Object.assign(keep,r.part,{hk:'oct',ct:r.part.ct||0,since:performance.now(),buf:null,_key:null,_next:null});spDeal(stem,old);if(MX.pr&&MX.pr.id===stem)MX.pr=null;rec.push(isOS(stem)?r.part.sample:r.part.track);if(rec.length>80)rec.splice(0,rec.length-80);try{localStorage.setItem('dcStemsRecent',JSON.stringify(MX.recent))}catch(e){}hpush(stem);
   if(pre_){const np=MX.slots[stem];api('api/stems/dealt',{pre:pre_,via}).then(x=>{if(x&&x.imp&&!np.imp)np.imp=x.imp}).catch(()=>{})}  // a prefetched deal is recorded once it plays (its id is kept with the next save)
   if(hit){const p=MX.slots[stem];p.buf=hit.buf;p.sub=hit.sub;p._hc=hit.hc;initHarm(stem);p._key=renderKey(p,MX.bpm,TR.semis(p.semis||0,p));p._playingLoop={track:p.track,bar0:p.bar0,n:p.n,k:p.k};startSrc(stem);if(hit.pend)tunePoll(stem,p,p._key,hit.pend);draw()}  // it's playing already; sync only confirms
@@ -7424,6 +7462,11 @@ window.MASHUP.main=function(){
    return}
   if(t.id==='mxaskno'){MX.ask=null;draw();return}
   if(t.id==='mxexport'){exportAudio.clear();exportPasses=null;exportStart=1;exportReference=false;exportFixed=false;mxExportOpen();return}
+  if(ds.osnewfeel){
+   const p=MX.slots[ds.osnewfeel];
+   p.feelSeed=(p.feelSeed||1)%2147483647+1;
+   UN.t=0;save();UN.t=0;markSave();skDockPaint(ds.osnewfeel);return
+  }
   if(ds.osdraw){
    const p=MX.slots[ds.osdraw];
    p.shotSeed=(p.shotSeed||1)%2147483647+1;
@@ -7451,7 +7494,15 @@ window.MASHUP.main=function(){
   if(e.altKey){try{await api('api/stems/source',{track:tid});toast('the song’s file is shown in Finder')}catch(err){toast(err.message)}return}
   if(!S.some(s=>String(s[F_.tid])===String(tid))){toast('no samples were cut from this song · ⌥-click shows its file in Finder');return}
   showTracks([tid],{label:`${p.artist||''} — ${p.title||''}`})});
+ function osSetFeel(t){
+  const {osfeel:id,feelkey:key}=t.dataset,p=MX.slots[id];
+  if(!p||!['shotSwing','shotTime','shotDynamics'].includes(key))return;
+  if(+t.value)p[key]=+t.value/100;else delete p[key];
+  t.nextElementSibling.textContent=t.value+'%';
+  t.closest('.trdev').querySelector('[data-osnewfeel]').disabled=!(p.shotTime||p.shotDynamics);
+ }
  L.addEventListener('input',e=>{if(st.tab!=='M')return;const t=e.target,ds=t.dataset;
+  if(ds.osfeel){osSetFeel(t);return}
   if(ds.mxprn!=null){if(MX.pr)MX.pr.free=t.value;return}if(ds.mxprc!=null){if(MX.pr)MX.pr.freeCt=t.value;return}  // (kept: the menu is redrawn under you while other tracks load)
   if(t.id==='mxq'){MX.find.q=t.value;draw();return}if(t.id==='mxname'){MX.name=t.value;return}
   if(ds.mxdb){MX.slots[ds.mxdb].db=+t.value;apply(ds.mxdb);t.title=dbv(+t.value)+' · double-click for 0 dB'}
@@ -7513,6 +7564,12 @@ window.MASHUP.main=function(){
    p.every=values.at(-1);
    if(values.length===2)p.loopA=values[0];else delete p.loopA;
    osPhraseEdit(ds.mxevery);return
+  }
+  if(ds.osfeel){
+   osSetFeel(t);
+   const p=MX.slots[ds.osfeel];
+   if(!p.shotTime&&!p.shotDynamics)delete p.feelSeed;
+   save();markSave();return
   }
   if(ds.oswhich){skSetSel(ds.oswhich,t.value==='all'?null:new Set([+t.value]));skPaintSel(ds.oswhich);return}
   if(ds.osfill){
