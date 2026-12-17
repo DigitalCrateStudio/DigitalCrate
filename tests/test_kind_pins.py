@@ -422,8 +422,8 @@ def test_a_chopper_renders_and_is_kept_as_before(vc):
     pin(f.name, "sk-ce0aeca0193c6389.wav")   # pin of current behavior
     pin(fp(f), (int(round(240 / VC_BPM * SR)), SR, 2, "FLOAT", "bd389ec27ff9"))   # pin of current behavior
     v = stems.skip_render(_chopper(part, wheel=2, cond=[None, None, dict(fx="reverse")] + [None] * 13, acc=[1, 0] * 8), VC_BPM)
-    pin(v.name, "sk-e68dd16d1dbc6ecd.wav")   # pin of current behavior: the wheel (tape-style), an effect, accents
-    pin(fp(v), (2 * int(round(240 / VC_BPM * SR)), SR, 2, "FLOAT", "64682a96e544"))   # pin of current behavior
+    pin(v.name, "sk-ed9994fda121295d.wav")   # pin of current behavior: the wheel (tape-style), an effect, accents
+    pin(fp(v), (2 * int(round(240 / VC_BPM * SR)), SR, 2, "FLOAT", "d2f593b811d9"))   # pin of current behavior
 
 
 @pytest.mark.parametrize("change, moves", [

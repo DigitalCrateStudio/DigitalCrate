@@ -722,6 +722,12 @@ def skip_render(p, bpm, groove=None, key=None):
     if vc:   # (a Vocal Chopper: its chops, its wheel, Tune, and the key every hit is tuned in)
         q.update(VOCAL["fields"](p), key=str(key or p.get("key") or ""), vc=VOCAL["v"],
                  clean=VOCAL["clean"](loops, p.get("clean")))   # (the songs it plays clean, resolved once: its name and its render agree)
+        # Only renders with a reverse rule can contain the old full-chop
+        # reversal. Keep other render keys and the source material cache.
+        from .slicetune import skip_fx_list
+        rules = [q.get("acond"), *(q.get("cond") or ()), *(q.get("ccond") or ())]
+        if any(fx["fx"] == "reverse" for rule in rules for fx in skip_fx_list(rule)):
+            q["reverseWindow"] = 1
     if clean_tenv(p.get("tenv")) < 100 and not vc:   # (Transients: a slicer without them hashes as before; a chopper has none)
         q["tenv"] = clean_tenv(p.get("tenv"))
     if not vc:   # (the feel: a slicer without it hashes as before)

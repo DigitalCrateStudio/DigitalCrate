@@ -711,13 +711,17 @@ def chop_audio(cache, mat, f0, hop, A, B, note, mode="keep"):
 def chop_hit(z, D, f, vel=100, bend=None, steps=None, glide=0.0, at=0):
     """A chopper's hit for the hit renderer (mix/hits.py), landing at frame `at`: its chop's audio z (from its start),
     D samples at most, faded in from the line and out over its last 5 ms (WIN windows: nothing is cut to a step; a
-    chop's tail is its own); reverse: the whole chop read backwards from its end; stutter n: the first floor(D/n) of it
+    chop's tail is its own); reverse: read the note window backwards from its end; stutter n: the first floor(D/n) of it
     n times, each 0.8 of the last, with 2 ms windows and the 4 ms one at its end (slicetune.skip_cut's). vel: its
     accent's velocity (100: as it is). bend: the wheel's semitones a step (bend_read, steps samples a step), none or
     all 0: as it is."""
     X, XS = max(2, int(_js_round(VC_X * C.SR))), max(2, int(_js_round(VC_XS * C.SR)))
     st = skip_fx_of(f, "stutter")
-    return Hit(at=at, src=z, n=D, reverse=bool(skip_fx_of(f, "reverse")), bend=(bend, steps, glide) if bend and any(bend) and steps else None,
+    # vcHit backs up by the note duration in the reversed buffer. Here the
+    # base pitch is already baked into z. Limit the region before wheel bends.
+    reverse = bool(skip_fx_of(f, "reverse"))
+    end = min(D, z.shape[1]) if reverse else None
+    return Hit(at=at, src=z, b=end, n=D, reverse=reverse, bend=(bend, steps, glide) if bend and any(bend) and steps else None,
                stutter=(st.get("n") or 4) if st else 0, gain=float(vel) / 100,
                fade=(WIN, X, X if st else max(2, int(_js_round(VC_XO * C.SR))), XS))
 

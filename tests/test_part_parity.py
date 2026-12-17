@@ -32,11 +32,9 @@ RUNS = [(0, 2, 0, False), (4, 1, 1, True), (8, 1, 1, False),
 def check_runs(runs, bpm, rate, vocal, browser):
     step = 15 / bpm
     if vocal:
-        # Short reverse currently reads the note window in Studio and the
-        # full chop's tail in the bounce. Keep this difference local.
-        reverse_level = .375 if browser else .5
+        # Both players reverse the note window. Reading the full tail gives .5.
         expected = [(k * step, (k + length) * step,
-                     reverse_level if reverse else (.3125 if j else .125))
+                     .375 if reverse else (.3125 if j else .125))
                     for k, length, j, reverse in RUNS]
     else:
         expected = [(k * step, k * step + duration, level)
@@ -91,6 +89,19 @@ def test_dry_bounce(signal, bpm):
         edges = np.flatnonzero(np.diff(audio[:, 0] != 0, prepend=False, append=False))
         runs = [(a, *audio[a + SR // 50], b) for a, b in edges.reshape(-1, 2)]
         check_runs(runs, bpm, SR, vocal, browser=False)
+
+
+@pytest.mark.parametrize("duration", [3000, 9000, 12000])
+@pytest.mark.parametrize("bend", [None, [3, -2], [-3, 2]])
+def test_reverse_window_precedes_wheel(duration, bend):
+    """A prepared chop may be longer or shorter than the note. Bend only the selected audio."""
+    x = np.linspace(-.75, .75, 9000, dtype=np.float32)
+    source = np.stack((x, x ** 2))
+    options = dict(bend=bend, steps=duration // 2, glide=.01)
+    window = source[:, :duration][:, ::-1].copy()
+    expected = vchop.hit_audio(window, duration, None, **options)
+    actual = vchop.hit_audio(source, duration, {"fx": "reverse"}, **options)
+    np.testing.assert_array_equal(actual, expected)
 
 
 def export(root, bpm, mode):
