@@ -3,7 +3,7 @@
 Pins: what Generate, a density change and a run change write today on the drum rack, the Step Slicer and the Vocal
 Chopper, for several seeds and settings. FROZEN holds the three kinds' wrappers as they stood before they were folded
 into one (the rack's rkPattern, rkSeq, rkSetSeq, rkGenerate and rkDensity; the slicer's and chopper's skPattern,
-vcPattern, skNest, skGen, vcGen, vcFeel and skDensPut), line for line, run on the page's own helpers. Each step of a
+vcPattern, skNest, skGen, vcGen and skDensPut). Feel now receives the generated run starts. Each step of a
 case is done twice from the same state with Math.random giving the same numbers: once through FROZEN, once through the
 page as a hand does it (the Generate button, the density and run controls); what the part holds after must be the same.
 
@@ -50,7 +50,7 @@ FROZEN = r"""(()=>{const C=CRATE,G=window.STEPGEN,{skRun,skDens,skOk,skDensify,s
   const out=pat?window.STEPGEN.nest(new Array(cyc).fill(-1),pat,skDens(p.density),()=>true,n):skDensify(new Array(cyc).fill(-1),n,skDens(p.density),()=>true);
   if(skDens(p.density)>0&&!out.some(j=>j>=0)){const s=vcOwnStep(p,0);out[s!=null?s:0]=0}return out}
  // (a press: skGenerate; its feel: vcFeel) -> what it writes
- function skPress(id,p){const rseed=1+Math.floor(Math.random()*2147483646),seq=skGen(id,p,rseed),f=G.feel({steps:(p.n||1)*(p.res||16),res:p.res||16,density:skDens(p.density),seed:rseed});return {rseed,seq,acc:f.acc}}
+ function skPress(id,p){const rseed=1+Math.floor(Math.random()*2147483646),seq=skGen(id,p,rseed),attacks=seq.flatMap((v,s)=>v>=0&&v!==seq[s-1]?[s]:[]),f=G.feel({attacks,steps:(p.n||1)*(p.res||16),res:p.res||16,density:skDens(p.density),seed:rseed});return {rseed,seq,acc:f.acc}}
  // (the density's drag number: skDensPut, v in percent) -> what it writes
  function skDensPut(id,p,v){const density=skDens(v/100);return {density,seq:p.rseed?skNest(p,p.seq,skPattern(id,p,p.rseed),density):skDensify(p.seq,skIsVC(p)?vcChops(p).length:p.loops.length,density,skIsVC(p)?()=>true:skOk(p))}}
  function skRunPut(p,i,v){const r=skRun(p.run);r[i]=Math.max(1,Math.min(64,Math.round(v)||1));if(i&&r[1]<r[0])r[0]=r[1];if(!i&&r[0]>r[1])r[1]=r[0];return skRun(r)}
@@ -113,7 +113,7 @@ def _case(gp, kind, case):
 @pytest.mark.parametrize("kind", ["rack", "skip", "vchop"])
 def test_generate_density_and_run_write_what_they_did_before(gp, kind):
     """For each case: a density change before any Generate, Generate, density and run changes between, and Generate
-    again (a reroll), each written as FROZEN (the wrappers before the fold) writes it."""
+    again. The frozen rhythm wrappers now pass run starts to Feel for these plain patterns."""
     n = 0
     for case in CASES[kind]:
         for r in _case(gp, kind, case):
@@ -138,7 +138,7 @@ def _shot_state(page, sid):
 def shot(gp):
     """The one-shot, a bar, no steps, Generate's fields cleared; its own undo step."""
     page, sid = gp["page"], gp["ids"]["oneshot"]
-    page.evaluate(f"""(()=>{{const p=CRATE.MX.slots[{json.dumps(sid)}];p.n=1;p.steps=[];['gate','vel','density','run','rseed','accAmt'].forEach(k=>delete p[k]);
+    page.evaluate(f"""(()=>{{const p=CRATE.MX.slots[{json.dumps(sid)}];p.n=1;p.steps=[];['gate','vel','handVel','shotCond','density','run','rseed','accAmt'].forEach(k=>delete p[k]);
         CRATE.MX.skSel=null;CRATE.mxSave();CRATE.setTab('M')}})()""")
     page.wait_for_selector(f'[data-osgen="{sid}"]')
     page.wait_for_timeout(700)   # (what follows is its own undo step)
@@ -154,8 +154,8 @@ def _gaps(steps):
     return [b - a for a, b in zip(steps, steps[1:])]
 
 
-def _feel(page, seed, cyc=16):
-    return page.evaluate(f"STEPGEN.feel({{steps:{cyc},res:16,seed:{seed}}}).acc")
+def _feel(page, seed, attacks, cyc=16):
+    return page.evaluate(f"STEPGEN.feel({{steps:{cyc},res:16,seed:{seed},attacks:{attacks}}}).acc")
 
 
 def test_a_one_shot_generates_with_density_run_and_accent(shot):
@@ -167,7 +167,8 @@ def test_a_one_shot_generates_with_density_run_and_accent(shot):
     st = _shot_state(page, sid)
     steps, seed = st["steps"], st["rseed"]
     assert seed and 1 <= len(steps) <= 4 and all(g >= 2 for g in _gaps(steps)), st
-    acc = _feel(page, seed)
+    acc = _feel(page, seed, steps)
+    assert sum(acc) == max(1, round(len(steps) / 3))
     assert {int(k): v for k, v in (st["vel"] or {}).items()} == {s: 0.62 for s in steps if not acc[s]}
     fresh = page.evaluate(f"(()=>{{const p=CRATE.MX.slots[{json.dumps(sid)}];return CRATE.GEN.fresh(p,{seed})}})()")
     assert [s for s, x in enumerate(fresh) if x >= 0] == steps
@@ -192,7 +193,7 @@ def test_a_one_shots_density_nests_and_accent_sets_the_strengths(shot):
     page.evaluate(f"CRATE.TR.set({json.dumps(sid)},'osdens',75)")
     b = _shot_state(page, sid)
     assert b["density"] == 0.75 and set(a["steps"]) < set(b["steps"]), (a, b)
-    acc = _feel(page, a["rseed"])
+    acc = _feel(page, a["rseed"], b["steps"])
     assert {int(k): v for k, v in (b["vel"] or {}).items()} == {s: 0.62 for s in b["steps"] if not acc[s]}
     page.evaluate(f"CRATE.TR.set({json.dumps(sid)},'osdens',100)")
     full = _shot_state(page, sid)["steps"]
@@ -203,6 +204,7 @@ def test_a_one_shots_density_nests_and_accent_sets_the_strengths(shot):
     assert c["steps"] == a["steps"] and c["vel"] == a["vel"]
     page.evaluate(f"CRATE.TR.set({json.dumps(sid)},'osacc',100)")
     d = _shot_state(page, sid)
+    acc = _feel(page, a["rseed"], d["steps"])
     assert d["accAmt"] == 100 and {int(k): v for k, v in (d["vel"] or {}).items()} == {s: 0.31 for s in d["steps"] if not acc[s]}
     page.evaluate(f"CRATE.TR.set({json.dumps(sid)},'osacc',0)")
     assert _shot_state(page, sid)["vel"] is None
@@ -297,3 +299,46 @@ def test_a_one_shot_without_strengths_signs_and_sends_as_before(shot):
     assert '"gen",{"vel":{"6":0.5}}' in page.evaluate("CRATE.mxSig()")
     page.evaluate(f"(()=>{{const p=CRATE.MX.slots[{json.dumps(sid)}];p.vel={{3:0.5}};CRATE.mxSave()}})()")   # (a strength on a step that does not play: none)
     assert '"gen"' not in page.evaluate("CRATE.mxSig()") and _shot_state(page, sid)["vel"] is None
+
+
+def test_hand_velocity_survives_accent_thinning_and_regeneration(shot):
+    page, sid = shot
+    _press(page, sid, 11)
+    step = _shot_state(page, sid)["steps"][0]
+    cell = page.locator(f'[data-mxstep="{sid}:{step}"]')
+    cell.dispatch_event("wheel", {"deltaY": 100})
+    level = _shot_state(page, sid)["vel"][str(step)]
+    for name, value in [("osacc", 0), ("osdens", 0), ("osdens", 25), ("osacc", 100)]:
+        page.evaluate("([id,k,v])=>CRATE.TR.set(id,k,v)", [sid, name, value])
+        if name == "osdens" and value == 0:
+            assert step not in _shot_state(page, sid)["steps"]
+        else:
+            assert _shot_state(page, sid)["vel"][str(step)] == level
+    _press(page, sid, 11)
+    assert _shot_state(page, sid)["vel"][str(step)] == level
+    for _ in range(10):
+        cell.dispatch_event("wheel", {"deltaY": -100})
+    page.evaluate("id=>CRATE.TR.set(id,'osacc',75)", sid)
+    saved = page.evaluate("id=>JSON.parse(localStorage.dcStems).slots[id]", sid)
+    assert saved["handVel"] == {str(step): 1}
+    assert str(step) not in saved.get("vel", {})
+    assert page.evaluate("""([id,step])=>{
+      const P=CRATE.PAT,p=JSON.parse(localStorage.dcStems).slots[id];
+      P.set(p,P.move(P.of(p),[step],0,1,false).pat);
+      const moved=p.handVel[step+1];
+      P.set(p,P.remove(P.of(p),[step+1]).pat);
+      return [moved,p.handVel??null];
+    }""", [sid, step]) == [1, None]
+
+
+def test_accent_ignores_hits_that_cannot_sound(shot):
+    page, sid = shot
+    page.evaluate("""id=>{
+      const p=CRATE.MX.slots[id];
+      Object.assign(p,{rseed:11,steps:[0,4,8,12],shotCond:[{w:0},null,null,null,{ab:'fill'}],
+                       every:2,loopA:1,shotFill:2});
+      CRATE.TR.set(id,'osacc',100);
+    }""", sid)
+    vel = _shot_state(page, sid)["vel"]
+    assert vel["0"] == vel["4"] == .31
+    assert sum(str(s) not in vel for s in [8, 12]) == 1

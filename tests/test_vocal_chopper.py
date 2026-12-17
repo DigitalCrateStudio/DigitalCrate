@@ -269,7 +269,7 @@ def test_a_click_on_a_section_plays_it_and_lights_it_and_a_hit_plays_its_section
 def test_generate_is_stepgen_with_the_chops_as_voices_its_density_nests_and_its_feel(vpage):
     """Generate: STEPGEN's pattern with the chops as voices, each starting where it was sung (its onset), nested
     density (down then up gives the same line back), and the feel: at the defaults (14 of 16 steps), at least two
-    gate lengths and three to seven accents."""
+    note lengths and accents on note starts."""
     page = vpage
     sid = _chopper(page)
     page.click(f'[data-skrand="{sid}"]')
@@ -282,8 +282,10 @@ def test_generate_is_stepgen_with_the_chops_as_voices_its_density_nests_and_its_
     hits = [s for s, j in enumerate(seq) if j >= 0]
     assert page.evaluate(f"{P}.density") == 0.875 and len(hits) >= 12
     runs = page.evaluate(f"SLICETUNE.chopRuns({P}.seq,null).map(r=>r[1])")
-    assert len(set(runs)) >= 2 and 3 <= sum(acc[s] for s in hits) <= 7                 # (notes of more than one length; accents)
-    feel = page.evaluate(f"STEPGEN.feel({{steps:16,seed:{seed}}})")
+    starts = page.evaluate(f"SLICETUNE.chopRuns({P}.seq,null).map(r=>r[0])")
+    assert len(set(runs)) >= 2 and sum(acc) == max(1, round(len(starts) / 3))
+    assert all(not v or s in starts for s, v in enumerate(acc))
+    feel = page.evaluate(f"STEPGEN.feel({{steps:16,seed:{seed},attacks:{starts}}})")
     assert feel == {"acc": acc} and page.evaluate(f"[{P}.glen,{P}.oct]") == [None, None]   # (no gates, no octave jumps)
     # a home chop: one chop holds more of the line than any other
     from collections import Counter

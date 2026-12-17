@@ -5850,7 +5850,7 @@ window.MASHUP.main=function(){
   TK_SONG={artist:'I',title:'I',bars:'I',why:'I',alt:'I'},   // (the song a part was dealt from; alt: which take of it, in a snapshot)
   TK_SHAPE={fadein:'S',fadeout:'S',half:'S',back:'S',alignOff:'S'},   // (a part's Shape: its fades, the fade editor's snap (half), its direction, its alignment on or off)
   TK_SHOT={...TK_MIX,...TK_SONG,...TK_SHAPE,sample:'P',n:'P',sid:'I',sub:'I',cat:'I',dur:'I',key:'I',fit:'I',semis:'I',wbuf:'R',wbufs:'R',abufs:'R',steps:'C',every:'C',loopA:'C',shotCond:'C',shotFill:'C',shotSeed:'C',trim:['C',null],pr:'C',warp:['S',0],fin:['S',0],fout:['S',0],hold:'S',gate:'S',
-   vel:'C',density:'S',run:'S',accAmt:'S',rseed:'C'},   // (Generate's: a step's strength, the density, a run, Accent, the last press's seed)
+   vel:'C',handVel:'C',density:'S',run:'S',accAmt:'S',rseed:'C'},   // (Generate's: a step's strength, the density, a run, Accent, the last press's seed)
   TK_SLICE={...TK_MIX,...TK_SONG,loops:'P',n:'P',from:'C',seq:'C',res:['S',16],run:'S',density:'S',ck:'I',rseed:'C',pitch:'C',pseed:'C',formant:'S',cond:'C',acond:'S',fill:'S',vary:'S',drift:'S',plen:'C',acc:'C',accAmt:'S',speed:'S',tune:'PS'};
  const TK={
   stem:{...TK_MIX,...TK_SONG,...TK_SHAPE,track:'P',bar0:'P',n:'P',k:['P',1],off:['P',0],ct:['P',0],cut:'P',xf:'P',legacyLoop:['P',false],kit:['P',false],hup:'P',bounce:'P',cond:['P',0],tune:'PS',speed:'S',pr:'C',sub:'I',semis:'I'},   // a song's stem, a loop of it (cond: its Clean level; tune: Tune; pr: pitch areas; semis: its shift to the key)
@@ -5896,7 +5896,7 @@ window.MASHUP.main=function(){
   partInst=p=>{const sk=isSk(p),rk=isRk(p);return {pads:rackPads(p),loops:skipLoops(p),from:sk?skFrom(p.from):undefined,seq:sk?(p.seq||[]).slice():undefined,res:sk?p.res||16:undefined,run:sk||rk&&p.run?skRun(p.run):undefined,density:sk||rk&&p.density!=null?skDens(p.density):undefined,ck:sk&&p.ck?1:undefined,rseed:(sk||rk)&&p.rseed||undefined,...(sk?skMelody(p):{}),...(sk||rk?skVarOut(p):{}),swing:rk&&p.swing||undefined,human:rk&&p.human||undefined,seed:rk&&p.seed||undefined,tall:rk&&p.tall||undefined,wide:rk&&p.wide||undefined}},
   partShot=(p,h)=>({sample:p.sample,sid:p.sid,sub:p.sub,cat:p.cat,dur:p.dur,key:p.key,...(h?{}:{semis:p.semis}),steps:h?(p.steps||[]).slice():p.steps,every:p.every,trim:h?(p.trim?p.trim.slice():null):p.trim||null,warp:p.warp||0,fin:p.fin||0,fout:p.fout||0,back:p.back||undefined,hold:p.hold||undefined,gate:p.gate&&Object.keys(p.gate).length?{...p.gate}:undefined,pr:p.pr&&p.pr.length?p.pr.map(x=>x.slice()):undefined,...(p.sample?osGenOut(p):{})});
  // a one-shot's Generate fields as written (each left out when unset, so a one-shot from before them is written as it was)
- const osGenOut=p=>({...BLEND.shotPhrase(p),vel:BLEND.shotVel(p),density:p.density!=null?skDens(p.density):undefined,run:p.run?skRun(p.run):undefined,rseed:p.rseed||undefined,accAmt:p.accAmt!=null?vcAccAmt(p):undefined});
+ const osGenOut=p=>({...BLEND.shotPhrase(p),vel:BLEND.shotVel(p),handVel:p.handVel?{...p.handVel}:undefined,density:p.density!=null?skDens(p.density):undefined,run:p.run?skRun(p.run):undefined,rseed:p.rseed||undefined,accAmt:p.accAmt!=null?vcAccAmt(p):undefined});
  // the mixer as save() writes it (fields left unset are undefined, so JSON drops them)
  const mixNow=()=>(renum(),{v:5,num:MX.num,numNext:MX.numNext,sel:MX.snapSel??undefined,loose:MX.loose||undefined,bpm:MX.bpm,key:MX.key,groove:MX.groove||'',grooveHits:MX.grooveHits||undefined,names:MX.names&&Object.keys(MX.names).length?MX.names:undefined,name:MX.name||'',savedSig:MX.savedSig||null,snapsOf:MX.snapsOf||null,fx:MX.fx!==false,reverb:MX.reverb,master:{on:MX.mast.on},glue:{on:MX.glue.on},duck:MX.duck||{},snaps:MX.snaps||[],trans:MX.trans||[],autoHold:MX.autoHold||8,breath:BREATH.saved(MX),order:MX.order,roles:MX.roles,slots:Object.fromEntries(MX.order.filter(s=>MX.slots[s]).map(s=>{const p=MX.slots[s];
    return [s,{...partHead(s,p),bars:p.bars,why:p.why,artist:p.artist,title:p.title,bounce:p.bounce||undefined,...partInst(p),...partShot(p),fit:p.fit,db:p.db||0,mute:!!p.mute,lock:!!p.lock,...BLEND.fxFields(p),eq:p.eq||[0,0,0],dly:p.dly||0,dt:p.dt||'1/8',fb:p.fb??0.35,eqOn:p.eqOn!==false,dlyOn:p.dlyOn!==false,rev:p.rev||0,revOn:p.revOn!==false,harm:p.harm==null?null:BLEND.harmAmt(p),hup:p.hup||undefined,legacyLoop:p.legacyLoop||undefined,kit:p.kit||undefined,hk:p.hk==='oct'?'oct':undefined,cond:p.cond||undefined,tune:p.tune?{...p.tune}:undefined,fadein:p.fadein||undefined,fadeout:p.fadeout||undefined,half:p.half||undefined,speed:p.speed||undefined,imp:p.imp||undefined,alignOff:p.alignOff||undefined,align:BLEND.alignOn(p)?{ms:+p.align.ms||0,pol:p.align.pol<0?-1:1}:undefined}]}))});
@@ -6680,8 +6680,8 @@ window.MASHUP.main=function(){
  function hpush(id){const p=MX.slots[id];if(!has(p))return;const H=MX.hist[id]||(MX.hist[id]=[]),at=MX.hpos[id]??-1,sn=snap(id,p);
   if(sameHistoryPart(H[at],sn)&&JSON.stringify(H[at].cond||0)===JSON.stringify(sn.cond||0)&&TR.tuneSig(H[at])===TR.tuneSig(sn)&&H[at].hk===sn.hk&&!!H[at].back===!!sn.back&&(H[at].fadein||0)===(sn.fadein||0)&&(H[at].fadeout||0)===(sn.fadeout||0))return;H.length=at+1;H.push(sn);if(H.length>40)H.shift();MX.hpos[id]=H.length-1}
  async function hgo(id,d){const H=MX.hist[id]||[],at=(MX.hpos[id]??-1)+d;if(at<0||at>=H.length)return;out('replaced',id,{by:'history'});const p=MX.slots[id]||(MX.slots[id]={db:-2});
-  if(isOS(id)){delete p.loopA;delete p.shotCond;delete p.shotFill;delete p.shotSeed}
-  MX.hpos[id]=at;delete p._hkRequest;delete p.hk;delete p.eq8;delete p.fxOrder;delete p.rvb;delete p.tenv;delete p.wob;delete p._viewKey;Object.assign(p,H[at],{since:performance.now(),harm:null,hup:undefined,buf:null,_hc:null,_key:null,_next:null,wbuf:null,_wkey:null,_warpRequest:null});if(p.shotCond)p.shotCond=p.shotCond.slice();if(MX.roles[id]!==H[at].stem&&H[at].stem)MX.roles[id]=H[at].stem;out('restored',id,{by:'history'});await sync()}
+  if(isOS(id)){delete p.loopA;delete p.shotCond;delete p.shotFill;delete p.shotSeed;delete p.handVel}
+  MX.hpos[id]=at;delete p._hkRequest;delete p.hk;delete p.eq8;delete p.fxOrder;delete p.rvb;delete p.tenv;delete p.wob;delete p._viewKey;Object.assign(p,H[at],{since:performance.now(),harm:null,hup:undefined,buf:null,_hc:null,_key:null,_next:null,wbuf:null,_wkey:null,_warpRequest:null});if(p.shotCond)p.shotCond=p.shotCond.slice();if(p.handVel)p.handVel={...p.handVel};if(MX.roles[id]!==H[at].stem&&H[at].stem)MX.roles[id]=H[at].stem;out('restored',id,{by:'history'});await sync()}
  // 🎲 without the wait: once the mixer settles, each unlocked stem slot's next part is picked, rendered and decoded in
  // the background. A click then swaps it in at once, if nothing it was chosen against has changed since (the other
  // slots' parts, the tempo, the key); otherwise the click asks the server as before.
@@ -6712,7 +6712,7 @@ window.MASHUP.main=function(){
   if(has(old))out('replaced',stem,{by:via});const pre_=r.part.pre;delete r.part.pre;
   if(has(old)&&!(MX.hist[stem]||[]).length)hpush(stem);  // what was there before the first roll can be gone back to as well
   stopSrc(stem);const keep=old?{...tkKept(old),fadein:old.fadein,fadeout:old.fadeout,back:isOS(stem)?undefined:old.back,half:old.half,alignOff:old.alignOff,_v:old._v,_viewMode:old._viewMode,_preset:old._preset}  /* (harmonics follow the part: a new one decides again) */:{db:role(stem)==='vocals'?0:-2};
-  if(isOS(stem)&&old&&old.sample){r.part.n=old.n;r.part.every=old.every;Object.assign(r.part,BLEND.shotPhrase(old));if((old.steps||[]).length){r.part.steps=old.steps.slice();const v=BLEND.shotVel(old);if(v)r.part.vel=v}['density','run','accAmt','rseed'].forEach(k=>{if(old[k]!=null)r.part[k]=JSON.parse(JSON.stringify(old[k]))})}  // a new sound (the die, a best fit, one you chose): where you placed its hits stays, at their strengths, and Generate's settings
+  if(isOS(stem)&&old&&old.sample){r.part.n=old.n;r.part.every=old.every;Object.assign(r.part,BLEND.shotPhrase(old));if((old.steps||[]).length){r.part.steps=old.steps.slice();const v=BLEND.shotVel(old);if(v)r.part.vel=v}['density','run','accAmt','rseed','handVel'].forEach(k=>{if(old[k]!=null)r.part[k]=JSON.parse(JSON.stringify(old[k]))})}  // a new sound (the die, a best fit, one you chose): where you placed its hits stays, at their strengths, and Generate's settings
   MX.slots[stem]=Object.assign(keep,r.part,{hk:'oct',ct:r.part.ct||0,since:performance.now(),buf:null,_key:null,_next:null});spDeal(stem,old);if(MX.pr&&MX.pr.id===stem)MX.pr=null;rec.push(isOS(stem)?r.part.sample:r.part.track);if(rec.length>80)rec.splice(0,rec.length-80);try{localStorage.setItem('dcStemsRecent',JSON.stringify(MX.recent))}catch(e){}hpush(stem);
   if(pre_){const np=MX.slots[stem];api('api/stems/dealt',{pre:pre_,via}).then(x=>{if(x&&x.imp&&!np.imp)np.imp=x.imp}).catch(()=>{})}  // a prefetched deal is recorded once it plays (its id is kept with the next save)
   if(hit){const p=MX.slots[stem];p.buf=hit.buf;p.sub=hit.sub;p._hc=hit.hc;initHarm(stem);p._key=renderKey(p,MX.bpm,TR.semis(p.semis||0,p));p._playingLoop={track:p.track,bar0:p.bar0,n:p.n,k:p.k};startSrc(stem);if(hit.pend)tunePoll(stem,p,p._key,hit.pend);draw()}  // it's playing already; sync only confirms
@@ -7535,7 +7535,9 @@ window.MASHUP.main=function(){
    }
    p.shotCond=rules;osPhraseEdit(id);return
   }
-  if(ds.mxlen&&isOS(ds.mxlen)){const p=MX.slots[ds.mxlen];p.n=+t.value;p.steps=(p.steps||[]).filter(k=>k<p.n*16);if(p.shotCond){p.shotCond=p.shotCond.slice(0,p.n*16);if(!p.shotCond.some(Boolean))delete p.shotCond}p.fit=null;p._next=null;
+  if(ds.mxlen&&isOS(ds.mxlen)){const p=MX.slots[ds.mxlen];p.n=+t.value;p.steps=(p.steps||[]).filter(k=>k<p.n*16);
+   if(p.handVel){for(const k in p.handVel)if(+k>=p.n*16)delete p.handVel[k];if(!Object.keys(p.handVel).length)delete p.handVel}
+   if(p.shotCond){p.shotCond=p.shotCond.slice(0,p.n*16);if(!p.shotCond.some(Boolean))delete p.shotCond}p.fit=null;p._next=null;
    if(p.pr){p.pr=TR.prClean(p.pr,p.n*16);if(!p.pr.length)delete p.pr}if(MX.pr&&MX.pr.id===ds.mxlen)MX.pr=null;save();draw();
    refits();return}  // how it fits each bar of the new cycle (and the others, now that its hits moved)
   save()});
@@ -7565,31 +7567,61 @@ window.MASHUP.main=function(){
  // Its accents are the slicer's (STEPGEN.feel: about one hit in three), as strengths: an accented hit full, the others
  // as much softer as Accent says, by the slicer's ratio of an accent to the rest ((100 - 60a) / (100 + 27a): 0.62 at
  // the default 50, 0.31 at 100, none at 0). A press writes the pattern through PAT: every hit new, each at its strength
- // (no gates); the density keeps its hits as they are (their gate and strength) and puts the pattern's back at the
- // strength of the last press's accents. Fields: p.density (0.25 when unset), p.run ([2, 4]), p.accAmt (50), p.rseed
- // (the last press's seed), and p.vel {step: strength under 1} (the rack's shape), which the wheel also sets
+ // (no gates). handVel records wheel edits, including a deliberate return to full strength.
  function osDens(p){return p.density==null?0.25:skDens(p.density)}
  function osRun(p){return Array.isArray(p.run)?skRun(p.run):[2,4]}
- function osStrength(p,seed){const G=window.STEPGEN,a=vcAccAmt(p)/100;if(!G||!G.feel||!a)return null;const acc=G.feel({steps:16*(p.n||1),res:16,seed}).acc,soft=Math.round((100-60*a)/(100+27*a)*100)/100;return s=>acc[s]?1:soft}
+ function osSoft(p){const a=vcAccAmt(p)/100;return Math.round((100-60*a)/(100+27*a)*100)/100}
+ function osManual(p){
+  const hand={...p.handVel},soft=osSoft(p);
+  // Older mixes only stored the resulting strengths. Keep unambiguous edits.
+  for(const s of p.steps||[])if(p.vel?.[s]!=null&&(!p.rseed||p.vel[s]!==soft))hand[s]=p.vel[s];
+  return hand;
+ }
+ function osFeel(p,hits,seed,hand){
+  const part={...p,steps:hits.map(h=>h.s)},period=osPeriod(part);
+  const attacks=part.steps.filter(s=>{
+   if(hand[s]!=null)return false;
+   for(let k=0;k<period;k++)if(osPassOn(part,k)&&osStepOn(part,k,s))return true;
+   return false;
+  });
+  const acc=window.STEPGEN?.feel({steps:16*(p.n||1),res:16,seed,attacks}).acc,soft=osSoft(p);
+  return hits.map(h=>({...h,manual:hand[h.s]??null,v:hand[h.s]??(!acc||acc[h.s]?1:soft)}));
+ }
  GEN.kind('shot',{voices:()=>2,fill:()=>0,steps:p=>16*(p.n||1),res:()=>16,run:osRun,dens:osDens,ok:()=>()=>true,onsets:()=>null,ready:()=>true,
   shape:(p,P)=>{const lay=P.lay.map((v,s)=>v>=0&&(!s||P.lay[s-1]!==v)?0:-1);return {lay,rank:P.rank,order:P.order.filter(s=>lay[s]===0),seed:P.seed}},
   read:p=>{const cyc=16*(p.n||1),seq=new Array(cyc).fill(-1);(p.steps||[]).forEach(s=>{if(s>=0&&s<cyc)seq[s]=0});return seq},
-  write:(p,seq)=>{const pat=PAT.of(p),v=p.rseed?osStrength(p,p.rseed):null,had=new Set(pat.hits.map(h=>h.s)),on=seq.map((x,s)=>x>=0?s:-1).filter(s=>s>=0);
-   PAT.set(p,{...pat,hits:[...pat.hits.filter(h=>seq[h.s]>=0),...on.filter(s=>!had.has(s)).map(s=>({s,len:1,lane:0,v:v?v(s):1}))]})},
-  put:(p,seq,seed)=>{if(!seq)return;const pat=PAT.of(p),v=osStrength(p,seed),keep={};Object.keys(pat.keep).forEach(k=>{keep[k]={gate:null,v:1}});
-   PAT.set(p,{...pat,hits:seq.map((x,s)=>x>=0?{s,len:1,lane:0,v:v?v(s):1}:null).filter(Boolean),keep});p.rseed=seed},
+  write:(p,seq)=>{
+   const pat=PAT.of(p),hand=osManual(p),old=new Map(pat.hits.map(h=>[h.s,h]));
+   const hits=seq.flatMap((x,s)=>x<0?[]:[old.get(s)||{s,len:1,lane:0,v:1}]);
+   PAT.set(p,{...pat,hits:osFeel(p,hits,p.rseed,hand)});
+   if(Object.keys(hand).length)p.handVel=hand; // thinning is reversible
+  },
+  put:(p,seq,seed)=>{
+   if(!seq)return;
+   const pat=PAT.of(p),hand=osManual(p),keep={};
+   Object.keys(pat.keep).forEach(k=>{keep[k]={gate:null,v:1}});
+   const hits=seq.flatMap((x,s)=>x<0?[]:[{s,len:1,lane:0}]);
+   PAT.set(p,{...pat,hits:osFeel({...p,shotCond:null},hits,seed,hand),keep});
+   if(p.handVel)for(const k in p.handVel)if(!(seq[k]>=0))delete p.handVel[k];
+   if(p.handVel&&!Object.keys(p.handVel).length)delete p.handVel;
+   p.rseed=seed
+  },
   done:(id,what)=>{if(what==='press')UN.t=0;if(MX.skSel&&MX.skSel.id===id)MX.skSel=null;save();markSave();draw();refits()}});   // (a press: an undo step of its own; a density drag: one step, as a number's)
  TR.P.osdens={min:0,max:100,step:6.25,def:25,unit:'pct',after:'skip',fmt:v=>`${Math.round(v)} %`,tip:'how much of the cycle Generate plays: down, the weakest hits go; up, they come back (at most what the run leaves room for)',get:p=>osDens(p)*100,put:(p,id,v)=>GEN.density(id,v/100)};
  [0,1].forEach(i=>{TR.P['osrun'+i]={min:1,max:64,step:1,def:i?4:2,unit:'',after:'skip',tip:i?'the longest run: how many steps at most from one hit to the next (held, how long a hit holds)':'the shortest run: how many steps at least from one hit to the next',get:p=>osRun(p)[i],
   put:(p,id,v)=>{const r=osRun(p);r[i]=Math.max(1,Math.min(64,Math.round(v)||1));if(i&&r[1]<r[0])r[0]=r[1];if(!i&&r[0]>r[1])r[1]=r[0];p.run=skRun(r);save();markSave();draw()}}});
- // Accent moved: every hit's strength again from the last press's accents (a strength set by hand goes too); none yet: kept for the next press
- TR.P.osacc={min:0,max:100,step:5,def:50,unit:'pct',after:'skip',tip:'how much softer the hits that are not accented are (about one in three is accented); moving it sets every hit\'s strength again from the last Generate',get:p=>vcAccAmt(p),
-  put:(p,id,v)=>{if(v===50)delete p.accAmt;else p.accAmt=v;if(p.rseed){const f=osStrength(p,p.rseed),pat=PAT.of(p);PAT.set(p,{...pat,hits:pat.hits.map(h=>({...h,v:f?f(h.s):1}))})}save();markSave();draw()}};
+ TR.P.osacc={min:0,max:100,step:5,def:50,unit:'pct',after:'skip',tip:'Adjust contrast between generated hits. Wheel-edited strengths stay fixed.',get:p=>vcAccAmt(p),
+  put:(p,id,v)=>{
+   const hand=osManual(p);
+   if(v===50)delete p.accAmt;else p.accAmt=v;
+   if(p.rseed){const pat=PAT.of(p);PAT.set(p,{...pat,hits:osFeel(p,pat.hits,p.rseed,hand)})}
+   save();markSave();draw()
+  }};
  // scroll over a one-shot's step: its strength, a tenth at a time (down to nothing: the hit is off; up on an empty step:
  // a soft hit), as on the rack. ⇧-click stays its gate. The selection stays
  L.addEventListener('wheel',e=>{if(st.tab!=='M'||!e.target.closest)return;const t=e.target.closest('[data-mxstep]');if(!t)return;const [id,k]=t.dataset.mxstep.split(':'),p=MX.slots[id],s=+k;if(!p||!isOS(id))return;e.preventDefault();
   const pat=PAT.of(p),h=pat.hits.find(x=>x.s===s),v=h?h.v:0,nv=Math.round(Math.max(0,Math.min(1,v+(e.deltaY<0?0.1:-0.1)))*10)/10;if(nv===v)return;
-  let r=pat;if(nv<=0)r=PAT.remove(pat,[s]).pat;else if(h)h.v=nv;else{r=PAT.add(pat,0,s).pat;r.hits.find(x=>x.s===s).v=nv}
+  let r=pat;if(nv<=0)r=PAT.remove(pat,[s]).pat;else{if(!h)r=PAT.add(pat,0,s).pat;Object.assign(r.hits.find(x=>x.s===s),{v:nv,manual:nv})}
   PAT.set(p,r);save();markSave();draw();refits()},{passive:false});
  // drum rack tracks: static/mx-rack.js. rackPads (a rack as saved) stays here, below: save and the dirty check read
  // it while the page loads, before this line has run

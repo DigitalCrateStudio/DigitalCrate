@@ -264,8 +264,18 @@
  // rests), each starting where it was sung in its bar (vcOwnStep). Without stepgen.js: skipRandom's runs, and skDensify
  // for the density. A press writes p.seq (its notes begin again: no p.nst) and its feel (vcFeel); skChanged tidies after.
  // p.rseed: the press's seed, kept with the slicer (↶ ↷, ⌘Z and saving give the same pattern back)
+ function skGenerateFeel(p,seed){
+  const T=window.SLICETUNE;
+  if(skIsVC(p)||!T)return vcFeel(p,seed);
+  const steps=SK_GEN.steps(p),V=skVarNow(p),attacks=[],F={acc:new Array(steps).fill(0)};
+  const passes=V?T.passes(V.V.cond,V.V,steps):1;
+  for(let k=0;k<passes;k++){
+   const line=V?skPassOf(V,k).seq:p.seq;
+   for(const [s] of T.feelRuns(line,F))attacks.push(s);
+  }
+  vcFeel(p,seed,attacks)}
  const SK_GEN={steps:p=>(p.n||1)*(p.res||16),res:p=>p.res||16,run:p=>skRun(p.run),dens:p=>skDens(p.density),read:p=>p.seq,write:(p,seq)=>{p.seq=seq},
-  put:(p,seq,seed)=>{p.rseed=seed;p.seq=seq;delete p.nst;MX.skSel=null},feel:(p,seed)=>vcFeel(p,seed),done:id=>{MX.skSel=null;skChanged(id)}};
+  put:(p,seq,seed)=>{p.rseed=seed;p.seq=seq;delete p.nst;MX.skSel=null},feel:skGenerateFeel,done:id=>{MX.skSel=null;skChanged(id)}};
  GEN.kind('slice',{...SK_GEN,voices:p=>(p.loops||[]).length,ok:p=>skOk(p),onsets:p=>(p.loops||[]).map(l=>skOnChops(p,l)),ready:()=>true,
   thin:(p,seq,d)=>skDensify(seq,(p.loops||[]).length,d,skOk(p)),alone:(p,seed)=>skipRandom((p.loops||[]).length,SK_GEN.steps(p),skRun(p.run),skDens(p.density),skOk(p),p.res||16,seed)});
  GEN.kind('chop',{...SK_GEN,voices:p=>vcChops(p).length,ok:()=>()=>true,ready:p=>vcChops(p).length>0,
@@ -313,7 +323,7 @@
  // back as many as went to rests, with layers that sound. Part of the deal's step (↶ ↷ and ⌘Z), not one of its own;
  // the other layers' chops and the melody stay
  function skRepair(id,p){const L=p.loops||[],old=!p.ck;if(!(old||p._gen||L.some(l=>l._deal))||!L.every(l=>l._buf||l._err)||!L.some(l=>l._buf))return;
-  if(p._gen){delete p._gen;L.forEach(l=>{delete l._deal});p.ck=1;save();UN.t=performance.now();p.seq=GEN.fresh(p,p.rseed);vcFeel(p,p.rseed);skChanged(id);return}  // (a fresh slicer: randomize's pattern, in the deal's step)
+  if(p._gen){delete p._gen;L.forEach(l=>{delete l._deal});p.ck=1;save();UN.t=performance.now();p.seq=GEN.fresh(p,p.rseed);skGenerateFeel(p,p.rseed);skChanged(id);return}  // (a fresh slicer: randomize's pattern, in the deal's step)
   const dealt=new Set();L.forEach((l,j)=>{if((old||l._deal)&&l._buf)dealt.add(j);delete l._deal});p.ck=1;  // (ck: its steps checked; a slicer saved before there was a check has every layer's checked once, as a deal's are)
   const ok=skOk(p,true),seq=(p.seq||[]).slice();let lost=0,moved=0;
   for(let s=0;s<seq.length;s++){const j=seq[s];if(!(j>=0)||!dealt.has(j)||ok(j,s))continue;const k=skAlt(ok,L.length,j,s,[seq[s-1],seq[s+1]]);seq[s]=k;if(k<0)lost++;else moved++}

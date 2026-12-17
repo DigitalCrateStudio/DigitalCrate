@@ -100,14 +100,14 @@ def test_a_new_slicer_has_the_feel_its_header_numbers_and_plays_it_as_the_server
     P = f"CRATE.MX.slots['{sid}']"
     seed, dens, acc = page.evaluate(f"[{P}.rseed,{P}.density,{P}.acc]")
     assert dens == 0.875 and sum(1 for j in page.evaluate(f"{P}.seq") if j >= 0) == 14
-    f = page.evaluate(f"STEPGEN.feel({{steps:16,seed:{seed}}})")
+    feel = f"p=>STEPGEN.feel({{steps:16,seed:p.rseed,attacks:SLICETUNE.feelRuns(p.seq,p).map(r=>r[0])}})"
+    f = page.evaluate(f"({feel})({P})")
     assert f["acc"] == acc and page.evaluate(f"{P}.oct") is None and page.evaluate(f"{P}.glen") is None
     el = page.locator(f'[data-mxrow="{sid}"] .trh [data-v="{sid}:vcacc"]')
     assert el.count() == 1 and el.get_attribute("role") == "spinbutton" and page.locator(f'[data-v="{sid}:vcgate"]').count() == 0
     page.click(f'[data-skrand="{sid}"]')
     page.wait_for_function(f"{P}.rseed!=={seed}")
-    seed2 = page.evaluate(f"{P}.rseed")
-    assert page.evaluate(f"STEPGEN.feel({{steps:16,seed:{seed2}}}).acc") == page.evaluate(f"{P}.acc")
+    assert page.evaluate(f"({feel})({P}).acc") == page.evaluate(f"{P}.acc")
     # playing: the runs scheduled are the server's
     page.evaluate("CRATE.skTune.flog=[]")
     if not page.evaluate("CRATE.MX.on"):

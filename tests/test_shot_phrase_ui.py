@@ -105,3 +105,18 @@ def test_fill_and_repeatable_draw(shot_page):
     chance.fill("100")
     chance.press("Tab")
     assert not {"shotFill", "shotCond", "shotSeed"}.intersection(page.evaluate("CRATE.mxState().slots.os"))
+
+
+def test_wheel_strength_survives_reload_and_accent(shot_page):
+    page = shot_page
+    page.evaluate("CRATE.MX.slots.os.rseed=11")
+    page.locator('[data-mxstep="os:14"]').dispatch_event("wheel", {"deltaY": 100})
+    page.wait_for_function("JSON.parse(localStorage.dcStems).slots.os.handVel?.[14]===.9")
+    page.reload()
+    page.click("#tabM")
+    page.wait_for_selector('[data-mxstep="os:14"]')
+    page.evaluate("CRATE.TR.set('os','osacc',100)")
+    saved = page.evaluate("JSON.parse(localStorage.dcStems).slots.os")
+    assert saved["handVel"] == saved["vel"] == {"14": .9}
+    page.click('[data-mxstep="os:14"]')
+    assert "handVel" not in page.evaluate("JSON.parse(localStorage.dcStems).slots.os")

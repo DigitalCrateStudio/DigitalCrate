@@ -186,8 +186,17 @@
  function vcOwnStep(p,j){const m=p._vm,c=vcChops(p)[j],b=c&&vcBitAt(p,c[0]*m.dur);if(!b)return null;const cell=m.lbar&&m.lbar[b[0]]>0?m.lbar[b[0]]/(p.res||16):m.cell;if(!(cell>0))return null;   // (its loop's own bar: it plays at its own speed)
  
   return (()=>{const cyc=(p.n||1)*(p.res||16),k=Math.floor((b[3]+c[0]*m.dur-b[5])/cell+1e-6);return ((k%cyc)+cyc)%cyc})()}   // (b: [loop, c0, c1, its start in the loop, end, its start here, end] s)
- // its feel for a press (STEPGEN.feel: each step's accent, from the press's seed; a hit's length is its note's, its pitch its chop's)
- function vcFeel(p,seed){const G=window.STEPGEN;if(!G||!G.feel)return;const f=G.feel({steps:(p.n||1)*(p.res||16),res:p.res||16,density:skDens(p.density),seed});delete p.glen;delete p.oct;p.acc=f.acc}   // (Generate's feel, on a chopper or a slicer: its accents)
+ // Generate one accent map for all passes. A held note consumes only its first step's accent.
+ function vcFeel(p,seed,sliceAttacks){
+  const G=window.STEPGEN,T=window.SLICETUNE;if(!G||!G.feel)return;
+  const res=p.res||16,steps=(p.n||1)*res,attacks=[];
+  if(skIsVC(p)&&T){
+   // The chopper can retrigger the same chop (note starts and effects), unlike a slicer gate.
+   const passes=T.passes(vcConds(p),skTrack(p),steps);
+   for(let k=0;k<passes;k++)for(const [s] of vcPassOf(p,k).runs)attacks.push(s);
+  }else if(sliceAttacks)attacks.push(...sliceAttacks);
+  const f=G.feel({steps,res,density:skDens(p.density),seed,attacks});
+  delete p.glen;delete p.oct;p.acc=f.acc}
  // pass k of its line (SLICETUNE.chopPass: the Variations), once while nothing it rests on changes; runs: its hits
  // a chopper's conditions as its passes read them: each lit step's own, over its chop's (p.ccond[j], every hit of it), field
  // by field (a step's chance, its plays, its effects win); undefined when none (mix/vchop.py chop_conds)

@@ -27,6 +27,14 @@ For a less regular rhythm, select step 13 and set **Chance** to 50%. The highlig
 
 **New draw** changes chance outcomes across the track and leaves the grid intact. Undo restores the previous draw. The saved mix, bounce and Live audio use the same choices. For a listening check, compare the pattern before and after reload, then compare the export over the same eight bars.
 
+### Listen for accents
+
+Generate a sparse one-shot rhythm at 25% density. Compare Accent at 0 and 100 over eight bars, matching playback levels by ear. Expect a recurring pulse with quieter surrounding hits. Scroll over a hit to set its strength, adjust Accent again and listen for that hit to stay at the level you chose. Lower density and restore it. A wheel edit should return with its hit. A fresh Generate keeps wheel edits at positions that survive the new rhythm.
+
+Repeat with long Step Slicer runs and Vocal Chopper notes. Listen for emphasis at the start of the sound. Generate ranks distinct attacks across the variation cycle, including retriggers. About one third of eligible starts get accents, with at least one when any are available. Repeated motifs favor the same position within the bar.
+
+Saved mixes keep their existing sound until edited. Older saves only stored the resulting one-shot strength. A manual edit matching the generated soft level or full strength can be indistinguishable from a generated value. New wheel edits preserve that distinction.
+
 ## Audit
 
 | Area | What already works | Where to improve |

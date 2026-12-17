@@ -138,11 +138,20 @@
   // the feel, a step at a time and fixed by the seed (each step's own draw, so the density keeps it as it keeps the
   // steps): acc, accented or not (a third of the cycle's steps, the ones the seed puts lowest). A hit sounds as long as
   // its note (the run of steps it holds) and on its own note: its length is the pattern's.
-  // feel({steps, seed, res}) -> {acc: [0|1]}
+  // feel({steps, seed, res, attacks?}) -> {acc: [0|1]}. Supply attack indices to accent
+  // only sounding starts. Omit them to retain the original full-grid draw.
   function feel(o) {
     const cyc = Math.max(1, o.steps | 0), r = rng(((o.seed | 0) ^ 0x5BD1E995) >>> 0), acc = new Array(cyc).fill(0), ua = [];
     const R = Math.max(1, o.res | 0 || 16);
     for (let s = 0; s < cyc; s++) ua.push(-leanKey(r(), PUSH, s, R));   // (the places played hard lean to the accents)
+    if (Array.isArray(o.attacks)) {
+      const eligible = Array.from(new Set(o.attacks.filter(s => Number.isInteger(s) && s >= 0 && s < cyc)));
+      // Repeat the bar's accent priorities as pattern() repeats its pulse. Use the
+      // individual draw when only some occurrences of a position can be accented.
+      eligible.sort((a, b) => ua[a % R] - ua[b % R] || ua[a] - ua[b] || a - b);
+      eligible.slice(0, Math.max(1, Math.round(eligible.length / 3))).forEach(s => { acc[s] = 1; });
+      return { acc };
+    }
     Array.from({ length: cyc }, (_, s) => s).sort((a, b) => ua[a] - ua[b] || a - b).slice(0, Math.round(cyc / 3)).forEach(s => { acc[s] = 1; });
     return { acc };
   }
