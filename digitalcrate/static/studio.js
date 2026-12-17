@@ -6145,7 +6145,7 @@ window.MASHUP.main=function(){
  // not one a slot still uses
  function dropLater(c,ms=4000){setTimeout(()=>{if(Object.values(MX.slots).some(q=>q&&q._c===c))return;try{c.drop()}catch(e){}},ms)}
  // one-shots: hits scheduled a little ahead on the mixer's bar clock (16 steps a bar), each through its slot's chain
- let osT=null;const osLive=new Set();
+ let osT=null;const osLive=new Set(),voices=MASHUP.voice(osLive);
  // one hit of a one-shot: the piece you trimmed it to (the whole sample otherwise), 3 ms in and out so a cut never clicks
  const osTrim=p=>{const t=p.trim;return t&&t[1]-t[0]>0.005?t:[0,1]};
  // what a hit plays: {buf, from, len (s of buffer), rate, out (s it sounds)}. Warped: the server stretched your piece to
@@ -6170,41 +6170,38 @@ window.MASHUP.main=function(){
   return window.CRATE.holdLoop(q.buf,q.from,q.len,i==null?null:window.CRATE.libLoop(i,q.buf))};
  // (o: a piece of a held hit split where a pitch area begins or ends: r its semitones, adv the seconds of the buffer
  // played before it, fi / fo its own fades in seconds; v: the hit's strength, a gain, 1 when left out)
- function osHit(id,p,when,frac=1,hold=0,o={}){const h=hold>0?osLoop(p):null,q=osPlay(p,p.buf,p.wbuf,frac,o.r||0,!!h);  // (held round its loop: an area shifts it tape-style)
+ function osHit(p,when,frac=1,hold=0,o={}){const h=hold>0?osLoop(p):null,q=osPlay(p,p.buf,p.wbuf,frac,o.r||0,!!h);  // (held round its loop: an area shifts it tape-style)
   if(hold>0){if(h){q.buf=h.buf;q.loop=[h.a,h.b];q.out=hold;q.len=undefined}else q.out=Math.min(q.out,hold)}
   if(o.adv){if(q.loop){const [a,b]=q.loop;let f=q.from+o.adv;if(f>=b)f=a+(f-a)%(b-a);q.from=f}  // (round its seamless loop, where it has got to)
    else{const left=q.len-o.adv;if(left<=0.005)return null;q.from+=o.adv;q.len=left;q.out=Math.min(left/q.rate,hold>0?hold:Infinity)}}
   if(o.cap)q.out=Math.min(q.out,o.cap);  // (a sound ringing into an area: this piece stops where the pitch changes)
   const fi=Math.min(q.out/2,Math.max(0.003,o.fi??(p.fin||0)/1000)),fo=Math.min(q.out/2,Math.max(0.003,o.fo??(p.fout||0)/1000));
-  const src=AC.createBufferSource(),g=AC.createGain();src.buffer=q.buf;src.playbackRate.value=q.rate;src.connect(g);g.connect(p._c.in);
-  const lv=o.v??1;g.gain.setValueAtTime(0,when);g.gain.linearRampToValueAtTime(lv,when+fi);g.gain.setValueAtTime(lv,when+q.out-fo);g.gain.linearRampToValueAtTime(0,when+q.out);
-  if(q.loop){src.loop=true;src.loopStart=q.loop[0];src.loopEnd=q.loop[1];src.start(when,q.from);src.stop(when+q.out+0.02)}
-  else if(q.len===undefined||q.out<q.len/q.rate-1e-4){src.start(when,q.from);src.stop(when+q.out+0.02)}
-  else src.start(when,q.from,q.len);
-  src.onended=()=>osLive.delete(src);return src}
+  return voices.start(AC,p._c.in,q.buf,when,{offset:q.from,span:q.len,rate:q.rate,gain:o.v??1,
+   duration:q.out,loop:q.loop,fadeIn:fi,fade:fo});
+ }
  // a hit at step k starts at the pitch of the area it starts in, and is split wherever an area begins or ends while it
  // sounds (held or just ringing), so an area shifts the part of the sound that lies under it (on the
  // steps of the mixer's clock, so "every 2nd / 4th" holds split too), each piece going on from where the sample had got
  // to, at its own pitch, the joins crossfaded over 25 ms (tape-style: a piece shifted up also runs faster).
  const PRXF=0.025;
- function osHits(id,p,k,when,frac,hold,st,cyc,v=1){const r0=TR.prAt(p.pr,k%cyc);
-  if(!(p.pr||[]).length)return [osHit(id,p,when,frac,hold,{r:r0,v})];
+ function osHits(p,k,when,frac,hold,st,cyc,v=1){const r0=TR.prAt(p.pr,k%cyc);
+  if(!(p.pr||[]).length)return osHit(p,when,frac,hold,{r:r0,v});
   const held=hold>0,n=held?Math.round(hold/st):Math.ceil(osPlay(p,p.buf,p.wbuf,frac,0).len/0.5/st)+1,cuts=[];  // (not held: as far as it can ring, an octave down)
   const dj=TR.prFine(p.pr)?0.25:1;  // (an area on quarter steps: looked for that finely)
   for(let j=dj,r=r0;j<n;j+=dj){const x=TR.prAt(p.pr,(k+j)%cyc);if(x!==r){cuts.push([j,x]);r=x}}
-  if(!cuts.length)return [osHit(id,p,when,frac,hold,{r:r0,v})];
-  const out=[],end=held?MX.t0+k*st+hold:Infinity;let t=when,r=r0,adv=0;
+  if(!cuts.length)return osHit(p,when,frac,hold,{r:r0,v});
+  const end=held?MX.t0+k*st+hold:Infinity;let t=when,r=r0,adv=0;
   for(let i=0;i<=cuts.length;i++){const last=i===cuts.length,t1=last?end:MX.t0+(k+cuts[i][0])*st,dur=t1-t;
    if(dur>0.003){const o={r,adv,fi:i?PRXF:undefined,fo:last?undefined:PRXF,v};if(!held&&!last)o.cap=dur+PRXF;
-    const s=osHit(id,p,t,frac,held?dur+(last?0:PRXF):0,o);if(!s)break;out.push(s);adv+=dur*osPlay(p,p.buf,p.wbuf,1,r,held&&!!osLoop(p)).rate}
+    const s=osHit(p,t,frac,held?dur+(last?0:PRXF):0,o);if(!s)break;adv+=dur*osPlay(p,p.buf,p.wbuf,1,r,held&&!!osLoop(p)).rate}
    if(!last){t=Math.max(t,t1);r=cuts[i][1]}}
-  return out}
+ }
  function osTick(){if(!MX.on)return;const now=AC.currentTime,st=barLenM()/16;rackTick(now,st);skipTick(now);
   MX.order.forEach(id=>{const p=MX.slots[id];if(!isOS(id)||!p||!p.buf||!(p.steps||[]).length)return;
    if(!p._c){chain(id);apply(id)}const cyc=(p.n||1)*16;let k=p._next!=null?p._next:Math.ceil((now-MX.t0)/st-1e-6);
    for(;MX.t0+k*st<now+0.25;k++){if(k<0||Math.floor(k/cyc)%(p.every||1)||!p.steps.includes(k%cyc))continue;
     let hold=0;if(p.hold){const s0=k%cyc,later=p.steps.filter(x=>x>s0)[0];hold=((later!=null?later:(p.every||1)>1?cyc:Math.min(...p.steps)+cyc)-s0)*st}  // (held to the next hit; the last one to the first again, or, on a track that rests every other time round, to the end of its turn)
-    try{osHits(id,p,k,Math.max(now,MX.t0+k*st),(p.gate||{})[k%cyc]||1,hold,st,cyc,(p.vel||{})[k%cyc]??1).forEach(s=>{if(s)osLive.add(s)})}catch(e){console.error('one-shot',id,e)}}  // one track's failed hit must not stop the others (or be retried forever)
+    try{osHits(p,k,Math.max(now,MX.t0+k*st),(p.gate||{})[k%cyc]||1,hold,st,cyc,(p.vel||{})[k%cyc]??1)}catch(e){console.error('one-shot',id,e)}}  // one track's failed hit must not stop the others (or be retried forever)
    p._next=k})}
  function play(on){if(!on&&MX.mdRec)mdRecEnd(false);heard();MX.on=on;stopBtn();clearInterval(osT);osLive.forEach(x=>{try{x.stop()}catch(e){}});osLive.clear();
   if(on){AC.resume();MX.t0=AC.currentTime+0.05;MX.order.forEach(id=>{if(MX.slots[id])MX.slots[id]._next=null});MX.order.forEach(startSrc);osT=setInterval(osTick,50);osTick()}else MX.order.forEach(s=>stopSrc(s));draw()}  // (draw starts the play lines)
@@ -7159,7 +7156,7 @@ window.MASHUP.main=function(){
   if(ds.mxhold){const p=MX.slots[ds.mxhold];p.hold=!p.hold;p._next=null;save();markSave();draw();refits();return}
   if(ds.mxback){const id=ds.mxback,p=MX.slots[id];p.back=!p.back;if(!p.back)delete p.back;if(!isOS(id)){hpush(id);if(MX.on&&p._s)startSrc(id)}save();markSave();draw();return}  // (a stem loop: again from where it is, the other way)
   if(ds.mxshear){const id=ds.mxshear,p=MX.slots[id];if(p&&p.buf){AC.resume();BLEND.out(MX,AC);const c=chain(id);apply(id);const s=AC.createBufferSource();s.buffer=TR.faded(p.buf,p);s.connect(c.in);s.start(AC.currentTime+0.01)}return}  // the loop once, as it plays
-  if(ds.mxaud){const p=MX.slots[ds.mxaud];if(p&&p.buf){AC.resume();BLEND.out(MX,AC);if(!p._c){chain(ds.mxaud);apply(ds.mxaud)}osLive.add(osHit(ds.mxaud,p,AC.currentTime+0.01))}return}
+  if(ds.mxaud){const p=MX.slots[ds.mxaud];if(p&&p.buf){AC.resume();BLEND.out(MX,AC);if(!p._c){chain(ds.mxaud);apply(ds.mxaud)}osHit(p,AC.currentTime+0.01)}return}
   if(ds.mxospick){const [id,i]=ds.mxospick.split(':');MX.find=null;await roll(id,false,S[+i][F_.path]);if(!MX.on)play(true);return}
   if(ds.mxput){const [k,tid]=ds.mxput.split(':'),ids=MX.order.filter(id=>role(id)===k);  // an empty slot of that kind, else an unlocked one, else a new slot
    let id=ids.find(x=>!MX.slots[x])||ids.find(x=>!MX.slots[x].lock);
@@ -7328,7 +7325,6 @@ window.MASHUP.main=function(){
   PAT.set(p,r);save();markSave();draw();refits()},{passive:false});
  // drum rack tracks: static/mx-rack.js. rackPads (a rack as saved) stays here, below: save and the dirty check read
  // it while the page loads, before this line has run
- const voices=MASHUP.voice(osLive);
  const {rkSet,rkStarter,rkComplete,rackRoll,syncRack,rkPasses,rkCondOf,rkPlan,rackTick,rkChanged,rackMore,rackRow,
   rkBeatsLoad,rkRefocus,rkSlice,rkWaves}=MASHUP.rack({api,TR,F_,isRk,has,tkKept,MX,role,save,markSave,chain,apply,
   voices,play,decode,sync,hpush,hgo,favMiss,dbv,draw,L,rackPads,trSM,trVol,trHist,kindList,kindOf,skFrom,kdMap,
