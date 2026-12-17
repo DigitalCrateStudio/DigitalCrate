@@ -85,3 +85,59 @@ def test_four_pass_bounce_and_live_audio(part, tmp_path, monkeypatch, stems_scra
                    tmp_path / clip.find("SampleRef/FileRef/RelativePath").get("Value")):
         audio = sf.read(source)[0].reshape(4, 2 * C.SR, 2)
         assert np.flatnonzero(np.abs(audio).max(axis=(1, 2)) > .01).tolist() == [answer - 1]
+
+
+@pytest.mark.parametrize("seed,first,second", [(1, "11101011", "11000110"),
+                                              (2, "00110111", "10110101"),
+                                              (42, "01011001", "10010100")])
+def test_seeded_chance_matches_studio_draws_and_render(part, seed, first, second):
+    p = dict(part, every=1, loopA=1, shotCond=[{"w": .5}] + [None] * 7 + [{"w": .5}], shotSeed=seed)
+    y = sf.read(loops.shot_render(p, 120, "C"))[0][:, 0].reshape(8, C.SR * 2)
+    for step, pattern in [(0, first), (8, second)]:
+        expected = [int(c) for c in pattern]
+        assert [kinds.shot_plays(p, step, k) for k in range(16)] == expected * 2
+        assert list(y[:, step * C.SR // 8 + 500] > .01) == expected
+
+
+def test_fill_and_no_fill_use_absolute_pass_after_track_rule(part):
+    p = dict(part, shotCond=[{"ab": "fill"}] + [None] * 7 + [{"ab": "nofill"}], shotFill=4)
+    assert list(kinds.shot_events(p)) == [(24, 8, 8, True), (48, 0, 16, True)]
+    assert list(kinds.shot_events(dict(p, shotFill=0))) == [(24, 8, 8, True)]
+    y = sf.read(loops.shot_render(p, 120, "C"))[0][:, 0].reshape(4, C.SR * 2)
+    np.testing.assert_allclose(y[:, 500], [0, 0, 0, .4], atol=1e-6)
+    np.testing.assert_allclose(y[:, C.SR + 500], [0, .2, 0, 0], atol=1e-6)
+
+
+def test_seed_and_fill_keys_only_affect_relevant_rules(part):
+    same = dict(part, shotSeed=42, shotFill=4, shotCond=[{"ab": [1, 3], "w": 1}])
+    assert strip.same_audio(same, part)
+    assert loops.shot_render(same, 120, "C") == loops.shot_render(part, 120, "C")
+    p = dict(part, shotCond=[{"ab": "fill", "w": .5}], shotFill=4, shotSeed=42)
+    variants = [p, dict(p, shotSeed=1), dict(p, shotFill=2)]
+    assert len({loops.shot_render(x, 120, "C") for x in variants}) == 3
+    assert all(not strip.same_audio(p, x) for x in variants[1:])
+    assert kinds.shot_phrase(dict(part, shotCond=[{"ab": [1, 3], "w": .5}]))[0] == 24
+
+
+def test_zero_and_invalid_chance_have_no_random_cycle(part):
+    p = dict(part, shotSeed=42, shotCond=[{"w": 0}])
+    assert kinds.shot_phrase(p) == (2, {"loopA": 2, "shotCond": [{"w": 0}] + [None] * 15})
+    assert list(kinds.shot_events(p)) == [(24, 8, 8, True)]
+    for w in [-1, 1.5, True, ".5", None]:
+        assert kinds.shot_phrase(dict(p, shotCond=[{"w": w}])) == (2, {"loopA": 2})
+
+
+def test_live_audio_keeps_the_selected_draw_and_fill(part, tmp_path, monkeypatch, stems_scratch):
+    from test_units import _live_set, _mash_env
+    stems, _, _ = _mash_env(stems_scratch, tmp_path, monkeypatch)
+    path = tmp_path / "Pickup.als"
+    shot = dict(part, every=1, loopA=1, shotFill=2, shotSeed=2,
+                shotCond=[{"ab": "nofill", "w": .5}] + [None] * 7 + [{"ab": "fill"}])
+    stems.export("Pickup", 120, "C", [dict(label="A", slots=dict(v=shot))], to=path,
+                 effects="dry", reveal=False)
+    clip = next(_live_set(path).iter("AudioClip"))
+    assert float(clip.find("Loop/LoopEnd").get("Value")) == 32
+    audio = sf.read(tmp_path / clip.find("SampleRef/FileRef/RelativePath").get("Value"))[0]
+    bars = audio[:, 0].reshape(8, 2 * C.SR)
+    assert list(np.flatnonzero(bars[:, 500] > .01) + 1) == [3, 7]
+    assert list(np.flatnonzero(bars[:, C.SR + 500] > .01) + 1) == [2, 4, 6, 8]

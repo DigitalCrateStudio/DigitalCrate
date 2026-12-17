@@ -6,7 +6,8 @@ from test_groove_ui import ctx, groove_site  # noqa: F401
 pytestmark = pytest.mark.ui
 
 
-def test_answer_and_pickup(ctx):
+@pytest.fixture
+def shot_page(ctx):
     page, _, _ = ctx
     page.set_default_timeout(5000)
     page.evaluate("""() => {
@@ -17,6 +18,12 @@ def test_answer_and_pickup(ctx):
     page.click("#tabM")
     track = page.locator('[data-mxevery="os"]')
     track.wait_for()
+    return page
+
+
+def test_answer_and_pickup(shot_page):
+    page = shot_page
+    track = page.locator('[data-mxevery="os"]')
     before = page.evaluate("CRATE.mxSig()")
     track.select_option("4:4")
     assert page.evaluate("CRATE.mxState().slots.os.loopA") == 4
@@ -53,3 +60,48 @@ def test_answer_and_pickup(ctx):
     page.click('[data-sn="0"]')
     page.wait_for_function("CRATE.MX.slots.os.loopA===4")
     assert page.evaluate("CRATE.mxState().slots.os.shotCond") == saved["shotCond"]
+
+
+def test_fill_and_repeatable_draw(shot_page):
+    page = shot_page
+    page.click('[data-tredit="os:vary"]')
+    which = page.locator('[data-oswhich="os"]')
+    rule = page.locator('[data-osrule="os"]')
+    fill = page.locator('[data-osfill="os"]')
+    chance = page.locator('[data-oschance="os"]')
+    draw = page.locator('[data-osdraw="os"]')
+    preview = page.locator(".osphrase .on")
+    which.select_option("14")
+    rule.select_option("fill")
+    assert preview.all_text_contents() == ["4"]
+    fill.select_option("2")
+    assert preview.all_text_contents() == ["2"]
+    which.select_option("0")
+    rule.select_option("nofill")
+    assert preview.all_text_contents() == ["1"]
+    chance.fill("50")
+    chance.press("Tab")
+    assert preview.all_text_contents() == ["1", "3", "5", "7"]
+    draw.click()
+    assert preview.all_text_contents() == ["3", "7"]
+    saved = page.evaluate("CRATE.mxState().slots.os")
+    assert saved["shotSeed"] == 2 and saved["shotFill"] == 2
+    assert saved["shotCond"][0] == {"ab": "nofill", "w": .5}
+    page.click("#mxundo")
+    page.wait_for_function("!CRATE.MX.slots.os.shotSeed")
+    page.click("#mxredo")
+    page.wait_for_function("JSON.parse(localStorage.dcStems).slots.os.shotSeed===2")
+    page.reload()
+    page.click("#tabM")
+    page.click('[data-tredit="os:vary"]')
+    which.select_option("0")
+    assert preview.all_text_contents() == ["3", "7"]
+    chance.fill("0")
+    chance.press("Tab")
+    assert "Silent steps 1 " in page.inner_text(".osphrase")
+    assert page.evaluate("CRATE.mxState().slots.os.shotCond[0].w") == 0
+    which.select_option("all")
+    rule.select_option("all")
+    chance.fill("100")
+    chance.press("Tab")
+    assert not {"shotFill", "shotCond", "shotSeed"}.intersection(page.evaluate("CRATE.mxState().slots.os"))

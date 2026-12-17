@@ -22,7 +22,7 @@ def play():
         page.evaluate("""() => {
           window.CRATE={holdLoop:buf=>({buf,a:0,b:buf.duration})};
           window.render=async ({part,bars})=>{
-            const rate=44100,AC=new OfflineAudioContext(1,rate*bars*2,rate);
+            const rate=44100,AC=new OfflineAudioContext(1,rate*(bars||1)*2,rate);
             const buf=AC.createBuffer(1,4410,rate);
             buf.getChannelData(0).fill(1);
             const p={buf,_c:{in:AC.destination},...part};
@@ -31,6 +31,7 @@ def play():
             const voices=MASHUP.voice(new Set()),barLenM=()=>2,isOS=()=>true;
             const TR={prAt:()=>0,semis:x=>x},rackTick=()=>{},skipTick=()=>{};
             // PLAYER
+            if(!bars)return osPeriod(p);
             let clock=0;
             Object.defineProperty(AC,'currentTime',{get:()=>clock,configurable:true});
             for(;clock<bars*2-.2;clock+=.05)osTick();
@@ -68,3 +69,44 @@ def test_fourth_loop_answer_across_wrap(play):
     for fields, expected in (({}, [0, 64]), ({"loopA": 4}, [48, 112])):
         audio = play(8, every=4, steps=[0], **fields)
         assert [i for i, level in enumerate(audio) if level] == expected
+
+
+def test_fill_and_nofill_count_silent_turns(play):
+    cond = [None] * 16
+    cond[0], cond[4] = {"ab": "fill"}, {"ab": "nofill"}
+    p = dict(steps=[0, 4], shotCond=cond, every=2, loopA=2)
+    assert play(0, **p) == 2
+    assert play(0, **p, shotFill=4) == 4
+    for fill, expected in [(None, [20, 52]), (4, [20, 48]), (2, [16, 48])]:
+        audio = play(4, **p, shotFill=fill)
+        assert [i for i, v in enumerate(audio) if v] == expected
+
+
+def test_chance_is_seeded_by_absolute_pass_and_step(play):
+    cond = [None] * 16
+    cond[0], cond[4], cond[11] = {"w": .5}, {"w": .5}, {"w": .5}
+    p = dict(steps=[0, 4, 11], shotCond=cond, shotSeed=12345)
+    assert play(0, **p) == 8
+    audio = play(16, **p)
+    for step, passes in [(0, [0, 1, 3, 4, 6]), (4, [0, 2]), (11, [1, 3, 4, 6, 7])]:
+        assert [k for k, v in enumerate(audio[step::16]) if v] == passes + [k + 8 for k in passes]
+    cond[0]["ab"] = [1, 3]
+    cond[4]["ab"] = "fill"
+    assert play(0, **p, shotFill=2) == 24
+    audio = play(8, **p, shotFill=2)
+    assert [k for k, v in enumerate(audio[::16]) if v] == [0, 3, 6]
+    assert not any(audio[4::16])
+
+
+def test_zero_chance_and_invalid_chance(play):
+    p = dict(steps=list(range(6)), shotCond=[{"w": w} for w in [0, 1, -1, 2, "0", None]])
+    assert play(0, **p) == 1
+    assert play(1, **p)[:6] == [0, 1, 1, 1, 1, 1]
+
+
+def test_held_chance_retrigger_uses_the_same_draw(play):
+    cond = [None] * 16
+    cond[4] = {"w": .5}
+    p = dict(steps=[0, 4], shotCond=cond, shotSeed=12345, hold=True, vel={"4": .5})
+    audio = play(4, **p)
+    assert audio == pytest.approx(([1] * 4 + [.5] * 12 + [1] * 16) * 2)

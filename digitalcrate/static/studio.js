@@ -2673,10 +2673,20 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
     if (Array.isArray(p.shotCond)) {
       const rules = Array(16 * (p.n || 1)).fill(null);
       for (const step of p.steps || []) {
-        const ab = p.shotCond[step]?.ab;
-        if (step >= 0 && step < rules.length && Array.isArray(ab) && ab.length === 2 &&
-            Number.isInteger(ab[0]) && [2,3,4,8].includes(ab[1]) && ab[0] >= 1 && ab[0] <= ab[1])
-          rules[step] = {ab: ab.slice()};
+        if (!Number.isInteger(step) || step < 0 || step >= rules.length) continue;
+        const {ab, w} = p.shotCond[step] || {}, rule = {};
+        if (Array.isArray(ab) && ab.length === 2 && Number.isInteger(ab[0]) &&
+            [2,3,4,8].includes(ab[1]) && ab[0] >= 1 && ab[0] <= ab[1]) rule.ab = ab.slice();
+        if (ab === 'fill' || ab === 'nofill') {
+          rule.ab = ab;
+          if ([2,4,8].includes(p.shotFill)) fields.shotFill = p.shotFill;
+        }
+        if (Number.isFinite(w) && w >= 0 && w < 1) {
+          rule.w = w;
+          if (w > 0 && Number.isInteger(p.shotSeed) && p.shotSeed > 1 && p.shotSeed <= 2147483647)
+            fields.shotSeed = p.shotSeed;
+        }
+        if (Object.keys(rule).length) rules[step] = rule;
       }
       if (rules.some(Boolean)) fields.shotCond = rules;
     }
@@ -5839,7 +5849,7 @@ window.MASHUP.main=function(){
    eq8:'SK',fxOrder:'SK',rvb:'SK',wob:'SK',tenv:'SK',hk:'P',imp:'I',align:'D',since:'R',buf:'R',err:'R',rated:'R',score:'R',of:'R',_c:'RK'},   // (hk: harmonics an octave up)
   TK_SONG={artist:'I',title:'I',bars:'I',why:'I',alt:'I'},   // (the song a part was dealt from; alt: which take of it, in a snapshot)
   TK_SHAPE={fadein:'S',fadeout:'S',half:'S',back:'S',alignOff:'S'},   // (a part's Shape: its fades, the fade editor's snap (half), its direction, its alignment on or off)
-  TK_SHOT={...TK_MIX,...TK_SONG,...TK_SHAPE,sample:'P',n:'P',sid:'I',sub:'I',cat:'I',dur:'I',key:'I',fit:'I',semis:'I',wbuf:'R',wbufs:'R',abufs:'R',steps:'C',every:'C',loopA:'C',shotCond:'C',trim:['C',null],pr:'C',warp:['S',0],fin:['S',0],fout:['S',0],hold:'S',gate:'S',
+  TK_SHOT={...TK_MIX,...TK_SONG,...TK_SHAPE,sample:'P',n:'P',sid:'I',sub:'I',cat:'I',dur:'I',key:'I',fit:'I',semis:'I',wbuf:'R',wbufs:'R',abufs:'R',steps:'C',every:'C',loopA:'C',shotCond:'C',shotFill:'C',shotSeed:'C',trim:['C',null],pr:'C',warp:['S',0],fin:['S',0],fout:['S',0],hold:'S',gate:'S',
    vel:'C',density:'S',run:'S',accAmt:'S',rseed:'C'},   // (Generate's: a step's strength, the density, a run, Accent, the last press's seed)
   TK_SLICE={...TK_MIX,...TK_SONG,loops:'P',n:'P',from:'C',seq:'C',res:['S',16],run:'S',density:'S',ck:'I',rseed:'C',pitch:'C',pseed:'C',formant:'S',cond:'C',acond:'S',fill:'S',vary:'S',drift:'S',plen:'C',acc:'C',accAmt:'S',speed:'S',tune:'PS'};
  const TK={
@@ -6248,11 +6258,28 @@ window.MASHUP.main=function(){
   const b=p.every||1,a=p.loopA;
   return pass%b===(Number.isInteger(a)&&a>=1&&a<=b?a-1:0);
  }
- function osStepOn(p,pass,s){
-  const ab=p.shotCond?.[s]?.ab;
-  if(!Array.isArray(ab)||ab.length!==2)return true;
+ function osRulePeriod(p,ab){
+  if(ab==='fill'||ab==='nofill')return [2,4,8].includes(p.shotFill)?p.shotFill:0;
+  if(!Array.isArray(ab)||ab.length!==2)return 0;
   const [a,b]=ab;
-  return !Number.isInteger(a)||![1,2,3,4,8].includes(b)||a<1||a>b||pass%b===a-1;
+  return Number.isInteger(a)&&[1,2,3,4,8].includes(b)&&a>=1&&a<=b?b:0;
+ }
+ // Stateless so hold lookahead, preview and playback agree even after a jump.
+ function osDraw(seed,pass,s){
+  if(!Number.isInteger(seed)||seed<1||seed>0x7fffffff)seed=1;
+  let x=seed^Math.imul(pass%8+1,0x9e3779b9)^Math.imul(s+1,0x85ebca6b);
+  x=Math.imul(x^(x>>>16),0x85ebca6b);
+  x=Math.imul(x^(x>>>13),0xc2b2ae35);
+  return ((x^(x>>>16))>>>0)/4294967296;
+ }
+ function osStepOn(p,pass,s){
+  const rule=p.shotCond?.[s];if(!rule)return true;
+  const {ab,w}=rule,b=osRulePeriod(p,ab);
+  if(ab==='fill'||ab==='nofill'){
+   const fill=b>0&&pass%b===b-1;
+   if(fill!==(ab==='fill'))return false;
+  }else if(b&&pass%b!==ab[0]-1)return false;
+  return !Number.isFinite(w)||w<0||w>=1||(w>0&&osDraw(p.shotSeed,pass,s)<w);
  }
  // A skipped retrigger leaves the pad ringing. A whole silent pass stops it on the grid.
  function osHoldEnd(p,pass,s,cyc){
@@ -6269,10 +6296,10 @@ window.MASHUP.main=function(){
  function osPeriod(p){
   let period=[2,4].includes(+p.every)?+p.every:1;
   if(p.shotCond)for(const s of p.steps||[]){
-   const b=p.shotCond[s]?.ab?.[1];
-   if(![2,3,4,8].includes(b))continue;
-   const base=period;
-   while(period%b)period+=base;
+   const rule=p.shotCond[s];if(!rule)continue;
+   const b=osRulePeriod(p,rule.ab),w=rule.w;
+   if(b){const base=period;while(period%b)period+=base}
+   if(Number.isFinite(w)&&w>0&&w<1){const base=period;while(period%8)period+=base}
   }
   return period;
  }
@@ -6280,11 +6307,21 @@ window.MASHUP.main=function(){
   const selected=(p.steps||[]).filter(s=>skSel(id).has(s));
   return selected.length?selected:p.steps||[];
  }
+ function osRuleLabel(c,short){
+  if(!c)return '';
+  const loop=Array.isArray(c.ab)?(short?'':'Loop ')+c.ab.join(short?'/':' of '):
+   c.ab==='fill'?(short?'F':'Only in fills'):c.ab==='nofill'?(short?'–F':'Outside fills'):'';
+  const chance=c.w!=null?Math.round(c.w*100)+'%':'';
+  return short?loop||chance:[loop,chance].filter(Boolean).join(' · ');
+ }
  function osVaryHTML(id){
   const p=MX.slots[id],steps=p.steps||[],scope=osRuleSteps(id,p),period=osPeriod(p);
-  const current=new Set(scope.map(s=>p.shotCond?.[s]?.ab?.join(':')||'all'));
+  const current=new Set(scope.map(s=>{const ab=p.shotCond?.[s]?.ab;return Array.isArray(ab)?ab.join(':'):ab||'all'}));
+  const weights=new Set(scope.map(s=>p.shotCond?.[s]?.w??1));
+  const hasFill=steps.some(s=>['fill','nofill'].includes(p.shotCond?.[s]?.ab));
+  const canDraw=steps.some(s=>{const w=p.shotCond?.[s]?.w;return w>0&&w<1});
   const selected=scope.filter(s=>skSel(id).has(s));
-  const options=[['all','Every active loop']];
+  const options=[['all','Every active loop'],['fill','Only in fills'],['nofill','Outside fills']];
   for(const b of [2,3,4,8])for(let a=1;a<=b;a++)options.push([a+':'+b,a+' of '+b]);
   const plays=Array.from({length:period},(_,k)=>osPassOn(p,k)?steps.filter(s=>osStepOn(p,k,s)):[]);
   const silent=steps.filter(s=>!plays.some(hits=>hits.includes(s)));
@@ -6295,12 +6332,20 @@ window.MASHUP.main=function(){
   const rule=`<label class="rvtype">Play on <select data-osrule="${id}" aria-label="Hit loop" ${steps.length?'':'disabled'}>
    ${current.size>1?'<option disabled selected>Mixed</option>':''}
    ${options.map(([v,l])=>`<option value="${v}" ${current.size===1&&current.has(v)?'selected':''}>${l}</option>`).join('')}</select></label>`;
-  const preview=plays.map((hits,k)=>`<span class="${hits.length?'on':''}" title="Loop ${k+1} · ${hits.length} hits">${k+1}</span>`).join('');
+  const chance=`<label class="rvtype">Chance (%) <input type="number" min="0" max="100" step="1" data-oschance="${id}" aria-label="Hit chance percent" placeholder="Mixed" value="${weights.size===1?Math.round([...weights][0]*100):''}" ${steps.length?'':'disabled'}></label>`;
+  const phrase=`<b class="trfxlabel">Phrase</b>
+   <label class="rvtype" title="Choose Only in fills or Outside fills on a hit to use this control">Fill <select data-osfill="${id}" aria-label="Fill interval" ${hasFill?'':'disabled'}>
+    ${[0,2,4,8].map(n=>`<option value="${n}" ${(hasFill&&p.shotFill||0)===n?'selected':''}>${n?'Every '+n+' loops':'Off'}</option>`).join('')}</select></label>
+   <button type="button" class="tbtn" data-osdraw="${id}" title="Change chance outcomes for the whole track without moving hits" ${canDraw?'':'disabled'}>New draw</button>`;
+  const preview=plays.map((hits,k)=>{const n=hits.filter(s=>scope.includes(s)).length;
+   return `<span class="${n?'on':''}" title="Loop ${k+1} · ${n} hits">${k+1}</span>`}).join('');
   const hint=!steps.length?'Add a hit in the grid to set its rule.':silent.length?
-   `Silent steps ${silent.map(s=>s+1).join(', ')} · track and hit loops never coincide.`:
+   `Silent steps ${silent.map(s=>s+1).join(', ')} · check loop rules, fills and chance.`:
+   canDraw?'Chance repeats every 8 loops. New draw affects all hits.':
    `Each loop lasts ${p.n||1} bar${p.n===1?'':'s'}. Hit rules count silent loops too.`;
-  return `<div class="trfxrail skvrail">${TR.card('steps',`<b class="trfxlabel">${pick}</b>${rule}`,steps.length>0)}
-   <div class="osphrase"><b>Loops with hits</b><div>${preview}</div><span class="sub" role="status">${hint}</span></div></div>`;
+  return `<div class="trfxrail skvrail">${TR.card('steps',`<b class="trfxlabel">${pick}</b>${rule}${chance}`,steps.length>0)}
+   ${TR.card('move',phrase,hasFill||canDraw)}
+   <div class="osphrase"><b>${selected.length?'Selected hits':'Loops with hits'}</b><div>${preview}</div><span class="sub" role="status">${hint}</span></div></div>`;
  }
  function osPhraseEdit(id){
   const p=MX.slots[id];
@@ -6635,7 +6680,7 @@ window.MASHUP.main=function(){
  function hpush(id){const p=MX.slots[id];if(!has(p))return;const H=MX.hist[id]||(MX.hist[id]=[]),at=MX.hpos[id]??-1,sn=snap(id,p);
   if(sameHistoryPart(H[at],sn)&&JSON.stringify(H[at].cond||0)===JSON.stringify(sn.cond||0)&&TR.tuneSig(H[at])===TR.tuneSig(sn)&&H[at].hk===sn.hk&&!!H[at].back===!!sn.back&&(H[at].fadein||0)===(sn.fadein||0)&&(H[at].fadeout||0)===(sn.fadeout||0))return;H.length=at+1;H.push(sn);if(H.length>40)H.shift();MX.hpos[id]=H.length-1}
  async function hgo(id,d){const H=MX.hist[id]||[],at=(MX.hpos[id]??-1)+d;if(at<0||at>=H.length)return;out('replaced',id,{by:'history'});const p=MX.slots[id]||(MX.slots[id]={db:-2});
-  if(isOS(id)){delete p.loopA;delete p.shotCond}
+  if(isOS(id)){delete p.loopA;delete p.shotCond;delete p.shotFill;delete p.shotSeed}
   MX.hpos[id]=at;delete p._hkRequest;delete p.hk;delete p.eq8;delete p.fxOrder;delete p.rvb;delete p.tenv;delete p.wob;delete p._viewKey;Object.assign(p,H[at],{since:performance.now(),harm:null,hup:undefined,buf:null,_hc:null,_key:null,_next:null,wbuf:null,_wkey:null,_warpRequest:null});if(p.shotCond)p.shotCond=p.shotCond.slice();if(MX.roles[id]!==H[at].stem&&H[at].stem)MX.roles[id]=H[at].stem;out('restored',id,{by:'history'});await sync()}
  // 🎲 without the wait: once the mixer settles, each unlocked stem slot's next part is picked, rendered and decoded in
  // the background. A click then swaps it in at once, if nothing it was chosen against has changed since (the other
@@ -6989,7 +7034,7 @@ window.MASHUP.main=function(){
    const audition=os?`<button class="tbtn" data-mxaud="${id}" title="hear it once">▶</button>`:'';
    const sm=trSM(id,p);
    const mix=trVol(id,p);
-   const part=os?`<div class="mxwave mxsteps" data-mxwave="${id}" style="--n:${n*16};--b:${n}"><div class="mxsg" data-pgrid="${id}" tabindex="-1">${Array.from({length:n*16},(_,j)=>{const v=on.has(j)?(p.vel||{})[j]??1:1;return `<button class="mxst${on.has(j)?' on':''}${on.has(j)&&skSel(id).has(j)?' sel':''}${on.has(j)&&(p.gate||{})[j]===0.5?' g2':on.has(j)&&(p.gate||{})[j]===0.25?' g4':''}${j%16===0?' bar':j%4===0?' beat':''}" data-mxstep="${id}:${j}"${on.has(j)&&p.shotCond?.[j]?.ab?` data-shotrule="${p.shotCond[j].ab.join('/')}"`: ''}${v<1?` style="--v:${v}"`:''} title="${p.shotCond?.[j]?.ab?'Loop '+p.shotCond[j].ab.join(' of ')+' · ':''}bar ${Math.floor(j/16)+1}, beat ${Math.floor(j%16/4)+1}${j%4?' + '+(j%4)+'/16':''}${on.has(j)?' · plays '+({0.5:'the first half',0.25:'the first quarter'}[(p.gate||{})[j]]||'all')+' of the piece at '+Math.round(v*100)+'% · ⇧-click: half, a quarter, all · scroll: its strength':''}"></button>`}).join('')}</div>
+   const part=os?`<div class="mxwave mxsteps" data-mxwave="${id}" style="--n:${n*16};--b:${n}"><div class="mxsg" data-pgrid="${id}" tabindex="-1">${Array.from({length:n*16},(_,j)=>{const v=on.has(j)?(p.vel||{})[j]??1:1;return `<button class="mxst${on.has(j)?' on':''}${on.has(j)&&skSel(id).has(j)?' sel':''}${on.has(j)&&(p.gate||{})[j]===0.5?' g2':on.has(j)&&(p.gate||{})[j]===0.25?' g4':''}${j%16===0?' bar':j%4===0?' beat':''}" data-mxstep="${id}:${j}"${on.has(j)&&p.shotCond?.[j]?` data-shotrule="${osRuleLabel(p.shotCond[j],true)}"`: ''}${v<1?` style="--v:${v}"`:''} title="${p.shotCond?.[j]?osRuleLabel(p.shotCond[j],false)+' · ':''}bar ${Math.floor(j/16)+1}, beat ${Math.floor(j%16/4)+1}${j%4?' + '+(j%4)+'/16':''}${on.has(j)?' · plays '+({0.5:'the first half',0.25:'the first quarter'}[(p.gate||{})[j]]||'all')+' of the piece at '+Math.round(v*100)+'% · ⇧-click: half, a quarter, all · scroll: its strength':''}"></button>`}).join('')}</div>
     <canvas class="mxosw"></canvas>${osPeriod(p)>1?`<span class="ospass">Loop <b data-shotpass="${osPeriod(p)}">1</b>/${osPeriod(p)}</span>`:''}<div class="mxsax">${Array.from({length:n},(_,j)=>`<span style="--f:${fit[j]!=null?Math.max(0,Math.min(1,(fit[j]-0.5)*2)).toFixed(2):0}" title="${fit[j]!=null?`fits this bar's harmony ${Math.round(fit[j]*100)}%`:''}">${j+1}</span>`).join('')}</div><i></i>${prBands(id,p,live)}</div>`
     :`<div class="mxwave trwave" data-mxwave="${id}" tabindex="0" aria-label="${esc(label(id))} waveform" title="Cmd/Ctrl-drag to add a loop section${p.cut?.length?' · drag a section by its numbered tab to move it in the song (⌥← ⌥→ nudge the picked one)':''}"><canvas></canvas><i></i><span class="trtip" hidden></span>${TR.zoomButtons}</div>`;
    const tch=!os&&p.track!=null&&(R==='drums'||R==='tops')?TR.num(id,'tenv','transients'):'';
@@ -7379,6 +7424,11 @@ window.MASHUP.main=function(){
    return}
   if(t.id==='mxaskno'){MX.ask=null;draw();return}
   if(t.id==='mxexport'){exportAudio.clear();exportPasses=null;exportStart=1;exportReference=false;exportFixed=false;mxExportOpen();return}
+  if(ds.osdraw){
+   const p=MX.slots[ds.osdraw];
+   p.shotSeed=(p.shotSeed||1)%2147483647+1;
+   osPhraseEdit(ds.osdraw);return
+  }
   if(t.id==='mxundo'||t.id==='mxredo'){undoGo(t.id==='mxundo'?-1:1);return}
   if(t.id==='mxload'){MX.fileMenu=false;draw();if($('mxopen'))mxoClose();else mxoOpen();return}
   if(t.id==='mxrevert'){MX.fileMenu=false;draw();await refreshSaved();const m=(MX.saved||[]).find(x=>x.name===MX.opened);if(!m){toast('no saved copy of this one');return}await openSaved(m);toast(`back to “${m.name}” as saved`);return}
@@ -7465,10 +7515,24 @@ window.MASHUP.main=function(){
    osPhraseEdit(ds.mxevery);return
   }
   if(ds.oswhich){skSetSel(ds.oswhich,t.value==='all'?null:new Set([+t.value]));skPaintSel(ds.oswhich);return}
-  if(ds.osrule){
-   const id=ds.osrule,p=MX.slots[id],steps=osRuleSteps(id,p);
+  if(ds.osfill){
+   const p=MX.slots[ds.osfill];
+   if(+t.value)p.shotFill=+t.value;else delete p.shotFill;
+   osPhraseEdit(ds.osfill);return
+  }
+  if(ds.osrule||ds.oschance){
+   const id=ds.osrule||ds.oschance,p=MX.slots[id],steps=osRuleSteps(id,p);
+   if(ds.oschance&&!t.checkValidity()||!t.value){draw();return}
    const rules=Array.from({length:16*(p.n||1)},(_,s)=>p.shotCond?.[s]||null);
-   for(const s of steps)rules[s]=t.value==='all'?null:{ab:t.value.split(':').map(Number)};
+   const fill=['fill','nofill'].includes(t.value);
+   if(fill&&!p.steps.some(s=>['fill','nofill'].includes(rules[s]?.ab)))p.shotFill=4;
+   for(const s of steps){
+    const c={...rules[s]};
+    if(ds.oschance){if(+t.value===100)delete c.w;else c.w=+t.value/100}
+    else if(t.value==='all')delete c.ab;
+    else c.ab=fill?t.value:t.value.split(':').map(Number);
+    rules[s]=Object.keys(c).length?c:null;
+   }
    p.shotCond=rules;osPhraseEdit(id);return
   }
   if(ds.mxlen&&isOS(ds.mxlen)){const p=MX.slots[ds.mxlen];p.n=+t.value;p.steps=(p.steps||[]).filter(k=>k<p.n*16);if(p.shotCond){p.shotCond=p.shotCond.slice(0,p.n*16);if(!p.shotCond.some(Boolean))delete p.shotCond}p.fit=null;p._next=null;

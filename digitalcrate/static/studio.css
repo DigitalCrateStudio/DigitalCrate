@@ -570,3 +570,4 @@ input[type=range]{touch-action:none}body.vdragging,body.vdragging *{cursor:ns-re
 .osphrase>div{display:flex;gap:3px;flex-wrap:wrap}
 .osphrase>div span{border-radius:3px;text-align:center;min-width:21px;line-height:21px;background:#171b21;color:var(--mute)}
 .osphrase>div .on{background:var(--VOX,#e0a458);color:#101418;font-weight:600}
+.trdock [data-oschance]{box-sizing:border-box;width:72px;height:24px;font-size:14px}

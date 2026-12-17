@@ -309,7 +309,7 @@ def _dealt_off(state, slot, part):
     p = dict(part)
     if cur.get("sample") and cur.get("steps"):
         p.update(steps=list(cur["steps"]), every=cur.get("every") or 1)
-        p.update({k: cur[k] for k in ("loopA", "shotCond") if k in cur})
+        p.update({k: cur[k] for k in ("loopA", "shotCond", "shotFill", "shotSeed") if k in cur})
     off, _ = deal_off(state, slot, p)
     if off:
         part["off"] = off

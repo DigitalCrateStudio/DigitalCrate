@@ -50,15 +50,41 @@ def _shot_track(p):
     return (a if type(a) is int and 1 <= a <= every else 1), every
 
 
-def _shot_ab(p, step):
+def _shot_rule(p, step):
     rules = p.get("shotCond")
     rule = rules[step] if isinstance(rules, list) and 0 <= step < len(rules) else None
-    ab = rule.get("ab") if isinstance(rule, dict) else None
-    if isinstance(ab, (list, tuple)) and len(ab) == 2:
+    if not isinstance(rule, dict):
+        return {}
+    out = {}
+    ab = rule.get("ab")
+    if ab in ("fill", "nofill"):
+        out["ab"] = ab
+    elif isinstance(ab, (list, tuple)) and len(ab) == 2:
         a, b = ab
         if type(a) is int and type(b) is int and b in (2, 3, 4, 8) and 1 <= a <= b:
-            return a, b
-    return 1, 1
+            out["ab"] = [a, b]
+    w = rule.get("w")
+    if type(w) in (int, float) and 0 <= w < 1:
+        out["w"] = w or 0
+    return out
+
+
+def _shot_fill(p):
+    fill = p.get("shotFill")
+    return fill if type(fill) is int and fill in (2, 4, 8) else 0
+
+
+def _shot_seed(p):
+    seed = p.get("shotSeed")
+    return seed if type(seed) is int and 1 <= seed <= 2147483647 else 1
+
+
+def _shot_draw(seed, step, pass_index):
+    """Unsigned 32-bit draws shared with Studio. The chance sequence repeats every eight passes."""
+    x = (seed ^ ((pass_index % 8 + 1) * 0x9E3779B9) ^ ((step + 1) * 0x85EBCA6B)) & 0xFFFFFFFF
+    x = ((x ^ (x >> 16)) * 0x85EBCA6B) & 0xFFFFFFFF
+    x = ((x ^ (x >> 13)) * 0xC2B2AE35) & 0xFFFFFFFF
+    return (x ^ (x >> 16)) / 4294967296
 
 
 def shot_plays(p, step, pass_index):
@@ -66,8 +92,16 @@ def shot_plays(p, step, pass_index):
     a, b = _shot_track(p)
     if pass_index % b != a - 1:
         return False
-    a, b = _shot_ab(p, step)
-    return pass_index % b == a - 1
+    rule = _shot_rule(p, step)
+    ab = rule.get("ab")
+    if isinstance(ab, list):
+        if pass_index % ab[1] != ab[0] - 1:
+            return False
+    elif ab:
+        fill = _shot_fill(p)
+        if (fill > 0 and (pass_index + 1) % fill == 0) != (ab == "fill"):
+            return False
+    return "w" not in rule or _shot_draw(_shot_seed(p), step, pass_index) < rule["w"]
 
 
 def shot_phrase(p):
@@ -77,15 +111,30 @@ def shot_phrase(p):
     extra = {"loopA": a} if a > 1 else {}
     if p.get("shotCond"):
         steps = 16 * max(1, int(p.get("n") or 1))
+        rules = [None] * steps
+        fill, seed = _shot_fill(p), _shot_seed(p)
+        has_fill = has_chance = False
         for step in map(int, p.get("steps") or ()):
             if not 0 <= step < steps:
                 continue
-            a, b = _shot_ab(p, step)
-            if b > 1:
-                if "shotCond" not in extra:
-                    extra["shotCond"] = [None] * steps
-                extra["shotCond"][step] = {"ab": [a, b]}
-                period = lcm(period, b)
+            rule = _shot_rule(p, step)
+            rules[step] = rule or None
+            ab = rule.get("ab")
+            if isinstance(ab, list):
+                period = lcm(period, ab[1])
+            elif ab:
+                has_fill = True
+            if rule.get("w"):
+                has_chance = True
+        if any(rules):
+            extra["shotCond"] = rules
+        if has_fill and fill:
+            period = lcm(period, fill)
+            extra["shotFill"] = fill
+        if has_chance:
+            period = lcm(period, 8)
+            if seed != 1:
+                extra["shotSeed"] = seed
     return period, extra
 
 
@@ -157,7 +206,7 @@ RACK_KEYS = ("n", "every", "swing", "human", "seed", "pads")
 RACK_VARS = ("fill", "vary", "drift", "pseed")   # (the Variations: in a render's key only when set, so a rack without them hashes as before)
 RACK_PAD_MORE = ("label", "flam", "tune", "start", "end", "decay", "choke", "takes", "pins", "order", "seed", "cond")   # (a pad's settings past the first ones: BL.rackMore)
 SHOT_KEYS = ("sample", "steps", "every", "n", "trim", "warp", "fin", "fout", "off", "ct", "back", "hold", "gate", "pr")
-SHOT_VARS = ("vel", "loopA", "shotCond")   # Optional strengths and phrase rules retain legacy keys when unset.
+SHOT_VARS = ("vel", "loopA", "shotCond", "shotFill", "shotSeed")   # Optional strengths and phrase rules retain legacy keys when unset.
 SKIP_KEYS = ("from", "loops", "seq", "res", "n")
 SKIP_LAYER_KEYS = ("track", "bar0", "n", "k", "semis", "order")   # (a slicer layer's, as the render keeps it; "bounce" only when set)
 

@@ -46,3 +46,44 @@ def test_recommendations_weight_hits_by_pass_frequency():
     from digitalcrate.mix.samples import _fit_where_played
     p = dict(sample="trial", n=2, steps=[0, 16], shotCond=[dict(ab=[1, 3])] + [None] * 31)
     assert _fit_where_played(np.eye(2), p, 2, 2, [1, 1]) == pytest.approx([.25, .75])
+
+
+def test_fill_and_nofill_score_complementary_chords(mashup, monkeypatch):
+    stems, con = mashup
+    _chords(monkeypatch, stems, stems.library(), 1, ["C", "F", "C", "F"])
+    p = dict(stem="vox", sample="trial", n=1, steps=[0, 1], shotFill=2,
+             shotCond=[dict(ab="fill"), dict(w=0)] + [None] * 14)
+    state = dict(STATE, key="C", slots=dict(STATE["slots"], voice=p))
+    weights, _ = stems.cycle_target(state, 1, skip="voice", con=con)
+    assert weights[0, 5] == stems.CHORD and weights[0, 4] == stems.SCALE
+    p["shotCond"][0] = dict(ab="nofill")
+    weights, _ = stems.cycle_target(state, 1, skip="voice", con=con)
+    assert weights[0, 4] == stems.CHORD and weights[0, 5] != stems.CHORD
+
+
+def test_recommendations_and_dealt_pitch_share_seeded_hits(monkeypatch):
+    from digitalcrate.mix import samples
+    from digitalcrate.mix.kinds import shot_events
+    p = dict(sample="trial", n=2, steps=[0, 16], shotFill=4, shotSeed=57,
+             shotCond=[dict(w=.5)] + [None] * 15 + [dict(ab="nofill")] + [None] * 15)
+    hits = [local // 16 for _, local, _, _ in shot_events(p)]
+    weights = np.bincount(hits, minlength=2) / len(hits)
+    assert samples._fit_where_played(np.eye(2), p, 2, 2, [1, 1]) == pytest.approx(weights)
+    captured = {}
+
+    def deal_off(state, slot, part):
+        captured.update(part)
+        return 0, None
+
+    monkeypatch.setattr(samples, "deal_off", deal_off)
+    samples._dealt_off(dict(slots=dict(voice=p)), "voice", dict(sample="new", n=2))
+    assert captured["shotSeed"] == 57 and captured["shotFill"] == 4
+    assert list(shot_events(captured)) == list(shot_events(p))
+
+
+def test_shot_phrase_does_not_leak_into_new_track_defaults(mashup):
+    from digitalcrate import layers
+    _, con = mashup
+    data = dict(steps=[0], every=2, loopA=2, shotFill=4, shotSeed=57, shotCond=[dict(w=.5)], db=-3)
+    layers.save_kind_default("oneshot", data, con)
+    assert layers.kind_defaults(con)["oneshot"] == {"db": -3}

@@ -19,6 +19,14 @@ Use a steady backing beat and a short, distinctive one-shot. Keep the pattern at
 
 One-shots, vocal one-shots and pads count complete pattern passes from the same starting point. The track rule runs first. Each hit uses that same pass number, including silent passes. For example, track 2 of 2 and hit 1 of 2 never coincide. Variations flags the silent hit. A held pad rings past a skipped retrigger and stops at the start of a fully silent pass.
 
+### Try an alternate ending
+
+On a one-bar pattern, keep step 1 steady. Set step 13 to **Outside fills** and step 15 to **Only in fills**. The first fill rule sets the interval to four loops. Listen for the ending to move half a beat later in bars 4 and 8. Change **Fill** to every 2 or 8 loops to move the turnaround. With Fill off, only the outside-fills hit of this pair plays.
+
+For a less regular rhythm, select step 13 and set **Chance** to 50%. The highlighted numbers show where the selected hit actually plays. The track rule runs first, then the hit's loop or fill rule, then chance. Each hit gets its own repeatable draw over eight absolute passes. A three-pass rule combined with chance can take 24 passes to repeat. A percentage describes the chance on each eligible pass, so a particular draw can miss them all.
+
+**New draw** changes chance outcomes across the track and leaves the grid intact. Undo restores the previous draw. The saved mix, bounce and Live audio use the same choices. For a listening check, compare the pattern before and after reload, then compare the export over the same eight bars.
+
 ## Audit
 
 | Area | What already works | Where to improve |
