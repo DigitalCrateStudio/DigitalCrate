@@ -753,7 +753,7 @@ def chop_passes(p, cyc):
     return _chop_cycle(p, cyc, len(chops))[0]
 
 
-def chop_plan(p, bpm, groove=None, key=None, passes=None):
+def chop_plan(p, bpm, groove=None, key=None, passes=None, pass_offset=0):
     """A chopper's passes as hits: the material, and for each of P passes the hits chop_pass and chop_runs give, each
     with what it sings (chop_note). -> dict(meta, mat, chops, cyc, N (samples a cycle), P, mode, hits [{k, s0, L, j, fx,
     A, B, sung, note}]); None when it has no material."""
@@ -807,9 +807,10 @@ def chop_plan(p, bpm, groove=None, key=None, passes=None):
     nst = _clean_nst(p.get("nst"), cyc)   # (where its notes begin: the roll's notes, not its runs)
     hits = []
     for k in range(P):
+        source_pass = pass_offset + k
         r = chop_pass({"seq": seq, "cond": cond, "count": len(chops), "fill": t["fill"], "vary": t["vary"],
-                       "drift": t["drift"], "seed": t["seed"], "nst": nst}, k)
-        mel = pitch_resolve_at(pitch, t["seed"], cyc, k, 0) if pitch else None
+                       "drift": t["drift"], "seed": t["seed"], "nst": nst}, source_pass)
+        mel = pitch_resolve_at(pitch, t["seed"], cyc, source_pass, 0) if pitch else None
         fx = [skip_fx_without(f, "stutter") for f in r["fx"]]   # (a chopper has no stutter: one saved before plays plain)
         for s0, L, j, f in chop_runs(r["seq"], fx):
             a, b = chops[j]
@@ -821,7 +822,7 @@ def chop_plan(p, bpm, groove=None, key=None, passes=None):
             if tune and K and sung[j] is not None and m_ is None:   # (its note, spread or as sung, plus the offsets, in the key)
                 tg = float(chop_snap((ctgt[j] if ctgt[j] is not None else sung[j]) + off, K))
                 note = {"tgt": tg, "shift": round(tg - sung[j], 2)}
-            bend = [chop_bend(note["tgt"], W(k * cyc + s0 + m), K, tune) for m in range(L)]
+            bend = [chop_bend(note["tgt"], W(source_pass * cyc + s0 + m), K, tune) for m in range(L)]
             if note["tgt"] is not None and amt < 1:   # (Strength under 100 %: that share of the way, tape-style)
                 note = {"tgt": None, "shift": round(note["shift"] * amt, 2)}
             b0 = bend[0]
@@ -851,12 +852,12 @@ def chop_plan(p, bpm, groove=None, key=None, passes=None):
                 glide=spd / 1000)
 
 
-def vchop_loop(p, bpm, out, groove=None, key=None, passes=None):
+def vchop_loop(p, bpm, out, groove=None, key=None, passes=None, pass_offset=0):
     """A chopper's cycle as P passes in one loop (stereo float32 WAV at the library's rate): each pass's hits
     (chop_plan) placed on their steps, each its chop as it sings (chop_audio), for its run's steps at most (chop_hit, mix/hits.py).
     No material: one silent cycle. -> beats"""
     import soundfile as sf
-    pl = chop_plan(p, bpm, groove, key, passes=passes)
+    pl = chop_plan(p, bpm, groove, key, passes=passes, pass_offset=pass_offset)
     if pl is None:
         n = max(1, int(p.get("n") or 1))
         frames = round(n * 4 * 60.0 / float(bpm) * C.SR)

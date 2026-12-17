@@ -2676,6 +2676,7 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
     BL.isSkip(a) || BL.isSkip(b) ? BL.audible(a) && BL.audible(b) && BL.isSkip(a) && BL.isSkip(b) && BL.skipSig(a) === BL.skipSig(b) && BL.tenvOf(a) === BL.tenvOf(b) :
     BL.isRack(a) || BL.isRack(b) ? BL.audible(a) && BL.audible(b) && BL.isRack(a) && BL.isRack(b) && BL.rackSig(a) === BL.rackSig(b) :
     BL.audible(a) && BL.audible(b) && a.stem === b.stem && a.track === b.track &&
+    (a.bounce || null) === (b.bounce || null) &&
     a.bar0 === b.bar0 && a.n === b.n && (a.k || 1) === (b.k || 1) && !!a.legacyLoop === !!b.legacyLoop &&
     (a.cond || 0) === (b.cond || 0) && TRACKS.tuneSig(a) === TRACKS.tuneSig(b) && TRACKS.semis(a.off || 0, a) === TRACKS.semis(b.off || 0, b) &&
     JSON.stringify(a.cut || null) === JSON.stringify(b.cut || null) && (a.xf || 0) === (b.xf || 0) &&
@@ -5915,6 +5916,17 @@ window.MASHUP.main=function(){
   MX.slots=slots||{};
   adopt({order,roles,slots});
   BLEND.adopt(MX,{snaps,trans,duck,autoHold:sv.autoHold});
+  // Older sparse step maps need dense arrays before the pattern editor resizes or patches them.
+  const expandSteps=(part,length)=>{
+   if(part?.cond&&typeof part.cond==='object'&&!Array.isArray(part.cond))
+    part.cond=Array.from({length},(_,s)=>part.cond[s]||null);
+  };
+  for(const mix of [MX,...MX.snaps,MX.loose]){
+   for(const p of Object.values(mix?.slots||{})){
+    if(isSk(p))expandSteps(p,(p.n||1)*(p.res||16));
+    if(isRk(p))for(const pad of p.pads)expandSteps(pad,16*(p.n||1));
+   }
+  }
   BREATH.adopt(MX,sv.breath);
   MX.num=sv.num&&typeof sv.num==='object'?{...sv.num}:{};MX.numNext=sv.numNext|0;renum();  // (an older mix: numbered in the order its tracks appear)
   const v=sv.v||1;
@@ -6982,9 +6994,9 @@ window.MASHUP.main=function(){
   if(step){e.preventDefault();addPick(all[Math.max(0,Math.min(all.length-1,i+step))])}});
  const exAreas=()=>MX.order.some(id=>MX.slots[id]&&(MX.slots[id].pr||[]).length)||(MX.snaps||[]).some(sn=>sn&&Object.values(sn.slots||{}).some(q=>q&&(q.pr||[]).length));
  const exportAudio=new Set();
- let exportPasses=null;
+ let exportPasses=null,exportStart=1,exportReference=false,exportFixed=false;
  function mxExportOpen(){
-  const name=(MX.name||'').trim(),areas=exAreas(),noBars=['session','strip'].includes(exLay()),o=(v,l,cur)=>`<option value="${v}" ${cur===v?'selected':''}>${l}</option>`;
+  const name=(MX.name||'').trim(),areas=exAreas(),noBars=!exportReference&&['session','strip'].includes(exLay()),o=(v,l,cur)=>`<option value="${v}" ${cur===v?'selected':''}>${l}</option>`;
   modal(`<div id="mxexmodal" class="mxexm"><h2 style="margin:0">Ableton Live set${name?` of “${esc(name)}”`:''}</h2>
    <div class="mxexgrid">
     <label for="mxexlay">layout</label><span><select id="mxexlay" title="where the clips go in the Live set: scenes puts each snapshot in a row of Session View (launch the row to recall it); arrangement lays the snapshots end to end; as the strip plays lays out the play strip on auto, its holds and blends, as one Arrangement, with each snapshot a scene too">${[['session','scenes'],['arrangement','arrangement'],['both','both'],...((MX.snaps||[]).length>1?[['strip','as the strip plays']]:[])].map(([v,l])=>o(v,l,exLay())).join('')}</select>${hq('layout')}</span>
@@ -6995,21 +7007,30 @@ window.MASHUP.main=function(){
     <label for="mxexbars" ${noBars?'hidden':''}>bars each</label><span ${noBars?'hidden':''}><select id="mxexbars" ${noBars?'hidden':''} title="how long each section is in the Live set's arrangement">${[4,8,16].map(b=>o(b,b+' bars each',MX.exBars||8)).join('')}</select></span>
    </div>
    <div id="mxexaudio" style="max-height:16vh;overflow:auto"></div>
+   <div id="mxexmidimode" hidden><label><input type="checkbox" id="mxexfixed" ${exportFixed?'checked':''}> Write chosen passes as editable MIDI</label></div>
    <div id="mxexpatterns" hidden>
-    <label>Rendered pattern length <select id="mxexpasses">
+    <label>Start at pass <select id="mxexstart">
+     ${Array.from({length:32},(_,i)=>o(i+1,i+1,exportStart)).join('')}
+    </select></label>
+    <label>Pattern length <select id="mxexpasses">
      <option value="">Auto · full cycle</option>
      ${Array.from({length:8},(_,i)=>o(i+1,(i+1)+(i?' passes':' pass'),exportPasses)).join('')}
     </select></label>
-    <div class="sub">Starts at pass 1 for all audio patterns. MIDI and section lengths stay unchanged.</div>
+    <div class="sub">Applies to rendered patterns, chosen MIDI passes and reference WAVs. Section lengths stay unchanged.</div>
    </div>
+   <label><input type="checkbox" id="mxexreference" ${exportReference?'checked':''}> Save a stereo reference WAV per snapshot</label>
+   ${exportReference?`<div class="sub">In the Parts folder · ${MX.exBars||8} bars each · separate snapshots without strip transitions, Spatial FX, Warble or Live clip envelopes. ${MX.fx===false||exFx()==='dry'?'Dry mix.':'Uses enabled Glue and Master. Only drums can duck the bass.'}</div>`:''}
    <div id="mxexpreview" role="status" style="max-height:24vh;overflow:auto;overflow-wrap:anywhere;font-size:13px;line-height:1.5"></div>
    <div class="edrow"><button data-close>cancel</button><button id="mxexgo" class="pill" title="a Live set of this mashup: a track per slot, each part a looping clip at the tempo; each snapshot a scene in Session View, or laid end to end in the arrangement; muted tracks come muted · asks where to save it, starting at Mashups/&lt;its name&gt; in your Ableton samples folder">⇩ save the Live set…</button></div></div>`);mxExportPreview()}
  $('modalBody').addEventListener('change',e=>{const t=e.target;if(!t.closest?.('#mxexmodal'))return;
-  if(t.id==='mxexpasses')exportPasses=Number(t.value)||null;
+  if(t.id==='mxexreference'){exportReference=t.checked;return mxExportOpen()}
+  if(t.id==='mxexfixed')exportFixed=t.checked;
+  else if(t.id==='mxexstart')exportStart=Number(t.value);
+  else if(t.id==='mxexpasses')exportPasses=Number(t.value)||null;
   else if(t.hasAttribute('data-print-track')){
    const id=t.dataset.printTrack;
    if(t.checked)exportAudio.add(id);else exportAudio.delete(id);
-  }else if(t.id==='mxexbars')MX.exBars=+t.value;else if(t.id==='mxexpr')MX.exPr=t.value;else if(t.id==='mxexrk')MX.exRk=t.value;else if(t.id==='mxexsk')MX.exSk=t.value;
+  }else if(t.id==='mxexbars'){MX.exBars=+t.value;if(exportReference)return mxExportOpen()}else if(t.id==='mxexpr')MX.exPr=t.value;else if(t.id==='mxexrk')MX.exRk=t.value;else if(t.id==='mxexsk')MX.exSk=t.value;
   else if(t.id==='mxexlay'){MX.exLay=t.value;return mxExportOpen()}else if(t.id==='mxexfx'){MX.exFx=t.value;return mxExportOpen()}
   mxExportPreview()});
  $('modalBody').addEventListener('click',e=>{const b=e.target.closest?.('#mxexgo');if(b&&!b.disabled)mxExport(b)});
@@ -7024,7 +7045,7 @@ window.MASHUP.main=function(){
   }):[{label:MX.name||'Mashup',order:now.order,roles:now.roles,
    slots:Object.fromEntries(Object.entries(now.slots||{}).map(([id,p])=>[id,p&&MX.slots[id]?.solo?{...p,solo:true}:p])),duck:MX.duck||{}}];
   const name=(MX.name||'').trim()||`Mashup ${new Date().toISOString().slice(0,10)}`;
-  return {name,bpm:MX.bpm,key:MX.key||(MX.info&&MX.info.key)||null,groove:MX.groove||'',grooveHits:MX.grooveHits||undefined,sections:secs,audioTracks:[...exportAudio],audioPasses:exportPasses||undefined,bars:MX.exBars||8,layout:exLay(),...(exLay()==='strip'?{hold:MX.autoHold||8,trans:MX.trans||[]}:{}),areas:MX.exPr||'baked',effects:MX.fx!==false?exFx():'dry',reverb:MX.reverb||null,glue:MX.glue.on!==false,master:MX.mast.on!==false,racks:['audio','groove'].includes(MX.exRk)?MX.exRk:'midi',slicers:MX.exSk==='chops'?'chops':'audio',breath:BREATH.exportCfg(MX),nums:MX.num,names:Object.fromEntries(Object.entries(MX.names||{}).filter(([id])=>MX.order.includes(id)||(MX.snaps||[]).some(sn=>(sn.order||[]).includes(id))))};}
+  return {name,bpm:MX.bpm,key:MX.key||(MX.info&&MX.info.key)||null,groove:MX.groove||'',grooveHits:MX.grooveHits||undefined,sections:secs,audioTracks:[...exportAudio],audioPasses:exportPasses||undefined,audioStart:exportStart,reference:exportReference,fixedMidi:exportFixed,bars:MX.exBars||8,layout:exLay(),...(exLay()==='strip'?{hold:MX.autoHold||8,trans:MX.trans||[]}:{}),areas:MX.exPr||'baked',effects:MX.fx!==false?exFx():'dry',reverb:MX.reverb||null,glue:MX.glue.on!==false,master:MX.mast.on!==false,racks:['audio','groove'].includes(MX.exRk)?MX.exRk:'midi',slicers:MX.exSk==='chops'?'chops':'audio',breath:BREATH.exportCfg(MX),nums:MX.num,names:Object.fromEntries(Object.entries(MX.names||{}).filter(([id])=>MX.order.includes(id)||(MX.snaps||[]).some(sn=>(sn.order||[]).includes(id))))};}
  let previewVersion=0;
  async function mxExportPreview(){
   const box=$('mxexpreview'),save=$('mxexgo'),version=++previewVersion;
@@ -7034,6 +7055,7 @@ window.MASHUP.main=function(){
    const r=await api('api/stems/exportpreview',mxExportRequest());
    if(version!==previewVersion||!box.isConnected)return;
    $('mxexpatterns').hidden=!r.patterns?.length;
+   $('mxexmidimode').hidden=!r.audioChoices?.some(t=>!t.audio);
    const choices=r.audioChoices||[],panel=$('mxexaudio');
    const focus=document.activeElement?.dataset?.printTrack,scroll=panel.scrollTop;
    panel.innerHTML=choices.length?`<b>Render patterns as audio</b> · applies to all snapshots
@@ -7057,7 +7079,7 @@ window.MASHUP.main=function(){
   try{const r=await api('api/stems/export',{...request,to:exTo||undefined});
    if($('mxexmodal'))$('modal').hidden=true;
    {const done=new Set();secs.forEach(sc=>Object.entries(sc.slots||{}).forEach(([id,p])=>{const k=has(p)&&dwKey(id,p);if(k&&!done.has(k)){done.add(k);out('exported',id,null,p)}}))}
-   toast(`Live set → ${exTo?exTo:`${r.dest}/${r.als}`} · ${r.tracks} tracks, ${r.layout==='strip'&&r.strip?`the strip's run in the arrangement: ${r.sections} snapshots held ${r.strip.hold} bars each, ${r.strip.transitions} transition${r.strip.transitions===1?'':'s'}, ${r.strip.bars} bars in all${r.strip.note?` (${r.strip.note})`:''}, and ${r.scenes} scene${r.scenes>1?'s':''} in Session View`:r.layout==='arrangement'?`${r.sections} section${r.sections>1?'s':''} of ${r.bars} bars`:`${r.scenes} scene${r.scenes>1?'s':''} in Session View${r.layout==='both'?' and the arrangement':''}`}, ${exFxSaid(r.effects)}${r.areas?` · ${r.areas} pitch area${r.areas>1?'s':''} ${r.areas_as==='live'?'as clip envelopes':'rendered in'}`:''}${r.tune_baked?` · ${r.tune_baked} tuned clip${r.tune_baked>1?'s':''}: their pitch areas are rendered in (Tune needs them in the audio)`:''}${exRkSaid(r.racks)}`);if(exTo){const folder=exTo.replace(/\/[^/]*$/,''),tt=document.getElementById('toast');  // (saved somewhere else: offer to make that the usual place)
+   toast(`Live set → ${exTo?exTo:`${r.dest}/${r.als}`} · ${r.tracks} tracks, ${r.layout==='strip'&&r.strip?`the strip's run in the arrangement: ${r.sections} snapshots held ${r.strip.hold} bars each, ${r.strip.transitions} transition${r.strip.transitions===1?'':'s'}, ${r.strip.bars} bars in all${r.strip.note?` (${r.strip.note})`:''}, and ${r.scenes} scene${r.scenes>1?'s':''} in Session View`:r.layout==='arrangement'?`${r.sections} section${r.sections>1?'s':''} of ${r.bars} bars`:`${r.scenes} scene${r.scenes>1?'s':''} in Session View${r.layout==='both'?' and the arrangement':''}`}, ${exFxSaid(r.effects)}${r.areas?` · ${r.areas} pitch area${r.areas>1?'s':''} ${r.areas_as==='live'?'as clip envelopes':'rendered in'}`:''}${r.tune_baked?` · ${r.tune_baked} tuned clip${r.tune_baked>1?'s':''}: their pitch areas are rendered in (Tune needs them in the audio)`:''}${exRkSaid(r.racks)}${r.reference?(r.reference.error?' · reference WAV failed · '+r.reference.error:' · '+r.reference.files.length+' reference WAV(s) in Parts'):''}`);if(exTo){const folder=exTo.replace(/\/[^/]*$/,''),tt=document.getElementById('toast');  // (saved somewhere else: offer to make that the usual place)
     tt.insertAdjacentHTML('beforeend',' <button id="mxexroot" title="from now on mashups are saved in this folder, each in a folder of its own">always save mashups in this folder</button>');clearTimeout(toast.t);toast.t=setTimeout(()=>{tt.hidden=true},15000);
     document.getElementById('mxexroot').onclick=async()=>{try{const x=await api('api/stems/exportroot',{folder});toast('mashups are saved in '+x.root+' from now on')}catch(err){toast('couldn’t set the folder: '+err.message)}}}}catch(err){toast('export failed: '+err.message);mxExReopen();return}draw()}
  let pressedButton=null;
@@ -7262,7 +7284,7 @@ window.MASHUP.main=function(){
    finally{MX._saving=false;draw()}
    return}
   if(t.id==='mxaskno'){MX.ask=null;draw();return}
-  if(t.id==='mxexport'){exportAudio.clear();exportPasses=null;mxExportOpen();return}
+  if(t.id==='mxexport'){exportAudio.clear();exportPasses=null;exportStart=1;exportReference=false;exportFixed=false;mxExportOpen();return}
   if(t.id==='mxundo'||t.id==='mxredo'){undoGo(t.id==='mxundo'?-1:1);return}
   if(t.id==='mxload'){MX.fileMenu=false;draw();if($('mxopen'))mxoClose();else mxoOpen();return}
   if(t.id==='mxrevert'){MX.fileMenu=false;draw();await refreshSaved();const m=(MX.saved||[]).find(x=>x.name===MX.opened);if(!m){toast('no saved copy of this one');return}await openSaved(m);toast(`back to “${m.name}” as saved`);return}

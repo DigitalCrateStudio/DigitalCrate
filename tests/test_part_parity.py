@@ -397,3 +397,38 @@ def test_bad_audio_pass_count_does_not_create_files(tmp_path, count):
     with pytest.raises(ValueError, match="passes"):
         live_export.export("bad", 100, "C", [], to=path, audio_passes=count, reveal=False)
     assert not path.parent.exists()
+
+
+def test_chopper_pass_range_rebases_wav_and_midi(signal):
+    p = dict(CHOP, cond={"8": {"ab": [2, 3]}})
+    sec = dict(order=["v"], slots=dict(v=p), label="A")
+    path = signal.parent / "Range.als"
+    opts = dict(to=path, audio_start=5, audio_passes=4, bars=2, effects="dry", reveal=False, layout="both")
+    expected = signal.parent / "full.wav"
+    vchop.vchop_loop(p, 100, expected, key="C", passes=8)
+    full = sf.read(expected)[0]
+    assert not np.array_equal(full[:len(full)//2], full[len(full)//2:])
+    for midi in (False, True):
+        r = live_export.export("Range", 100, "C", [sec], fixed_midi=midi,
+                               slicers="chops" if midi else "audio", **opts)
+        assert r["fidelity"]["audioStart"] == 5
+        with gzip.open(path) as f:
+            tracks = ET.parse(f).find("LiveSet/Tracks")
+        if midi:
+            track = tracks.find("MidiTrack")
+            for clip in clips(track, "MidiClip", 16):
+                lane = next(k for k in clip.iter("KeyTrack") if k.find("MidiKey").get("Value") == "60")
+                times = [float(note.get("Time")) for note in lane.iter("MidiNoteEvent")]
+                # The selected first chop wins at step 8 on passes 5 and 8.
+                assert sorted(t for t in times if t % 4 == 2) == [2, 14]
+        else:
+            for clip in clips(tracks.find("AudioTrack"), "AudioClip", 16):
+                ref = path.parent / clip.find("SampleRef/FileRef/RelativePath").get("Value")
+                np.testing.assert_array_equal(sf.read(ref)[0], full[len(full)//2:])
+
+
+@pytest.mark.parametrize("start", [0, -1, 33, 1.5, True, "5"])
+def test_invalid_start_does_not_write(tmp_path, start):
+    with pytest.raises(ValueError, match="starting pass"):
+        live_export.export("Bad", 100, "C", [], audio_start=start, to=tmp_path / "Bad.als")
+    assert not list(tmp_path.iterdir())

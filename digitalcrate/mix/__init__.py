@@ -24,8 +24,9 @@ Each module imports only from the ones above it in MODULES:
     breath        the breath conductor, Submerge's hall, the stretched shadow (Spatial FX on the page; docs/plans/spatial-fx.md)
     strip         the play strip's run as its auto plays it, for the export's "strip" layout
     slicer_live   a Step Slicer as playable chops for Live: a Drum Rack of its chops and a MIDI clip with chances
+    reference     stereo reference WAVs for exported snapshots
     live_export   export() to Ableton Live and where it writes
     saved         saved mixes
 """
 MODULES = ("core", "kinds", "common", "hits", "ssmap", "groove", "prep", "render", "slicetune", "align", "keys", "cycles", "deals", "dice",
-           "pitch", "samples", "fits", "loops", "vclean", "vchop", "breath", "strip", "slicer_live", "live_export", "saved")
+           "pitch", "samples", "fits", "loops", "vclean", "vchop", "breath", "strip", "slicer_live", "reference", "live_export", "saved")

@@ -247,12 +247,50 @@ def _slug(s):
     return hashlib.sha1(str(s).encode()).hexdigest()[:8]
 
 
-def build(p, bpm, parts, reg, dest, groove=None, key=None, label=""):
+def _fixed_plan(p, empty, passes, pass_offset):
+    """Use the audio renderer’s seeded decisions and local note times for this pass range."""
+    from . import loops as L
+    n, res, layers, seq, _ = L._skip_shape(p)
+    steps, sb = n * res, 4.0 / res
+    var = L._skip_vars(p, steps)
+    track = slicetune.skip_track(var)
+    count = passes or slicetune.skip_passes(var.get("cond"), track, steps)
+    line = [j if isinstance(j, int) and not isinstance(j, bool) else -1
+            for j in (seq[:steps] + [-1] * steps)[:steps]]
+    state = dict(track, seq=line, cond=var.get("cond"),
+                 layers=[dict(order=q.get("order"), em=empty.get(i, [True] * steps))
+                         for i, q in enumerate(layers)])
+    hits = []
+    for k in range(count):
+        r = slicetune.skip_repeats(slicetune.skip_vary(state, k + pass_offset), state)
+        notes = []
+        for step, i in enumerate(r["seq"]):
+            if i not in empty:
+                continue
+            order = r["orders"][i] or layers[i].get("order")
+            chop = order[step] if order else step
+            if chop < 0:
+                continue
+            fx = r["fx"][step]
+            stutter = slicetune.skip_fx_of(fx, "stutter")
+            repeat = stutter["n"] if stutter else 1
+            kind = "rev" if slicetune.skip_fx_of(fx, "reverse") else "stut" if stutter else ""
+            for j in range(repeat):
+                notes.append(dict(t=(k * steps + step + j / repeat) * sb, len=sb / repeat * (.9 if stutter else .98),
+                                  layer=i, chop=chop, step=step, kind=kind, prob=1., decay=.8 ** j))
+        for h in _felt(p, notes, r["seq"], steps, sb):
+            h["vel"] = max(1, round(h.get("vel", NOTE_VEL) * h.pop("decay")))
+            hits.append(h)
+    return dict(steps=steps, res=res, P=count, beats=count * n * 4., hits=hits)
+
+
+def build(p, bpm, parts, reg, dest, groove=None, key=None, label="", *, passes=None, pass_offset=0, fixed=False):
     """A slicer slot's pads and notes. reg: the track's {pads, keys, files} shared by every section it plays in (a chop
     of the same loop is one pad). The layers' loops are written under parts. -> (notes [(beat, pad note, beats, velocity,
     probability)], beats), notes only for pads that could be made (a layer that cannot be rendered plays nothing)."""
     if slicer_kind(p) == CHOPPER:   # (a Vocal Chopper: its own pads, its chops)
-        return build_chopper(p, bpm, parts, reg, dest, groove=groove, key=key)
+        return build_chopper(p, bpm, parts, reg, dest, groove=groove, key=key,
+                             passes=passes if fixed else None, pass_offset=pass_offset if fixed else 0, fixed=fixed)
     import soundfile as sf
     from ..ableton import BASE_NOTE
     from ..export import _safe
@@ -264,7 +302,14 @@ def build(p, bpm, parts, reg, dest, groove=None, key=None, label=""):
     for i, q in enumerate(loops_):
         if not _sounds(q):
             continue
-        y, tuned = _layer_audio(p, i, bpm, groove, key)
+        gain = None
+        if fixed:
+            y, gain = L.skip_layer(q, frm, n_, bpm, key or p.get("key"), groove, L.clean_tenv(p.get("tenv")))
+            if y is None:
+                raise ValueError(f"Cannot render Step Slicer layer {i + 1} for fixed MIDI. Check the source media.")
+            tuned = False
+        else:
+            y, tuned = _layer_audio(p, i, bpm, groove, key)
         if y is None:
             continue
         h = hashlib.sha1(y[:, ::97].tobytes()).hexdigest()[:8]
@@ -272,7 +317,7 @@ def build(p, bpm, parts, reg, dest, groove=None, key=None, label=""):
         if not f.exists():
             sf.write(str(f), y.T, C.SR, subtype="FLOAT")
         audio[i] = (f, y.shape[1], tuned)
-        empty[i] = empty_map(y, steps, frm)
+        empty[i] = empty_map(y / gain if gain else y, steps, frm)
 
     def ok(q, s):   # (a layer sounds at a step: its chop there is not empty; one with no audio does not)
         if q not in audio:
@@ -281,7 +326,7 @@ def build(p, bpm, parts, reg, dest, groove=None, key=None, label=""):
         c = s if audio[q][2] else (o[s] if o else s)
         return c >= 0 and not empty[q][c]
 
-    pl = plan(p, ok)
+    pl = _fixed_plan(p, empty, passes, pass_offset) if fixed else plan(p, ok)
     notes = []
     for h in pl["hits"]:
         i, kind = h["layer"], h["kind"]
@@ -293,6 +338,8 @@ def build(p, bpm, parts, reg, dest, groove=None, key=None, label=""):
         if k not in reg["keys"]:
             note = BASE_NOTE + len(reg["pads"])
             if note > 127:
+                if fixed:
+                    raise ValueError("Fixed MIDI needs more pads than this track allows. Render this pattern as audio.")
                 reg["keys"][k] = None
             else:
                 a, b = int(round(cc * N / steps)), int(round((cc + 1) * N / steps)) - 1
@@ -305,7 +352,7 @@ def build(p, bpm, parts, reg, dest, groove=None, key=None, label=""):
     return notes, pl["beats"]
 
 
-def build_chopper(p, bpm, parts, reg, dest, groove=None, key=None):
+def build_chopper(p, bpm, parts, reg, dest, groove=None, key=None, *, passes=None, pass_offset=0, fixed=False):
     """A Vocal Chopper's pads and notes (vchop.chop_plan: its P passes resolved, so the notes carry its chances, plays,
     Vary, Drift and effects): one pad per chop as a hit sings it (its tuned note, or its tape-style shift) and kind ("",
     "rev" its reversed pad, "stut" its stutter's), its Simpler playing that chop of the material (written once under
@@ -315,7 +362,11 @@ def build_chopper(p, bpm, parts, reg, dest, groove=None, key=None):
     from ..ableton import BASE_NOTE
     from ..export import _safe
     from . import vchop as V
-    pl = V.chop_plan(p, bpm, groove, key)
+    pl = V.chop_plan(p, bpm, groove, key, passes=passes, pass_offset=pass_offset)
+    if fixed and pl is None:
+        raise ValueError("Cannot render Vocal Chopper for fixed MIDI. Check the source media.")
+    if fixed and pl is not None and not pl["hits"]:
+        return [], pl["P"] * pl["n"] * 4.0
     if pl is None or not pl["hits"]:
         return [], max(1, int(p.get("n") or 1)) * 4.0
     base = " - ".join(x for x in (p.get("artist"), p.get("title")) if x) or "Vocal Chopper"
@@ -335,6 +386,8 @@ def build_chopper(p, bpm, parts, reg, dest, groove=None, key=None):
             if own:
                 reg["keys"][(h["j"], "own")] = note
             if note > 127:
+                if fixed:
+                    raise ValueError("Fixed MIDI needs more pads than this track allows. Render this pattern as audio.")
                 reg["keys"][k] = None
             else:
                 if tag:

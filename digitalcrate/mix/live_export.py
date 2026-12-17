@@ -257,10 +257,12 @@ def _clip_limits(p, kind, racks, slicers, profile, length, rack_note, slicer_not
 
 def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", areas="baked", effects="live", reverb=None, to=None, extras=None, glue=True, master=True, racks="midi",
            hold=None, trans=None, breath=None, nums=None, groove=None, names=None, slicers="audio", groove_hits=False, preview=False, audio_tracks=(),
-           audio_passes=None):
+           audio_passes=None, audio_start=1, reference=False, fixed_midi=False):
     """The mashup as a Live set: a track per slot; every part a looping clip of exactly its bars at the tempo.
     audio_tracks selects mixer slot IDs to render as loops across all snapshots and strip lanes.
-    audio_passes sets the number of passes from the start of each rendered pattern. None keeps its natural cycle.
+    audio_start is the first pass (one-based) of each rendered pattern. audio_passes defaults to its natural cycle.
+    fixed_midi writes resolved passes as editable notes with timing in the notes.
+    reference adds a stereo WAV per snapshot, independent of the Live set’s track layout.
     preview=True returns the fidelity report before creating files or rendering any media.
     Parts and the set go to <Ableton samples>/Mashups/<name>/.
 
@@ -347,6 +349,8 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
     A splice keeps its own timing; the breath's shadow is the plain part's. None: no groove, as before. The result's
     groove: each section's {label, from}."""
     from ..als import write_mashup
+    if type(audio_start) is not int or not 1 <= audio_start <= 32:
+        raise ValueError("Choose a starting pass from 1 to 32.")
     if audio_passes is not None and (type(audio_passes) is not int or not 1 <= audio_passes <= 8):
         raise ValueError("Choose Auto or 1–8 passes for rendered patterns.")
     if areas not in ("baked", "live"):
@@ -411,6 +415,8 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                 _als_rk.groove_template()
             except (FileNotFoundError, KeyError, OSError) as e:
                 racks, rk_note = "midi", f"timing in the notes: {e}"
+    if fixed_midi and racks == "groove":
+        racks = "midi"  # Live's groove randomization would change the chosen timing.
     rack_reg = {}
     skc_reg, skc_out, sk_note = {}, dict(pads=0, notes=0), None
     has_skip = any(role_kind((sec.get("roles") or {}).get(sid) or (p or {}).get("stem"), p) in SLICERS
@@ -592,6 +598,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
     selected = set(audio_tracks)
     choices = {}
     patterns = []
+    ref_sources = {}
     printed_racks, printed_slicers = set(), set()
     export_roles = dict(BRm.run_tracks(sections))
     if plan and mode == "rendered":
@@ -600,7 +607,8 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
     def report():
         return dict(layout=layout, effects=mode, not_carried=len(fx_lost),
                     warnings=warnings, tracks=list(affected.values()), audioChoices=list(choices.values()),
-                    patterns=patterns, audioPasses=audio_passes if patterns else None)
+                    patterns=patterns, audioPasses=audio_passes if patterns else None,
+                    audioStart=audio_start if patterns else None, reference=reference, fixedMidi=fixed_midi)
 
     for si, sec in enumerate(sections):
         start = plan["starts"][si] if plan else si * bars * 4
@@ -646,21 +654,37 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                     else:
                         slicer_form = "audio"
                         printed_slicers.add(tk)
-            issues = _clip_limits(p, kd, rack_form, slicer_form, gv, length, rk_note, sk_note)
-            if (kd == RACK and rack_form == "audio") or (kd in SLICERS and slicer_form == "audio"):
+            fixed = fixed_midi and editable and sid not in selected
+            if fixed:
+                issues = ["Chosen passes become editable MIDI with timing in the notes."]
+                if kd in SLICERS:
+                    issues.append("Sampler envelopes, bends and repeated chops may sound different. Choose audio to preserve them.")
+            else:
+                issues = _clip_limits(p, kd, rack_form, slicer_form, gv, length, rk_note, sk_note)
+            rendered = (kd == RACK and rack_form == "audio") or (kd in SLICERS and slicer_form == "audio")
+            if rendered or fixed or (reference and editable):
+                target_form = "audio" if rendered else "midi" if fixed else "reference"
                 bars_per_pass = max(1, int(p.get("n") or 1))
                 if kd == RACK:
                     bars_per_pass *= max(1, int(p.get("every") or 1))
                 cycle = pattern_passes(p, kd)
                 count = audio_passes or cycle
                 loop_bars = bars_per_pass * count if count else None
-                patterns.append(dict(id=tk, section=si, barsPerPass=bars_per_pass, loopBars=loop_bars, autoPasses=cycle))
+                patterns.append(dict(id=tk, section=si, form=target_form, barsPerPass=bars_per_pass, loopBars=loop_bars, autoPasses=cycle))
+                first_detail = len(issues)
+                if audio_start > 1:
+                    if count and count > 1:
+                        issues.append(f"Passes {audio_start}–{audio_start + count - 1}.")
+                    else:
+                        issues.append(f"Starts at pass {audio_start}.")
                 if audio_passes:
                     if cycle and audio_passes % cycle:
                         issues.append(f"{section_name(sec, si)} loops partway through a {cycle}-pass Auto cycle.")
                     issues.append(f"Loop length is {loop_bars} bar{'s' if loop_bars != 1 else ''}.")
-                    if length and length % (loop_bars * 4):
+                    if target_form != "reference" and length and length % (loop_bars * 4):
                         issues.append(f"{section_name(sec, si)} ends partway through the loop in Arrangement.")
+                if target_form == "reference":
+                    issues[first_detail:] = [f"Reference only · {text}" for text in issues[first_detail:]]
             sig = fx_sig(p)
             if not plan and fx_of.setdefault(tk, sig) != sig:
                 fx_lost.add(si)
@@ -706,7 +730,15 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                 if rack_form == "groove" and not grooved:
                     rk_baked.setdefault(" — ".join(x_ for x_ in (p.get("artist"), p.get("title")) if x_) or f"drum rack {sid}",
                                        round(float(p.get("swing") or 0) * 100))
-                notes, beats = rack_notes(p, bpm, lambda j, w: note_of.get((j, w)), straight=grooved, groove=gv)
+                def pad_note(j, w):
+                    note = note_of.get((j, w))
+                    if note is None and fixed and not p["pads"][j].get("mute"):
+                        raise ValueError(f"Fixed MIDI cannot place rack pad {j + 1}, take {w + 1}. "
+                                         "Check its sample and the available MIDI keys, or render the rack as audio.")
+                    return note
+
+                notes, beats = rack_notes(p, bpm, pad_note, straight=grooved, groove=gv,
+                                          passes=audio_passes if fixed else None, pass_offset=audio_start - 1 if fixed else 0)
                 pads_ = p.get("pads") or []
                 key_of = {j: next(q["variant"] for q in reg["pads"] if q["note"] == nt) for (j, w), nt in note_of.items() if w == 0}
                 for j, v_ in key_of.items():
@@ -715,7 +747,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                 label = f"{p.get('artist', '')} — {p.get('title', '')} (drum rack)"
             elif kd == RACK:  # a drum rack: its pattern as one loop (the pads summed, as they are)
                 f = parts / (_safe(f"Drum rack - {p.get('artist', '')} - {p.get('title', '')}")[:70] + f" {sid[-4:]}{si}.wav")
-                beats = rack_loop(p, bpm, f, groove=gv, passes=audio_passes)
+                beats = rack_loop(p, bpm, f, groove=gv, passes=audio_passes, pass_offset=audio_start - 1)
                 if mode == "rendered":
                     g = baked(f, p, sid)
                     if g != f:
@@ -727,15 +759,17 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                 if slicer_form == "chops":   # a Drum Rack with a Simpler per chop, its sequence as notes with their chances
                     from . import slicer_live
                     reg = skc_reg.setdefault(tk, dict(pads=[], keys={}))
-                    notes, beats = slicer_live.build(p, bpm, parts, reg, dest, groove=gv, key=key)
-                    if not notes:
+                    notes, beats = slicer_live.build(p, bpm, parts, reg, dest, groove=gv, key=key, fixed=fixed,
+                                                     passes=audio_passes if fixed else None,
+                                                     pass_offset=audio_start - 1 if fixed else 0)
+                    if not notes and not fixed:
                         continue
                     f, ar = None, []
                     label = f"{p.get('artist', '')} — {p.get('title', '')} ({'vocal chopper' if kd == CHOPPER else 'step slicer, chops'})"
                 else:
                     vc = kd == CHOPPER   # (a Vocal Chopper: its passes as one loop, as the play strip has it)
                     f = parts / (_safe(f"{'Vocal Chopper' if vc else 'Step Slicer'} - {p.get('artist', '')} - {p.get('title', '')}")[:70] + f" {sid[-4:]}{si}.wav")
-                    beats = skip_loop(p, bpm, f, groove=gv, key=key, passes=audio_passes)   # (a vocals slicer's drawn Tune is in the key)
+                    beats = skip_loop(p, bpm, f, groove=gv, key=key, passes=audio_passes, pass_offset=audio_start - 1)   # (a vocals slicer's drawn Tune is in the key)
                     if mode == "rendered":
                         g = baked(f, p, sid)
                         if g != f:
@@ -797,6 +831,8 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                         clip_fades = fade_events(*fades, beats)
                 if tenv < 100 and not tenv_in:
                     clip_tenv = tenv
+            if reference:
+                ref_sources[si, sid] = f
             db = float(p.get("db") or 0)
             if tk not in tracks:
                 order.append(tk)
@@ -1021,9 +1057,6 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
     n_rk = sum(1 for sid in order if roles_of.get(sid) == "rack")
     if extras:
         fx["extras"] = dict({k_: 0 for k_ in sorted(extras)}, **written)
-    if reveal:
-        import subprocess
-        subprocess.run(["open", "-R", str(als)])
     res = dict(dest=str(dest), als=als.name, tracks=len(out_tracks), clips=n_clips, sections=len(sections), bars=bars,
                layout=layout, scenes=len(scenes or ()), areas=n_areas, areas_as=areas, tune_baked=n_tune_baked, effects=fx)
     if st_out:
@@ -1059,6 +1092,18 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
             summary.update(form="mixed" if editable_count else "audio", tracks=len(printed) + editable_count,
                            audio=len(printed), editable=editable_count)
     res["fidelity"] = report()
+    if reference:
+        from .reference import write_references
+        try:
+            res["reference"] = write_references(parts, sections, ref_sources, bpm, key, profiles, bars, mode,
+                                                reverb, glue, master, audio_passes, audio_start,
+                                                export_fx=_export_fx, make_ir=reverb_ir)
+        except (OSError, ValueError, RuntimeError) as exc:
+            # The set is already complete. Preserve it and report any separate WAV failure.
+            res["reference"] = dict(files=[], error=str(exc))
+    if reveal:
+        import subprocess
+        subprocess.run(["open", "-R", str(als)])
     return res
 
 

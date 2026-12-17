@@ -979,6 +979,9 @@ class Handler(SimpleHTTPRequestHandler):
                                                 names=req.get("names") if isinstance(req.get("names"), dict) else None,
                                                 preview=what == "exportpreview",
                                                 audio_passes=req.get("audioPasses"),
+                                                audio_start=req.get("audioStart", 1),
+                                                reference=req.get("reference") is True,
+                                                fixed_midi=req.get("fixedMidi") is True,
                                                 audio_tracks=[i for i in req["audioTracks"] if isinstance(i, str)]
                                                 if isinstance(req.get("audioTracks"), list) else (),
                                                 groove_hits=req.get("grooveHits") is True,

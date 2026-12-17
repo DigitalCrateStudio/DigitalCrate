@@ -276,7 +276,7 @@ def _rk_voice(x, y, take, v):
     return voice(rack_hit(x, y, take, v))
 
 
-def rack_loop(p, bpm, out, root=None, groove=None, passes=None):
+def rack_loop(p, bpm, out, root=None, groove=None, passes=None, pass_offset=0):
     """A drum rack slot's pattern as a loop, played as the page plays it (rack_hits): each pad's sample as it is
     (drums are never shifted to the key), trimmed, tuned and decayed as set, its takes in turn, at its level and each
     hit's own strength, swing, humanize and flams included, choke groups cutting each other off. The file is exactly
@@ -303,8 +303,10 @@ def rack_loop(p, bpm, out, root=None, groove=None, passes=None):
 
     pads = p.get("pads") or []
     hits = []
+    # Resolve the original pass, but place its hits relative to the new loop.
+    start_step = pass_offset * 16 * n * every
     for k in range(16 * n * every * P):
-        for j, dt, v, w, grace in rack_hits(p, k, step, groove=groove):
+        for j, dt, v, w, grace in rack_hits(p, start_step + k, step, groove=groove):
             x = pads[j]
             takes = x.get("takes") or []
             y = sound(takes[w - 1] if w and w - 1 < len(takes) else x.get("sample"))
@@ -575,7 +577,7 @@ def _skip_feel_env(feel, P, steps, total, S, gate):
     return env
 
 
-def _skip_varied(out, var, P, seq, loops, frm, n, steps, bpm, loop_of, gains, feel=None):
+def _skip_varied(out, var, P, seq, loops, frm, n, steps, bpm, loop_of, gains, feel=None, pass_offset=0):
     """skip_loop with Variations (slicetune.skip_vary) or the feel: P passes of the cycle as one loop, each as the mixer
     plays it. Each pass each layer plays its chops in that pass's order with that pass's effects (skip_cut), then is
     gated on the steps it owns that pass (their fades as the page's gate). The empty chops (skip_empty) are those of each
@@ -595,7 +597,7 @@ def _skip_varied(out, var, P, seq, loops, frm, n, steps, bpm, loop_of, gains, fe
              cond=var.get("cond"), layers=layers)
     gate, Z = [], {}
     for k in range(P):
-        r = skip_repeats(skip_vary(V, k), V)   # (a repeat: the hit again on the step after it, where that rests)
+        r = skip_repeats(skip_vary(V, pass_offset + k), V)   # (a repeat: the hit again on the step after it, where that rests)
         gate += r["seq"]
         for i in set(j for j in r["seq"] if j >= 0):
             y = loop_of(i)
@@ -644,7 +646,7 @@ def pattern_passes(p, kind):
     return skip_passes(var.get("cond"), skip_track(var), steps) if var else 1
 
 
-def skip_loop(p, bpm, out, groove=None, key=None, passes=None):
+def skip_loop(p, bpm, out, groove=None, key=None, passes=None, pass_offset=0):
     """A step slicer's cycle as one loop: n bars at bpm, step s of the cycle playing its loop's own samples at the same
     place (a drums part rendered whole at the tempo, n bars long), or the chop its loop's order puts there. The cycle is
     cut into runs of continuous sound (_skip_runs: consecutive steps on one loop whose chops follow each other); each
@@ -656,7 +658,7 @@ def skip_loop(p, bpm, out, groove=None, key=None, passes=None):
     its loop). A vocals part is a Vocal Chopper: its own render (vchop.vchop_loop; a drawn melody is the chopper's).
     -> beats"""
     if slicer_kind(p) == CHOPPER:
-        return VOCAL["loop"](p, bpm, out, groove=groove, key=key, passes=passes)
+        return VOCAL["loop"](p, bpm, out, groove=groove, key=key, passes=passes, pass_offset=pass_offset)
     n, res, loops, seq, frm = _skip_shape(p)
     beats = n * 4
     N = int(round(beats * 60.0 / float(bpm) * C.SR))
@@ -678,7 +680,7 @@ def skip_loop(p, bpm, out, groove=None, key=None, passes=None):
     P = passes or (skip_passes(var.get("cond"), skip_track(var), steps) if var else 1)
     feel = _skip_feel(p, steps)
     if var or feel:   # (Variations or the feel: P passes as one loop)
-        return _skip_varied(out, var, P, seq, loops, frm, n, steps, bpm, loop_of, gains, feel)
+        return _skip_varied(out, var, P, seq, loops, frm, n, steps, bpm, loop_of, gains, feel, pass_offset)
     hits = []
     for s0, L, i, c0 in _skip_runs(seq, loops, steps):   # (each run read from its loop where its first chop is)
         y = loop_of(i)
@@ -784,7 +786,7 @@ def shot_render(p, bpm, key):
     return out
 
 
-def rack_notes(p, bpm, note_of, straight=False, groove=None):
+def rack_notes(p, bpm, note_of, straight=False, groove=None, passes=None, pass_offset=0):
     """A rack slot's pattern as MIDI notes for a Drum Rack, once round (cycle x every x rack_passes beats, as long as
     rack_loop's file): every hit of rack_hits at its exact time (swing, humanize and a flam's grace hit as timing; one
     before the start comes round from the end), its strength as the velocity the Drum Sampler plays it at
@@ -797,12 +799,14 @@ def rack_notes(p, bpm, note_of, straight=False, groove=None):
     -> ([(beat, pitch, length in beats, velocity, pad index)], beats)"""
     from ..als import drum_velocity
     n, every, P = max(1, int(p.get("n") or 1)), max(1, int(p.get("every") or 1)), rack_passes(p)
+    P = passes or P
+    start_step = pass_offset * 16 * n * every
     beats = n * every * 4 * P
     step, bps = 60.0 / float(bpm) / 4, float(bpm) / 60.0
     q = dict(p, pads=[dict(x, mute=False) for x in p.get("pads") or ()])
     out = []
     for k in range(16 * n * every * P):
-        for j, dt, v, w, grace in rack_hits(q, k, step, straight, groove=groove):
+        for j, dt, v, w, grace in rack_hits(q, start_step + k, step, straight, groove=groove):
             pitch = note_of(j, w)
             if pitch is None:
                 continue

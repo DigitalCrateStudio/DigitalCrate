@@ -108,7 +108,7 @@
  function rkPasses(p){const cyc=16*(p.n||1);let P=1;(p.pads||[]).forEach(x=>{const nt=1+(x.takes||[]).length,act=rkSteps(x,cyc).length;if(nt<2||!act)return;const m=nt/rkGcd(act,nt);P=P*m/rkGcd(P,m);if(x.order==='shuffle')P=P*4/rkGcd(P,4)});P=Math.min(P,6);
   const V=rkVar(p);if(V){const vp=window.SLICETUNE.passes(V.R.pads.flatMap(x=>x.cond||[]),V.R,cyc,null);P=Math.min(24,P*vp/rkGcd(P,vp))}return P}   // (Variations: their passes too, as stems.rack_passes)
  // a pad's conditions as saved (cyc steps; undefined when none): the Variations of a rack's steps (static/slicetune.js rackPass)
- function rkCondOf(x,cyc){if(!Array.isArray(x.cond))return undefined;const T=window.SLICETUNE,lit=new Set(x.steps||[]),c=Array.from({length:cyc},(_,s)=>lit.has(s)?x.cond[s]||null:null);return T?T.conds(c,cyc):c.some(Boolean)?JSON.parse(JSON.stringify(c)):undefined}   // (kept on its lit steps only)
+ function rkCondOf(x,cyc){if(!x.cond||typeof x.cond!=="object")return undefined;const T=window.SLICETUNE,lit=new Set(x.steps||[]),c=Array.from({length:cyc},(_,s)=>lit.has(s)?x.cond[s]||null:null);return T?T.conds(c,cyc):c.some(Boolean)?JSON.parse(JSON.stringify(c)):undefined}   // (kept on its lit steps only)
  // a rack's Variations (stems._rack_var): null when it has none; its passes resolved once each while nothing changes
  function rkVar(p){const T=window.SLICETUNE;if(!T||!isRk(p))return null;const cyc=16*(p.n||1),t=skTrack(p),pads=p.pads.map(x=>({steps:(x.steps||[]).map(Number),cond:rkCondOf(x,cyc)||null,ok:!!x.sample&&!x.mute}));
   if(!(t.vary||t.drift||pads.some(x=>x.cond))){p._rv=null;return null}const R={...t,cyc,pads},key=JSON.stringify(R);if(p._rv&&p._rv.key===key)return p._rv;return p._rv={key,R,cache:new Map()}}

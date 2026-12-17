@@ -59,7 +59,7 @@
  // travelling with its chop), p.fill (fill every 2, 4 or 8 passes), p.vary (-100..100), p.drift (0..50 %), and the one
  // seed of every per-pass draw, p.pseed (the melody's too). As saved (each left out when unset; cond undefined when no
  // step has one) and as a part carries them
- function skCond(p){if(!p||!Array.isArray(p.cond))return undefined;const cyc=(p.n||1)*(p.res||16),T=window.SLICETUNE;return T?T.conds(p.cond,cyc):p.cond.some(Boolean)?JSON.parse(JSON.stringify(p.cond)):undefined}
+ function skCond(p){if(!p?.cond||typeof p.cond!=="object")return undefined;const cyc=(p.n||1)*(p.res||16),T=window.SLICETUNE;return T?T.conds(p.cond,cyc):Object.values(p.cond).some(Boolean)?Array.from({length:cyc},(_,s)=>p.cond[s]||null):undefined}
  function skTrack(p){const T=window.SLICETUNE;return T?T.trackOf(p):{fill:[2,4,8].includes(+p.fill)?+p.fill:0,vary:Math.max(-100,Math.min(100,Math.round(+p.vary)||0)),drift:Math.max(0,Math.min(50,Math.round(+p.drift)||0)),seed:Math.max(1,Math.round(+p.pseed)||1)}}
  function skVarOut(p){if(isRk(p)){const t=skTrack(p);return {fill:t.fill||undefined,vary:t.vary||undefined,drift:t.drift||undefined,pseed:t.seed>1?t.seed:undefined}}   // (a rack's: its steps' conditions are its pads')
   if(!isSk(p))return {};const t=skTrack(p),pl=SK_PLENS.includes(+p.plen)&&+p.plen!==(p.n||1)?+p.plen:undefined;

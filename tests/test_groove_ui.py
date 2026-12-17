@@ -310,26 +310,60 @@ def test_print_tracks_are_scoped_to_one_live_export(ctx):
     page.click("#mxexport")
     a = page.locator('[data-print-track="a"]')
     b = page.locator('[data-print-track="b"]')
+    page.wait_for_selector("#mxexfixed")
     assert not page.is_visible("#mxexpasses")
+    page.check("#mxexfixed")
+    page.wait_for_selector("#mxexpasses")
+    page.wait_for_function("document.querySelector('#mxexpreview').textContent.includes('editable MIDI')")
+    page.uncheck("#mxexfixed")
+    page.wait_for_selector("#mxexpasses", state="hidden")
     a.check(timeout=6000)
     page.wait_for_function("document.querySelector('#mxexpreview').textContent.includes('pattern and pad')")
     assert "Kit <one>" in page.inner_text("#mxexaudio")
     assert a.is_checked() and not b.is_checked()
     assert page.input_value("#mxexpasses") == ""
+    page.select_option("#mxexstart", "5")
     page.select_option("#mxexpasses", "3")
     page.wait_for_function("document.querySelector('#mxexpreview').textContent.includes('3 bars')")
     page.select_option("#mxexlay", "both")
     page.wait_for_selector('[data-print-track="a"]:checked')
     assert page.input_value("#mxexpasses") == "3"
+    assert page.input_value("#mxexstart") == "5"
+    assert "Passes 5–7" in page.inner_text("#mxexpreview")
     assert "partway" in page.inner_text("#mxexpreview")
+    page.check("#mxexreference")
+    page.wait_for_selector("#mxexgo:enabled")
     page.click("#mxexmodal [data-close]")
     page.click("#mxexport")
     assert not a.is_checked()
     b.check()
     page.wait_for_selector("#mxexpasses")
     assert page.input_value("#mxexpasses") == ""
+    assert page.input_value("#mxexstart") == "1"
+    assert not page.is_checked("#mxexreference")
+    page.select_option("#mxexstart", "7")
     page.select_option("#mxexpasses", "5")
+    page.check("#mxexreference")
     page.click("#mxexgo")
     page.wait_for_function("document.getElementById('modal').hidden")
     assert sent[0]["audioPasses"] == 5
+    assert sent[0]["audioStart"] == 7 and sent[0]["reference"]
     assert sent[0]["audioTracks"] == ["b"] and sent[0]["racks"] == "midi"
+
+
+def test_sparse_conditions_reopen_as_editable_steps(ctx):
+    page, _, _ = ctx
+    page.evaluate("""() => {
+      const rule={3:{ab:[2,3]}};
+      const slots={a:{stem:'rack',pads:[{steps:[3],cond:rule}],n:1},
+                   b:{stem:'skip',loops:[{track:1,n:1,bar0:0}],seq:[-1,-1,-1,0],cond:rule,n:1,res:8}};
+      const snap={slots,order:['a','b'],roles:{a:'rack',b:'skip'}};
+      localStorage.setItem('dcStems',JSON.stringify({v:5,bpm:120,...snap,snaps:[snap]}));
+    }""")
+    page.reload()
+    page.click("#tabM")
+    page.wait_for_selector("#mxadd")
+    assert page.evaluate("""() => [CRATE.MX,...CRATE.MX.snaps].map(({slots})=>{
+      const a=slots.a.pads[0].cond,b=slots.b.cond;
+      return [a.length,b.length,a[3].ab,b[3].ab];
+    })""") == [[16, 8, [2, 3], [2, 3]]] * 2

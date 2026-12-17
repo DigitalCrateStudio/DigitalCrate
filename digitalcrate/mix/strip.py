@@ -205,6 +205,7 @@ def same_audio(a, b):
         return audible(a) and audible(b) and is_rack(a) and is_rack(b) and _rack_sig(a) == _rack_sig(b)
     semis = lambda p: _num(p.get("off")) + _num(p.get("ct")) / 100
     return (audible(a) and audible(b) and a.get("stem") == b.get("stem") and a.get("track") == b.get("track")
+            and (a.get("bounce") or None) == (b.get("bounce") or None)
             and a.get("bar0") == b.get("bar0") and a.get("n") == b.get("n") and _or(a.get("k"), 1) == _or(b.get("k"), 1)
             and _js(a.get("legacyLoop")) == _js(b.get("legacyLoop")) and _or(a.get("cond"), 0) == _or(b.get("cond"), 0)
             and semis(a) == semis(b) and (a.get("cut") or None) == (b.get("cut") or None) and _or(a.get("xf"), 0) == _or(b.get("xf"), 0)

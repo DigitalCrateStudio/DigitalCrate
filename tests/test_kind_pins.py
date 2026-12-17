@@ -477,7 +477,7 @@ def test_each_kinds_signature_is_as_before():
     ("stem", dict(db=-9, eq=[3, 0, 0], rev=0.4), True),
     ("stem", dict(bar0=5), False), ("stem", dict(ct=10), False), ("stem", dict(cut=[[4, 2]]), False),
     ("stem", dict(tune=dict(amt=1)), True),         # (Tune is not in it)
-    ("stem", dict(bounce="Loops/bounce.wav"), True),   # (nor a stem part's bounced file: the page's partSig has it)
+    ("stem", dict(bounce="Loops/bounce.wav"), False),  # switching to a bounce needs its own voice
     ("shot", dict(db=-9), False),          # (a one-shot's level is in its signature; a stem's and a slicer's are not)
     ("shot", dict(steps=[0]), False), ("shot", dict(off=3), False),
     ("rack", dict(db=-9), True), ("rack", dict(swing=0.4), False),

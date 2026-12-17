@@ -804,7 +804,9 @@ def skip_conds_all(p, cyc):
 
 def skip_conds(cond, cyc):
     """A slicer's conditions as saved (cyc steps), or None when no step has one (slicetune.js conds)."""
-    if not isinstance(cond, list):
+    if isinstance(cond, dict):
+        cond = [cond.get(s, cond.get(str(s))) for s in range(cyc)]
+    if not isinstance(cond, (list, tuple)):
         return None
     out = [skip_cond_clean(cond[s] if s < len(cond) else None) for s in range(cyc)]
     return out if any(out) else None

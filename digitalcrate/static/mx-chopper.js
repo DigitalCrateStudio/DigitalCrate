@@ -69,19 +69,23 @@
    accAmt:vcAccAmt(p)!==50?vcAccAmt(p):undefined,nst:Array.isArray(p.nst)&&p.nst.length===cyc?p.nst.slice():undefined,clean:p.clean===false?false:undefined,ccond:Array.isArray(p.ccond)&&p.ccond.some(Boolean)?p.ccond.map(c=>c||null):undefined,handChops:p.handChops?true:undefined,vnew:vcNewOf(p)!=='1/8'?vcNewOf(p):undefined}}
  // what a chopper sings, for the harmony the other tracks are fitted to (state(): mix/cycles.py _sung_tones): each hit's note
  // as it sounds (vcNote: its chop's note, offset, Transpose, the melody, in the key; a step's pitch effect and the wheel's
- // bend on it), for as long as it sounds (its run, at most its chop), over VC_HP passes (one when they all play alike).
+ // bend on it), for as long as it sounds (its run, at most its chop), over the variation cycle.
  // -> {res, bars, notes: [[step, steps, MIDI]]}, or null while no chop has a note (its loops are counted instead)
- var VC_HP=4;
+
  function vcHarm(p){const T=window.SLICETUNE,m=p&&p._vm,C=vcChops(p);if(!T||!m||!(m.dur>0)||!C.length||!C.some((c,j)=>vcSung(p,j)!=null))return null;
   const res=p.res||16,cyc=(p.n||1)*res,sl=barLenM()/res,A=vcTuneAmt(p),all=[];
-  for(let P=0;P<VC_HP;P++){const out=[];
+  // Keep four seeded outcomes for two-pass chances. Bound long melody periods to the pass cache
+  // and the harmony scorer's 32 bars, always allowing eight passes for Fill.
+  const period=T.passes(vcConds(p),skTrack(p),cyc,p.pitch);
+  const passes=Math.min(period===2?4:period,24,Math.max(8,Math.floor(32/(p.n||1))));
+  for(let P=0;P<passes;P++){const out=[];
    for(const [s0,L,j,f] of vcPassOf(p,P).runs){const c=C[j],s=vcSung(p,j);if(!c||s==null)continue;
     const pf=T.fxOf?T.fxOf(f,'pitch'):null,nt=vcNote(p,j,vcMel(p,P,s0),pf?pf.d:0),base=s+(nt.tgt!=null&&A<1?nt.shift*A:nt.shift),len=Math.min(L,(c[1]-c[0])*m.dur/sl);
     for(let i=0;i<len;i++){const v=Math.round(base+vcBendOff(p,nt.tgt,vcWheelAt(p,P*cyc+s0+i))),d=Math.round(Math.min(1,len-i)*100)/100,l=out[out.length-1];
      if(i&&l[2]===v)l[1]=Math.round((l[1]+d)*100)/100;else out.push([s0+i,d,v])}}   // (a hit a note, or one a step where a recorded wheel moves it)
    all.push(out)}
   const one=all.every(x=>JSON.stringify(x)===JSON.stringify(all[0]));
-  return {res,bars:(p.n||1)*(one?1:VC_HP),notes:one?all[0]:all.flatMap((x,P)=>x.map(([a,b,v])=>[a+P*cyc,b,v]))}}
+  return {res,bars:(p.n||1)*(one?1:passes),notes:one?all[0]:all.flatMap((x,P)=>x.map(([a,b,v])=>[a+P*cyc,b,v]))}}
  // the material's request (api/stems/vchop): the loops as the slicer renders them, the mixer's tempo, key and groove
  function vcReq(p,info){const n=vcBars(p),tv=100;   // (a chopper has no Transients: one saved before is not read)
  return {loops:(p.loops||[]).map(l=>({track:l.track??null,bar0:l.bar0||0,n:l.n||n,...(l.bounce?{bounce:l.bounce,k:l.k||1}:{})})),...(p.clean===false?{clean:false}:{}),n,res:p.res||16,bpm:MX.bpm,key:skKey()||(info&&info.key)||null,groove:gProf(null,info)||null,...(tv<100?{tenv:tv}:{})}}

@@ -509,7 +509,7 @@
   function fxWith(f, g) { if (!f) return g; if (!g) return f; return { fx: 'multi', list: [...(f.fx === 'multi' ? f.list : [f]), ...(g.fx === 'multi' ? g.list : [g])] }; }
   // a slicer's conditions as saved (cyc steps), or undefined when no step has one
   function conds(cond, cyc) {
-    if (!Array.isArray(cond)) return undefined;
+    if (!cond || typeof cond !== "object") return undefined;
     const out = Array.from({ length: cyc }, (_, s) => cleanCond(cond[s]));
     return out.some(Boolean) ? out : undefined;
   }

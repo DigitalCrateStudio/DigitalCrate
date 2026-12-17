@@ -67,6 +67,7 @@ def test_the_page_and_the_server_resolve_every_pass_alike(tmp_path):
     (slicetune.py) the same, pass for pass, on 80 random slicers (conditions, empty chops, orders, fill, vary, drift)."""
     cases = random_cases(80, random.Random(3))
     raw = [[None, {"w": 1.5, "ab": [2, 9]}, {"ab": [3, 4], "fx": "stutter", "fxn": 7}, {"fx": "reverse", "fw": 0.25, "w": "x"}, {"ab": "fill", "w": 0}]]
+    raw.append({"0": {"ab": [1, 4]}, "4": {"w": .3}})
     out = json.loads(run_js(tmp_path, """
 print(JSON.stringify({
  vary:D.cases.map(V=>D.passes.map(k=>S.vary(V,k))),
@@ -648,3 +649,31 @@ def test_the_server_plays_a_slicers_track_rule_and_its_effect_rows(tmp_path, mon
     y = sf.read(str(out), dtype="float32")[0].T
     assert not np.allclose(y[:, :plain.shape[1]], plain, atol=1e-4)
     assert stems.skip_render(rev, bpm) != stems.skip_render(p, bpm) and S._skip_sig(rev) != S._skip_sig(p)
+
+
+def test_rack_pass_range_preserves_every_and_fixed_midi(tmp_path):
+    import soundfile as sf
+    from digitalcrate.mix.loops import rack_loop, rack_notes
+    rack = dict(_rack(tmp_path), every=2)
+    rack["pads"][0]["cond"] = [{"ab": [2, 3]}] + [None] * 15
+    path = tmp_path / "range.wav"
+    assert rack_loop(rack, 120, path, root=tmp_path, passes=8) == 64
+    full = sf.read(path)[0]
+    assert rack_loop(rack, 120, path, root=tmp_path, passes=4, pass_offset=4) == 32
+    assert not np.array_equal(full[:len(full)//2], full[len(full)//2:])
+    np.testing.assert_array_equal(sf.read(path)[0], full[len(full)//2:])
+    notes, beats = rack_notes(rack, 120, lambda j, w: 36+j, passes=4, pass_offset=4)
+    assert beats == 32
+    assert [t for t, pitch, *_ in notes if pitch == 36] == [0, 2, 10, 18, 24, 26]
+
+
+def test_slicer_pass_range_uses_absolute_decisions(tmp_path, monkeypatch, stems_scratch):
+    import soundfile as sf
+    stems, part, _, _, bpm = _env(tmp_path, monkeypatch, stems_scratch)
+    p = dict(part, seq=[-1, 0] + [-1]*14, cond={"1": {"ab": [2, 3]}})
+    path = tmp_path / "range.wav"
+    assert stems.skip_loop(p, bpm, path, passes=8) == 32
+    full = sf.read(path)[0]
+    assert stems.skip_loop(p, bpm, path, passes=4, pass_offset=4) == 16
+    assert not np.array_equal(full[:len(full)//2], full[len(full)//2:])
+    np.testing.assert_array_equal(sf.read(path)[0], full[len(full)//2:])
