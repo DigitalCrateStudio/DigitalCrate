@@ -8,6 +8,17 @@ Over a four-bar drum and bass groove, a vocal asks a question in bars 1 and 3. P
 
 Start with a one-bar one-shot pattern and a manually placed pickup. **Loop 4 of 4** gives that single hit a role in the longer phrase. Next, let the musician anchor a favorite hit, vary the surrounding rhythm, and decide whether the reply belongs earlier, later or nowhere at all. Leave room for intentional doubling, off-grid playing and dissonance. The musician chooses which relationship to pursue.
 
+## Eight-bar listening check
+
+Use a steady backing beat and a short, distinctive one-shot. Keep the pattern at one bar. Start playback from the beginning for each comparison.
+
+1. Put a hit on step 1. Choose **Loop 1 of 4** (the old Every 4). Expect it on bars 1 and 5.
+2. Choose **Loop 4 of 4**. Expect the same hit on bars 4 and 8. Listen for the space after each answer.
+3. Choose **Every loop** and add step 15. Open **Variations**, choose step 15 and set **Play on** to **4 of 4**. The downbeat should repeat every bar. Only bars 4 and 8 should have the extra pickup.
+4. Save a snapshot, reload and export to Live. Compare the pickup against the backing beat across the wrap. Record the listening result separately from automated audio checks.
+
+One-shots, vocal one-shots and pads count complete pattern passes from the same starting point. The track rule runs first. Each hit uses that same pass number, including silent passes. For example, track 2 of 2 and hit 1 of 2 never coincide. Variations flags the silent hit. A held pad rings past a skipped retrigger and stops at the start of a fully silent pass.
+
 ## Audit
 
 | Area | What already works | Where to improve |

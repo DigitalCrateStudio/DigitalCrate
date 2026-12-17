@@ -1,0 +1,70 @@
+"""The Mashup one-shot clock counts silent pattern passes, including on held pads."""
+import os
+from pathlib import Path
+
+import pytest
+
+STATIC = Path(__file__).resolve().parents[1] / "digitalcrate/static"
+pytestmark = pytest.mark.ui
+
+
+@pytest.fixture(scope="module")
+def play():
+    from playwright.sync_api import sync_playwright
+
+    studio = (STATIC / "studio.js").read_text()
+    start = studio.index(" const osTrim=")
+    player = studio[start:studio.index(" function play(on)", start)]
+    with sync_playwright() as pw:
+        browser = pw.chromium.launch(executable_path=os.getenv("DC_TEST_BROWSER"))
+        page = browser.new_page()
+        page.add_script_tag(path=str(STATIC / "mx-voice.js"))
+        page.evaluate("""() => {
+          window.CRATE={holdLoop:buf=>({buf,a:0,b:buf.duration})};
+          window.render=async ({part,bars})=>{
+            const rate=44100,AC=new OfflineAudioContext(1,rate*bars*2,rate);
+            const buf=AC.createBuffer(1,4410,rate);
+            buf.getChannelData(0).fill(1);
+            const p={buf,_c:{in:AC.destination},...part};
+            const MX={order:['a'],slots:{a:p},on:true,t0:0,grooveHits:true,
+                      info:{groove:{prof:[.2,...Array(15).fill(0)]}}};
+            const voices=MASHUP.voice(new Set()),barLenM=()=>2,isOS=()=>true;
+            const TR={prAt:()=>0,semis:x=>x},rackTick=()=>{},skipTick=()=>{};
+            // PLAYER
+            let clock=0;
+            Object.defineProperty(AC,'currentTime',{get:()=>clock,configurable:true});
+            for(;clock<bars*2-.2;clock+=.05)osTick();
+            delete AC.currentTime;
+            const samples=(await AC.startRendering()).getChannelData(0);
+            return Array.from({length:bars*16},(_,s)=>samples[Math.round((s/8+.06)*rate)]);
+          };
+        }""".replace("// PLAYER", player))
+        yield lambda bars, **part: page.evaluate("args=>render(args)", dict(bars=bars, part=part))
+        browser.close()
+
+
+def test_absolute_step_condition_and_two_bar_loop(play):
+    # Every second pattern plays. Step 4 also needs pass 4 of 4, counting silent patterns.
+    cond = [None] * 32
+    cond[4] = {"ab": [4, 4]}
+    audio = play(8, n=2, steps=[0, 4, 16], every=2, loopA=2, shotCond=cond)
+    assert [i for i, level in enumerate(audio) if level] == [32, 48, 96, 100, 112]
+
+
+def test_held_pad_skips_retrigger_and_stops_at_silent_pass(play):
+    cond = [None] * 16
+    cond[0], cond[8] = {"ab": [1, 3]}, {"ab": [2, 3]}
+    audio = play(3, hold=True, steps=[0, 8], shotCond=cond, vel={"8": .5})
+    assert audio == pytest.approx([1] * 24 + [.5] * 8 + [0] * 16)
+
+
+def test_default_and_malformed_rules_keep_the_first_turn(play):
+    for fields in ({}, {"loopA": 3, "shotCond": [{"ab": [2, 5]}]}):
+        audio = play(4, every=2, steps=[0], **fields)
+        assert [i for i, level in enumerate(audio) if level] == [0, 32]
+
+
+def test_fourth_loop_answer_across_wrap(play):
+    for fields, expected in (({}, [0, 64]), ({"loopA": 4}, [48, 112])):
+        audio = play(8, every=4, steps=[0], **fields)
+        assert [i for i, level in enumerate(audio) if level] == expected

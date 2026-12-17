@@ -8,7 +8,7 @@ import numpy as np
 from .. import config as C
 from . import core
 from .core import _cache_output
-from .kinds import CHOPPER, is_stem_sample, RACK, RACK_KEYS, RACK_VARS, SHOT_KEYS, SHOT_VARS, SKIP_LAYER_KEYS, slicer_from, slicer_kind
+from .kinds import CHOPPER, is_stem_sample, RACK, RACK_KEYS, RACK_VARS, SHOT_KEYS, SHOT_VARS, SKIP_LAYER_KEYS, shot_events, shot_phrase, slicer_from, slicer_kind
 from .common import equal_power, load_audio
 from .hits import ALL, groove_shift, Hit, INTERP, LINE, MID, mix_hits, ONCE, REPITCH, TAIL, tape, voice, write_loop
 from .render import clean_pr, clean_tenv, half_bar, parse_cut, parse_tune, _pr_at, render, transients_loop
@@ -769,10 +769,17 @@ def shot_render(p, bpm, key):
     in, as the mixer plays it), cached by what it plays: the play strip plays it, as it plays the other parts'
     rendered loops. Its level and effects are left to the player. -> the WAV"""
     q = {k: p.get(k) for k in SHOT_KEYS}
-    q.update({k: p[k] for k in SHOT_VARS if p.get(k)})
+    phrase = shot_phrase(p)[1]
+    for field in SHOT_VARS:
+        value = p.get(field) if field == "vel" else phrase.get(field)
+        if value:
+            q[field] = value
     profile = _groove_arg(p.get("hitGroove"))
     if profile:
         q["hitGroove"] = profile
+        # Earlier cached held loops moved the rest boundary with the groove.
+        if not phrase and profile[0] and p.get("hold") and int(p.get("every") or 1) > 1:
+            q["straightRest"] = True
     s = str(q.get("sample") or "")
     f = None if is_stem_sample(s) else _rack_file(s)
     when = f.stat().st_mtime if f else 0
@@ -882,7 +889,7 @@ def rack_pad_cell(x, f, take=False):
 
 def oneshot_loop(p, bpm, key, out, areas=True):
     """A one-shot slot's pattern as a loop: its sample (shifted to the key, trimmed, at your pitch offset) at each of
-    its steps, in a file exactly as long as the pattern takes to come round (cycle x every). -> beats
+    its steps, in a file exactly as long as the pattern takes to come round (cycle x phrase passes). -> beats
     vel: a step's strength ({step: 0..1}, only where under 1, as a rack pad's): that hit's gain, as the mixer plays it.
     areas: pitch areas rendered in, as the mixer plays them: a hit starts at its step's shift and, held or just
     ringing, changes pitch at each area edge while it sounds, carrying on from where it was. An area changes the pitch
@@ -914,7 +921,8 @@ def oneshot_loop(p, bpm, key, out, areas=True):
 
     gate = {int(k): float(v) for k, v in (p.get("gate") or {}).items()}
     vel = {int(k): float(v) for k, v in (p.get("vel") or {}).items()}
-    n, every = int(p.get("n") or 1), int(p.get("every") or 1)
+    n = int(p.get("n") or 1)
+    period, _ = shot_phrase(p)
     pr = clean_pr(p.get("pr"), 16 * n) if areas else []
     shifted = {0: y}
 
@@ -930,12 +938,10 @@ def oneshot_loop(p, bpm, key, out, areas=True):
                 w = signalsmith(np.ascontiguousarray(y), float(r), 1.0)
                 shifted[r] = w[:, :y.shape[1]] if w.shape[1] >= y.shape[1] else np.pad(w, ((0, 0), (0, y.shape[1] - w.shape[1])))
         return shifted[r]
-    beats = n * every * 4
+    beats = n * period * 4
     N = int(round(beats * 60.0 / float(bpm) * C.SR))
     step = 60.0 / float(bpm) / 4 * C.SR
     hits = []
-    # (as the mixer: a stale step past the cycle plays nothing)
-    steps_ = sorted(v for v in (int(v) for v in p.get("steps") or []) if 0 <= v < 16 * n)
     lp_ = []
 
     def pts():
@@ -956,7 +962,7 @@ def oneshot_loop(p, bpm, key, out, areas=True):
             return hit(frac)
         total = max(1, int(y.shape[1] * frac))  # (the piece is as long at any shift)
         runs, used, j = [], 0.0, 0
-        while used < total and j < 16 * n * every * 2 * sub:
+        while used < total and j < 16 * n * period * 2 * sub:
             r = _pr_at(pr, (st + j / sub) % (16 * n))
             if runs and runs[-1][1] == r:
                 runs[-1][0] += 1
@@ -999,16 +1005,13 @@ def oneshot_loop(p, bpm, key, out, areas=True):
     def boundary(s):
         return s * step + groove_shift(profile, s, step)
 
-    for st in steps_:
+    # Keep local step controls on every pass. A completely silent turn cuts the preceding hold.
+    for st, local, g, rest in shot_events(p):
         a = int(round(boundary(st))) % N
-        if p.get("hold"):  # held until the next hit (or once round, with one hit), going round its loop
-            later = [s2 for s2 in steps_ if s2 > st]
-            g = (later[0] if later else n * 16 if every > 1 else steps_[0] + n * 16) - st  # (a track that rests every other time round: to the end of its turn)
+        if p.get("hold"):
             gap = g * step
             if profile:
-                # A held pad ends on the next moved trigger, or at the
-                # start of its rest bar when it skips a cycle.
-                end = (st + g) * step if later is None and every > 1 else boundary(st + g)
+                end = (st + g) * step if rest else boundary(st + g)
                 gap = round(end) - round(boundary(st))
             runs = []  # [steps (quarter steps where an area is that fine), shift]: the hold, split where the pitch changes
             for j in range(int(g * sub)):
@@ -1058,10 +1061,10 @@ def oneshot_loop(p, bpm, key, out, areas=True):
                     o += piece.shape[1] - xf_
                 h = hit(1.0, y1[:, :int(gap)])
         else:
-            h = ring(int(st), gate.get(int(st), 1.0))
+            h = ring(local, gate.get(local, 1.0))
         h.at = a
-        if vel.get(int(st), 1.0) != 1.0:   # (its strength: a gain on the hit, after its fades, as the page's osHit)
-            h.gain = vel[int(st)]
+        if vel.get(local, 1.0) != 1.0:   # (its strength: a gain on the hit, after its fades, as the page's osHit)
+            h.gain = vel[local]
         hits.append(h)
     write_loop(out, mix_hits(hits, N, ONCE), "PCM_24")   # (one that rings past the end: into the start of the next time round, once)
     return beats

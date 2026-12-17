@@ -720,8 +720,9 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                     if g != f:
                         f.unlink(missing_ok=True)  # (the pattern without its effects: not used by this set)
                         f = g
-                pn, every = int(p.get("n") or 1), int(p.get("every") or 1)
-                ar = [(a_ + 16 * pn * e, b_ + 16 * pn * e, sm) for e in range(every) for a_, b_, sm in clean_pr(p.get("pr"), 16 * pn)]
+                pn = int(p.get("n") or 1)
+                period = beats // (4 * pn)
+                ar = [(a_ + 16 * pn * e, b_ + 16 * pn * e, sm) for e in range(period) for a_, b_, sm in clean_pr(p.get("pr"), 16 * pn)]
                 label = f"{p.get('artist', '')} — {p.get('title', '')} (one-shot)"
             elif kd == RACK and rack_form != "audio":  # a drum rack: a Drum Rack of its pads, its pattern as notes
                 reg = rack_reg.setdefault(tk, dict(pads=[], keys={}, names=set(), seen={}))

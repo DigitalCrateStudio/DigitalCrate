@@ -5,12 +5,12 @@ import numpy as np
 
 from . import core
 from .core import _db, PITCHED, _warn
-from .kinds import is_stem_sample
+from .kinds import is_stem_sample, shot_phrase
 from .prep import library
 from .render import src_bars
 from .keys import SAMPLE_CLEAR_LOW, SAMPLE_CLEAR_T, _SCALE, target_key, _tone_masks
 from .cycles import (cycle_harmony, HOLD_FROM, _cycle_len, _cycle_lines, cycle_target, _line, Q, _sample_row, _shot_part,
-                     _slot_shift)
+                     _slot_shift, _fit_events, _fold_shot)
 
 
 def _fit_samples(con, state, n, rows, ch, semis, slot=None, ct=None):
@@ -25,7 +25,15 @@ def _fit_samples(con, state, n, rows, ch, semis, slot=None, ct=None):
     mode = live.policy("fit")
     cts = np.zeros(len(rows), int)
     if mode == "old":
-        H = cycle_harmony(state, n)
+        p = (state.get("slots") or {}).get(slot) or {}
+        if p.get("sample") and shot_phrase(p)[1]:
+            passes, _ = shot_phrase(dict(p, n=n))
+            steps = [s for s, *_ in _fit_events(p, n)]
+            H = cycle_harmony(state, n * passes) if steps else None
+            if H is not None:
+                H = _fold_shot(H, n, passes, steps, p.get("hold"))
+        else:
+            H = cycle_harmony(state, n)
         F = np.full((len(rows), n), 0.5)
         if H is not None:
             for sft in np.unique(semis):
@@ -242,10 +250,11 @@ def _shot_line(con, p, target, bpm):
     the turn (n * every bars)), its delay's echoes after it, each quieter by the feedback; or None. A stem part turned
     into a one-shot: its bars' tones, a beat a frame."""
     from .. import notes as NT
-    n, every = max(1, int(p.get("n") or 1)), max(1, int(p.get("every") or 1))
+    n = max(1, int(p.get("n") or 1))
+    every, _ = shot_phrase(p)
+    events = _fit_events(p, n)
     L, step = 16 * n * every, 15.0 / float(bpm or 100)
-    steps = sorted(int(x) for x in (p["steps"] if p.get("steps") is not None else [0]) if int(x) < 16 * n)
-    if not steps:
+    if not events:
         return None
     sample = str(p.get("sample") or "")
     if is_stem_sample(sample):
@@ -304,15 +313,13 @@ def _shot_line(con, p, target, bpm):
     per = hop / rate / step  # 16th steps a frame
     gate = {int(g): float(v) for g, v in (p.get("gate") or {}).items()}
     idx, pos = [], []
-    for st in steps:
+    for st, local, gap, _ in events:
         if p.get("hold"):
-            later = [x for x in steps if x > st]
-            gap = (later[0] if later else 16 * n if every > 1 else steps[0] + 16 * n) - st
             f, m = np.arange(max(1, int(gap / per))), max(1, len(w))
             a0 = int(HOLD_FROM * m)  # (held through, round its loop: about the later two thirds of the piece again)
             f = np.where(f < m, f, a0 + (f - a0) % max(1, m - a0))
         else:
-            f = np.arange(max(1, int(len(w) * gate.get(st, 1.0))))
+            f = np.arange(max(1, int(len(w) * gate.get(local, 1.0))))
         idx.append(f)
         pos.append((st + np.arange(len(f)) * per) % L)
     idx, pos = np.concatenate(idx), np.concatenate(pos)
@@ -334,7 +341,8 @@ def shift_fits(state, slot, cand, a=None, b=None, con=None, p=None):
     pitched sounds where it plays (or it plays nothing). p: the track as it would be (default: as in the state)."""
     con = con or _db()
     p = p if p is not None else (state.get("slots") or {}).get(slot) or {}
-    n, every = max(1, int(p.get("n") or 1)), max(1, int(p.get("every") or 1))
+    n = max(1, int(p.get("n") or 1))
+    every, _ = shot_phrase(p)
     target = target_key(state)
     W, have = _quarter_target(state, n, skip=slot, con=con, every=every)
     if W is None:

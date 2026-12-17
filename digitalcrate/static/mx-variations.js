@@ -1,7 +1,7 @@
 // DigitalCrate — the Mashup's Variations editor (TR mode 'vary'): its card, its numbers and its edits.
 // A part of the Mashup in a file of its own (docs/plans/component-library.md, phase 3): studio.js calls
 // MASHUP.variations(hooks) where this code stood, with what it needs of the Mashup by name, and gets back what it calls.
-(window.MASHUP=window.MASHUP||{}).variations=function({TR,isSk,isRk,MX,draw,L,rkCondOf,rkChanged,skCond,skTrack,skSel,
+(window.MASHUP=window.MASHUP||{}).variations=function({TR,isSk,isRk,MX,draw,L,osVaryHTML,rkCondOf,rkChanged,skCond,skTrack,skSel,
   skIsVC,vcChops,vcKeyName,mdHTML,skChanged,skPutCond,skCondTidy,skPaintSel}){
  // ---------- the Variations editor of a Step Slicer (TR mode 'vary', the tab after FX): how its loop changes from pass
  // to pass (static/slicetune.js vary). Steps: the lane's selected lit steps (skSel) and their condition (p.cond): Chance
@@ -15,7 +15,7 @@
  // a field of the Steps card's steps: the first's (the card shows one value; an edit sets them all)
  function skCondAt(p,key){return isRk(p)?((p.pads[key>>10]||{}).cond||[])[key&1023]||null:((p&&p.cond)||[])[key]||null}
  function skScopeCond(id){const p=MX.slots[id],at=skScope(id);if(at.all)return {at,c:p.acond||{}};if(at.chop!=null)return {at,c:(p.ccond||[])[at.chop]||{}};return {at,c:at.map(s=>skCondAt(p,s)).find(Boolean)||{}}}
- function skVaryHTML(id){const p=MX.slots[id];if(!isSk(p)&&!isRk(p))return'';const rk=!isSk(p),cyc=rk?16*(p.n||1):(p.n||1)*(p.res||16),T=window.SLICETUNE,{at,c}=skScopeCond(id),nsel=rk?0:[...skSel(id)].filter(s=>s<cyc&&(p.seq||[])[s]>=0).length;
+ function skVaryHTML(id){const p=MX.slots[id];if(p?.sample&&osVaryHTML)return osVaryHTML(id);if(!isSk(p)&&!isRk(p))return'';const rk=!isSk(p),cyc=rk?16*(p.n||1):(p.n||1)*(p.res||16),T=window.SLICETUNE,{at,c}=skScopeCond(id),nsel=rk?0:[...skSel(id)].filter(s=>s<cyc&&(p.seq||[])[s]>=0).length;
   const device=TR.card,num=(key,label)=>TR.num(id,key,label);
   const abv=c.ab==null?'every':Array.isArray(c.ab)?c.ab.join(':'):c.ab,fxv=c.fx==='stutter'?'stutter'+(c.fxn||4):c.fx||'none';
   const chooser=(key,label,tip,opts,cur)=>`<label class="rvtype" title="${esc(tip)}">${label}<select data-${key}="${id}" aria-label="${label}">${opts.map(([v,l])=>`<option value="${v}"${String(v)===String(cur)?' selected':''}>${l}</option>`).join('')}</select></label>`;   // (words: a menu; numbers are drag numbers)

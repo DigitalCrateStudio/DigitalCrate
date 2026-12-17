@@ -2,7 +2,7 @@
 import numpy as np
 
 from .core import _db, PITCHED
-from .kinds import is_stem_sample
+from .kinds import is_stem_sample, shot_phrase, shot_events
 from .prep import library
 from .render import clean_cut, clean_pr, half_bar, parse_cut, _pr_at, src_bars
 from .keys import (AVOID, CHORD, _chroma, CLASH, key_semis, LOOSE, OUT, parse_key, _parts, SCALE, _SCALE, _semis,
@@ -146,6 +146,12 @@ def _named(tq, cents, T):
     return int(round((tq[0] + float(cents) - float(T or 0.0)) / 100))
 
 
+def _fit_events(p, n):
+    """A missing pattern means a trial hit at zero. An explicitly empty one stays silent."""
+    trial = dict(p, n=n, steps=p["steps"] if p.get("steps") is not None else [0])
+    return list(shot_events(trial))
+
+
 def _cycle_lines(state, skip=None, lib=None, con=None):
     """The tracks you hear (but skip), each as it plays round its own loop: ([(its period in quarter bars, the tones
     at each quarter of it, its level)], the tuning the stem parts share or None, the mixer's key)."""
@@ -170,7 +176,7 @@ def _cycle_lines(state, skip=None, lib=None, con=None):
     for sid, p in (state.get("slots") or {}).items():
         if p and is_stem_sample(p.get("sample")) and sid != skip and sid in ear:
             got = _shot_part(p["sample"])
-            if got and got[0] in lib and got[1]["stem"] in PITCHED:
+            if got and got[0] in lib and got[1]["stem"] in PITCHED and next(shot_events(p), None) is not None:
                 tq = known.get(got[0])
                 c = 100 * (got[2] + int(p.get("off") or 0)) + float(p.get("ct") or 0)  # all it is moved by, in cents
                 shots.append((lib[got[0]], got[1], c, tq, p))
@@ -196,20 +202,19 @@ def _cycle_lines(state, skip=None, lib=None, con=None):
     for m, part, c, tq, p in shots:
         ln, at = _line(m, part)
         M, sh = _tone_masks(m), lambda r: round(r) + _named(tq, c + 100 * (r - round(r)), cents)  # (an area's cents: as a retune)
-        pn, ev = max(1, int(p.get("n") or 1)), max(1, int(p.get("every") or 1))
+        pn = max(1, int(p.get("n") or 1))
+        ev, _ = shot_phrase(p)
         P = Q * pn * ev
         tones = [set() for _ in range(P)]
         tr = p.get("trim") or [0, 1]
         a, b = (float(tr[0]), float(tr[1])) if tr[1] - tr[0] > 0.005 else (0.0, 1.0)  # (the piece you trimmed it to)
-        steps = sorted(int(s) for s in (p.get("steps") or []) if int(s) < 16 * pn)
         pr = clean_pr(p.get("pr"), 16 * pn)
-        for s in steps:
-            r = _pr_at(pr, s)  # (a hit plays at the pitch of the area it starts in, tape-style)
+        for s, local, gap, _ in shot_events(p):
+            r = _pr_at(pr, local)  # (a hit plays at the pitch of the area it starts in, tape-style)
             rate = 2 ** ((int(p.get("off") or 0) + float(p.get("ct") or 0) / 100 + r) / 12)  # (played faster when raised)
             end = dur = max(1, int(round(Q * (b - a) * ln / rate)))
             if p.get("hold"):  # held: until the next hit, going round the later part of the piece (its loop) past its end
-                nxt = [x for x in steps if x > s]
-                end = (((nxt[0] if nxt else steps[0] + 16 * pn * ev) - s) * Q) // 16 or 1
+                end = (gap * Q) // 16 or 1
             d0 = int(HOLD_FROM * dur)
             for d in range(end):
                 dd = d if d < dur else d0 + (d - d0) % max(1, dur - d0)
@@ -229,11 +234,15 @@ def _cycle_lines(state, skip=None, lib=None, con=None):
         g = got[p["sample"]]  # (on the notes it sounds: the key now, and a retune that crosses half a semitone)
         prof = np.roll(g[0], _slot_shift(p, target, con) + NT.crossed(g[1], g[2], p.get("ct")))
         loud = {int(i) for i in np.where(prof >= max(0.2, 0.5 * prof.max()))[0]} if prof.any() else set()
-        pn, ev = max(1, int(p.get("n") or 1)), max(1, int(p.get("every") or 1))
-        steps = [int(st) for st in (p["steps"] if p.get("steps") is not None else [0]) if int(st) < 16 * pn]
+        pn = max(1, int(p.get("n") or 1))
+        ev, _ = shot_phrase(p)
+        events = _fit_events(p, pn)
+        steps = [s for s, *_ in events]
         if not steps:  # (no hits: it plays nothing)
             continue
-        hit = set(range(pn * ev)) if p.get("hold") else {st // 16 for st in steps}
+        hit = {st // 16 for st in steps}
+        if p.get("hold"):
+            hit = {j % (ev * pn) for st, _, gap, _ in events for j in range(st // 16, (st + gap + 15) // 16)}
         pr = clean_pr(p.get("pr"), 16 * pn)
         if not pr:
             lines.append((Q * pn * ev, [loud if q // Q in hit else set() for q in range(Q * pn * ev)], _gain(p)))
@@ -242,11 +251,11 @@ def _cycle_lines(state, skip=None, lib=None, con=None):
         by = lambda r: round(r) + NT.crossed(g[1], g[2], ct0 + 100 * (r - round(r))) - NT.crossed(g[1], g[2], ct0)
         moved = lambda r: {(i + by(r)) % 12 for i in loud}
         if p.get("hold"):  # (held through: each quarter at the area it sounds in, as playback re-pitches it there)
-            T = [moved(_pr_at(pr, (q * 4 + 2) % (16 * pn))) for q in range(Q * pn * ev)]
+            T = [moved(_pr_at(pr, (q * 4 + 2) % (16 * pn))) if q // Q in hit else set() for q in range(Q * pn * ev)]
         else:  # (a bar with hits: each hit at the area it starts in)
             per = {}
             for st in steps:
-                per.setdefault(st // 16, set()).update(moved(_pr_at(pr, st)))
+                per.setdefault(st // 16, set()).update(moved(_pr_at(pr, st % (16 * pn))))
             T = [per.get(q // Q, set()) for q in range(Q * pn * ev)]
         lines.append((Q * pn * ev, T, _gain(p)))
     return lines, cents, target
@@ -342,6 +351,20 @@ def _every(state, slot):
     return max(1, int(p.get("every") or 1)) if p.get("sample") else 1
 
 
+def _fold_shot(W, n, passes, steps, held):
+    # Weight a bar by its actual hits. Held pads count once per sounding pass.
+    turns = [s // (16 * n) for s in steps]
+    active = sorted(set(turns))
+    rows = W.reshape(-1, passes, n, 12).mean(0)
+    folded = rows[active].mean(0)
+    if not held:
+        for j in range(n):
+            played = [turn for s, turn in zip(steps, turns) if s // 16 % n == j]
+            if played:
+                folded[j] = rows[played, j].mean(0)
+    return folded
+
+
 def cycle_target(state, n, skip=None, lib=None, con=None, every=None):
     """What each note is worth in each bar of an n-bar cycle, from what the other tracks you hear play: (n, 12) weights,
     or None when nothing pitched is heard. A chord tone of the bar is worth 1 (the chords of the stem parts' own bars,
@@ -351,6 +374,15 @@ def cycle_target(state, n, skip=None, lib=None, con=None, every=None):
     other lengths are read over the cycle they make together and averaged onto these n bars (_cycle_long). skip: the
     track being chosen for (its `every` is read from the state unless given).
     Also -> the tuning the pitched parts share, in cents off the grid (None when their songs' tuning isn't known)."""
+    p = (state.get("slots") or {}).get(skip) or {}
+    n = max(1, int(n))
+    if every is None and p.get("sample") and shot_phrase(p)[1]:
+        passes, _ = shot_phrase(dict(p, n=n))
+        steps = [s for s, *_ in _fit_events(p, n)]
+        W, cents = _cycle_long(state, n, skip, lib, con, passes)
+        if W is None or not steps:
+            return None, cents
+        return _fold_shot(W, n, passes, steps, p.get("hold")), cents
     every = _every(state, skip) if every is None else every
     W, cents = _cycle_long(state, n, skip, lib, con, every)
     return (None if W is None else _fold(W, max(1, int(n)), every)), cents

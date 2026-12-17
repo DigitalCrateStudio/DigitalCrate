@@ -6,7 +6,7 @@ import numpy as np
 from .core import _db, _warn, fav_samples
 from .render import clean_pr, _pr_at
 from .keys import FIT_W, key_semis, parse_key, target_key
-from .cycles import _sample_row, _sample_slots, _slot_shift
+from .cycles import _fit_events, _sample_row, _sample_slots, _slot_shift
 from .deals import _deal_ctx, _fill, POLICY, SHOWN
 from .pitch import _area_label, deal_off, _fit_samples, _pad_part, _sample_chord
 
@@ -108,9 +108,11 @@ def _fit_where_played(F, cur, n, bar, long):
     sample changes, so a sample is judged where those hits would sound: each hit's bars, by how long the sample (long:
     seconds at the pitch it plays at, per sample) sounds in each. A track without hits yet: its best bar (the first
     hit goes there). Without this, a 16-bar cycle gave almost any single note a bar it fits, and so 100%."""
-    hits = sorted({int(x) for x in (cur or {}).get("steps") or [] if 0 <= int(x) < 16 * n}) if (cur or {}).get("sample") else []
-    if not hits:
+    if not cur or not cur.get("sample") or not cur.get("steps"):
         return F.max(1)
+    hits = [local for _, local, _, _ in _fit_events(cur, n)]
+    if not hits:
+        return np.full(len(F), 0.5)
     L = np.minimum(np.maximum(np.asarray(long, float) / bar, 1 / 16), n)[:, None]  # (in bars; a 16th at least)
     j = np.arange(n)[None, :]
     cover = np.zeros(F.shape)
@@ -307,6 +309,7 @@ def _dealt_off(state, slot, part):
     p = dict(part)
     if cur.get("sample") and cur.get("steps"):
         p.update(steps=list(cur["steps"]), every=cur.get("every") or 1)
+        p.update({k: cur[k] for k in ("loopA", "shotCond") if k in cur})
     off, _ = deal_off(state, slot, p)
     if off:
         part["off"] = off

@@ -44,6 +44,65 @@ def is_shot(p):
     return bool(p) and p.get("track") is None and not isinstance(p.get("pads"), list) and js_true(p.get("sample"))
 
 
+def _shot_track(p):
+    every = max(1, int(p.get("every") or 1))
+    a = p.get("loopA")
+    return (a if type(a) is int and 1 <= a <= every else 1), every
+
+
+def _shot_ab(p, step):
+    rules = p.get("shotCond")
+    rule = rules[step] if isinstance(rules, list) and 0 <= step < len(rules) else None
+    ab = rule.get("ab") if isinstance(rule, dict) else None
+    if isinstance(ab, (list, tuple)) and len(ab) == 2:
+        a, b = ab
+        if type(a) is int and type(b) is int and b in (2, 3, 4, 8) and 1 <= a <= b:
+            return a, b
+    return 1, 1
+
+
+def shot_plays(p, step, pass_index):
+    """Test a lit step against track and step rules on the same zero-based absolute pattern pass."""
+    a, b = _shot_track(p)
+    if pass_index % b != a - 1:
+        return False
+    a, b = _shot_ab(p, step)
+    return pass_index % b == a - 1
+
+
+def shot_phrase(p):
+    """Return the repeat period and only the active extra fields, keeping legacy cache keys."""
+    from math import lcm
+    a, period = _shot_track(p)
+    extra = {"loopA": a} if a > 1 else {}
+    if p.get("shotCond"):
+        steps = 16 * max(1, int(p.get("n") or 1))
+        for step in map(int, p.get("steps") or ()):
+            if not 0 <= step < steps:
+                continue
+            a, b = _shot_ab(p, step)
+            if b > 1:
+                if "shotCond" not in extra:
+                    extra["shotCond"] = [None] * steps
+                extra["shotCond"][step] = {"ab": [a, b]}
+                period = lcm(period, b)
+    return period, extra
+
+
+def shot_events(p):
+    """Yield (absolute step, local step, hold steps, ends before silent turn) for one phrase."""
+    width = 16 * max(1, int(p.get("n") or 1))
+    period, _ = shot_phrase(p)
+    steps = sorted(s for s in map(int, p.get("steps") or ()) if 0 <= s < width)
+    turns = [[s for s in steps if shot_plays(p, s, k)] for k in range(period)]
+    for k, turn in enumerate(turns):
+        following = turns[(k + 1) % period]
+        for i, local in enumerate(turn):
+            last = i + 1 == len(turn)
+            end = width + (following[0] if following else 0) if last else turn[i + 1]
+            yield k * width + local, local, end - local, last and not following
+
+
 def slicer_from(p):
     """The stem a slicer's layers play ("drums" when unset)."""
     return str(p.get("from") or "drums")
@@ -98,7 +157,7 @@ RACK_KEYS = ("n", "every", "swing", "human", "seed", "pads")
 RACK_VARS = ("fill", "vary", "drift", "pseed")   # (the Variations: in a render's key only when set, so a rack without them hashes as before)
 RACK_PAD_MORE = ("label", "flam", "tune", "start", "end", "decay", "choke", "takes", "pins", "order", "seed", "cond")   # (a pad's settings past the first ones: BL.rackMore)
 SHOT_KEYS = ("sample", "steps", "every", "n", "trim", "warp", "fin", "fout", "off", "ct", "back", "hold", "gate", "pr")
-SHOT_VARS = ("vel",)   # (a step's strength, {step: 0..1}: in a render's key only when set, so a one-shot without it hashes as before)
+SHOT_VARS = ("vel", "loopA", "shotCond")   # Optional strengths and phrase rules retain legacy keys when unset.
 SKIP_KEYS = ("from", "loops", "seq", "res", "n")
 SKIP_LAYER_KEYS = ("track", "bar0", "n", "k", "semis", "order")   # (a slicer layer's, as the render keeps it; "bounce" only when set)
 

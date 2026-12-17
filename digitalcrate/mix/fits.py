@@ -11,7 +11,7 @@ from .groove import target
 from .render import clean_pr, _pr_at, PR_MAX, _pr_n
 from .keys import (_chord_rows, CLEAR_CHORDS, fit, FIT_MIX, _notes_rows, _part_key, _parts, _role, _semis, target_key,
                    _tone_masks, tune_ct)
-from .cycles import _cycle_long, cycle_target, _heard, _line, _named, Q, _sample_row, _slot_shift, stem_target
+from .cycles import _fit_events, _cycle_long, cycle_target, _heard, _line, _named, Q, _sample_row, _slot_shift, stem_target
 from .deals import _deal_ctx, _fill, _item, POLICY
 from .dice import _candidates, scoring
 from .pitch import (_area_label, _chord_label, FIT_FULL, _fit_samples, _ranked, _sample_chord, shift_fits, _spelled,
@@ -96,7 +96,7 @@ def pitch_options(state, slot, a, b):
         bars = sorted(range(a // 16, (b - 1) // 16 + 1))
         fits = dict(zip(cand, _stem_area_fits(m, p, a, b, sh, cand, tgt)))
     else:
-        steps = [int(x) for x in (p.get("steps") if p.get("steps") is not None else [0]) if int(x) < L]
+        steps = [local for _, local, _, _ in _fit_events(p, n)]
         over = sorted(range(int(a // 16), int(-(-b // 16))))  # (the bars the area lies in)
         if p.get("hold"):
             bars = over

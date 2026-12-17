@@ -25,7 +25,7 @@
  // a cell is one lit step of one lane: {s, lane, start (a note begins there: a chopper's), and the kind's fields}
  // step fields: one a step on a mono grid (a slicer's or chopper's rule, a one-shot's gate and strength: p.vel, as a rack
  // pad's, only under 1); place fields: one a lane a step
- const STEP={shot:['gate','v'],rack:[],slice:['cond'],chop:['cond']},PLACE={shot:[],rack:['v','flam','pin','cond'],slice:['chop'],chop:[]};
+ const STEP={shot:['gate','v','cond'],rack:[],slice:['cond'],chop:['cond']},PLACE={shot:[],rack:['v','flam','pin','cond'],slice:['chop'],chop:[]};
  // what the kind's own removal of a hit leaves at its place (the rest it takes out with it)
  const WAIT={shot:[],rack:['cond'],slice:['cond','chop'],chop:['cond']};
  const DEF={v:1,flam:0,pin:0,cond:null,gate:null};
@@ -35,7 +35,7 @@
  // the part's pattern as cells (lit steps) and keep (what waits elsewhere), from its own fields
  function read(p){const kind=KIND(p);if(!kind)return null;const mono=MONO(kind),cells=new Map(),keep={},put=(k,f,v)=>{(keep[k]||(keep[k]={}))[f]=clone(v)};let P;
   if(kind==='shot'){const cyc=16*(p.n||1),steps=Array.isArray(p.steps)?p.steps:[],g=p.gate&&typeof p.gate==='object'?p.gate:{},vel=p.vel&&typeof p.vel==='object'?p.vel:{};P={kind,cyc,steps:cyc,res:16,rows:1,mono};
-   steps.forEach(s=>{if(!cells.has(String(s)))cells.set(String(s),{s:+s,lane:0,start:true,gate:g[s]??null,v:vel[s]??1})});
+   steps.forEach(s=>{if(!cells.has(String(s)))cells.set(String(s),{s:+s,lane:0,start:true,gate:g[s]??null,v:vel[s]??1,cond:clone(p.shotCond?.[s]||null)})});
    Object.keys(g).forEach(k=>{if(!cells.has(k)&&g[k]!=null)put(k,'gate',g[k])});Object.keys(vel).forEach(k=>{if(!cells.has(k)&&vel[k]!=null)put(k,'v',vel[k])})}
   else if(kind==='rack'){const cyc=16*(p.n||1),pads=Array.isArray(p.pads)?p.pads:[];P={kind,cyc,steps:cyc,res:16,rows:pads.length,mono};
    pads.forEach((x,j)=>{const vel=x&&x.vel||{},fl=new Set(x&&x.flam||[]),pins=x&&x.pins||{},cond=Array.isArray(x&&x.cond)?x.cond:[],lit=new Set();
@@ -75,11 +75,14 @@
    const moved=S.filter(s=>on(s)!==to(s));
    if(K==='chop'){const N=Math.max(P.steps,...S.map(s=>s+1)),a=startsOf(A,N),b=startsOf(B,N);if(moved.length||S.some(s=>a[s]!==b[s])){if(!Array.isArray(p.seq))p.seq=[];vcNst(p);moved.forEach(s=>{p.seq[s]=to(s)});B.forEach(c=>{if(c.s<p.nst.length)p.nst[c.s]=b[c.s]?1:0});n++}}
    else if(K==='slice'){if(moved.length&&!Array.isArray(p.seq))p.seq=[];moved.forEach(s=>{p.seq[s]=to(s)});n+=moved.length}
-   else if(moved.length){const st=new Set(p.steps||[]);moved.forEach(s=>{if(to(s)>=0)st.add(s);else{st.delete(s);if(p.gate)delete p.gate[s];if(p.vel)delete p.vel[s]}});p.steps=[...st].sort((a,b)=>a-b);n++}
+   else if(moved.length){const st=new Set(p.steps||[]);moved.forEach(s=>{if(to(s)>=0)st.add(s);else{st.delete(s);if(p.gate)delete p.gate[s];if(p.vel)delete p.vel[s];if(p.shotCond)p.shotCond[s]=null}});p.steps=[...st].sort((a,b)=>a-b);n++}
    // a field: what the step held after the move (taken out: what the kind's removal leaves), what it holds now
    const after=(s,f)=>{const c=A.get(String(s));if(c&&to(s)!==c.lane&&!WAIT[K].includes(f))return DEF[f];return stepVal(A,KA,s,f)};
    STEP[K].forEach(f=>S.forEach(s=>{const v=stepVal(B,KB,s,f);if(v===undefined||same(after(s,f)??DEF[f],v))return;n++;
-    if(f==='cond')skPutCond(p,s,v);else if(f==='gate'){const g=p.gate||(p.gate={});if(v==null)delete g[s];else g[s]=v}
+    if(f==='cond'&&K==='shot'){
+     if(!p.shotCond)p.shotCond=Array(cyc).fill(null);
+     p.shotCond[s]=clone(v);
+    }else if(f==='cond')skPutCond(p,s,v);else if(f==='gate'){const g=p.gate||(p.gate={});if(v==null)delete g[s];else g[s]=v}
     else if(f==='v'){if(v>=1){if(p.vel)delete p.vel[s]}else (p.vel||(p.vel={}))[s]=v}}));
    if(K==='slice')ln.forEach(j=>S.forEach(s=>{const v=placeVal(P,B,KB,j,s,'chop');if(v===undefined)return;const o=orderOf(p.loops[j],cyc),w=o?o[s]:s;if(v!==w){skPutChop(p,j,s,v);n++}}))}
   else{const pads=p.pads||[];
@@ -91,6 +94,7 @@
      else if(f==='flam'){const F=new Set(x.flam||[]);if(v)F.add(s);else F.delete(s);x.flam=[...F].sort((u,w)=>u-w)}
      else if(f==='pin'){x.pins=x.pins||{};if(v)x.pins[s]=v;else delete x.pins[s]}
      else if(f==='cond'){if(!v&&!Array.isArray(x.cond))return;if(!Array.isArray(x.cond))x.cond=new Array(cyc).fill(null);while(x.cond.length<cyc)x.cond.push(null);x.cond[s]=clone(v)}})})}
+  if(K==='shot'&&p.shotCond&&!p.shotCond.some(Boolean))delete p.shotCond;
   return n>0}
  // ---- the edits (each as the slicer and chopper grid did it, on cells; a mono grid's hit takes its step from the others)
  function work(pat){return {P:meta(pat),cells:cellsOf(pat),keep:clone(pat.keep||{})}}
