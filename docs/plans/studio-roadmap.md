@@ -6,6 +6,8 @@
 
 **Next milestone** · Program a one-shot to play on the fourth loop of a four-loop phrase, then audition a second rhythm without losing the first. Keep the existing Generate action available throughout.
 
+**Musical direction** · Use the [musicality audit and listening plan](musicality.md) across these workstreams. The first example is a vocal phrase with a one-shot reply in bar 4. Build the manual placement, expressive controls and safe comparison first. Then test whether a generated reply can leave room for the vocal.
+
 ## Read by outcome
 
 | Plan | First change a musician can use | Evidence to expand |
@@ -38,11 +40,13 @@ Follow R2–R3 one player at a time. Use the track inventory from 6B to distingu
 | --- | --- | --- |
 | 6.1 · One-shot loop selection | Choose which loop in a phrase plays the pattern, such as 4 of 4 | Existing Every settings still play on loop 1 of each group. A four-pass fixture agrees in Brave, bounce and Live audio. Undo, reload, snapshots and cache keys preserve the selection. |
 | 6.2 · One-shot Variations | Use the Variations card to place a hit on selected passes, set chance and play fills | The track rule and hit rules have a documented order. Playback and export resolve the same seeded choices. A skipped hit does not cut a held sound. |
-| 6.3 · Feel | Add local swing and seeded humanization to one-shots, Step Slicer and Chopper, one instrument at a time | Zero settings preserve existing renders. With Master Groove enabled, each timing offset is applied once. Check early downbeats, retriggers and loop boundaries. |
+| 6.3 · Feel | Place generated accents on sounding attacks and preserve manual velocities. Add local swing and seeded humanization one instrument at a time | Zero settings preserve existing renders. With Master Groove enabled, each timing offset is applied once. Check early downbeats, retriggers and loop boundaries. |
 | 6.4 · Rhythm proposals | Generate a repeatable alternative that changes only the selected rhythm | Identical seeds reproduce the candidate. Source, trim, tuning and effects survive. Generating a candidate leaves the accepted part and history unchanged. |
 | 6.5 · Explore | Compare A and B beside Generate, then Keep or Discard | Switch at the next bar during playback and immediately when stopped. Keep creates one undo step. Discard restores the prior dirty state. Save and export use the accepted part. |
 
 Start with a synthetic one-shot in 6.1. Compare the legacy Every 4 pattern against 4 of 4, including the wrap back to loop 1. Use focused tests for each change and a short listening review for new timing behavior. Follow the [track-state field review](06-track-state.md) for new saved controls and the [Explore plan](04-experimentation.md) for audition and recovery. Defer persistent trials until recovery is tested.
+
+Once A/B is safe, try **Answer a track** as an optional rhythm direction. Start with programmed Chopper notes as the guide. Hold density constant and listen for phrasing, space and the return to the downbeat.
 
 Begin recommendation scoring in the background for evaluation only. When the audition path can replace a source safely, let the proposed vocal shortlist feed that same path. If evidence is thin, continue shipping Explore independently.
 

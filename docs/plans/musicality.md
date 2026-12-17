@@ -1,0 +1,53 @@
+# Musicality across DigitalCrate Studio
+
+Design review of revision `02f7537`. These are proposals based on the code. The listening comparisons below have yet to be run. Follow the [Studio roadmap](studio-roadmap.md) for delivery order.
+
+## First musical goal
+
+Over a four-bar drum and bass groove, a vocal asks a question in bars 1 and 3. Put a short answer at the end of bar 4. Compare two endings while the loop plays, keep one and hear it again after reopening the mix.
+
+Start with a one-bar one-shot pattern and a manually placed pickup. **Loop 4 of 4** gives that single hit a role in the longer phrase. Next, let the musician anchor a favorite hit, vary the surrounding rhythm, and decide whether the reply belongs earlier, later or nowhere at all. Leave room for intentional doubling, off-grid playing and dissonance. The musician chooses which relationship to pursue.
+
+## Audit
+
+| Area | What already works | Where to improve |
+| --- | --- | --- |
+| Rhythm | `static/stepgen.js` builds seeded motifs, repeats and endings. Nested density can bring weaker hits back. | `studio.js` registers one-shots with no onset input. `mx-generate.js` passes the target's own options to the generator. There is no chosen guide track for a reply. |
+| Expression | `osStrength` and `STEPGEN.feel` generate velocity contrast. Master Groove can align onsets across parts. | Feel picks grid positions, while `mix/slicetune.py:skip_feel_runs` reads an accent at the beginning of a sounding run. A sparse line can miss every accent. |
+| Harmony | `mix/pitch.py:_quarter_target` weighs intervals and level. `mix/cycles.py:_cycle_lines` considers audible parts, pitch areas and sung notes. | A short library hit can contribute tones across a whole bar. `_cycle_long` also combines quarters. A short stab and a sustained pad can therefore provide too similar a context. |
+| Development | Snapshot recall and `mix/strip.py:strip_plan` support layer handoffs and continuous level changes. | The strip uses one hold length and adds transitions separately. A short break between longer sections is awkward to time. |
+| Discovery | `mix/fits.py:top_fits` excludes the replaced part. `mix/dice.py` already combines compatibility, preference and variety. | The listener needs an easy way to compare alternatives over the same passage. `mx-chopper.js:vcHarm` samples seeded passes, which can bias recommendations toward a particular outcome. |
+| Creative control | Generate, undo, slot history and snapshots already preserve much of the work. | Generate writes to the part and `BL.keep` can save edits into a snapshot on leaving. An audition needs its own temporary state. |
+
+Paths above are relative to `digitalcrate/` or its `static/` folder. Reuse these paths before adding another generator, ranking model or timing engine.
+
+## Phase 6 priorities
+
+| Order | Deliverable | Listening and release check |
+| --- | --- | --- |
+| 6.1 | **Choose the answering loop.** Show which repetition plays and where the phrase restarts. Count complete pattern passes, so pass 4 of a two-bar pattern starts in bar 7. | Compare legacy Every 4 with 4 of 4. On a one-bar pattern, the old version plays bars 1 and 5, the new one bars 4 and 8. Listen across the wrap, reload and export. |
+| 6.2 | **Vary the ending.** Start with track and hit conditions. Apply the track rule first, then the hit rule. Use the absolute pattern pass for both. Make a silent result visible. | Keep a recurring downbeat and add a pickup only on the fourth pass. Check skipped retriggers, held notes, fills and reproducible choices across engines. |
+| 6.3 | **Accent the notes people hear.** First rank eligible attacks after rhythm generation. Keep a recurring accent on a motif and optionally emphasize its ending. Preserve hand-set velocities. Add local swing and seeded humanization separately. | Compare sparse hits and long runs at 25% density over eight bars. Count accented attacks. Match listening levels and check that the main pulse remains clear. Verify Master Groove is applied once. |
+| 6.4–6.5 | **Compare two endings.** Build seeded rhythm proposals and isolated A/B playback. Keep the source, tuning, trim, effects, locked hits and earlier bars fixed. Preserve direct Generate. | Switch at the next bar while playing. Compare the same phrase position. Discard, Keep, undo and reopen. Verify that previewing never changes ordinary saves, exports or preference history. |
+| First experiment after A/B | **Answer a track.** Use the same preview controls and a guide chosen by the musician. | Compare the same seed and hit count with the guide off and on. Keep the option only if the response is useful in context. |
+
+### How to audition an answer
+
+1. Start with a programmed Vocal Chopper guide and a short one-shot reply. The guide already has note starts and durations. Defer raw vocal analysis until this works.
+2. Read the guide's resolved notes across the shared phrase, including rests and muted steps. Distinguish a gap between attacks from a gap in sustained sound. A sustained word can occupy both.
+3. Preserve locked attacks and the requested density. Favor available spaces after the guide's phrases. If nothing fits, explain why and let the user relax the constraints. Leave the guide unchanged.
+4. Compare a neutral proposal, a response and the original over two repeats. Listen first without labels. Ask whether the words remain clear, the reply feels connected and the next downbeat still lands. Fewer collisions alone cannot establish musical quality.
+5. Keep the actual chosen pattern. Later edits to the guide must not silently rewrite it. Consider a complementary **Play together** direction only after the response experiment works.
+
+## Follow-on work across Studio
+
+- **Harmony and pitch editors.** Compare a gated C stab with a held C over a mid-bar C to F♯ change. Check first-beat and last-beat suggestions. Reuse gate and duration decisions where known. Mark uncertain source durations. Evaluate local scoring alongside the current ranking before changing defaults.
+- **Recommendations.** Separate what played on a selected pass from what is likely across several passes. Test a 50/50 alternative with two distinct notes across seeds. A selected pass should follow what sounded. Long-run fit should be less seed-sensitive. Use the [recommendations plan](02-recommendations.md) for evidence and privacy. A discarded trial alone says nothing about dislike.
+- **Arrangement.** Try per-snapshot holds of 4, 8 and 2 bars with visible start bars. Keep the current hold as the default. Show transition time separately. Compare a drum pickup, held bass and delay tail against the exported Live locators.
+- **New instruments.** Carry the same rhythm, phrase, expression and audition controls into the melodic Chopper once the shared editors are ready. Follow the [composition plan](01-composition.md) for source preservation.
+
+## How to decide what ships
+
+Use generated fixtures for timing, state, reproducibility and export checks. Start with the focused tests in `test_generate.py`, `test_stepgen.py`, `test_part_parity.py` and `test_slicer_variations.py` as relevant. Follow the [field review](06-track-state.md) and [audition contract](04-experimentation.md). Keep the existing behavior when a control is unset.
+
+For listening, keep tempo, source and playback level comparable. Alternate presentation order. Record the passage, seed, intended change, which version the listener preferred and why, including “neither” and “no difference.” Repeat with both a sparse groove and a busy arrangement before proposing a default. Keep personal audio and listening notes outside the repository.
