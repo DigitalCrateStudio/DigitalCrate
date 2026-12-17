@@ -8,7 +8,7 @@
 
 **Musical direction** · Use the [musicality audit and listening plan](musicality.md) across these workstreams. The first example is a vocal phrase with a one-shot reply in bar 4. Build the manual placement, expressive controls and safe comparison first. Then test whether a generated reply can leave room for the vocal.
 
-**Harmony direction** · Give musicians separate choices for [mood, harmonic movement and chord detail](musicality.md#harmony-by-mood). Keep familiar pop progressions alongside more unusual turns and jazz harmony. Compare them over the same melody.
+**Harmony direction** · Give musicians separate choices for [mood, harmonic movement, chord detail and optional tension](musicality.md#harmony-by-mood). Let a phrase stay settled or [shape tension and release over time](musicality.md#listening-check-for-tension-over-time). Keep familiar pop progressions alongside more unusual turns and jazz harmony. Compare them over the same melody.
 
 **Creative direction** · During Phase 6, test [musical choices across tracks](musicality.md#creative-direction-across-tracks) in Explore. Start with a listening comparison that varies harmonic familiarity and chord detail independently. Keep the project’s direction separate from a listener’s long-term preferences.
 

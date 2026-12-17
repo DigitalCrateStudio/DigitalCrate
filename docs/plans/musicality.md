@@ -63,8 +63,15 @@ For Develop and Simplify, keep the bass, chords, melody and drums identical. Lis
 - **Mood** describes the desired feeling in familiar words such as wistful, bright, tense or weightless. Let the listener choose by ear without reading chord symbols.
 - **Movement** controls how the progression travels. Offer a familiar cadence, a surprising turn, or an open loop. A single borrowed chord, a bass pedal or a moving inner voice can transform a simple phrase.
 - **Chord detail** ranges from plain triads and suspended chords to close jazz voicings, extensions and altered dominants. Changing this control should preserve the chosen mood and melody as far as possible.
+- **Tension** is optional. Leave it unset to preserve the existing behavior. Let musicians keep a phrase settled throughout, introduce tension in selected bars or sustain it across the loop. Offer release as a separate choice. Rich voicings can feel serene, and an ambiguous ending can stay open indefinitely.
 
 For a first comparison in C, hold a G in the melody over C–G–Am–F, then try C–G/B–B♭–F/A. Listen for the descending bass and the color of the borrowed B♭. Compare a richer treatment such as Cmaj9–G13/B–B♭maj13–Fmaj9/A with the same bass contour. Keep tempo, timbre, playback level and rhythm matched. Let people lock the bass, melody or favorite chord and change only the selected bars. Audition the last chord returning to the first. Show optional note names and voicings for users who want to edit or export them.
+
+### Listening check for tension over time
+
+Keep the melody, bass, tempo, instrument and playback level fixed. Compare three four-bar versions with the same number of chord voices. First keep all four bars settled. Then change one inner voice in bar 4 and let it resolve on the next downbeat. Finally, let that voice linger across the loop. Repeat with simpler and richer voicings.
+
+Ask where the listener heard tension, whether they wanted a release and which version suited the passage. Include “settled throughout” as a successful outcome. Check that increasing chord detail alone leaves the chosen tension pattern intact.
 
 ## Creative direction across tracks
 
