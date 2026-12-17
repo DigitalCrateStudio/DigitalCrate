@@ -1,7 +1,7 @@
 #!/bin/bash
 # DigitalCrate installer for Macs with Apple Silicon.
 #
-#   curl -fsSL https://raw.githubusercontent.com/jaredhuling/DigitalCrate/main/install.sh | bash
+#   curl -fsSL https://raw.githubusercontent.com/DigitalCrateStudio/DigitalCrate/main/install.sh | bash
 #
 # or, from a clone:  ./install.sh
 #
@@ -10,7 +10,7 @@
 # Nothing outside those places is changed; your music is only ever read.
 set -euo pipefail
 
-REPO_URL="${DIGITALCRATE_REPO:-https://github.com/jaredhuling/DigitalCrate.git}"
+REPO_URL="${DIGITALCRATE_REPO:-https://github.com/DigitalCrateStudio/DigitalCrate.git}"
 APP_DIR="${DIGITALCRATE_APP_DIR:-$HOME/Applications}"
 bold() { printf "\n\033[1m%s\033[0m\n" "$*"; }
 die() { printf "\n\033[31m%s\033[0m\n" "$*" >&2; exit 1; }

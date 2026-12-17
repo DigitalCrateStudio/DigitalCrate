@@ -2,7 +2,7 @@
 
 <img src="digitalcrate/static/icon.png" alt="DigitalCrate icon" width="140" align="right">
 
-[![tests](https://github.com/jaredhuling/DigitalCrate/actions/workflows/tests.yml/badge.svg)](https://github.com/jaredhuling/DigitalCrate/actions/workflows/tests.yml)
+[![tests](https://github.com/DigitalCrateStudio/DigitalCrate/actions/workflows/tests.yml/badge.svg)](https://github.com/DigitalCrateStudio/DigitalCrate/actions/workflows/tests.yml)
 
 **Turn your record collection into a playable sample library.** DigitalCrate listens to the music you own, cuts out the
 clean moments (exposed vocals, pads, chords, textures, drum hits), tags them by key, tempo, instrument and mood, and
@@ -22,7 +22,7 @@ https://github.com/user-attachments/assets/6406cee2-f2c2-48e7-9744-504504cb812e
 Mac with Apple Silicon. Paste into Terminal:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/jaredhuling/DigitalCrate/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/DigitalCrateStudio/DigitalCrate/main/install.sh | bash
 ```
 
 This installs the latest release of **DigitalCrate** in Applications. Run the command again to update. To follow
@@ -32,7 +32,7 @@ the newest code instead of releases, put `DIGITALCRATE_CHANNEL=main` before `bas
 <summary>Install by hand / command line</summary>
 
 ```bash
-git clone https://github.com/jaredhuling/DigitalCrate.git digitalcrate && cd digitalcrate
+git clone https://github.com/DigitalCrateStudio/DigitalCrate.git digitalcrate && cd digitalcrate
 uv venv --python 3.11 .venv
 uv pip install --python .venv/bin/python --no-deps -r requirements.lock
 uv pip install --python .venv/bin/python --no-deps -e .
