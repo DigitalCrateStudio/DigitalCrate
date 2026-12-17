@@ -574,3 +574,18 @@ input[type=range]{touch-action:none}body.vdragging,body.vdragging *{cursor:ns-re
 .osfeel{display:grid;grid-template-columns:58px 92px 38px;align-items:center;gap:5px;min-height:24px;font-size:13px}
 .osfeel input[type=range]{width:100%;margin:0}
 .osfeel output{text-align:right;font-variant-numeric:tabular-nums}
+
+/* A/B rhythm comparison. The editable grid above always shows the accepted part. */
+.rhythmtrial{margin:5px 0 7px;padding:10px 12px;background:#151c24;border:1px solid var(--line);border-radius:6px;display:grid;gap:8px;font-size:13px}
+.rhythmtrial>div:not(.rhythmbars){display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.rhythmtrial label{display:flex;align-items:center;gap:6px}
+.rhythmtrial output{width:4ch;font-variant-numeric:tabular-nums}
+.rhythmtrial [data-rhythm-status]{color:var(--acc2);margin-right:auto}
+.rhythmbars{display:grid;gap:3px;max-height:150px;overflow:auto}
+.rhythmbar{display:grid;grid-template-columns:24px repeat(16,minmax(20px,1fr));gap:3px;text-align:center;align-items:center}
+.rhythmbar button{border:1px solid transparent;color:var(--mute);background:#222c36;border-radius:3px;height:26px;font-size:14px;padding:0;cursor:pointer}
+.rhythmbar button:nth-of-type(4n+1){border-left-color:#7890a9}
+.rhythmbar .hit{color:#dce6ed;background:#364659}
+.rhythmbar .add,.rhythmtrial [data-rhythm-action=keep]:enabled{color:#10271e;background:#76dbb3;font-weight:bold}
+.rhythmbar .remove{color:#ffd9bf;background:#783e36}
+.rhythmbar button[aria-pressed=true],.rhythmbar button:hover{border-color:var(--acc2);color:var(--ink)}

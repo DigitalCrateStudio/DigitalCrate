@@ -5912,7 +5912,7 @@ window.MASHUP.main=function(){
    return [s,{...partHead(s,p),bars:p.bars,why:p.why,artist:p.artist,title:p.title,bounce:p.bounce||undefined,...partInst(p),...partShot(p),fit:p.fit,db:p.db||0,mute:!!p.mute,lock:!!p.lock,...BLEND.fxFields(p),eq:p.eq||[0,0,0],dly:p.dly||0,dt:p.dt||'1/8',fb:p.fb??0.35,eqOn:p.eqOn!==false,dlyOn:p.dlyOn!==false,rev:p.rev||0,revOn:p.revOn!==false,harm:p.harm==null?null:BLEND.harmAmt(p),hup:p.hup||undefined,legacyLoop:p.legacyLoop||undefined,kit:p.kit||undefined,hk:p.hk==='oct'?'oct':undefined,cond:p.cond||undefined,tune:p.tune?{...p.tune}:undefined,fadein:p.fadein||undefined,fadeout:p.fadeout||undefined,half:p.half||undefined,speed:p.speed||undefined,imp:p.imp||undefined,alignOff:p.alignOff||undefined,align:BLEND.alignOn(p)?{ms:+p.align.ms||0,pol:p.align.pol<0?-1:1}:undefined}]}))});
  // persist + record an undo step; returns the JSON (callers that send the mix use it, not a re-read of localStorage)
  let saveWarned=false;
- const save=()=>{let J;try{J=JSON.stringify(mixNow())}catch(e){console.warn('mixer save',e);return null}
+ const save=()=>{if(rhythmTrial)checkRhythm();let J;try{J=JSON.stringify(mixNow())}catch(e){console.warn('mixer save',e);return null}
   try{localStorage.setItem('dcStems',J)}catch(e){console.warn('mixer save',e);if(!saveWarned){saveWarned=true;toast("the browser wouldn't store the mixer (storage full?): Save in the name menu (⌘S) still works")}}
   undoNote(J);return J};
  // (derived: with TK's D fields, as sig() was before they were left out; only to tell a mix stored then: dirty())
@@ -5947,6 +5947,7 @@ window.MASHUP.main=function(){
  // a saved mix (or an undo step) into the mixer: the Mix bus's fields (TK.bus), then the tracks. live: the mixer is
  // playing it (a reverb set rebuilds the room), not a page opening
  function restore(sv,live){
+  rhythmTrial=null;
   MX.bpm=sv.bpm||MX.bpm;MX.key=sv.key||'';MX.groove=sv.groove||'';MX.grooveHits=sv.grooveHits===true;MX.fx=sv.fx!==false;
   if(sv.reverb){if(live)BLEND.setReverb(MX,sv.reverb.type,sv.reverb.decay);else MX.reverb=sv.reverb}
   const {order,roles,slots,snaps,trans,duck}=sv;
@@ -6215,6 +6216,7 @@ window.MASHUP.main=function(){
  let osT=null;const osLive=new Set(),voices=MASHUP.voice(osLive);
  // one hit of a one-shot: the piece you trimmed it to (the whole sample otherwise), 3 ms in and out so a cut never clicks
  const osTrim=p=>{const t=p.trim;return t&&t[1]-t[0]>0.005?t:[0,1]};
+ var rhythmTrial;
  // what a hit plays: {buf, from, len (s of buffer), rate, out (s it sounds)}. Warped: the server stretched your piece to
  // the length you chose, pitch kept, so it plays whole at normal speed. Else your trimmed piece, at your pitch offset.
  const REVERSED=new WeakMap();  // a buffer played backwards, made once
@@ -6373,20 +6375,27 @@ window.MASHUP.main=function(){
  function osTick(){if(!MX.on)return;const now=AC.currentTime,st=barLenM()/16;rackTick(now,st);skipTick(now);
   MX.order.forEach(id=>{const p=MX.slots[id];if(!isOS(id)||!p||!p.buf||!(p.steps||[]).length)return;
    if(!p._c){chain(id);apply(id)}const cyc=(p.n||1)*16;let k=p._next!=null?p._next:Math.ceil((now-MX.t0)/st-1e-6);
+   const trial=rhythmTrial?.id===id&&rhythmTrial.owner===p?rhythmTrial:null;
+   if(trial?.queued&&now>=MX.t0+trial.queued.at*st){
+    trial.heard=trial.queued.part;trial.queued=null;
+    const status=document.querySelector('[data-rhythm-status]');
+    if(status)status.textContent=trial.heard?'Playing B':'Playing A';
+   }
    for(;MX.t0+k*st<now+0.25;k++){
+    const pattern=(trial?.queued&&k>=trial.queued.at?trial.queued.part:trial?.heard)||p;
     const pass=Math.floor(k/cyc),s0=k%cyc;
-    if(k<0||!osPassOn(p,pass)||!p.steps.includes(s0)||!osStepOn(p,pass,s0))continue;
+    if(k<0||!osPassOn(p,pass)||!pattern.steps.includes(s0)||!osStepOn(p,pass,s0))continue;
     const {offset,gain}=voices.feel(p,s0,st,voices.grooveShift(MX,k,st));
-    const strength=Math.min(1,Math.max(0,(p.vel?.[s0]??1)*gain));
+    const strength=Math.min(1,Math.max(0,(pattern.vel?.[s0]??1)*gain));
     let hold=0,holdSteps=0;
     if(p.hold){
-     const end=osHoldEnd(p,pass,s0,cyc);
+     const end=osHoldEnd(pattern,pass,s0,cyc);
      holdSteps=(end??cyc)-s0;
      hold=holdSteps*st+(end==null?0:voices.feel(p,(k+holdSteps)%cyc,st,voices.grooveShift(MX,k+holdSteps,st)).offset)-offset;
     }
     try{osHits(p,k,Math.max(now,MX.t0+k*st+offset),(p.gate||{})[s0]||1,hold,st,cyc,strength,offset,holdSteps)}catch(e){console.error('one-shot',id,e)}}  // one track's failed hit must not stop the others (or be retried forever)
    p._next=k})}
- function play(on){if(!on&&MX.mdRec)mdRecEnd(false);heard();MX.on=on;stopBtn();clearInterval(osT);osLive.forEach(x=>{try{x.stop()}catch(e){}});osLive.clear();
+ function play(on){if(!on&&rhythmTrial){rhythmTrial.queued=null;rhythmTrial.heard=null}if(!on&&MX.mdRec)mdRecEnd(false);heard();MX.on=on;stopBtn();clearInterval(osT);osLive.forEach(x=>{try{x.stop()}catch(e){}});osLive.clear();
   if(on){AC.resume();MX.t0=AC.currentTime+0.05-Math.min(0,voices.grooveShift(MX,0,barLenM()/16));MX.order.forEach(id=>{if(MX.slots[id])MX.slots[id]._next=null});MX.order.forEach(startSrc);osT=setInterval(osTick,50);osTick()}else MX.order.forEach(s=>stopSrc(s));draw()}  // (draw starts the play lines)
  // the audio buffer setting (stable or low); audioNow, what the page's context was made with (AUDIO_LOW)
  const audioNow=()=>{try{return AUDIO_LOW?'low':'stable'}catch(e){return 'low'}};  // (a page from before the setting: made low)
@@ -6694,7 +6703,7 @@ window.MASHUP.main=function(){
  const snap=(id,p)=>({...BLEND.fxFields(p),...partHead(id,p),legacyLoop:!!p.legacyLoop,kit:p.kit||undefined,hk:p.hk==='oct'?'oct':undefined,cond:p.cond||undefined,tune:p.tune?{...p.tune}:undefined,artist:p.artist,title:p.title,bars:p.bars,why:p.why,alt:p.alt||null,bounce:p.bounce||undefined,...partInst(p),...partShot(p,true),fadein:p.fadein||undefined,fadeout:p.fadeout||undefined,fit:p.fit,imp:p.imp,speed:p.speed||undefined});  // (a stem part's Shape too: its fades and direction)
  MX.hist={};MX.hpos={};
  const sameHistoryPart=(a,b)=>a&&a.stem===b.stem&&a.track===b.track&&a.sample===b.sample&&
-  a.bar0===b.bar0&&a.n===b.n&&a.k===b.k&&a.legacyLoop===b.legacyLoop&&(!isRk(a)||JSON.stringify(a.pads)===JSON.stringify(b.pads))&&(!isSk(a)||JSON.stringify([a.from,a.loops,a.seq,a.res,a.n,a.pitch,a.pseed,a.formant,a.cond,a.fill,a.vary,a.drift,a.plen])===JSON.stringify([b.from,b.loops,b.seq,b.res,b.n,b.pitch,b.pseed,b.formant,b.cond,b.fill,b.vary,b.drift,b.plen]));
+  a.bar0===b.bar0&&a.n===b.n&&a.k===b.k&&a.legacyLoop===b.legacyLoop&&(!a.sample||JSON.stringify([a.steps,a.vel,a.pr])===JSON.stringify([b.steps,b.vel,b.pr]))&&(!isRk(a)||JSON.stringify(a.pads)===JSON.stringify(b.pads))&&(!isSk(a)||JSON.stringify([a.from,a.loops,a.seq,a.res,a.n,a.pitch,a.pseed,a.formant,a.cond,a.fill,a.vary,a.drift,a.plen])===JSON.stringify([b.from,b.loops,b.seq,b.res,b.n,b.pitch,b.pseed,b.formant,b.cond,b.fill,b.vary,b.drift,b.plen]));
  // (a stem part's Shape edit, its direction or a fade, is a step too)
  function hpush(id){const p=MX.slots[id];if(!has(p))return;const H=MX.hist[id]||(MX.hist[id]=[]),at=MX.hpos[id]??-1,sn=snap(id,p);
   if(sameHistoryPart(H[at],sn)&&JSON.stringify(H[at].cond||0)===JSON.stringify(sn.cond||0)&&TR.tuneSig(H[at])===TR.tuneSig(sn)&&H[at].hk===sn.hk&&!!H[at].back===!!sn.back&&(H[at].fadein||0)===(sn.fadein||0)&&(H[at].fadeout||0)===(sn.fadeout||0))return;H.length=at+1;H.push(sn);if(H.length>40)H.shift();MX.hpos[id]=H.length-1}
@@ -7018,7 +7027,7 @@ window.MASHUP.main=function(){
   return MX.order.filter(id=>{const p=MX.slots[id];return p&&!isRk(p)&&!isOS(id)&&has(p)}).map(id=>{const p=MX.slots[id];return o(isSk(p)?id+'~0':id,`${MX.num&&MX.num[id]?MX.num[id]+' ':''}${BLEND.tname(id,role(id)==='skip'?(skIsVC(p)?'vocal chopper':'step slicer'):role(id))}`,`${p.artist||''} — ${p.title||''}`)}).join('')+o('none','none')+o('straight','straight')}
  // a Master Groove naming a track that is gone goes back to the default
  function grooveFix(){const m=MX.groove;if(m&&m!=='none'&&m!=='straight'){const id=m.split('~')[0],p=MX.slots[id];if(!p||!MX.order.includes(id)||!has(p))MX.groove=''}}
- function drawNow(){const L=$('list');if(st.tab!=='M'||!L)return;grooveFix();renum();lyLoad();lyVis();if(BLEND.pbDraw(L))return;const I=MX.info||{},fit=I.fit,restoreFocus=TR.retainFocus(L),keepPr=prKeep(L),ren=document.activeElement?.id==='mxname'?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;
+ function drawNow(){if(rhythmTrial)checkRhythm();const L=$('list');if(st.tab!=='M'||!L)return;grooveFix();renum();lyLoad();lyVis();if(BLEND.pbDraw(L))return;const I=MX.info||{},fit=I.fit,restoreFocus=TR.retainFocus(L),keepPr=prKeep(L),ren=document.activeElement?.id==='mxname'?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;
   if(MX.n===0){L.innerHTML=`<div class="empty">No songs are prepared for Mashup yet.<br>Run <code>digitalcrate stems</code> (about 2 minutes a song): it separates the sources of your favorites plus some random songs.</div>`;return}
   if(!MX.order.includes(TR.selected)||!MX.slots[TR.selected]){TR.selected=MX.order.find(id=>has(MX.slots[id]))||MX.order[0]||null;const view=TR.views.get(TR.selected)||{mode:'fx',open:false};TR.mode=view.mode;TR.editorOpen=view.open;}
   if(TR.mode==='pitch'&&!MX.pr||TR.mode==='shape'&&MX.trimOpen!==TR.selected)TR.editorOpen=false;
@@ -7058,10 +7067,10 @@ window.MASHUP.main=function(){
     <canvas class="mxosw"></canvas>${osPeriod(p)>1?`<span class="ospass">Loop <b data-shotpass="${osPeriod(p)}">1</b>/${osPeriod(p)}</span>`:''}<div class="mxsax">${Array.from({length:n},(_,j)=>`<span style="--f:${fit[j]!=null?Math.max(0,Math.min(1,(fit[j]-0.5)*2)).toFixed(2):0}" title="${fit[j]!=null?`fits this bar's harmony ${Math.round(fit[j]*100)}%`:''}">${j+1}</span>`).join('')}</div><i></i>${prBands(id,p,live)}</div>`
     :`<div class="mxwave trwave" data-mxwave="${id}" tabindex="0" aria-label="${esc(label(id))} waveform" title="Cmd/Ctrl-drag to add a loop section${p.cut?.length?' · drag a section by its numbered tab to move it in the song (⌥← ⌥→ nudge the picked one)':''}"><canvas></canvas><i></i><span class="trtip" hidden></span>${TR.zoomButtons}</div>`;
    const tch=!os&&p.track!=null&&(R==='drums'||R==='tops')?TR.num(id,'tenv','transients'):'';
-   const gen=os?`<span class="trgroup">${TR.num(id,'osdens','density')}<span class="trgroup skrun" title="a run: how many steps from one hit to the next, at least and at most"><span class="mxlab">run</span>${TR.num(id,'osrun0','')}–${TR.num(id,'osrun1','')}</span>${TR.num(id,'osacc','Accent')}<button type="button" class="tbtn trfine" data-osgen="${id}" title="a new pattern: hits ${osRun(p)[0]===osRun(p)[1]?osRun(p)[0]:osRun(p)[0]+' to '+osRun(p)[1]} step${osRun(p)[1]===1?'':'s'} apart in a motif, phrases ending in a fill, ${Math.round(osDens(p)*100)}% of the cycle at most, about one hit in three accented">Generate</button></span>`:'';   // (a drum loop's Transients: the header's drag number, as a Step Slicer's)
+   const gen=os?`<span class="trgroup">${TR.num(id,'osdens','density')}<span class="trgroup skrun" title="a run: how many steps from one hit to the next, at least and at most"><span class="mxlab">run</span>${TR.num(id,'osrun0','')}–${TR.num(id,'osrun1','')}</span>${TR.num(id,'osacc','Accent')}<button type="button" class="tbtn trfine" data-osgen="${id}" title="a new pattern: hits ${osRun(p)[0]===osRun(p)[1]?osRun(p)[0]:osRun(p)[0]+' to '+osRun(p)[1]} step${osRun(p)[1]===1?'':'s'} apart in a motif, phrases ending in a fill, ${Math.round(osDens(p)*100)}% of the cycle at most, about one hit in three accented">Generate</button><button type="button" class="tbtn" data-rhythm-open="${id}" title="Develop or simplify this rhythm without replacing it">Explore</button></span>`:'';   // (a drum loop's Transients: the header's drag number, as a Step Slicer's)
    return `${open}<div class="trh">${name}${sm}<span class="trgroup trpick">${die}${audition}${history}</span>${src}${rate}<div class="trbars">${os?cycle:TR.barsText(p)}</div>${tch}${gen}
     <span class="trgroup">${TR.num(id,'st')}${TR.num(id,'ct')}</span><span class="trgroup">${mix}</span>${more}${shut}</div>
-    ${!os?sectionsHTML(id,p):''}${part}${TR.actions(id)}${TR.dock(id)}</div>${spliceHTML(id)}${BLEND.cpHTML(id)}${bestHTML(id)}${find}`;
+    ${!os?sectionsHTML(id,p):''}${part}${os?rhythmHTML(id):''}${TR.actions(id)}${TR.dock(id)}</div>${spliceHTML(id)}${BLEND.cpHTML(id)}${bestHTML(id)}${find}`;
   };
   // the bar, one row: Layers · what the parts are fitted to · dealing and judging · the mix's name menu · export. The mix's
   // effects are the Mix bus row at the foot of the tracks; the export's options open with ⇩ Ableton…
@@ -7401,6 +7410,13 @@ window.MASHUP.main=function(){
   if(ds.mxharm){const p=MX.slots[ds.mxharm];p.harm=!BLEND.harmAmt(p);apply(ds.mxharm);save();draw();return}
   if(ds.mxnudge){const [id,w,d]=ds.mxnudge.split(':'),p=MX.slots[id],D=p.buf?p.buf.duration:1,t=osTrim(p).slice(),stp=(e.shiftKey?0.001:0.005)/D;
    t[+w]=Math.max(0,Math.min(1,t[+w]+(+d)*stp));if(t[1]-t[0]<0.004/D)return;p.trim=t;save();refreshShot(id);osTrimDraw(id,p);const box=document.querySelector(`[data-mxwave="${id}"]`);if(box)osWave(id,p,box);return}
+  if(ds.rhythmOpen){rhythmOpen(ds.rhythmOpen);return}
+  if(ds.rhythmAction){rhythmAction(ds.rhythmAction);return}
+  if(ds.rhythmPin!=null&&rhythmTrial){
+   const pins=rhythmTrial.pins,s=+ds.rhythmPin;
+   if(pins.has(s))pins.delete(s);else pins.add(s);
+   rhythmBuild();return
+  }
   if(ds.osgen){if(isOS(ds.osgen))GEN.press(ds.osgen);return}   // (a one-shot's Generate: GEN, its options at PG_OPT)
   if(ds.mxstep){const [id,k]=ds.mxstep.split(':'),p=MX.slots[id],st2=new Set(p.steps||[]);
    if(e.shiftKey){const g=p.gate||(p.gate={}),cur=g[+k]||1;st2.add(+k);if(cur===1)g[+k]=0.5;else if(cur===0.5)g[+k]=0.25;else delete g[+k]}
@@ -7494,6 +7510,7 @@ window.MASHUP.main=function(){
   t.closest('.trdev').querySelector('[data-osnewfeel]').disabled=!(p.shotTime||p.shotDynamics);
  }
  L.addEventListener('input',e=>{if(st.tab!=='M')return;const t=e.target,ds=t.dataset;
+  if(ds.rhythmOption==='amount'){t.nextElementSibling.textContent=t.value+'%';return}
   if(ds.osfeel){osSetFeel(t);return}
   if(ds.mxprn!=null){if(MX.pr)MX.pr.free=t.value;return}if(ds.mxprc!=null){if(MX.pr)MX.pr.freeCt=t.value;return}  // (kept: the menu is redrawn under you while other tracks load)
   if(t.id==='mxq'){MX.find.q=t.value;draw();return}if(t.id==='mxname'){MX.name=t.value;return}
@@ -7563,6 +7580,12 @@ window.MASHUP.main=function(){
    if(!p.shotTime&&!p.shotDynamics)delete p.feelSeed;
    saveFeel(ds.osfeel);return
   }
+  if(ds.rhythmOption&&rhythmTrial){
+   if(ds.rhythmOption==='intent')rhythmTrial.intent=t.value;
+   if(ds.rhythmOption==='bar')rhythmTrial.bar=+t.value;
+   if(ds.rhythmOption==='amount')rhythmTrial.amount=+t.value;
+   rhythmBuild();return
+  }
   if(ds.oswhich){skSetSel(ds.oswhich,t.value==='all'?null:new Set([+t.value]));skPaintSel(ds.oswhich);return}
   if(ds.osfill){
    const p=MX.slots[ds.osfill];
@@ -7608,6 +7631,117 @@ window.MASHUP.main=function(){
   L.addEventListener('dblclick',e=>{const c=e.target.closest&&e.target.closest('canvas[data-mxtrim]');if(!c||st.tab!=='M')return;const p=MX.slots[c.dataset.mxtrim];if(p){p.trim=null;save();draw();refreshShot(c.dataset.mxtrim)}})}
  L.addEventListener('dblclick',e=>{if(st.tab!=='M')return;const t=e.target,ds=t.dataset||{};if(ds.mxdb){MX.slots[ds.mxdb].db=0;t.value=0;t.title=dbv(0)+' · double-click for 0 dB';apply(ds.mxdb)}
   save();markSave()});
+
+ // Explore owns only serialized rhythm data. The live slot supplies the sound and mixer chain.
+ function rhythmBase(id){
+  const p=MX.slots[id];
+  if(!p?.sample||!isOS(id))return null;
+  return {...partShot(p,true),n:p.n||1,lock:!!p.lock,off:p.off||0,ct:p.ct||0};
+ }
+ function rhythmKey(id){
+  return JSON.stringify([MX.bpm,MX.key,MX.snapSel,role(id),rhythmBase(id)]);
+ }
+ function checkRhythm(){
+  const t=rhythmTrial;
+  if(!t||(MX.slots[t.id]===t.owner&&t.key===rhythmKey(t.id)))return true;
+  rhythmTrial=null;toast('The pattern changed. Open Explore for a fresh comparison.');return false
+ }
+ L.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&rhythmTrial&&e.target.closest('.rhythmtrial')){
+   e.preventDefault();e.stopPropagation();rhythmAction('discard')
+  }
+ },true);
+ function rhythmOpen(id){
+  const base=rhythmBase(id);
+  if(!base||base.lock||!base.steps?.length){toast(base?.lock?'Unlock the track to explore its rhythm.':'Choose a sample and place a hit first.');return}
+  if(rhythmTrial&&rhythmTrial.id!==id){toast('Keep or discard the open rhythm first.');return}
+  if(rhythmTrial)return;
+  rhythmTrial={id,owner:MX.slots[id],key:rhythmKey(id),base,intent:'develop',seed:1,amount:100,
+   bar:-1,previous:[],pins:new Set(skSel(id)),heard:null,queued:null,started:false};
+  rhythmBuild()
+ }
+ function rhythmBuild(another=false){
+  const t=rhythmTrial;
+  if(!t||!checkRhythm())return;
+  const range=t.bar<0?undefined:[16*t.bar,16*t.bar+16];
+  const proposal=seed=>GEN.propose(t.base,{intent:t.intent,seed,amount:t.amount/100,range,pins:[...t.pins],version:1});
+  if(another){
+   const previous=t.result.part.steps.join();
+   let next=t.seed+1;
+   while(next<=t.seed+32&&proposal(next).part.steps.join()===previous)next++;
+   if(next>t.seed+32){toast('No different rhythm found. Try changing the amount or pins.');return}
+   t.previous.push(t.seed);t.seed=next
+  }
+  t.result=proposal(t.seed);
+  if(t.queued?t.queued.part:t.heard)rhythmListen(t.result.added.length||t.result.removed.length?t.result.part:null,false);
+  draw()
+ }
+ function rhythmListen(part,start){
+  const t=rhythmTrial;
+  if(!t||!checkRhythm())return;
+  if(!t.owner.buf){toast('Wait for the sample to load before comparing.');return}
+  if(MX.on&&!t.base.hold){
+   // Never replace a hit already sent to Web Audio. Start at the first unscheduled bar.
+   const k=Math.max(t.owner._next||0,Math.ceil((AC.currentTime+.04-MX.t0)/barLenM()*16));
+   const at=Math.ceil(k/16)*16;
+   t.queued=part===t.heard?null:{at,part};
+  }else{
+   // Held voices may extend beyond a bar. Restart both versions at the same downbeat.
+   const restart=MX.on;
+   if(restart)play(false);
+   t.queued=null;t.heard=part;
+   if(start||restart){if(!restart)t.started=true;play(true)}
+  }
+ }
+ function rhythmAction(action){
+  const t=rhythmTrial;
+  if(!t||!checkRhythm()){draw();return}
+  if(action==='previous'&&t.previous.length){t.seed=t.previous.pop();rhythmBuild();return}
+  if(action==='next'){rhythmBuild(true);return}
+  if(action==='a'||action==='b'){rhythmListen(action==='b'?t.result.part:null,true);draw();return}
+  const p=t.owner;
+  if(action==='keep'){
+   if(!t.result.added.length&&!t.result.removed.length)return;
+   const candidate=t.result.part;
+   rhythmTrial=null;
+   hpush(t.id);
+   p.steps=candidate.steps.slice();
+   if(candidate.vel&&Object.keys(candidate.vel).length)p.vel={...candidate.vel};else delete p.vel;
+   hpush(t.id);UN.t=0;save();UN.t=0;markSave();refits();
+  }else{
+   rhythmTrial=null;
+   if(MX.on&&t.started)play(false);
+   else if(MX.on&&t.heard&&p.hold){play(false);play(true)}
+  }
+  draw()
+ }
+ function rhythmHTML(id){
+  const t=rhythmTrial;if(!t||t.id!==id)return '';
+  const {added,removed,reason}=t.result,changed=added.length+removed.length;
+  const status=t.queued?'Queued '+(t.queued.part?'B':'A')+' for the next bar':MX.on?'Playing '+(t.heard?'B':'A'):'Stopped';
+  const button=(action,label,disabled=false)=>`<button type="button" class="tbtn" data-rhythm-action="${action}" ${disabled?'disabled':''}>${label}</button>`;
+  const rows=Array.from({length:t.base.n},(_,bar)=>{
+   if(t.bar!==-1&&t.bar!==bar)return '';
+   const cells=Array.from({length:16},(_,i)=>{
+    const s=bar*16+i,pin=t.pins.has(s),kind=added.includes(s)?'add':removed.includes(s)?'remove':t.base.steps.includes(s)?'hit':'rest';
+    const name={add:'added',remove:'removed',hit:'hit',rest:'rest'}[kind];
+    return `<button type="button" class="${kind}" data-rhythm-pin="${s}" aria-pressed="${pin}" title="Bar ${bar+1}, step ${i+1} · ${name} · ${pin?'unpin':'pin'}" aria-label="Pin bar ${bar+1} step ${i+1}, ${name}">${pin?'◆':kind==='add'?'+':kind==='remove'?'−':kind==='hit'?'●':'·'}</button>`;
+   }).join('');
+   return `<div class="rhythmbar"><span>${bar+1}</span>${cells}</div>`;
+  }).join('');
+  return `<section class="rhythmtrial" aria-label="Explore rhythm">
+   <div><strong>Explore rhythm</strong>
+    <select data-rhythm-option="intent" aria-label="Rhythm intention"><option value="develop" ${t.intent==='develop'?'selected':''}>Develop</option><option value="simplify" ${t.intent==='simplify'?'selected':''}>Simplify</option></select>
+    <select data-rhythm-option="bar" aria-label="Change bars"><option value="-1">All bars</option>${Array.from({length:t.base.n},(_,i)=>`<option value="${i}" ${t.bar===i?'selected':''}>Bar ${i+1}</option>`).join('')}</select>
+    <label>Amount <input type="range" min="0" max="100" step="5" value="${t.amount}" data-rhythm-option="amount"><output>${t.amount}%</output></label>
+    ${button('previous','Previous',!t.previous.length)}${button('next','New idea')}<span class="sub">Idea ${t.seed} · ${added.length} added · ${removed.length} removed</span></div>
+   <div class="rhythmbars">${rows}</div>
+   <div class="sub">${esc(reason)} Click a step to pin a hit or rest. ◆ pinned</div>
+   <div>${button('a','▶ A · Original')}${button('b','▶ B · Alternative',!changed)}
+    <span data-rhythm-status role="status">${status}</span>
+    ${button('keep','Keep B',!changed)}${button('discard','Discard')}
+    <span class="sub">Saves and exports use A until you keep B.${t.base.hold?' Held sounds restart from the top for comparison.':''}</span></div></section>`
+ }
 
  // A one-shot's Generate (one-shot, vox and pad: the one Generate, GEN, with these options; its numbers and button in the
  // row's header, as a chopper's). It has one sound, so a run is how far apart its hits are: the generator's pattern on
@@ -7788,7 +7922,7 @@ window.MASHUP.main=function(){
  // one's end landed after the second's, its note said undone over a redo, and its sync could be cut short)
  let UNQ=Promise.resolve();
  const undoGo=d=>UNQ=UNQ.catch(()=>{}).then(()=>undoStep(d));
- async function undoStep(d){save();const from=d<0?UN.u:UN.r,to=d<0?UN.r:UN.u;if(!from.length){toast(d<0?'nothing to undo':'nothing to redo');return}
+ async function undoStep(d){rhythmTrial=null;save();const from=d<0?UN.u:UN.r,to=d<0?UN.r:UN.u;if(!from.length){toast(d<0?'nothing to undo':'nothing to redo');return}
   to.push(UN.cur);UN.cur=from.pop();UN.busy=true;
   try{const sv=JSON.parse(UN.cur),old=MX.slots,keep={};
    // a slot whose part is the same keeps playing (only its settings change); the others stop and come back in

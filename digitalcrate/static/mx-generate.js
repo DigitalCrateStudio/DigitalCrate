@@ -43,6 +43,67 @@
  // the density moved (d: 0..1)
  function density(id,d){const p=MX.slots[id],o=opt(p);if(!o)return;p.density=d;const pat=p.rseed?pattern(p,p.rseed):null;
   if(pat||o.thin)o.write(p,nest(p,o.read(p),pat,o.dens(p)));o.done(id,'density')}
- const GEN={kind,pattern,nest,fresh,make,press,density};
+ // Explore works from the serialized original on every draw. Rank the complete
+ // suggestion before applying amount so a smaller draw always takes a prefix.
+ function propose(input,{intent,seed=1,amount=1,range,pins=[],version=1}={}){
+  const part=input==null?input:JSON.parse(JSON.stringify(input)),added=[],removed=[];
+  const result=reason=>({part,added,removed,reason}),G=window.STEPGEN;
+  if(version!==1||!G||!['develop','simplify'].includes(intent))return result('Unsupported rhythm proposal.');
+  if(part?.lock)return result('Unlock the track to explore its rhythm.');
+  if(!part?.sample||!Array.isArray(part.steps)||!part.steps.length)return result('Choose a sample and place a hit first.');
+  const cyc=16*(part.n??1),steps=part.steps,hits=new Set(steps);
+  if(!Number.isSafeInteger(cyc)||cyc<1||hits.size!==steps.length||steps.some(s=>!Number.isInteger(s)||s<0||s>=cyc))
+   return result('Check the pattern length and hit positions.');
+  if(range!=null&&!Array.isArray(range))return result('Select a valid step range.');
+  const [lo,hi]=range??[0,cyc];
+  if(!Number.isInteger(lo)||!Number.isInteger(hi)||lo<0||hi>cyc||lo>=hi)return result('Select a valid step range.');
+  if(!Number.isFinite(amount)||amount<=0)return result('Original rhythm at zero amount.');
+  const keep=new Set(pins||[]),first=new Set(),count=new Array(16).fill(0);
+  const a=Math.min(100,Math.max(0,part.accAmt??50))/100,soft=Math.round((100-60*a)/(100+27*a)*100)/100;
+  for(const [start,end] of part.pr||[]){
+   for(const edge of [start,end]){keep.add(Math.floor(edge)%cyc);keep.add(Math.ceil(edge)%cyc)}
+  }
+  for(const s of [...steps].sort((a,b)=>a-b)){
+   count[s%16]++;
+   const bar=Math.floor(s/16);
+   if(!first.has(bar)||s%4===0)keep.add(s);
+   first.add(bar);
+  }
+  const develop=intent==='develop',rnd=G.rng(seed),ranked=[];
+  for(let s=lo;s<hi;s++){
+   if(hits.has(s)===develop||keep.has(s)||part.handVel?.[s]!=null||part.gate?.[s]!=null||part.shotCond?.[s])continue;
+   const v=part.vel?.[s];
+   if(v!=null&&(develop||!part.rseed||v!==soft))continue;
+   const phase=s%16,recurs=count[phase]>0,near=hits.has((s+cyc-1)%cyc)||hits.has((s+1)%cyc);
+   // Answer the motif toward the phrase ending. Thin quieter pickups before
+   // removing strong subdivisions, keeping recurring offbeats as anchors.
+   if(!develop&&count[phase]>1&&s%2===0)continue;
+   const score=develop
+    ? (recurs?1:0)+(s>=hi-4?1:0)+(s%2===0?0.4:0)-(near?0.8:0)
+    : (v<1?1:0)+(s%2?0.6:0)+(near?0.5:0)-(count[phase]>1?0.5:0);
+   ranked.push({s,score:score+rnd()});
+  }
+  ranked.sort((a,b)=>b.score-a.score||a.s-b.s);
+  const candidates=[],occupied=new Set(hits);
+  const limit=develop?Math.min(Math.ceil((hi-lo)/8),Math.ceil(hits.size/2)):Math.floor(hits.size/2);
+  for(const {s} of ranked){
+   if(candidates.length>=limit)break;
+   if(develop){
+    if(occupied.has((s+cyc-1)%cyc)&&occupied.has((s+1)%cyc))continue;
+    occupied.add(s);
+   }
+   candidates.push(s);
+  }
+  if(!candidates.length)return result(develop?'No open space for an answer.':'No weaker hits to remove safely.');
+  const changes=candidates.slice(0,Math.round(Math.min(1,amount)*candidates.length));
+  if(!changes.length)return result('Raise the amount to hear a change.');
+  for(const s of changes){
+   if(develop){hits.add(s);added.push(s);if(soft<1){part.vel=part.vel||{};part.vel[s]=soft}}
+   else{hits.delete(s);removed.push(s);if(part.vel)delete part.vel[s]}
+  }
+  part.steps=[...hits].sort((a,b)=>a-b);
+  return result(develop?'Added an answer between existing hits.':'Left more space while keeping the pulse.');
+ }
+ const GEN={kind,pattern,nest,fresh,make,press,density,propose};
  return {GEN};
 };

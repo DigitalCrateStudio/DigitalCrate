@@ -50,6 +50,22 @@ For a fuller comparison, hold the drums and bass steady. Play a four-bar phrase 
 
 The Step Slicer moves its gates over continuously playing layers. Master Groove is already part of each layer. Velocity applies to the whole run. The Vocal Chopper moves each note start and release, including any Master Groove offset enabled for hits. Live audio preserves the render. Editable slicer MIDI plays individual chops, so moving a note can expose a different part of the source than moving a gate over a running loop.
 
+### Listening reference
+
+In the three-groove comparison the lightly swung middle version felt most musical to the listener. Straight and heavily swung versions both worked as stylistic choices. Use the middle version as a reference when comparing ideas. Leave the default at zero. The basic harmony and melody made this a useful timing check but a limited example of a finished arrangement.
+
+For Develop and Simplify, keep the bass, chords, melody and drums identical. Listen for whether the added answer supports the hook and whether thinning lets a chord change or vocal pickup come through. Compare the same four bars in each version.
+
+## Harmony by mood
+
+**Proposed workflow.** The harmony engine already infers style from sample mood tags and scores chord colors. Give the musician direct control, starting with an audible comparison over a fixed hook. Keep Auto and accessible pop progressions available.
+
+- **Mood** describes the desired feeling in familiar words such as wistful, bright, tense or weightless. Let the listener choose by ear without reading chord symbols.
+- **Movement** controls how the progression travels. Offer a familiar cadence, a surprising turn, or an open loop. A single borrowed chord, a bass pedal or a moving inner voice can transform a simple phrase.
+- **Chord detail** ranges from plain triads and suspended chords to close jazz voicings, extensions and altered dominants. Changing this control should preserve the chosen mood and melody as far as possible.
+
+For a first comparison in C, hold a G in the melody over C–G–Am–F, then try C–G/B–B♭–F/A. Listen for the descending bass and the color of the borrowed B♭. Compare a richer treatment such as Cmaj9–G13/B–B♭maj13–Fmaj9/A with the same bass contour. Keep tempo, timbre, playback level and rhythm matched. Let people lock the bass, melody or favorite chord and change only the selected bars. Audition the last chord returning to the first. Show optional note names and voicings for users who want to edit or export them.
+
 ## Audit
 
 | Area | What already works | Where to improve |

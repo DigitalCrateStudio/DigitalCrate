@@ -40,6 +40,7 @@ def play():
               };
             }
             // PLAYER
+            if(part.preview)rhythmTrial={id:'a',owner:p,heard:null,queued:{at:16,part:part.preview}};
             if(!bars)return osPeriod(p);
             let clock=0;
             Object.defineProperty(AC,'currentTime',{get:()=>clock,configurable:true});
@@ -146,3 +147,9 @@ def test_feel_bounds_holds_and_silent_boundaries(play):
     assert t0 + d0 == pytest.approx(t1)
     assert t1 + d1 == pytest.approx(2)
     assert [gain, level] == pytest.approx([(1 + .9243457929) / 2] * 2)
+
+
+def test_explore_switches_at_a_bar_with_lookahead(play):
+    audio = play(3, n=1, steps=[0, 14], preview={"steps": [0, 7, 14], "vel": {"7": .62}})
+    assert [s for s, value in enumerate(audio) if value] == [0, 14, 16, 23, 30, 32, 39, 46]
+    assert audio[23] == pytest.approx(.62)

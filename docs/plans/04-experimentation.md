@@ -6,6 +6,14 @@
 
 `static/mx-generate.js` already owns Generate. Its per-kind options supply sequence creation, writes, feel and completion. The seed in `p.rseed` also drives density changes. In `studio.js`, Mashup undo uses `UN`, per-slot browsing uses `hpush` and `hgo` with a 40-entry limit, and `BLEND` snapshots participate in arrangements and export. Keep these separate. A trial is an uncommitted alternative. A branch is a saved independent mix. A snapshot is still a musical section.
 
+## One-shot Explore
+
+On a one-shot, vocal one-shot or pad, open **Explore** next to Generate. A is the current pattern, including unsaved work. B is a temporary rhythm. **Develop** adds replies in rests while retaining the existing hits. **Simplify** removes weaker subdivisions while protecting the first hit in each bar, quarter-note hits and recurring eighth-note positions. Manually set strengths, gates, hit rules and pitch boundaries constrain both operations.
+
+Choose all bars or one bar. The selection at opening supplies initial pins. Click a step in the comparison to pin or release a hit or rest. Amount takes a share of the proposed changes. **New idea** looks for a distinct pattern. **Previous** revisits the earlier seed using the current controls. The original grid, saved mix and export remain on A. **Keep B** applies only the changed hits and strengths in one undo step. **Discard** or Escape inside the panel closes it.
+
+Starting A or B from stopped plays the mix. During playback the scheduler switches at the first bar it has yet to schedule. Held sounds currently restart the transport so a previous sustained note cannot overlap the new version. Seamless handoff for held notes and retiring already scheduled tails remain open. Closing the panel ends a comparison it started. Trials are temporary and never enter saved snapshots.
+
 ## First workflow
 
 1. Open **Explore** beside Generate. A is the current saved or unsaved sound. Select rhythm and leave everything else fixed. B is generated from A. Show the target, affected step count and next switch point.
