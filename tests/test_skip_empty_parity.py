@@ -14,7 +14,7 @@ from digitalcrate.mix.loops import skip_empty
 from digitalcrate.mix.slicer_live import empty_map
 
 JSC = Path("/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current/Helpers/jsc")
-STUDIO = Path(__file__).resolve().parent.parent / "digitalcrate" / "static" / "studio.js"
+STUDIO = Path(__file__).resolve().parent.parent / "digitalcrate" / "static" / "mx-slicer.js"   # (the slicer's part of the Mashup)
 pytestmark = pytest.mark.skipif(not JSC.exists(), reason="needs JavaScriptCore's jsc")
 CYC = 16
 

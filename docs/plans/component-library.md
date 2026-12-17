@@ -1,6 +1,6 @@
 # Plan: one component library for the Mashup
 
-Status: phase 0 is done (see "What phase 0 found"); on the page, phase 1 and phase 2 are done (see "Phase 1 (page)" and "Phase 2 (page)"), and phase 3 for five parts (see "Phase 3 (page)"). Each phase below ships on its own and leaves the app working.
+Status: phase 0 is done (see "What phase 0 found"); on the page, phase 1 and phase 2 are done (see "Phase 1 (page)" and "Phase 2 (page)"), phase 3 (see "Phase 3 (page)") and phase 4 (see "Phase 4 (page)"). Each phase below ships on its own and leaves the app working.
 
 ## The problem
 
@@ -268,7 +268,7 @@ Notes for phase 3 (splitting `studio.js`):
 
 ## Phase 3 (page)
 
-Five parts of the Mashup are files of their own. No change to what the page does or shows.
+Seven parts of the Mashup are files of their own. No change to what the page does or shows.
 
 | File | What it holds | Lines |
 |---|---|---|
@@ -277,8 +277,10 @@ Five parts of the Mashup are files of their own. No change to what the page does
 | `static/mx-rack.js` | the drum rack: `rkSet` to `rkSetLen`, the row, saved beats, the kit finder, its listeners | 436 |
 | `static/mx-melody.js` | a vocals slicer's melody and Pitch editor (`md*`, its numbers and edits) | 127 |
 | `static/mx-variations.js` | the Variations editor: `skScope`, `skCondAt`, `skVaryHTML`, its numbers, `skSetCond`, `rkSetCond`, `skSetTrackVar` | 125 |
+| `static/mx-chopper.js` | the Vocal Chopper: `skIsVC` and `vc*` (chops, roll, keys, wheel, Tune, Record), its `TR.P` numbers, its listeners (`vcListen`) | 560 |
+| `static/mx-slicer.js` | the Step Slicer: `skd*` to `skSetSel` (layers, sequence, chops, Generate, the melody engine, the Variations model), `skipRow` to the grid's gestures (`skListen`) | 526 |
 
-`studio.js` is down from 9,587 lines to about 8,770.
+`studio.js` is down from 9,587 lines to about 7,760.
 
 **How the page loads them.** Browser.html is written into the library by `digitalcrate build` and served from there.
 It lists the parts before studio.js (`browser.STUDIO_PARTS`, `studio_scripts`), as plain script tags, in order. A page
@@ -328,19 +330,85 @@ something run at load reaches it), add the file to `STUDIO_PARTS` (browser.py) a
 in the same order. `tests/test_fix_js.py` checks that the lists match the files and that each part parses and is
 called.
 
+**The slicer and the chopper: their load order made explicit.** Before, the page's load reached them before their
+code had run: the slicers' defaults (`skdLoad`), the restore, the reload's first draw and the save after it called their
+hoisted functions, which then met consts not yet set (`skStem`, `SKT`, `SK_PLENS`, `skIsOrder`) and failed, quietly (the
+next draw showed the row; the save at load wrote nothing). Now:
+
+- Both are called just above `skdLoad()`, before anything at load reaches them: the chopper first (the slicer reads its
+  constants `VC_ALL`, `VC_NEW`, `VC_SLOW`), then the slicer. What each calls of the other goes in as a function. So the
+  first draw draws a slicer's row, and the save at load saves.
+- Their listeners are not added there. Many share an event and a target with the Mashup's own (a click or a key on the
+  list, ⌘ keys on the window), and handlers run in the order they were added. Each part returns a function that adds
+  them (`vcListen`, `skListen`), and studio.js calls it where the code stood, between the slicer's header number and the
+  melody's part, and after the Variations' part. Their `TR.P` numbers (density, run, accent, transpose) and the melody
+  engine's worker are set up at the call: neither depends on the order.
+- `L` (the list) and `SKT` (the melody engine, which both use) move up to the call; `VC_START` stays in studio.js (only
+  the core reads it, and `CRATE.vcStart` sets it).
+- A page built with the five earlier parts lists those: the server now serves it with the whole list (`studio_scripts`).
+
+`tests/test_fix_js.py` covers the parts as before; the move itself was cut by a script that read the Mashup's scopes
+(every name the moved lines use from the rest is a hook, every name the rest uses from them an export, none is assigned
+across), so the lines inside are the lines as they were.
+
 Not moved, and why:
 
-- **The Step Slicer and the Vocal Chopper.** The reload's first draw reaches a slicer's row before the slicer's consts
-  are set (`skStem`, `SKT`, `SK_PLENS`), and fails there, quietly (the next draw shows it). Moving the slicer would
-  change which code runs in that draw. The chopper shares `var` names with the core (`VC_START` is set through
-  `CRATE.vcStart`; `VC_RECORD` and the others are read above their line), and the slicer's defaults (`skd*`) are read
-  at load. Each needs its load order made explicit first.
-- **The Variations model** (`skCond`, `skTrack`, `skVarOut`, `skVarSig`, `skVarOn`, `skVarNow`, `skPassOf`): save and the
-  dirty check read it at load, and `skVarOut` reads `SK_PLENS` before its line; it stays with the slicer.
 - **The save, undo and history core** (`TK` to `restore`, `snap`, `hpush`, `hgo`): everything reads it; it is the
   Mashup itself.
 - **BLEND and TR** are already self-contained blocks (about 1,800 and 1,500 lines) that run as studio.js loads. They
   could be loaded before studio.js the same way; left for a later step, since they hold no conflicts with the parts.
+
+## Phase 4 (page)
+
+The slicer's grid is the grid of all four kinds that play steps, and one Generate makes all their patterns. A new
+part, `static/mx-grid.js` (`MASHUP.grid`), holds both.
+
+**One step model.** `gridOf(id)` describes a track's steps the same way for each kind: `{kind, rows, cyc, lit(j,s)}`,
+with `mono` for the slicer and the chopper (one row a step, `arr`: the layer or chop a step plays, as before) and a
+hit table for the others. A hit of a rack or a one-shot is read, taken out and put back with its own data
+(`HIT.rk`: strength, flam, pin, Variations condition; `HIT.os`: gate), so a moved or copied hit keeps them. A pin only
+goes to a take the pad has; a moved hit leaves its old step's condition behind (a hit taken out keeps it, as before).
+Each kind is kept and drawn as before: the slicer's and chopper's edits through `skEdited` (their undo entry), the
+rack's through `rkChanged`, a one-shot's through a save and a draw. A rack's or a one-shot's selection is kept in
+`MX.skSel` as the slicer's is, a hit as `pad*1024+step` (the key `rkSetCond` already used).
+
+**One grid.** The slicer's gestures (`skListen` before) moved to `gridListen` and work on every grid: the slicer's lane
+(`data-sklane`), the rack's tall lane and its Edit box, and a one-shot's steps (`data-gridlane`). Click an empty step:
+a hit; click a hit: select it (⇧ adds; ⌘ too, off the rack); drag a hit: move the selection (⌥ as it drops: a copy);
+drag from an empty step: a box selects; double-click: take it out; Backspace, Esc, arrows, ⌘D, ⌘C ⌘V, ⌘A on the
+focused grid. A paste goes after the selection, or to the playhead while the mashup plays. Kept on top of it, as
+Colin chose ("Slicer's way"): the rack's ⌥-click flam and ⌘-click pin, its scroll for strength (⌥: chance); a
+one-shot's half/quarter/all moves from ⇧-click to ⌥-click, and its ⇧-drag is still its pitch area (a ⇧-click there
+only selects). Shift-click for softer on the rack is gone (the scroll does it). The rack's and one-shot's own click
+handlers for steps are removed; the keys skip typing in a field (a pad's name in Edit).
+
+- `gridListen()` is called just before `skListen()`; `MASHUP.grid` is called before the chopper, so its functions
+  are set before the slicer's and chopper's calls, which take some of them as hooks.
+- The double-click guard (a click that just put a hit is not a double-click's removal) now also checks that the hit
+  was put by this double-click's first press (`MX._gPrev`), so a quick click elsewhere then a double-click on a hit
+  takes it out.
+- Selected cells, the drag's ghost and the moving cells have the slicer's look on the rack and the one-shot
+  (`studio.css`).
+
+**One Generate.** `genSpec(p)` says what each kind generates over: the chopper its chops, the slicer its layers
+(`skOk`, `skOnChops`), the rack its unmuted pads and their onsets (`rkOnsets`), a one-shot two voices (a hit or a
+rest). `genPattern`, `genNest`, `genSeq` and `genFeel` are the slicer's and chopper's code, the same results for them;
+`skPattern`, `skNest`, `skGen`, `vcPattern`, `vcGen`, `vcFeel` and `rkPattern` now call them, and `rkGenerate` and
+`rkDensity` nest through `genNest`.
+
+A one-shot now has **density** (a quarter of the cycle to begin with), **run**, **Accent** and **generate** in its
+header (`osGenHTML`, `TR.P.osdens`, `osrun0`, `osrun1`, `osacc`). A press writes its hits from a new seed (`rseed`)
+and its accents (`acc`, one per step); density nests along the last pattern. An accented hit plays louder and the rest
+softer by Accent, the chopper's formula (`osVel`); its step shows a white line on top. `density`, `run`, `rseed`,
+`acc` and `accAmt` are saved with the track (`TK_SHOT`, `partShot`). The feel is in its signatures on both sides
+(`sig`, `BL.partSig`, `shotSig`; `strip.part_sig`) and in its render: the page sends it, and the server's
+`shot_feel`/`shot_vel` (`mix/loops.py`) scale each hit's gain the same way. A feel whose length is not the cycle's
+(the cycle changed) plays flat; changing the cycle tiles or cuts it.
+
+Tests: `tests/test_step_grid.py` (the server's one-shot feel), `tests/test_step_grid_ui.py` (the gestures on a rack's
+Edit box and a one-shot, a one-shot's Generate, density and save); the drum rack and one-shot tests in
+`tests/test_ui.py` use the new gestures (double-click to take out, ⌥-click for the gate). Tests that read the slicer's
+code (`test_skip_empty_parity`, `test_slicer_tune`) read `mx-slicer.js` since phase 3.
 
 ## Phases 1, 2 and 5 (server): done
 

@@ -102,7 +102,7 @@ Drum one-shots you add become pads in a step sequencer (16 steps a bar, 1 or 2 b
   - By default the takes play **in turn** (main, 2, 3, main…). **Shuffled** plays every take once in a random order,
     then a new order, never the same take twice running; 🎲 gives a different shuffle. Both play the same way every
     time, so bounces and exports match what you heard.
-  - **⇧-click a step** to pin it to one take (the step shows its number); ⇧-click again to move on, back to auto.
+  - **⌘-click a step** to pin it to one take (the step shows its number); ⌘-click again to move on, back to auto.
   - The takes row under the pad plays each take (▶ 1, ▶ 2…), and **★** makes one the main hit. 🔁 shows or hides
     the row; **off** goes back to one take.
 - **✨ starter** writes a pattern from the pad types.
@@ -395,8 +395,14 @@ dry and where you set them, never past them, a few tracks at a time:
 ### One-shots and pads
 
 - **One-shot tracks** play a library sample at chosen moments. Set a cycle of 1, 2, 4 or 8 bars and click a step to
-  place or remove a hit. The die picks a sample that fits. A new sample, from the die, a best fit or your own choice,
-  keeps your steps.
+  place a hit. Its steps behave as a Step Slicer's: click a hit to select it (**⇧-click** or **⌘-click** for more),
+  drag it along the bar (**⌥** as you let go: a copy), double-click it or press **Backspace** to take it out, and
+  **⌘D**, **⌘C** **⌘V**, **Esc** and the arrow keys work on the selection. The die picks a sample that fits. A new
+  sample, from the die, a best fit or your own choice, keeps your steps.
+  - **generate** writes its hits: runs of hits and rests in phrases over the cycle, about one hit in three accented
+    (a white line on top of the step), each press a new one. **density** (a quarter of the cycle to begin with) thins
+    them or brings them back along the last pattern, **run** is how many steps in a row it keeps hitting or resting,
+    and **Accent** how much louder the accented hits play (and the rest softer), as on a Vocal Chopper.
   - **Choose a sample** searches the library, **▶** plays it once, and **✦ Mashup** in the sample panel sends the
     current sample to a one-shot track.
   - The sample follows the mashup's key, and the pitch numbers also change its speed. Bar numbers under the steps
@@ -408,7 +414,7 @@ dry and where you set them, never past them, a few tracks at a time:
     finer control. The start and end buttons nudge by 5 ms, or 1 ms with **Shift**. Use **fade in** and **fade out**
     to shape hits, and **warp** to fit the piece to ¼, ½, 1 or 2 bars at the mixer tempo while keeping its pitch, or
     to any length in beats (a 16th note is 0.25; type anything finer). **◀ reverse** plays the piece backwards.
-  - **⇧-click** a hit to have it play the first half of the piece, then a quarter, then all of it again.
+  - **⌥-click** a hit to have it play the first half of the piece, then a quarter, then all of it again.
   - The **Harmonics** switch adds overtones to low one-shots.
 - **Pad tracks** hold a library pad (a held chord, strings, a vocal bed) under the cycle: add one with **＋ →
   Pad**. The die deals one whose notes sit on every bar's harmony, shifted to the key. It starts as one hit that
@@ -433,9 +439,12 @@ and through Glue with Drums and Tops.
   cymbal, tom, perc; the same colors in the Edit grid). **↕** makes it taller: a row a pad big enough to click
   its steps right there (the same clicks as in Edit), and a pad's name plays it. ↕ again goes back to the usual
   height. Each track remembers its height.
-- **Edit** opens the grid below the track. Steps: click for a hit, Shift-click for softer, softest and full again,
-  scroll for its strength a tenth at a time, Alt-click for a flam (a soft grace hit 20 ms before), ⌘-click to pin
-  a hit to one take. **swing** delays every other 16th; **humanize** loosens timing (up to ±12 ms) and strength
+- **Edit** opens the grid below the track. Its steps behave as a Step Slicer's: click an empty step for a hit, click
+  a hit to select it (**⇧-click** for more, or drag across empty steps), drag the selection to another pad or along
+  the bar (**⌥** as you let go: a copy), double-click a hit or press **Backspace** to take it out; **⌘D**, **⌘C**
+  **⌘V**, **Esc** and the arrow keys work on the selection, and each hit keeps its strength, flam and pin as it moves.
+  Scroll for a hit's strength a tenth at a time, Alt-click for a flam (a soft grace hit 20 ms before), ⌘-click to
+  pin a hit to one take. **swing** delays every other 16th; **humanize** loosens timing (up to ±12 ms) and strength
   (up to ±15%), the same every time round and in the export. **×2** doubles the cycle (1, 2, 4 bars) with the
   pattern repeated, ready to vary. **generate** writes a pattern: one pad a step, hopping between them round a home
   pad, in phrases over the cycle (the first bar varied, a second motif, the last bar ending in a fill), a kick

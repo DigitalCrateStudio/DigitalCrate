@@ -246,7 +246,7 @@ def test_the_server_port_matches_the_page(tmp_path, mode):
 def test_chops_cut_in_and_their_contour_as_the_page_does(tmp_path):
     """A re-cut layer: the server's skip_reorder is the page's skReorder (its chop runs, their fades), sample for
     sample, and its contour re-cut (contour_reorder) is the page's reorder."""
-    js = (STATIC / "studio.js").read_text()
+    js = (STATIC / "mx-slicer.js").read_text()   # (the slicer's part of the Mashup)
     import re
     funcs = "".join(re.search(rf" function {f}\(.*?\n(?= (function|const|//))", js, re.S).group(0)
                     for f in ("skChopRuns", "skReorder"))

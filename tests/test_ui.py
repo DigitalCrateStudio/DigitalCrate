@@ -2463,7 +2463,7 @@ def test_mashup_one_shot_slot(site, page):
     page.wait_for_function(f"!CRATE.MX.order.includes('{dup}')", timeout=10000)
     page.click("#mxplay")                                            # it plays on the bar clock, through its own chain
     page.wait_for_function(f"CRATE.MX.on&&CRATE.MX.slots['{sid}']._c&&CRATE.MX.slots['{sid}']._next>0", timeout=20000)
-    page.click(f'[data-mxstep="{sid}:10"]')
+    page.dblclick(f'[data-mxstep="{sid}:10"]')                       # a double-click takes a hit out (the grid's gestures)
     assert page.evaluate(f"CRATE.MX.slots['{sid}'].steps") == [0, 30]
     page.click("#mxplay")
     # 🎲 on a one-shot slot asks the server for one (no sample named): it answers, even when the library has none to offer
@@ -5106,18 +5106,18 @@ def test_a_stem_part_becomes_a_one_shot(site, page):
 
 
 def test_one_shot_plays_backwards_and_in_part(site, page):
-    """◀ reverse plays the piece backwards; ⇧-click on a hit makes it play the first half, a quarter, then all again."""
+    """◀ reverse plays the piece backwards; ⌥-click on a hit makes it play the first half, a quarter, then all again."""
     _mixer(site, page)
     sid = _one_shot(page)
     page.wait_for_function(f"!!CRATE.MX.slots['{sid}'].buf")
     step = page.evaluate(f"CRATE.MX.slots['{sid}'].steps[0]")
     sel = f'[data-mxstep="{sid}:{step}"]'
-    page.click(sel, modifiers=["Shift"])
+    page.click(sel, modifiers=["Alt"])
     assert page.evaluate(f"CRATE.MX.slots['{sid}'].gate[{step}]") == 0.5 and "g2" in page.get_attribute(sel, "class")
-    page.click(sel, modifiers=["Shift"])
+    page.click(sel, modifiers=["Alt"])
     assert page.evaluate(f"CRATE.MX.slots['{sid}'].gate[{step}]") == 0.25 and "g4" in page.get_attribute(sel, "class")
     assert page.evaluate("JSON.parse(localStorage.getItem('dcStems')).slots['%s'].gate['%s']" % (sid, step)) == 0.25
-    page.click(sel, modifiers=["Shift"])
+    page.click(sel, modifiers=["Alt"])
     assert page.evaluate(f"Object.keys(CRATE.MX.slots['{sid}'].gate).length") == 0 and page.evaluate(f"CRATE.MX.slots['{sid}'].steps.length") >= 1
     page.click(f'[data-tredit="{sid}:shape"]')
     page.click(f'[data-mxback="{sid}"]')
@@ -5993,7 +5993,7 @@ def test_a_pitch_area_on_a_quarter_step(site, page):
 def test_a_pitch_area_on_a_one_shot(site, page):
     """Shift-drag across a one-shot's steps picks an area; its menu offers chords of the key (best fit first), a free
     number of semitones and clear. The area plays at its shift, shows as a band, and is kept by undo, snapshots and a
-    reload. A Shift-click on one step still sets how much of the piece it plays."""
+    reload. An ⌥-click on one step sets how much of the piece it plays."""
     _mixer(site, page)
     page.set_viewport_size({"width": 1280, "height": 800})
     os = _keys_shot(page)
@@ -6111,7 +6111,7 @@ def test_a_pitch_area_on_a_one_shot(site, page):
     page.wait_for_function(f"(()=>{{const p=CRATE.MX.slots['{os}'],ar=p.abufs&&p.abufs[{s}]&&p.abufs[{s}].buf,q=2**(({off}+{ct}/100)/12);"
                            f"return ar&&Math.abs(ar.duration-(p.trim[1]-p.trim[0])*p.buf.duration)<0.02"
                            f"&&__src.some(x=>x.buf===ar&&Math.abs(x.rate-q)<1e-4)&&__src.some(x=>x.buf===p.buf&&Math.abs(x.rate-q)<1e-4)}})()", timeout=30000)
-    page.keyboard.down("Shift"); page.click(f'[data-mxstep="{os}:8"]'); page.keyboard.up("Shift")   # Shift-click: half of it
+    page.click(f'[data-mxstep="{os}:8"]', modifiers=["Alt"])   # ⌥-click: half of it
     assert page.evaluate(f"CRATE.MX.slots['{os}'].gate") == {"8": 0.5}
     # a click on the band opens its menu again: a free number, then clear; ⌘Z brings it back
     page.wait_for_timeout(700)
@@ -6329,9 +6329,11 @@ def test_a_drum_rack_track(site, page):
     step = f'[data-rkstep="{rid}:0:{free}"]'
     page.click(step)
     assert page.evaluate(f"{slot}.pads[0].steps.includes({free})") and "on" in page.get_attribute(step, "class")
-    page.keyboard.down("Shift"); page.click(step); page.keyboard.up("Shift")
-    assert page.evaluate(f"{slot}.pads[0].vel[{free}]") == 0.6 and "v2" in page.get_attribute(step, "class")
-    page.click(step)
+    page.hover(step); page.mouse.wheel(0, 100)                                  # scroll: a tenth softer
+    page.wait_for_function(f"{slot}.pads[0].vel[{free}]===0.9")
+    page.click(step)                                                            # a click on a hit selects it (the grid's gestures)
+    assert page.evaluate(f"{slot}.pads[0].steps.includes({free})") and "sel" in page.get_attribute(step, "class")
+    page.dblclick(step)                                                         # a double-click takes it out
     assert not page.evaluate(f"{slot}.pads[0].steps.includes({free})||{free} in ({slot}.pads[0].vel||{{}})")
     page.click(f"{row} [data-mxsolo]"); page.click(f"{row} [data-mxsolo]")              # the track's own controls leave the grid open
     assert page.locator(".mxrkbox").count() == 1
@@ -6533,16 +6535,14 @@ def test_a_drum_rack_names_its_pads_and_grows_taller(site, page):
     cell = f'{row} .mxrklane [data-rkstep="{rid}:0:{free}"]'
     page.click(cell)
     assert page.evaluate(f"{slot}.pads[0].steps.includes({free})") and page.locator(".mxrkbox").count() == 0   # (Edit stays shut)
-    page.click(cell, modifiers=["Shift"])
-    assert page.evaluate(f"{slot}.pads[0].vel[{free}]") == 0.6
     page.click(cell, modifiers=["Alt"])
     assert page.evaluate(f"{slot}.pads[0].flam") == [free] and "flam" in page.get_attribute(cell, "class")
     page.hover(cell); page.mouse.wheel(0, 100)                                 # scroll: a tenth softer
-    page.wait_for_function(f"{slot}.pads[0].vel[{free}]===0.5")
+    page.wait_for_function(f"{slot}.pads[0].vel[{free}]===0.9")
     _rates(page)
     page.click(f'{row} .mxrklane [data-rkplay="{rid}:1"]')                    # its name: hear it
     page.wait_for_function(f"__src.some(x=>x.buf==={slot}.pads[1]._buf)")
-    page.click(cell)
+    page.dblclick(cell)                                                        # a double-click takes it out (the grid's gestures)
     assert not page.evaluate(f"{slot}.pads[0].steps.includes({free})||({slot}.pads[0].flam||[]).includes({free})")
     assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
     # saved, and back after a reload

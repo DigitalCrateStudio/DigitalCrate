@@ -745,6 +745,7 @@ def shot_render(p, bpm, key):
     in, as the mixer plays it), cached by what it plays: the play strip plays it, as it plays the other parts'
     rendered loops. Its level and effects are left to the player. -> the WAV"""
     q = {k: p.get(k) for k in SHOT_KEYS}
+    q.update(shot_feel(p))   # (its accents, Generate's: in the key only when set, so a one-shot without them hashes as before)
     s = str(q.get("sample") or "")
     f = None if is_stem_sample(s) else _rack_file(s)
     when = f.stat().st_mtime if f else 0
@@ -850,6 +851,30 @@ def rack_pad_cell(x, f, take=False):
     return dict(start=a / dur if dur else 0.0, length=span / dur if dur else 1.0, transpose=tune, hold=hold, decay=dec)
 
 
+def shot_feel(p):
+    """A one-shot's feel (its Generate's, the page's STEPGEN.feel) as a render keeps it: acc, accented or not a step of
+    its cycle, and accAmt (left out at 50); {} unless acc has a value for every step of the cycle (the page's osVel: a
+    cycle whose length changed since plays flat, as a one-shot saved before the feel)."""
+    try:
+        cyc = 16 * int(p.get("n") or 1)
+    except (TypeError, ValueError):
+        return {}
+    a = p.get("acc")
+    if not isinstance(a, (list, tuple)) or len(a) != cyc:
+        return {}
+    F = feel_fields(p, cyc)
+    return F if F.get("acc") else {}
+
+
+def shot_vel(F, s):
+    """A one-shot hit's level at step s from its feel (shot_feel): louder by Accent where accented, softer elsewhere, as
+    a chopper's (slicetune.skip_feel_runs); 1 without the feel."""
+    if not F:
+        return 1.0
+    a = F.get("accAmt", 50) / 100
+    return ((100 + 27 * a) if F["acc"][s] == 1 else (100 - 60 * a)) / 100
+
+
 def oneshot_loop(p, bpm, key, out, areas=True):
     """A one-shot slot's pattern as a loop: its sample (shifted to the key, trimmed, at your pitch offset) at each of
     its steps, in a file exactly as long as the pattern takes to come round (cycle x every). -> beats
@@ -904,6 +929,7 @@ def oneshot_loop(p, bpm, key, out, areas=True):
     hits = []
     # (as the mixer: a stale step past the cycle plays nothing)
     steps_ = sorted(v for v in (int(v) for v in p.get("steps") or []) if 0 <= v < 16 * n)
+    feel = shot_feel(p)
     lp_ = []
 
     def pts():
@@ -1008,6 +1034,7 @@ def oneshot_loop(p, bpm, key, out, areas=True):
         else:
             h = ring(int(st), gate.get(int(st), 1.0))
         h.at = a
+        h.gain *= shot_vel(feel, int(st))   # (its accent, Generate's feel: as the mixer plays it, osVel)
         hits.append(h)
     write_loop(out, mix_hits(hits, N, ONCE), "PCM_24")   # (one that rings past the end: into the start of the next time round, once)
     return beats

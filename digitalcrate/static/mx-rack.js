@@ -3,7 +3,7 @@
 // MASHUP.rack(hooks) where this code stood, with what it needs of the Mashup by name, and gets back what it calls.
 (window.MASHUP=window.MASHUP||{}).rack=function({api,TR,F_,isRk,has,tkKept,MX,role,save,markSave,chain,apply,osLive,
   play,decode,sync,hpush,hgo,favMiss,dbv,draw,L,rackPads,trSM,trVol,trHist,kindList,kindOf,skFrom,kdMap,skFromName,
-  skDens,skRun,skTrack,skNum,skIsVC,vcChops,rkSetCond,lyS,rateHTML}){
+  skDens,skRun,skTrack,skNum,skIsVC,vcChops,rkSetCond,lyS,rateHTML,genPattern,genNest,gSelHas}){
  // ---------------------------------------------------------------- drum rack tracks
  // A rack track holds pads: library drum hits, each with its own steps on the track's cycle, played as they are (never
  // shifted to the key) through the track's one chain, with the sketchpad drum lane's features (swing, humanize, flams,
@@ -151,6 +151,8 @@
  // a step's look, in the lane and the Edit grid: on (its strength as its strength), a flam, a pin to one take
  const rkStepLook=(x,k,on)=>{if(!on)return {cls:'',attrs:''};const v=(x.vel||{})[k]??1,pin=(x.takes||[]).length&&x.pins&&x.pins[k];
   return {cls:' on'+rkVel(v)+((x.flam||[]).includes(k)?' flam':'')+(pin?' pin':''),attrs:`${v<1?` style="--v:${v}"`:''}${pin?` data-pin="${pin}"`:''}`}};
+ // its steps' gestures, the grid's (static/mx-grid.js), as its lane's and Edit's title say them
+ const RK_GRIDTIP='click: a hit, or select it · drag a hit: move it (⌥: a copy) · drag across: select · double-click: take it out · ⌥-click: a flam · ⌘-click: pin a take · scroll: its strength (⌥: its chance)';
  const rkTip=(x,k,on)=>`bar ${Math.floor(k/16)+1}, beat ${Math.floor(k%16/4)+1}${k%4?' + '+(k%4)+'/16':''}${on?` · ${Math.round(((x.vel||{})[k]??1)*100)}%${(x.flam||[]).includes(k)?' · flam':''}${(x.takes||[]).length&&x.pins&&x.pins[k]?` · take ${x.pins[k]}`:''}`:''}`;
  function rackRow(id,p,{open,name,die,more,shut}){const n=p.n||1,hits=p.pads.reduce((a,x)=>a+x.steps.length,0),tall=!!p.tall&&p.pads.length>0;
   const sm=trSM(id,p);
@@ -161,9 +163,10 @@
     ${skNum('rkevery',id,'Plays',[[1,'every time'],[2,'every 2nd'],[4,'every 4th']],p.every||1,'how often it plays',1)}`;
   const mix=trVol(id,p);
   // the lane: a row a pad, its name at the left in its kind's color. Taller (↕), a row is big enough to click its steps
-  const lane=`<div class="mxrklane${tall?' tall':''}" ${tall?'':`data-rkedit="${id}"`} style="--rows:${Math.max(1,p.pads.length)}" title="${tall?'click a step: a hit · Shift-click: softer · Alt-click: a flam · scroll: its strength · click a name to hear it':"the rack's hits, a row a pad · click to edit"}">${p.pads.length?p.pads.map((x,j)=>{const on=new Set(x.steps);
+  // (the grid's gestures, static/mx-grid.js: the lane is its grid, data-gridlane)
+  const lane=`<div class="mxrklane${tall?' tall':''}" ${tall?`data-gridlane="${id}" tabindex="0"`:`data-rkedit="${id}"`} style="--rows:${Math.max(1,p.pads.length)}" title="${tall?RK_GRIDTIP+' · click a name to hear it':"the rack's hits, a row a pad · click to edit"}">${p.pads.length?p.pads.map((x,j)=>{const on=new Set(x.steps);
     return `<div class="mxrkr${x.mute?' muted':''}" style="--n:${n*16};--kc:${rkCol(x.kind)}"><b class="mxrkl"${tall?` data-rkplay="${id}:${j}"`:''} title="${esc(rkLab(x))} · ${esc(x.name)}">${esc(rkLab(x))}</b>${Array.from({length:n*16},(_,k)=>{const L=rkStepLook(x,k,on.has(k));
-     const M=on.has(k)?rkMark((x.cond||[])[k]):null;return `<i class="${on.has(k)?L.cls.slice(1)+(M&&M.dim?' cw':''):k%16===0?'b':k%4===0?'q':''}"${L.attrs}${tall?` data-rkstep="${id}:${j}:${k}" title="${rkTip(x,k,on.has(k))}${M?M.tip:''}"`:''}>${M&&M.m?`<b class="skm">${M.m}</b>`:''}</i>`}).join('')}</div>`}).join(''):'<span class="sub">no pads yet: Edit adds them</span>'}${p.pads.length?`<i class="mxrkph" data-rkph="${id}" style="--o:53px"></i>`:''}</div>`;
+     const M=on.has(k)?rkMark((x.cond||[])[k]):null;return `<i class="${on.has(k)?L.cls.slice(1)+(M&&M.dim?' cw':'')+(tall&&gSelHas(id,j,k)?' sel':''):k%16===0?'b':k%4===0?'q':''}"${L.attrs}${tall?` data-rkstep="${id}:${j}:${k}" title="${rkTip(x,k,on.has(k))}${M?M.tip:''}"`:''}>${M&&M.m?`<b class="skm">${M.m}</b>`:''}</i>`}).join('')}</div>`}).join(''):'<span class="sub">no pads yet: Edit adds them</span>'}${p.pads.length?`<i class="mxrkph" data-rkph="${id}" style="--o:53px"></i>`:''}</div>`;
   return `${open}<div class="trh">${name}${sm}<span class="trgroup trpick">${die}${history}</span>${src}${rateHTML(id,p)}<div class="trbars">${cycle}</div>
     <span class="trgroup"><button type="button" class="tbtn trfine" data-rkedit="${id}" aria-expanded="${MX.rkOpen===id}" title="the pads and their steps, swing, takes, the kit finder">Edit</button><button type="button" class="tbtn trfine" data-rktall="${id}" aria-pressed="${!!p.tall}" title="${p.tall?'shorter: the lane back to its usual height':'taller: a row a pad, its name and its steps to click right here'}">↕</button></span><span class="trgroup">${mix}</span>${more}${shut}</div>
     ${lane}${TR.actions(id)}${TR.dock(id)}</div>${BLEND.cpHTML(id)}${rackHTML(id)}`}
@@ -274,7 +277,7 @@
  function rackHTML(id){const p=MX.slots[id];if(MX.rkOpen!==id||!isRk(p))return'';const n=p.n||1,q=(MX.rkQ||'').toLowerCase().trim(),in_=new Set(p.pads.map(x=>x.sample));
   const match=i=>q.split(/\s+/).every(w=>`${S[i][F_.artist]} ${S[i][F_.title]} ${S[i][F_.sub]} ${rkKind(S[i][F_.sub])} ${S[i][F_.kind]}`.toLowerCase().includes(w));
   const full=p.pads.length>=RK_MAX,found=q&&!full?rkHits().filter(i=>!in_.has(S[i][F_.path])&&match(i)).slice(0,14):[],loops=q?rkPoolNow().loops.filter(match).slice(0,4):[];
-  return `<div class="mxtrimbox mxrkbox" data-rkbox="${id}"><div class="mxrkhead"><b>Drum rack</b><span class="sub">click a step: a hit · Shift-click: softer · Alt-click: a flam · scroll: its strength</span><span style="flex:1"></span>
+  return `<div class="mxtrimbox mxrkbox" data-rkbox="${id}" data-gridlane="${id}" tabindex="-1"><div class="mxrkhead"><b>Drum rack</b><span class="sub">${RK_GRIDTIP}</span><span style="flex:1"></span>
     <label title="delays every other 16th: 0 is straight">swing <input type="range" min="0" max="0.6" step="0.05" value="${p.swing||0}" data-rkswing="${id}"><output>${Math.round((p.swing||0)*100)}%</output></label>
     <label title="loosens timing (up to ±12 ms) and strength (up to ±15%), the same every time round and in the export">humanize <input type="range" min="0" max="1" step="0.05" value="${p.human||0}" data-rkhuman="${id}"><output>${Math.round((p.human||0)*100)}%</output></label>
     <button class="tbtn" data-rkdouble="${id}" ${n>=4?'disabled':''} title="twice as long: the pattern comes round again (1, 2, 4 bars), ready to vary">×2</button>
@@ -288,7 +291,7 @@
      <input class="mxrklab" data-rklabel="${id}:${j}" value="${esc(x.label||'')}" placeholder="${esc(x.kind)}" maxlength="24" aria-label="Pad name" title="this pad's name: shown in the lane, and its name when exported (empty: its kind)">
      <button type="button" class="mxrkname${pe?' on':''}" data-rkpe="${id}:${j}" aria-expanded="${pe}" title="${esc(x.name)}${x._err?' · '+esc(x._err):''} · this pad's settings: trim, tune, decay, choke, takes, copy, a kit around it">${pe?'▾':'▸'} ${esc(x.name)}${x.tune||x.decay||x.end||x.choke?' ✎':''}${(x.takes||[]).length?` · ${x.takes.length+1} takes`:''}</button>
      <span class="mxrkdice"${rkAt().has(x.sample)?'':' style="visibility:hidden"'}><button class="tbtn trdie" data-rkswap="${id}:${j}" title="another ${esc(x.kind)} from the same song (or the one that sounds most like this kit when it has no more)">${TR.DIE}<small>song</small></button><button class="tbtn trdie" data-rkout="${id}:${j}" title="another ${esc(x.kind)} from any other song in your library">${TR.DIE}<small>other</small></button></span>
-     <div class="mxrksteps" style="--n:${n*16}">${Array.from({length:n*16},(_,k)=>{const L=rkStepLook(x,k,on.has(k));return `<button class="mxst${L.cls}${k%16===0?' bar':k%4===0?' beat':''}" data-rkstep="${id}:${j}:${k}"${L.attrs} title="${rkTip(x,k,on.has(k))}"></button>`}).join('')}<i class="mxrkph" data-rkph="${id}"></i></div>
+     <div class="mxrksteps" style="--n:${n*16}">${Array.from({length:n*16},(_,k)=>{const L=rkStepLook(x,k,on.has(k));return `<button class="mxst${L.cls}${on.has(k)&&gSelHas(id,j,k)?' sel':''}${k%16===0?' bar':k%4===0?' beat':''}" data-rkstep="${id}:${j}:${k}"${L.attrs} title="${rkTip(x,k,on.has(k))}"></button>`}).join('')}<i class="mxrkph" data-rkph="${id}"></i></div>
      <input type="range" min="-24" max="6" step="0.5" value="${x.db||0}" data-rkdb="${id}:${j}" aria-label="Pad volume" title="${dbv(x.db)}"><button class="tbtn${x.mute?' on':''}" data-rkmute="${id}:${j}" title="mute this pad">M</button><button class="tbtn" data-rkrm="${id}:${j}" title="take this pad out">×</button></div>${pe?rkPadHTML(id,p,x,j):''}`}).join('')}
    <div class="mxrkadd">${`<input id="rkq" data-rkq="${id}" placeholder="${full?`a rack holds ${RK_MAX} pads · a drum loop: slice it into pads, in place of these`:'+ pad: search your drum hits (kick, snare, hat, an artist, a song…) · a drum loop: slice it into pads'}" value="${esc(MX.rkQ||'')}">${found.map(i=>`<button class="tbtn" data-rkadd="${id}:${i}" title="${esc(rkName(i))}"><b>${esc(rkKind(S[i][F_.sub]))}</b> ${esc(rkName(i))}</button>`).join('')}${loops.map(i=>`<button class="tbtn" data-rkslice="${id}:${i}" title="cut ${esc(rkName(i))} at its hits: a pad a hit, each on its step (in place of these pads)"><b>loop</b> ${esc(rkName(i))} · slice into pads</button>`).join('')}${q&&!found.length&&!loops.length?'<span class="sub">nothing like that</span>':''}`}</div>${rkFindHTML(id)}${rkBeatsHTML(id,p)}</div>`}
  // the kit finder for a rack: around one pad (build a kit around this) or the whole kit (complete the kit)
@@ -316,10 +319,10 @@
  // none), a home pad, a motif in phrases over the cycle, the sound changing more often than it stays, p.run steps a run,
  // p.density of the cycle playing (nested: moving it keeps the pattern). A drum pad leans to where its kind's starter
  // plays (its onsets: kicks on the downbeats, snares on the backbeat); a vocal chop or a slice, anywhere. A muted pad
- // is left out. p.rseed: the press's seed, kept with the rack. Without stepgen.js: each kind's starter pattern
- function rkPattern(p,seed){const G=window.STEPGEN,P=p.pads||[];if(!G||!P.length)return null;const n=p.n||1,cyc=16*n;
-  return G.pattern({voices:P.length,steps:cyc,res:16,run:skRun(p.run),seed,ok:j=>!P[j].mute,
-   onsets:P.map(x=>{if(!RK_KINDS.includes(x.kind)||x.kind==='perc')return null;const o=new Array(cyc).fill(false);rkStarter(x.kind,n).steps.forEach(s=>{if(s<cyc)o[s]=true});return o})})}
+ // is left out. p.rseed: the press's seed, kept with the rack. Without stepgen.js: each kind's starter pattern. The
+ // grid's one Generate (static/mx-grid.js: genPattern, genSeq, genNest), with each pad's onsets from here
+ function rkOnsets(p){const n=p.n||1,cyc=16*n;return (p.pads||[]).map(x=>{if(!RK_KINDS.includes(x.kind)||x.kind==='perc')return null;const o=new Array(cyc).fill(false);rkStarter(x.kind,n).steps.forEach(s=>{if(s<cyc)o[s]=true});return o})}
+ function rkPattern(p,seed){return genPattern(p,seed)}
  // the rack as one line of steps: the first pad on each step (-1: a rest)
  function rkSeq(p){const cyc=16*(p.n||1),seq=new Array(cyc).fill(-1);(p.pads||[]).forEach((x,j)=>(x.steps||[]).forEach(s=>{if(s>=0&&s<cyc&&seq[s]<0)seq[s]=j}));return seq}
  // a line of steps onto the pads: each pad plays where the line has it (strengths, flams and pins kept on the steps it keeps);
@@ -329,16 +332,16 @@
   if(x.pins)Object.keys(x.pins).forEach(k=>{if(!on.has(+k))delete x.pins[k]})})}
  function rkGenerate(id){const p=MX.slots[id];if(!p?.pads?.length)return;const seed=1+Math.floor(Math.random()*2147483646),pat=rkPattern(p,seed);
   if(!pat){const seen=new Set();p.pads.forEach(x=>{Object.assign(x,seen.has(x.kind)?{steps:[],vel:{}}:rkStarter(x.kind,p.n||1));delete x.flam;delete x.pins;seen.add(x.kind)});rkChanged(id);return}
-  const seq=window.STEPGEN.nest(new Array(16*(p.n||1)).fill(-1),pat,skDens(p.density),j=>!p.pads[j].mute,p.pads.length);
+  const seq=genNest(p,new Array(16*(p.n||1)).fill(-1),pat,p.density);
   p.pads.forEach((x,j)=>{x.steps=seq.map((v,s)=>v===j?s:-1).filter(s=>s>=0);x.vel={};delete x.flam;delete x.pins});p.rseed=seed;rkChanged(id)}
  // the density moved: the line thinned or filled along the last Generate's pattern (none yet: kept for the next press)
  function rkDensity(id,v){const p=MX.slots[id];if(!isRk(p))return;p.density=skDens(v);const pat=p.rseed?rkPattern(p,p.rseed):null;
-  if(pat)rkSetSeq(p,window.STEPGEN.nest(rkSeq(p),pat,p.density,j=>!p.pads[j].mute,p.pads.length));rkChanged(id)}
+  if(pat)rkSetSeq(p,genNest(p,rkSeq(p),pat,p.density));rkChanged(id)}
  // the open pads' sample pictures (the drum lane's padWave), drawn after the mixer is
  function rkWaves(){if(!MX.rkPe)return;const [id,j]=MX.rkPe.split(':'),x=MX.slots[id]?.pads?.[+j],c=document.querySelector(`canvas[data-rkpc="${MX.rkPe}"]`);if(x&&x._buf&&c)SKP.padWave(c,{buf:x._buf,start:x.start||0,end:x.end||null})}
  const rkAudition=async path=>{try{const b=await decode(url(path));AC.resume();const s=AC.createBufferSource();s.buffer=b;s.connect(AC.destination);s.start()}catch(e){}};
  L.addEventListener('click',async e=>{if(st.tab!=='M'||!e.target.closest)return;
-  const t=e.target.closest('[data-rkedit],[data-rkstep],[data-rkplay],[data-rkswap],[data-rkout],[data-rkmute],[data-rkrm],[data-rkadd],[data-rkclear],[data-rktall],[data-rkpe],[data-rkdouble],[data-rkstarter],[data-rkfind],[data-rkfclose],[data-rkfuse],[data-rkslice],[data-rkkit],[data-rkcopy],[data-rkpaste],[data-rktakes],[data-rktkplay],[data-rktkmain],[data-rktkseed],[data-rkunpin],[data-rktkoff],[data-rkpstart],[data-rkpend],[data-rkfplay],[data-rkfsteer],[data-rkfno],[data-rkfmore],[data-rkfadd]');if(!t)return;
+  const t=e.target.closest('[data-rkedit],[data-rkplay],[data-rkswap],[data-rkout],[data-rkmute],[data-rkrm],[data-rkadd],[data-rkclear],[data-rktall],[data-rkpe],[data-rkdouble],[data-rkstarter],[data-rkfind],[data-rkfclose],[data-rkfuse],[data-rkslice],[data-rkkit],[data-rkcopy],[data-rkpaste],[data-rktakes],[data-rktkplay],[data-rktkmain],[data-rktkseed],[data-rkunpin],[data-rktkoff],[data-rkpstart],[data-rkpend],[data-rkfplay],[data-rkfsteer],[data-rkfno],[data-rkfmore],[data-rkfadd]');if(!t)return;
   const ds=t.dataset,at=v=>{const [id,j,k]=v.split(':');return {id,p:MX.slots[id],j:+j,k:+k,x:MX.slots[id]?.pads?.[+j],how:k}};
   if(ds.rkedit){MX.rkOpen=MX.rkOpen===ds.rkedit?null:ds.rkedit;MX.rkQ='';MX.rkPe=null;if(MX.rkOpen){rkSketches();rkBeatsLoad()}draw();return}
   if(ds.rktall){const p=MX.slots[ds.rktall];if(!p)return;p.tall=!p.tall||undefined;save();draw();return}
@@ -357,13 +360,7 @@
   if(ds.rkadd){const [id,i]=ds.rkadd.split(':'),p=MX.slots[id];if(!isRk(p)||p.pads.length>=RK_MAX||!S[+i])return;const kind=rkKind(S[+i][F_.sub]);
    p.pads.push(rkPad(+i));if(!p.artist&&!p.title){p.artist=S[+i][F_.artist]||'';p.title=S[+i][F_.title]||''}rkChanged(id,true);return}
   if(ds.rkslice){const [id,i]=ds.rkslice.split(':');rkSlice(id,+i);return}
-  const a=at(ds.rkstep||ds.rkplay||ds.rkswap||ds.rkout||ds.rkmute||ds.rkrm||ds.rkpe||ds.rkkit||ds.rkcopy||ds.rkpaste||ds.rktakes||ds.rktkplay||ds.rktkmain||ds.rktkseed||ds.rkunpin||ds.rktkoff||ds.rkpstart||ds.rkpend);if(!a.x)return;const x=a.x;
-  if(ds.rkstep){const s=a.k,on=x.steps.includes(s),nt=1+(x.takes||[]).length,add=()=>{if(!x.steps.includes(s))x.steps=[...x.steps,s].sort((u,v)=>u-v)};
-   if((e.metaKey||e.ctrlKey)&&nt>1){x.pins=x.pins||{};const c=((x.pins[s]||0)+1)%(nt+1);if(c)x.pins[s]=c;else delete x.pins[s];add()}  // ⌘-click: pinned to the main take, the next, …, then free again
-   else if(e.altKey){const f=new Set(x.flam||[]);if(on&&f.has(s))f.delete(s);else f.add(s);x.flam=[...f].sort((u,v)=>u-v);add()}  // ⌥: a flam (a soft grace hit 20 ms before)
-   else if(e.shiftKey&&on){const v=(x.vel||{})[s]??1,nv=v>=0.9?0.6:v>=0.5?0.35:1;x.vel=x.vel||{};if(nv===1)delete x.vel[s];else x.vel[s]=nv}
-   else if(on){x.steps=x.steps.filter(q=>q!==s);if(x.vel)delete x.vel[s];if(x.flam)x.flam=x.flam.filter(q=>q!==s);if(x.pins)delete x.pins[s]}else add();
-   rkChanged(a.id);return}
+  const a=at(ds.rkplay||ds.rkswap||ds.rkout||ds.rkmute||ds.rkrm||ds.rkpe||ds.rkkit||ds.rkcopy||ds.rkpaste||ds.rktakes||ds.rktkplay||ds.rktkmain||ds.rktkseed||ds.rkunpin||ds.rktkoff||ds.rkpstart||ds.rkpend);if(!a.x)return;const x=a.x;
   if(ds.rkplay){if(!x._buf)return;AC.resume();BLEND.out(MX,AC);if(!a.p._c){chain(a.id);apply(a.id)}osLive.add(rkHit(a.p,x,AC.currentTime+0.01,1,0));return}
   if(ds.rktkplay){if(!x._buf)return;AC.resume();BLEND.out(MX,AC);if(!a.p._c){chain(a.id);apply(a.id)}const src=rkHit(a.p,x,AC.currentTime+0.01,1,+a.how);if(src)osLive.add(src);return}
   if(ds.rkmute){x.mute=!x.mute;rkChanged(a.id);return}
@@ -432,5 +429,5 @@
    p.swing=l.swing||0;p.human=l.human||0;if(p.human&&!p.seed)p.seed=1+Math.floor(Math.random()*99999);
    p.n=n;p.artist='sketch';p.title=sk.name;p._next=null;MX.rkPe=null;hpush(ds.rksk);rkChanged(ds.rksk,true);toast(`the drum lane of “${sk.name}” is in the rack`)}});
  return {rkSet,rkStarter,rkComplete,rackRoll,syncRack,rkPasses,rkCondOf,rkPlan,rackTick,rkChanged,rackMore,rackRow,
-  rkBeatsLoad,rkRefocus,rkSlice,rkWaves};
+  rkBeatsLoad,rkRefocus,rkSlice,rkWaves,rkOnsets};
 };

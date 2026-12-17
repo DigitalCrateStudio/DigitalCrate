@@ -1,6 +1,7 @@
 """Writes Browser.html: a self-contained, offline sample browser at the library root."""
 import json
 import os
+import re
 from . import config as C
 
 ABBR = {"Vocals": "VOX", "Vocal Atmospheres": "VATM", "Pads & Atmospheres": "PAD", "Chords & Keys": "KEYS",
@@ -139,16 +140,19 @@ def write_browser(d, tags, parts, kits):
 
 # the Mashup's parts (static/mx-*.js, docs/plans/component-library.md phase 3), loaded in this order before studio.js;
 # studio.js has the same list, for a page that comes without them
-STUDIO_PARTS = ("mx-open.js", "mx-layers.js", "mx-rack.js", "mx-melody.js", "mx-variations.js")
+STUDIO_PARTS = ("mx-open.js", "mx-layers.js", "mx-rack.js", "mx-melody.js", "mx-variations.js", "mx-chopper.js",
+                "mx-slicer.js", "mx-grid.js")
 STUDIO_TAG = '<script src="studio/studio.js"></script>'
+STUDIO_TAGS = "".join(f'<script src="studio/{f}"></script>' for f in STUDIO_PARTS) + STUDIO_TAG
 
 
 def studio_scripts(html):
     """The page with the Mashup's parts loaded before studio.js. A page built before they existed loads studio.js
-    alone: the server serves it through this too."""
-    if STUDIO_TAG not in html or 'src="studio/mx-' in html:
+    alone, and one built with fewer of them lists those: the server serves both through this too."""
+    if STUDIO_TAG not in html or STUDIO_TAGS in html:
         return html
-    return html.replace(STUDIO_TAG, "".join(f'<script src="studio/{f}"></script>' for f in STUDIO_PARTS) + STUDIO_TAG)
+    return re.sub(r'(?:<script src="studio/mx-[\w-]+\.js"></script>)*' + re.escape(STUDIO_TAG), lambda m: STUDIO_TAGS,
+                  html, count=1)
 
 
 def write_page(data):

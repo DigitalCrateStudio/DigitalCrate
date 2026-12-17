@@ -136,6 +136,12 @@ def test_a_page_built_before_the_mashup_parts_gets_them_as_served(server, monkey
     (tmp_path / "Browser.html").write_text(new)
     code, h, body = server("GET", "/Browser.html")
     assert code == 200 and body.decode() == new and dict(h)["Last-Modified"]
+    # a page built with fewer parts (before the slicer and the chopper had files of their own) gets the whole list
+    fewer = old.replace(browser.STUDIO_TAG, "".join(f'<script src="studio/{f}"></script>' for f in browser.STUDIO_PARTS[:5])
+                        + browser.STUDIO_TAG)
+    (tmp_path / "Browser.html").write_text(fewer)
+    code, h, body = server("GET", "/Browser.html")
+    assert code == 200 and body.decode() == new == browser.studio_scripts(fewer)
 
 
 def test_a_failing_get_answers_with_its_error(server, monkeypatch):

@@ -162,6 +162,8 @@ def part_sig(p):
         x += ["cut", p["cut"], _or(p.get("xf"), 0)]
     if p.get("pr"):
         x += ["pr", p["pr"]]
+    if _js(p.get("sample")) and isinstance(p.get("acc"), list):   # (a one-shot's accents, Generate's: only when set)
+        x += ["feel", p["acc"], 50 if p.get("accAmt") is None else p["accAmt"]]
     if _js(p.get("fadein")) or _js(p.get("fadeout")):
         x += ["fade", _or(p.get("fadein"), 0), _or(p.get("fadeout"), 0)]
     if _tenv(p.get("tenv")) < 100:
