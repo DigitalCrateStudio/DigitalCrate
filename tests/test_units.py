@@ -1189,8 +1189,11 @@ def test_mashup_export_writes_the_effects_as_live_devices(tmp_path, monkeypatch,
     A["slots"]["drums"].update(rev=0.1)
     B["slots"]["drums"].update(rev=0.9, eq=[6, 6, 6])                        # a later snapshot's settings: not carried
     r = stems.export("Unit fx", 100, "C", [A, B, C], reveal=False, reverb=dict(type="hall", decay=2.0))
+    assert r["fidelity"]["not_carried"] == 1
+    assert any(t["id"] == "drums" and "first effects" in str(t["details"]) for t in r["fidelity"]["tracks"])
     assert r["effects"] == dict(mode="live", eq=2, delay=1, reverb=2, not_carried=1)   # (B's drums; an EQ off is none)
     rs = stems.export("Unit fx strip", 100, "C", [A, B, C], reveal=False, layout="strip", hold=4, trans=[], reverb=dict(type="hall", decay=2.0))
+    assert any("continues across a blend" in str(t["details"]) for t in rs["fidelity"]["tracks"])
     assert "not_carried" not in rs["effects"] and "drums" in rs["strip"]["note"]   # the strip says so itself (a layer that stays)
     ls = _live_set(dest / r["als"])
     tr = {t.find("Name/EffectiveName").get("Value").split(" ")[0]: t for t in ls.find("Tracks") if t.tag == "AudioTrack"}

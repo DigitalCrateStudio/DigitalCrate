@@ -263,3 +263,27 @@ def test_strip_uses_the_groove_of_each_snapshot(ctx):
     assert page.evaluate("CRATE.PB.rows.find(r=>r.id==='os').kind") == "change"
     assert page.evaluate("CRATE.PB.voice('os','a').buf !== CRATE.PB.voice('os','b').buf")
     assert page.evaluate("CRATE.MX.snaps.every(s=>!('hitGroove' in s.slots.os))")
+
+
+def test_live_preview_follows_options_without_saving(ctx):
+    page, _, _ = ctx
+    fill(page)
+    page.click("#sncap")
+    page.wait_for_function("CRATE.MX.snapSel===0")
+    page.evaluate("""() => {
+        const m=CRATE.MX;
+        m.exFx='live';
+        m.fx=true;
+        const id=m.order.find(i=>m.slots[i]?.track);
+        m.slots[id].dly=.5;
+        m.names[id]='<Lead>';
+    }""")
+    before = page.evaluate("JSON.stringify(CRATE.MX.snaps)")
+    page.click("#mxexport")
+    page.wait_for_selector("#mxexpreview li", timeout=7000)
+    assert "<Lead>" in page.inner_text("#mxexpreview")
+    assert not page.locator("#mxexpreview lead").count()
+    page.select_option("#mxexfx", "dry")
+    page.wait_for_function("document.querySelector('#mxexpreview').textContent===''")
+    page.click("#mxexmodal [data-close]")
+    assert page.evaluate("JSON.stringify(CRATE.MX.snaps)") == before

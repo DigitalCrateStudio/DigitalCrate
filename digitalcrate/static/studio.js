@@ -6992,18 +6992,48 @@ window.MASHUP.main=function(){
     ${MX.order.some(id=>role(id)==='skip'&&MX.slots[id])||(MX.snaps||[]).some(sn=>sn&&Object.entries(sn.slots||{}).some(([id,q])=>q&&(q.stem==='skip'||(sn.roles||{})[id]==='skip')))?`<label for="mxexsk">step slicers</label><span><select id="mxexsk" title="Step Slicer and Vocal Chopper tracks in the Live set: playable chops are a Simpler per chop and a MIDI clip of the sequence (a Step Slicer's each step's chance as the note's Probability, its A:B only on its passes; a Vocal Chopper's loops written out, each chop on the note it is sung on); or the cycle as a rendered audio loop">${[['audio','Step Slicers and Vocal Choppers as audio'],['chops','Step Slicers and Vocal Choppers as playable chops']].map(([v,l])=>o(v,l,MX.exSk==='chops'?'chops':'audio')).join('')}</select></span>`:''}
     <label for="mxexbars" ${noBars?'hidden':''}>bars each</label><span ${noBars?'hidden':''}><select id="mxexbars" ${noBars?'hidden':''} title="how long each section is in the Live set's arrangement">${[4,8,16].map(b=>o(b,b+' bars each',MX.exBars||8)).join('')}</select></span>
    </div>
-   <div class="edrow"><button data-close>cancel</button><button id="mxexgo" class="pill" title="a Live set of this mashup: a track per slot, each part a looping clip at the tempo; each snapshot a scene in Session View, or laid end to end in the arrangement; muted tracks come muted · asks where to save it, starting at Mashups/&lt;its name&gt; in your Ableton samples folder">⇩ save the Live set…</button></div></div>`)}
+   <div id="mxexpreview" role="status" style="max-height:24vh;overflow:auto;overflow-wrap:anywhere;font-size:13px;line-height:1.5"></div>
+   <div class="edrow"><button data-close>cancel</button><button id="mxexgo" class="pill" title="a Live set of this mashup: a track per slot, each part a looping clip at the tempo; each snapshot a scene in Session View, or laid end to end in the arrangement; muted tracks come muted · asks where to save it, starting at Mashups/&lt;its name&gt; in your Ableton samples folder">⇩ save the Live set…</button></div></div>`);mxExportPreview()}
  $('modalBody').addEventListener('change',e=>{const t=e.target;if(!t.closest?.('#mxexmodal'))return;
   if(t.id==='mxexbars')MX.exBars=+t.value;else if(t.id==='mxexpr')MX.exPr=t.value;else if(t.id==='mxexrk')MX.exRk=t.value;else if(t.id==='mxexsk')MX.exSk=t.value;
-  else if(t.id==='mxexlay'){MX.exLay=t.value;mxExportOpen()}else if(t.id==='mxexfx'){MX.exFx=t.value;mxExportOpen()}});
+  else if(t.id==='mxexlay'){MX.exLay=t.value;return mxExportOpen()}else if(t.id==='mxexfx'){MX.exFx=t.value;return mxExportOpen()}
+  mxExportPreview()});
  $('modalBody').addEventListener('click',e=>{const b=e.target.closest?.('#mxexgo');if(b&&!b.disabled)mxExport(b)});
  const mxExReopen=()=>{if($('mxexmodal'))mxExportOpen()};
- async function mxExport(t){BLEND.keep();const now=BLEND.snapNow(),secs=(MX.snaps||[]).length?MX.snaps.map((sn,k)=>({label:BLEND.LETTERS[k],...(BLEND.nameOf(sn)?{name:BLEND.nameOf(sn)}:{}),order:sn.order,roles:sn.roles,slots:sn.slots,duck:sn.duck||MX.duck||{}})):[{label:MX.name||'Mashup',order:now.order,roles:now.roles,slots:Object.fromEntries(Object.entries(now.slots||{}).map(([id,p])=>[id,p&&MX.slots[id]&&MX.slots[id].solo?Object.assign({},p,{solo:true}):p])),duck:MX.duck||{}}];  // (solo isn't saved with a mix: sent as it is now)
-  const name=(MX.name||'').trim()||`Mashup ${new Date().toISOString().slice(0,10)}`;let exTo=null;
+ function mxExportRequest(){
+  // Preview unsaved edits to the selected snapshot without replacing it on cancel.
+  const now=BLEND.snapNow(),changed=BLEND.changed();
+  const secs=(MX.snaps||[]).length?MX.snaps.map((sn,k)=>{
+   const src=changed&&k===MX.snapSel?now:sn;
+   return {label:BLEND.LETTERS[k],...(BLEND.nameOf(sn)?{name:BLEND.nameOf(sn)}:{}),
+    order:src.order,roles:src.roles,slots:src.slots,duck:src.duck||MX.duck||{}};
+  }):[{label:MX.name||'Mashup',order:now.order,roles:now.roles,
+   slots:Object.fromEntries(Object.entries(now.slots||{}).map(([id,p])=>[id,p&&MX.slots[id]?.solo?{...p,solo:true}:p])),duck:MX.duck||{}}];
+  const name=(MX.name||'').trim()||`Mashup ${new Date().toISOString().slice(0,10)}`;
+  return {name,bpm:MX.bpm,key:MX.key||(MX.info&&MX.info.key)||null,groove:MX.groove||'',grooveHits:MX.grooveHits||undefined,sections:secs,bars:MX.exBars||8,layout:exLay(),...(exLay()==='strip'?{hold:MX.autoHold||8,trans:MX.trans||[]}:{}),areas:MX.exPr||'baked',effects:MX.fx!==false?exFx():'dry',reverb:MX.reverb||null,glue:MX.glue.on!==false,master:MX.mast.on!==false,racks:['audio','groove'].includes(MX.exRk)?MX.exRk:'midi',slicers:MX.exSk==='chops'?'chops':'audio',breath:BREATH.exportCfg(MX),nums:MX.num,names:Object.fromEntries(Object.entries(MX.names||{}).filter(([id])=>MX.order.includes(id)||(MX.snaps||[]).some(sn=>(sn.order||[]).includes(id))))};}
+ let previewVersion=0;
+ async function mxExportPreview(){
+  const box=$('mxexpreview'),save=$('mxexgo'),version=++previewVersion;
+  save.disabled=true;
+  box.textContent='Checking export options…';
+  try{
+   const r=await api('api/stems/exportpreview',mxExportRequest());
+   if(version!==previewVersion||!box.isConnected)return;
+   const rows=r.tracks.map(t=>`<li><b>${esc(t.name)}</b> · ${esc(t.details.join(' '))}</li>`);
+   const notes=r.warnings.map(w=>`<div>${esc(w)}</div>`);
+   if(r.not_carried)notes.push(`<div>Effects changes left out in ${r.not_carried} snapshot${r.not_carried===1?'':'s'}.</div>`);
+   box.innerHTML=(rows.length||notes.length?'<b>What changes in Live</b>':'')+notes.join('')+(rows.length?`<ul style="margin:4px 0;padding-left:18px">${rows.join('')}</ul>`:'');
+  }catch(err){if(version===previewVersion)box.textContent='Preview unavailable · '+err.message}
+  finally{if(version===previewVersion)save.disabled=false}
+ }
+ async function mxExport(t){
+  BLEND.keep();renum();
+  const request=mxExportRequest(),{name,sections:secs}=request;
+  let exTo=null;
   t.disabled=true;t.textContent='where to save…';  // (said at once: the dialog is another window, and may open behind this one)
   try{const w=await api('api/stems/exportas',{name});if(w.to==null){mxExReopen();return}exTo=w.to}catch(err){toast('export: '+err.message);mxExReopen();return}  // (the Mac's save dialog, at the usual place and name: Enter keeps them)
   t.disabled=true;t.textContent='exporting…';
-  try{const r=await api('api/stems/export',{name,bpm:MX.bpm,key:MX.key||(MX.info&&MX.info.key)||null,groove:MX.groove||'',grooveHits:MX.grooveHits||undefined,sections:secs,bars:MX.exBars||8,layout:exLay(),...(exLay()==='strip'?{hold:MX.autoHold||8,trans:MX.trans||[]}:{}),areas:MX.exPr||'baked',effects:MX.fx!==false?exFx():'dry',reverb:MX.reverb||null,glue:MX.glue.on!==false,master:MX.mast.on!==false,racks:['audio','groove'].includes(MX.exRk)?MX.exRk:'midi',slicers:MX.exSk==='chops'?'chops':'audio',breath:BREATH.exportCfg(MX),nums:(renum(),MX.num),names:Object.fromEntries(Object.entries(MX.names||{}).filter(([id])=>MX.order.includes(id)||(MX.snaps||[]).some(sn=>(sn.order||[]).includes(id)))),to:exTo||undefined});
+  try{const r=await api('api/stems/export',{...request,to:exTo||undefined});
    if($('mxexmodal'))$('modal').hidden=true;
    {const done=new Set();secs.forEach(sc=>Object.entries(sc.slots||{}).forEach(([id,p])=>{const k=has(p)&&dwKey(id,p);if(k&&!done.has(k)){done.add(k);out('exported',id,null,p)}}))}
    toast(`Live set → ${exTo?exTo:`${r.dest}/${r.als}`} · ${r.tracks} tracks, ${r.layout==='strip'&&r.strip?`the strip's run in the arrangement: ${r.sections} snapshots held ${r.strip.hold} bars each, ${r.strip.transitions} transition${r.strip.transitions===1?'':'s'}, ${r.strip.bars} bars in all${r.strip.note?` (${r.strip.note})`:''}, and ${r.scenes} scene${r.scenes>1?'s':''} in Session View`:r.layout==='arrangement'?`${r.sections} section${r.sections>1?'s':''} of ${r.bars} bars`:`${r.scenes} scene${r.scenes>1?'s':''} in Session View${r.layout==='both'?' and the arrangement':''}`}, ${exFxSaid(r.effects)}${r.areas?` · ${r.areas} pitch area${r.areas>1?'s':''} ${r.areas_as==='live'?'as clip envelopes':'rendered in'}`:''}${r.tune_baked?` · ${r.tune_baked} tuned clip${r.tune_baked>1?'s':''}: their pitch areas are rendered in (Tune needs them in the audio)`:''}${exRkSaid(r.racks)}`);if(exTo){const folder=exTo.replace(/\/[^/]*$/,''),tt=document.getElementById('toast');  // (saved somewhere else: offer to make that the usual place)

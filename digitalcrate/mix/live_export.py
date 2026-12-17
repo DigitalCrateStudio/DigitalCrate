@@ -211,9 +211,54 @@ def track_tag(nums, sid, lane=0):
     return f"{n}{chr(97 + lane) if 0 < lane < 26 else ''}"
 
 
+def _active_duck(sec, sid, role, roles):
+    d = (sec.get("duck") or {}).get(sid) or {}
+    # A configured duck is silent without an audible key source in this snapshot.
+    slots = sec.get("slots") or {}
+    solo = any(q and q.get("solo") for q in slots.values())
+    keys = {roles.get(i, q.get("stem", i)) for i, q in slots.items()
+            if q and not q.get("mute") and (not solo or q.get("solo"))}
+    vocal = "vocals" in keys
+    drum = bool(keys & {"drums", "tops"})
+    depth = float(d.get("db", 3))
+    active = ((role == "bass" and "drums" in keys and depth > 0)
+              or (role in ("tops", "other") and vocal and depth > 0)
+              or (role == "other" and drum and float(d.get("ddb", 3)) > 0))
+    return d.get("on") is not False and active
+
+
+def _clip_limits(p, kind, racks, slicers, profile, length, rack_note, slicer_note):
+    """Describe the selected clip format without reading or rendering its samples."""
+    if kind in (SHOT, PAD):
+        return ["Audio fixes trigger timing, pitch, velocity and gates in the waveform."]
+    if kind == RACK:
+        from ..als import groove_fits
+        if racks == "audio":
+            return ["Audio fixes the pattern and pad sounds." + (f" {rack_note}" if rack_note else "")]
+        if rack_note:
+            return [rack_note]
+        if racks == "groove" and not groove_fits(p.get("swing"), profile):
+            return ["Swing exceeds Live’s groove range. Timing stays in the notes."]
+    if kind not in SLICERS:
+        return []
+    if slicers == "audio":
+        return ["Audio fixes the chop sequence and variations." + (f" {slicer_note}" if slicer_note else "")]
+    if kind == CHOPPER:
+        return ["Live uses MIDI notes with the chosen vocal variations written into the clip."]
+    from . import slicer_live
+    clip = slicer_live.plan(p)
+    issues = []
+    if any(0 < hit["prob"] < 1 for hit in clip["hits"]):
+        issues.append("Live rolls each note independently. Where alternatives exist, both can play or both can miss.")
+    if length and clip["P"] > 1 and length % clip["beats"]:
+        issues.append(f"Arrangement ends mid-cycle ({clip['P']} passes per cycle).")
+    return issues
+
+
 def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", areas="baked", effects="live", reverb=None, to=None, extras=None, glue=True, master=True, racks="midi",
-           hold=None, trans=None, breath=None, nums=None, groove=None, names=None, slicers="audio", groove_hits=False):
+           hold=None, trans=None, breath=None, nums=None, groove=None, names=None, slicers="audio", groove_hits=False, preview=False):
     """The mashup as a Live set: a track per slot; every part a looping clip of exactly its bars at the tempo.
+    preview=True returns the fidelity report before creating files or rendering any media.
     Parts and the set go to <Ableton samples>/Mashups/<name>/.
 
     Mute and solo carry over as _export_mutes says.
@@ -317,19 +362,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
             role = roles.get(sid, p.get("stem", sid))
             if BRm.moving(BRm.track(br_cfg, sid, role)):
                 raise ValueError(f"Ordered rendered export cannot render active Spatial FX on {sid}. Use effects as Live devices, or reset that track's Spatial FX.")
-            d = (sec.get("duck") or {}).get(sid) or {}
-            # A configured duck is silent without an audible key source in this snapshot.
-            slots = sec.get("slots") or {}
-            solo = any(q and q.get("solo") for q in slots.values())
-            keys = {roles.get(i, q.get("stem", i)) for i, q in slots.items()
-                    if q and not q.get("mute") and (not solo or q.get("solo"))}
-            vocal = "vocals" in keys
-            drum = bool(keys & {"drums", "tops"})
-            depth = float(d.get("db", 3))
-            active = ((role == "bass" and "drums" in keys and depth > 0)
-                      or (role in ("tops", "other") and vocal and depth > 0)
-                      or (role == "other" and drum and float(d.get("ddb", 3)) > 0))
-            if d.get("on") is not False and active:
+            if _active_duck(sec, sid, role, roles):
                 raise ValueError(f"Ordered rendered export cannot render active Duck on {sid}. Switch Duck off on that track, or choose dry export. Live devices retain the documented Duck limitations.")
     fx_note = None
     if mode == "live":
@@ -498,7 +531,8 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
     else:
         dest, set_name = C.MASHUPS_DIR / _safe(name), _safe(name)
         parts = dest / "Parts"
-    parts.mkdir(parents=True, exist_ok=True)
+    if not preview:
+        parts.mkdir(parents=True, exist_ok=True)
     bars = max(1, int(bars))
     from . import breath as BRm
     br_cfg, br_auto, br_note, br_ir = BRm.config(breath), {}, None, None
@@ -524,7 +558,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                 if layout == "session":   # (a shadow track's clips and gain follow the run: none in scenes)
                     for a in br_auto.values():
                         a["fx"] = [f for f in a["fx"] if f != "shadow"]
-                if any(v > 1e-9 for a in br_auto.values() for _, v in a["sub_wet"]):
+                if not preview and any(v > 1e-9 for a in br_auto.values() for _, v in a["sub_wet"]):
                     import soundfile as sf
                     br_ir = parts / "Submerge hall.wav"
                     sf.write(str(br_ir), BRm.hall_ir(C.SR).T, C.SR, subtype="FLOAT")
@@ -548,6 +582,16 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
         keep, solo, off_all = set(plan["spans"]), set(), set()
     else:
         keep, solo, off_all = _export_mutes(sections)
+    warnings = [note for note in (fx_note, br_note) if note]
+    affected = {}
+    export_roles = dict(BRm.run_tracks(sections))
+    if plan and mode == "rendered":
+        warnings.append("Rendered effects tails end with each strip clip.")
+
+    def report():
+        return dict(layout=layout, effects=mode, not_carried=len(fx_lost),
+                    warnings=warnings, tracks=list(affected.values()))
+
     for si, sec in enumerate(sections):
         start = plan["starts"][si] if plan else si * bars * 4
         locators.append((start, section_name(sec, si)))
@@ -555,7 +599,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
             locators.append((plan["trans"][si]["start"], plan["trans"][si]["label"]))
         slots = sec.get("slots") or {}
         state = dict(bpm=bpm, key=key, slots={i: p for i, p in slots.items() if p and p.get("track") is not None})
-        inf = info(state)["slots"]
+        inf = {} if preview else info(state)["slots"]
         gv = profiles[si]
         for sid in sec.get("order") or list(slots):
             p = slots.get(sid)
@@ -564,11 +608,48 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
             tk = sid if not plan or not lanes[si, sid] else f"{sid}~{lanes[si, sid] + 1}"   # (the track it goes on)
             role = (sec.get("roles") or {}).get(sid) or p.get("stem") or sid
             kd = role_kind(role, p)
-            clip_fades, clip_tenv = None, 100
-            ar_baked = False
             if kd in (SHOT, PAD):
                 if not p.get("sample") or not p.get("steps"):
                     continue
+            elif kd == RACK:
+                if not any(x.get("sample") and x.get("steps") and not x.get("mute") for x in p.get("pads") or ()):
+                    continue
+            elif kd in SLICERS:
+                if not _skip_plays(p):
+                    continue
+            elif p.get("track") is None or int(p["track"]) not in lib:
+                continue
+            span = plan["spans"][si, sid] if plan else None
+            length = span["end"] - span["start"] if span else bars * 4 if layout != "session" else None
+            issues = _clip_limits(p, kd, racks, slicers, gv, length, rk_note, sk_note)
+            sig = fx_sig(p)
+            if not plan and fx_of.setdefault(tk, sig) != sig:
+                fx_lost.add(si)
+                issues.append(f"{section_name(sec, si)} uses the track’s first effects settings.")
+            if span and span.get("cont") is not None:
+                previous = sections[span["cont"]]["slots"][sid]
+                if sig != fx_sig(previous):
+                    issues.append("This layer continues across a blend and keeps its first effects settings.")
+            if effects and _export_fx(p).get("delay"):
+                issues.append("Live’s Delay approximates the mixer’s echoes.")
+            if effects and float(p.get("harm") or 0) > 0:
+                issues.append("Live approximates harmonics." if "harmonics" in extras else "Harmonics are omitted.")
+            if mode != "dry" and _active_duck(sec, sid, role, export_roles):
+                issues.append("Live does not reproduce the mixer’s ducking envelope.")
+            if BRm.moving(BRm.track(br_cfg, sid, role)):
+                if br_note:
+                    issues.append("Spatial automation is omitted.")
+                elif layout in ("both", "strip"):
+                    issues.append("Spatial automation plays in Arrangement only.")
+            if issues:
+                label_ = (names or {}).get(sid) or p.get("title") or role.capitalize()
+                row = affected.setdefault(tk, dict(id=tk, name=label_, details=[]))
+                row["details"].extend(x for x in issues if x not in row["details"])
+            if preview:
+                continue
+            clip_fades, clip_tenv = None, 100
+            ar_baked = False
+            if kd in (SHOT, PAD):
                 f = parts / (_safe(f"{'Pad' if kd == PAD else 'One-shot'} - {p.get('artist', '')} - {p.get('title', '')}")[:70] + f" {sid[-4:]}{si}.wav")
                 beats = oneshot_loop(p, bpm, key, f, areas=not live)
                 if mode == "rendered":
@@ -580,8 +661,6 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                 ar = [(a_ + 16 * pn * e, b_ + 16 * pn * e, sm) for e in range(every) for a_, b_, sm in clean_pr(p.get("pr"), 16 * pn)]
                 label = f"{p.get('artist', '')} — {p.get('title', '')} (one-shot)"
             elif kd == RACK and racks != "audio":  # a drum rack: a Drum Rack of its pads, its pattern as notes
-                if not any(x.get("sample") and x.get("steps") and not x.get("mute") for x in p.get("pads") or ()):
-                    continue
                 reg = rack_reg.setdefault(tk, dict(pads=[], keys={}, names=set(), seen={}))
                 note_of = _rack_pads_midi(p, reg, parts)
                 grooved = racks == "groove" and als_groove_fits(p.get("swing"), gv)
@@ -596,8 +675,6 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                 f, ar = None, []
                 label = f"{p.get('artist', '')} — {p.get('title', '')} (drum rack)"
             elif kd == RACK:  # a drum rack: its pattern as one loop (the pads summed, as they are)
-                if not any(x.get("sample") and x.get("steps") and not x.get("mute") for x in p.get("pads") or ()):
-                    continue
                 f = parts / (_safe(f"Drum rack - {p.get('artist', '')} - {p.get('title', '')}")[:70] + f" {sid[-4:]}{si}.wav")
                 beats = rack_loop(p, bpm, f, groove=gv)
                 if mode == "rendered":
@@ -608,8 +685,6 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                 ar = []
                 label = f"{p.get('artist', '')} — {p.get('title', '')} (drum rack)"
             elif kd in SLICERS:  # a step slicer: its cycle as one loop (always audio, whatever racks says)
-                if not _skip_plays(p):
-                    continue
                 if slicers == "chops":   # a Drum Rack with a Simpler per chop, its sequence as notes with their chances
                     from . import slicer_live
                     reg = skc_reg.setdefault(tk, dict(pads=[], keys={}))
@@ -629,7 +704,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                             f = g
                     ar = []
                     label = f"{p.get('artist', '')} — {p.get('title', '')} ({'vocal chopper' if vc else 'step slicer'})"
-            elif p.get("track") is not None and int(p["track"]) in lib:
+            else:
                 m = lib[int(p["track"])]
                 k, n = float(p.get("k") or 1), int(p.get("n") or 4)
                 semis = (inf.get(sid) or {}).get("semis", 0) + float(p.get("ct") or 0) / 100
@@ -683,8 +758,6 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                         clip_fades = fade_events(*fades, beats)
                 if tenv < 100 and not tenv_in:
                     clip_tenv = tenv
-            else:
-                continue
             db = float(p.get("db") or 0)
             if tk not in tracks:
                 order.append(tk)
@@ -712,8 +785,6 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                 if "duck" in extras and role == "bass" and d.get("on") is not False:
                     tracks[tk]["duck_db"] = max(0.0, min(12.0, float(d["db"]))) if d.get("db") is not None else 3.0
             tr = tracks[tk]
-            if not plan and fx_of.setdefault(tk, fx_sig(p)) != fx_sig(p):   # (the strip: on a track of its own, or st_out's note)
-                fx_lost.add(si)
             tr["names"].add(label.split(" · ")[0])
             # (a device's Dry/Wet turns the dry down: the delay's to 1 / (1 + amount), the reverb's as als.reverb_wet says
             # (both curves measured in Live); one after the other, the two make-ups multiply)
@@ -764,6 +835,8 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
             else:
                 n_areas += len(ar)
             n_clips += 1
+    if preview:
+        return report()
     if not n_clips:
         raise ValueError("nothing to export: the mashup has no parts playing")
     rk_out = dict(pads=0, notes=0)
@@ -940,6 +1013,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
         res["racks"] = dict(form=racks, tracks=n_rk, **(rk_out if racks != "audio" else {}), **({"note": rk_note} if rk_note else {}))
     if skc_reg or sk_note:
         res["slicers"] = dict(form="chops" if skc_reg else "audio", tracks=len(skc_reg), **skc_out, **({"note": sk_note} if sk_note else {}))
+    res["fidelity"] = report()
     return res
 
 

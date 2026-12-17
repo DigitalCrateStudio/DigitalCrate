@@ -318,3 +318,32 @@ def test_held_pad_ends_at_shifted_retrigger(signal, monkeypatch):
         i = round(edge * SR)
         assert y[i, 0] == 0
         assert min(y[i - 441, 0], y[i + 441, 0]) > .05
+
+
+@pytest.mark.parametrize("layout", ["session", "arrangement", "both", "strip"])
+def test_live_preview_matches_written_report(signal, layout):
+    from digitalcrate import als
+    try:
+        als.template()
+    except FileNotFoundError:
+        pytest.skip("Live's installed set template is required")
+    sections = [dict(label=label, order=["s", "v"], slots=dict(s=SHOT, v=CHOP)) for label in ("A", "B")]
+    root = signal.parent / "preview"
+    options = dict(layout=layout, effects="dry", to=root / "Parts.als", reveal=False, extras=())
+    preview = live_export.export("Parts", 100, "C", sections, preview=True, **options)
+    assert not root.exists()
+    assert {t["id"] for t in preview["tracks"]} == {"s", "v"}
+    assert all(len(t["details"]) == 1 for t in preview["tracks"])
+    written = live_export.export("Parts", 100, "C", sections, **options)
+    assert written["fidelity"] == preview
+    assert (root / "Parts.als").exists()
+
+
+@pytest.mark.parametrize("form", [list, dict])
+def test_slicer_preview_conditions(form):
+    cond = dict(w=.5, ab=[1, 3])
+    p = dict(n=1, res=16, loops=[dict(track=1)], seq=[0],
+             cond=[cond] if form is list else {"0": cond})
+    issues = live_export._clip_limits(p, live_export.role_kind("skip", p), "midi", "chops", None, 16, None, None)
+    assert "independently" in issues[0]
+    assert "mid-cycle" in issues[1]

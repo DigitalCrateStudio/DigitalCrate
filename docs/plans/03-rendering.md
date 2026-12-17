@@ -89,7 +89,9 @@ The strip and Live export resolve each snapshot's profile before comparing parts
 
 ### R5 · Show export fidelity before writing files
 
-Build a per-track summary from the actual export branches. Reuse existing effects warnings and `not_carried` counts. Show only affected tracks in the UI, with the details retained in an export report. Keep current editable defaults. Never silently flatten the entire set.
+**Phase 5.10.** The Ableton dialog previews affected tracks under **What changes in Live**. Changing an option requests a fresh report. The preview runs the exporter's format, device, mute and strip decisions without rendering samples or writing the set. It shows audio clips with fixed controls, probability and partial cycle warnings for playable Step Slicers, and effects limitations including snapshot changes. The completed export returns the report under `fidelity`, including `not_carried` and the affected track IDs. Existing export defaults stay in place.
+
+The preview cannot verify source media or determine which fallback layers contain silence. A warning about independent probabilities describes a possible outcome. Fixed pass selection, per-part printing and reference mixes below remain future work.
 
 | Situation | Editable choice | Preserve a fixed performance |
 |---|---|---|

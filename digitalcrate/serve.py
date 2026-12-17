@@ -963,7 +963,7 @@ class Handler(SimpleHTTPRequestHandler):
                     f = SM.oneshot_warp(req["sample"], req.get("key"), req.get("trim"), float(req["beats"]),
                                         float(req.get("bpm") or 100), float(req.get("semis") or 0))
                     return self._json(dict(url=str(f.relative_to(C.LIB_ROOT))))
-                if what == "export":
+                if what in ("export", "exportpreview"):
                     return self._json(SM.export(req.get("name") or "Mashup", float(req.get("bpm") or 100), req.get("key"),
                                                 req.get("sections") or [], req.get("bars") or 8, req.get("reveal", True),
                                                 req.get("layout") or "session",
@@ -977,6 +977,7 @@ class Handler(SimpleHTTPRequestHandler):
                                                 breath=req.get("breath") if isinstance(req.get("breath"), dict) else None,
                                                 nums=req.get("nums") if isinstance(req.get("nums"), dict) else None,
                                                 names=req.get("names") if isinstance(req.get("names"), dict) else None,
+                                                preview=what == "exportpreview",
                                                 groove_hits=req.get("grooveHits") is True,
                                                 groove=req.get("groove") if isinstance(req.get("groove"), str) else None))
                 if what == "rackloop":  # a drum rack's pattern as one loop at the tempo (the play strip plays it)
