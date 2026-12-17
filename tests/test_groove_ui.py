@@ -287,3 +287,39 @@ def test_live_preview_follows_options_without_saving(ctx):
     page.wait_for_function("document.querySelector('#mxexpreview').textContent===''")
     page.click("#mxexmodal [data-close]")
     assert page.evaluate("JSON.stringify(CRATE.MX.snaps)") == before
+
+
+def test_print_tracks_are_scoped_to_one_live_export(ctx):
+    page, _, _ = ctx
+    fill(page)
+    page.evaluate("""() => {
+      const m=CRATE.MX;
+      m.exFx='dry'; m.exRk='midi'; m.snapSel=null;
+      const kit={stem:'rack',pads:[{sample:'kick.wav',steps:[0]}],n:1};
+      m.snaps=[{order:['a','b'],roles:{a:'rack',b:'rack'},slots:{a:kit,b:kit}}];
+      m.names.a='Kit <one>';
+    }""")
+    sent = []
+    page.route("**/api/stems/exportas", lambda route: route.fulfill(json={"to": "/tmp/example.als"}))
+
+    def save(route):
+        sent.append(route.request.post_data_json)
+        route.fulfill(json=dict(als="example.als", tracks=2, clips=2, sections=1, bars=8, layout="both"))
+
+    page.route("**/api/stems/export", save)
+    page.click("#mxexport")
+    a = page.locator('[data-print-track="a"]')
+    b = page.locator('[data-print-track="b"]')
+    a.check(timeout=6000)
+    page.wait_for_function("document.querySelector('#mxexpreview').textContent.includes('pattern and pad')")
+    assert "Kit <one>" in page.inner_text("#mxexaudio")
+    assert a.is_checked() and not b.is_checked()
+    page.select_option("#mxexlay", "both")
+    page.wait_for_selector('[data-print-track="a"]:checked')
+    page.click("#mxexmodal [data-close]")
+    page.click("#mxexport")
+    assert not a.is_checked()
+    b.check()
+    page.click("#mxexgo")
+    page.wait_for_function("document.getElementById('modal').hidden")
+    assert sent[0]["audioTracks"] == ["b"] and sent[0]["racks"] == "midi"

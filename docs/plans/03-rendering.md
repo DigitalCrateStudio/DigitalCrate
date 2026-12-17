@@ -91,7 +91,11 @@ The strip and Live export resolve each snapshot's profile before comparing parts
 
 **Phase 5.10.** The Ableton dialog previews affected tracks under **What changes in Live**. Changing an option requests a fresh report. The preview runs the exporter's format, device, mute and strip decisions without rendering samples or writing the set. It shows audio clips with fixed controls, probability and partial cycle warnings for playable Step Slicers, and effects limitations including snapshot changes. The completed export returns the report under `fidelity`, including `not_carried` and the affected track IDs. Existing export defaults stay in place.
 
-The preview cannot verify source media or determine which fallback layers contain silence. A warning about independent probabilities describes a possible outcome. Fixed pass selection, per-part printing and reference mixes below remain future work.
+The preview cannot verify source media or determine which fallback layers contain silence. A warning about independent probabilities describes a possible outcome.
+
+**Phase 5.11.** To export audio and MIDI together, choose editable Drum Racks or playable chops, then check individual tracks under **Render patterns as audio**. Each checked track exports its existing rendered loop for each snapshot, including any additional strip lanes. Unchecked tracks keep the selected format. Effects follow the separate effects setting. Tracks already exported as audio have no checkbox. Choices last until the dialog closes and leave saved mixes unchanged.
+
+The preview and export share the same mixer slot IDs. The report lists eligible tracks in `fidelity.audioChoices`. Mixed rack and slicer summaries count audio and editable Live tracks separately. Rendered patterns loop over the existing cycle. Selecting a custom pass range, capturing a particular live take and creating a bus reference mix remain future work.
 
 | Situation | Editable choice | Preserve a fixed performance |
 |---|---|---|

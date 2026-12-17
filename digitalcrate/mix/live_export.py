@@ -256,8 +256,9 @@ def _clip_limits(p, kind, racks, slicers, profile, length, rack_note, slicer_not
 
 
 def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", areas="baked", effects="live", reverb=None, to=None, extras=None, glue=True, master=True, racks="midi",
-           hold=None, trans=None, breath=None, nums=None, groove=None, names=None, slicers="audio", groove_hits=False, preview=False):
+           hold=None, trans=None, breath=None, nums=None, groove=None, names=None, slicers="audio", groove_hits=False, preview=False, audio_tracks=()):
     """The mashup as a Live set: a track per slot; every part a looping clip of exactly its bars at the tempo.
+    audio_tracks selects mixer slot IDs to render as loops across all snapshots and strip lanes.
     preview=True returns the fidelity report before creating files or rendering any media.
     Parts and the set go to <Ableton samples>/Mashups/<name>/.
 
@@ -584,13 +585,16 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
         keep, solo, off_all = _export_mutes(sections)
     warnings = [note for note in (fx_note, br_note) if note]
     affected = {}
+    selected = set(audio_tracks)
+    choices = {}
+    printed_racks, printed_slicers = set(), set()
     export_roles = dict(BRm.run_tracks(sections))
     if plan and mode == "rendered":
         warnings.append("Rendered effects tails end with each strip clip.")
 
     def report():
         return dict(layout=layout, effects=mode, not_carried=len(fx_lost),
-                    warnings=warnings, tracks=list(affected.values()))
+                    warnings=warnings, tracks=list(affected.values()), audioChoices=list(choices.values()))
 
     for si, sec in enumerate(sections):
         start = plan["starts"][si] if plan else si * bars * 4
@@ -621,7 +625,22 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                 continue
             span = plan["spans"][si, sid] if plan else None
             length = span["end"] - span["start"] if span else bars * 4 if layout != "session" else None
-            issues = _clip_limits(p, kd, racks, slicers, gv, length, rk_note, sk_note)
+            # Each Live lane needs a single clip type, even when the snapshot changes.
+            rack_form, slicer_form = racks, slicers
+            editable = (kd == RACK and racks != "audio") or (kd in SLICERS and slicers == "chops")
+            if editable:
+                instrument = "Drum rack" if kd == RACK else "Vocal Chopper" if kd == CHOPPER else "Step Slicer"
+                title = (names or {}).get(sid) or p.get("title") or instrument
+                tag = track_tag(nums, sid) or sid
+                choices.setdefault(sid, dict(id=sid, name=f"{tag} · {title}", audio=sid in selected))
+                if sid in selected:
+                    if kd == RACK:
+                        rack_form = "audio"
+                        printed_racks.add(tk)
+                    else:
+                        slicer_form = "audio"
+                        printed_slicers.add(tk)
+            issues = _clip_limits(p, kd, rack_form, slicer_form, gv, length, rk_note, sk_note)
             sig = fx_sig(p)
             if not plan and fx_of.setdefault(tk, sig) != sig:
                 fx_lost.add(si)
@@ -660,11 +679,11 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                 pn, every = int(p.get("n") or 1), int(p.get("every") or 1)
                 ar = [(a_ + 16 * pn * e, b_ + 16 * pn * e, sm) for e in range(every) for a_, b_, sm in clean_pr(p.get("pr"), 16 * pn)]
                 label = f"{p.get('artist', '')} — {p.get('title', '')} (one-shot)"
-            elif kd == RACK and racks != "audio":  # a drum rack: a Drum Rack of its pads, its pattern as notes
+            elif kd == RACK and rack_form != "audio":  # a drum rack: a Drum Rack of its pads, its pattern as notes
                 reg = rack_reg.setdefault(tk, dict(pads=[], keys={}, names=set(), seen={}))
                 note_of = _rack_pads_midi(p, reg, parts)
-                grooved = racks == "groove" and als_groove_fits(p.get("swing"), gv)
-                if racks == "groove" and not grooved:
+                grooved = rack_form == "groove" and als_groove_fits(p.get("swing"), gv)
+                if rack_form == "groove" and not grooved:
                     rk_baked.setdefault(" — ".join(x_ for x_ in (p.get("artist"), p.get("title")) if x_) or f"drum rack {sid}",
                                        round(float(p.get("swing") or 0) * 100))
                 notes, beats = rack_notes(p, bpm, lambda j, w: note_of.get((j, w)), straight=grooved, groove=gv)
@@ -684,8 +703,8 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                         f = g
                 ar = []
                 label = f"{p.get('artist', '')} — {p.get('title', '')} (drum rack)"
-            elif kd in SLICERS:  # a step slicer: its cycle as one loop (always audio, whatever racks says)
-                if slicers == "chops":   # a Drum Rack with a Simpler per chop, its sequence as notes with their chances
+            elif kd in SLICERS:
+                if slicer_form == "chops":   # a Drum Rack with a Simpler per chop, its sequence as notes with their chances
                     from . import slicer_live
                     reg = skc_reg.setdefault(tk, dict(pads=[], keys={}))
                     notes, beats = slicer_live.build(p, bpm, parts, reg, dest, groove=gv, key=key)
@@ -826,7 +845,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
             if f is None and kd in SLICERS:   # (a slicer's chops: its notes as built, with their chances)
                 tr["clips"][-1]["notes"] = notes
                 skc_out["notes"] += len(notes)
-            elif f is None and racks == "groove" and als_groove_fits(p.get("swing"), gv):  # (its swing and humanize: a groove in the set's pool)
+            elif f is None and rack_form == "groove" and als_groove_fits(p.get("swing"), gv):  # (its swing and humanize: a groove in the set's pool)
                 tr["clips"][-1]["groove"] = rack_groove(p, bpm, gv)
             if f is None and kd not in SLICERS:  # (its notes, each with its pad's kind of pad and whether that pad is muted here: settled below)
                 tr["clips"][-1]["raw"] = [(t_, pt_, d_, v_, key_of.get(j_), bool(pads_[j_].get("mute"))) for t_, pt_, d_, v_, j_ in notes]
@@ -1013,6 +1032,12 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
         res["racks"] = dict(form=racks, tracks=n_rk, **(rk_out if racks != "audio" else {}), **({"note": rk_note} if rk_note else {}))
     if skc_reg or sk_note:
         res["slicers"] = dict(form="chops" if skc_reg else "audio", tracks=len(skc_reg), **skc_out, **({"note": sk_note} if sk_note else {}))
+    for group, printed, midi in (("racks", printed_racks, rack_reg), ("slicers", printed_slicers, skc_reg)):
+        if printed:
+            editable_count = sum(tk in tracks for tk in midi)
+            summary = res.setdefault(group, {})
+            summary.update(form="mixed" if editable_count else "audio", tracks=len(printed) + editable_count,
+                           audio=len(printed), editable=editable_count)
     res["fidelity"] = report()
     return res
 

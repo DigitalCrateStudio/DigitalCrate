@@ -175,3 +175,14 @@ def test_a_stutter_is_a_pad_of_its_own_so_no_note_doubles(tmp_path, monkeypatch,
     notes, _ = _notes(_rack_track(ls))
     starts = [(n[0], n[1]) for n in notes]
     assert len(starts) == len(set(starts))   # (no two notes start together on one pad)
+
+
+def test_print_step_slicer_with_probabilities(tmp_path, monkeypatch, stems_scratch):
+    r, path, ls = _export(tmp_path, monkeypatch, stems_scratch, _slicer(), audio_tracks=["sk1"])
+    assert r["slicers"]["form"] == "audio"
+    assert not list(ls.iter("MidiTrack"))
+    assert r["fidelity"]["audioChoices"][0]["audio"]
+    assert "independently" not in str(r["fidelity"])
+    track = next(t for t in ls.find("Tracks") if "Step Slicer" in t.find("Name/EffectiveName").get("Value"))
+    clip = next(track.iter("AudioClip"))
+    assert (path.parent / clip.find("SampleRef/FileRef/RelativePath").get("Value")).is_file()

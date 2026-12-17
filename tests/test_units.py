@@ -4367,3 +4367,19 @@ def test_contour_up_tracks_only_the_songs_not_tracked_yet(tmp_path, monkeypatch)
     calls = []
     monkeypatch.setattr(render, "contour", lambda t, stem="vocals": calls.append((t, stem)))
     assert render.contour_up() == 1 and calls == [(1, "vocals")]
+
+
+def test_print_one_rack_keep_an_editable_groove(tmp_path, monkeypatch, stems_scratch):
+    stems, _, _ = _mash_env(stems_scratch, tmp_path, monkeypatch)
+    _rack_lib(tmp_path, monkeypatch, stems)
+    section = dict(label="A", order=["a", "b"], slots=dict(a=_rack_slot(), b=_rack_slot()))
+    path = tmp_path / "Mixed.als"
+    r = stems.export("Mixed", 100, "C", [section], to=path, reveal=False, effects="dry",
+                     racks="groove", audio_tracks=["a"], names=dict(a="Printed", b="Midi"))
+    assert r["racks"]["form"] == "mixed" and r["racks"]["grooves"] == 1
+    tracks = _live_set(path).find("Tracks")
+    assert tracks.find("MidiTrack").find("Name/EffectiveName").get("Value").startswith("Midi")
+    clip = next(tracks.find("AudioTrack").iter("AudioClip"))
+    expected = tmp_path / "rack.wav"
+    stems.rack_loop(section["slots"]["a"], 100, expected)
+    assert (tmp_path / clip.find("SampleRef/FileRef/RelativePath").get("Value")).read_bytes() == expected.read_bytes()

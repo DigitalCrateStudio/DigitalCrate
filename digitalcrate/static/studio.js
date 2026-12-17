@@ -5791,7 +5791,7 @@ window.MASHUP.main=function(){
  HELP.layout=['Where the clips go in the Live set','<b>scenes</b> (the default): each snapshot is a row of Session View; launch a row to recall it.<br><br><b>arrangement</b>: the snapshots end to end in the Arrangement, each as long as you choose, with a hard cut between them.<br><br><b>both</b>: the two together.<br><br><b>as the strip plays</b>: the play strip on auto, once through, as one continuous Arrangement: each snapshot held for the strip\'s hold, each transition over its own bars, every layer with its own style and bars, ending on the last snapshot after its hold. A part\'s clip runs where it sounds, so clips overlap where a blend does (a slot gets a second track for that). The blends are automation you can edit: each track\'s <b>Blend</b> Utility (its Gain: the crossfade, a cut, a level that glides) and, for a filter handoff, its <b>Blend filter</b> EQ Eight (the cutoffs). Both come before the track\'s effects, so reverb and delay ring on after a part has gone. A locator at each snapshot and each transition, the loop brace over the whole run.<br><br>Each snapshot is also a scene in Session View, to launch while you tinker: its parts on the tracks they play on in the run, at the snapshot\'s own levels. The blends and Spatial FX are automation in the Arrangement only, and a scene\'s clips may still play through it as it stands at the playhead, so a track can come in silent or filtered: move its Blend Gain and Live leaves that automation off until you press Back to Arrangement. Shown when there are two snapshots or more.'];  // (the ? beside the export's layout select)
  HELP.racks=['Drum racks in the Live set','<b>racks as Drum Racks</b> (the default): each drum rack track becomes a MIDI track with Live\'s Drum Rack, a pad for each of your pads and takes playing its sample as set here (as far as Live\'s Drum Sampler can), and each snapshot\'s pattern a MIDI clip with swing, humanize and flams in the notes\' timing, where the mixer plays them. You can edit the notes and pads in Live; the swing is fixed in the notes.<br><br><b>racks as Drum Racks, groove editable</b>: the same, but the notes sit on the grid and the swing is a groove in the set\'s Groove Pool, named after it ("DigitalCrate swing 25%"), so in Live the groove\'s Timing sets the swing (100% as here, 0% straight) and its Random the humanize. Live\'s randomness is its own, not the same nudges as here, set to the same spread as your humanize. A rack swung more than 50% can\'t be a groove in Live: its swing stays in its notes.<br><br><b>racks as audio</b>: the pattern rendered here as a looping audio clip, exactly as the mixer plays it, with nothing to edit in Live. The safe choice if Live refuses the set.<br><br>With <b>effects rendered</b>, racks are always audio. Shown only when the mashup has a drum rack.'];  // (the ? beside the export's racks select)
  const exHasRack=()=>MX.order.some(id=>role(id)==='rack'&&MX.slots[id])||(MX.snaps||[]).some(sn=>sn&&Object.entries(sn.slots||{}).some(([id,q])=>q&&(q.stem==='rack'||(sn.roles||{})[id]==='rack'))),
-  exRkSaid=x=>x?` · ${x.tracks>1?`${x.tracks} drum racks`:'drum rack'} ${x.form==='midi'?'as Drum Racks with MIDI':x.form==='groove'?`as Drum Racks with MIDI${x.grooves?` and ${x.grooves} groove${x.grooves>1?'s':''}`:''}`:'as audio'}${x.note?` (${String(x.note).replace(/^as audio: /,'')})`:''}`:'';
+  exRkSaid=x=>x?` · ${x.tracks>1?`${x.tracks} drum racks`:'drum rack'} ${x.form==='mixed'?`(${x.audio} audio, ${x.editable} editable)`:x.form==='midi'?'as Drum Racks with MIDI':x.form==='groove'?`as Drum Racks with MIDI${x.grooves?` and ${x.grooves} groove${x.grooves>1?'s':''}`:''}`:'as audio'}${x.note?` (${String(x.note).replace(/^as audio: /,'')})`:''}`:'';
  // the layout the export uses: "as the strip plays" needs two snapshots (with fewer, the arrangement)
  const exLay=()=>{const l=['session','arrangement','both','strip'].includes(MX.exLay)?MX.exLay:'session';return l==='strip'&&(MX.snaps||[]).length<2?'arrangement':l};
  const exFx=()=>['rendered','live','dry'].includes(MX.exFx)?MX.exFx:'live',
@@ -6981,6 +6981,7 @@ window.MASHUP.main=function(){
   const all=[...$('mxaddmodal').querySelectorAll('[data-mxaddpick]')],i=all.indexOf(b),step={ArrowRight:1,ArrowDown:2,ArrowLeft:-1,ArrowUp:-2}[e.key];
   if(step){e.preventDefault();addPick(all[Math.max(0,Math.min(all.length-1,i+step))])}});
  const exAreas=()=>MX.order.some(id=>MX.slots[id]&&(MX.slots[id].pr||[]).length)||(MX.snaps||[]).some(sn=>sn&&Object.values(sn.slots||{}).some(q=>q&&(q.pr||[]).length));
+ const exportAudio=new Set();
  function mxExportOpen(){
   const name=(MX.name||'').trim(),areas=exAreas(),noBars=['session','strip'].includes(exLay()),o=(v,l,cur)=>`<option value="${v}" ${cur===v?'selected':''}>${l}</option>`;
   modal(`<div id="mxexmodal" class="mxexm"><h2 style="margin:0">Ableton Live set${name?` of “${esc(name)}”`:''}</h2>
@@ -6992,10 +6993,14 @@ window.MASHUP.main=function(){
     ${MX.order.some(id=>role(id)==='skip'&&MX.slots[id])||(MX.snaps||[]).some(sn=>sn&&Object.entries(sn.slots||{}).some(([id,q])=>q&&(q.stem==='skip'||(sn.roles||{})[id]==='skip')))?`<label for="mxexsk">step slicers</label><span><select id="mxexsk" title="Step Slicer and Vocal Chopper tracks in the Live set: playable chops are a Simpler per chop and a MIDI clip of the sequence (a Step Slicer's each step's chance as the note's Probability, its A:B only on its passes; a Vocal Chopper's loops written out, each chop on the note it is sung on); or the cycle as a rendered audio loop">${[['audio','Step Slicers and Vocal Choppers as audio'],['chops','Step Slicers and Vocal Choppers as playable chops']].map(([v,l])=>o(v,l,MX.exSk==='chops'?'chops':'audio')).join('')}</select></span>`:''}
     <label for="mxexbars" ${noBars?'hidden':''}>bars each</label><span ${noBars?'hidden':''}><select id="mxexbars" ${noBars?'hidden':''} title="how long each section is in the Live set's arrangement">${[4,8,16].map(b=>o(b,b+' bars each',MX.exBars||8)).join('')}</select></span>
    </div>
+   <div id="mxexaudio" style="max-height:16vh;overflow:auto"></div>
    <div id="mxexpreview" role="status" style="max-height:24vh;overflow:auto;overflow-wrap:anywhere;font-size:13px;line-height:1.5"></div>
    <div class="edrow"><button data-close>cancel</button><button id="mxexgo" class="pill" title="a Live set of this mashup: a track per slot, each part a looping clip at the tempo; each snapshot a scene in Session View, or laid end to end in the arrangement; muted tracks come muted · asks where to save it, starting at Mashups/&lt;its name&gt; in your Ableton samples folder">⇩ save the Live set…</button></div></div>`);mxExportPreview()}
  $('modalBody').addEventListener('change',e=>{const t=e.target;if(!t.closest?.('#mxexmodal'))return;
-  if(t.id==='mxexbars')MX.exBars=+t.value;else if(t.id==='mxexpr')MX.exPr=t.value;else if(t.id==='mxexrk')MX.exRk=t.value;else if(t.id==='mxexsk')MX.exSk=t.value;
+  if(t.hasAttribute('data-print-track')){
+   const id=t.dataset.printTrack;
+   if(t.checked)exportAudio.add(id);else exportAudio.delete(id);
+  }else if(t.id==='mxexbars')MX.exBars=+t.value;else if(t.id==='mxexpr')MX.exPr=t.value;else if(t.id==='mxexrk')MX.exRk=t.value;else if(t.id==='mxexsk')MX.exSk=t.value;
   else if(t.id==='mxexlay'){MX.exLay=t.value;return mxExportOpen()}else if(t.id==='mxexfx'){MX.exFx=t.value;return mxExportOpen()}
   mxExportPreview()});
  $('modalBody').addEventListener('click',e=>{const b=e.target.closest?.('#mxexgo');if(b&&!b.disabled)mxExport(b)});
@@ -7010,7 +7015,7 @@ window.MASHUP.main=function(){
   }):[{label:MX.name||'Mashup',order:now.order,roles:now.roles,
    slots:Object.fromEntries(Object.entries(now.slots||{}).map(([id,p])=>[id,p&&MX.slots[id]?.solo?{...p,solo:true}:p])),duck:MX.duck||{}}];
   const name=(MX.name||'').trim()||`Mashup ${new Date().toISOString().slice(0,10)}`;
-  return {name,bpm:MX.bpm,key:MX.key||(MX.info&&MX.info.key)||null,groove:MX.groove||'',grooveHits:MX.grooveHits||undefined,sections:secs,bars:MX.exBars||8,layout:exLay(),...(exLay()==='strip'?{hold:MX.autoHold||8,trans:MX.trans||[]}:{}),areas:MX.exPr||'baked',effects:MX.fx!==false?exFx():'dry',reverb:MX.reverb||null,glue:MX.glue.on!==false,master:MX.mast.on!==false,racks:['audio','groove'].includes(MX.exRk)?MX.exRk:'midi',slicers:MX.exSk==='chops'?'chops':'audio',breath:BREATH.exportCfg(MX),nums:MX.num,names:Object.fromEntries(Object.entries(MX.names||{}).filter(([id])=>MX.order.includes(id)||(MX.snaps||[]).some(sn=>(sn.order||[]).includes(id))))};}
+  return {name,bpm:MX.bpm,key:MX.key||(MX.info&&MX.info.key)||null,groove:MX.groove||'',grooveHits:MX.grooveHits||undefined,sections:secs,audioTracks:[...exportAudio],bars:MX.exBars||8,layout:exLay(),...(exLay()==='strip'?{hold:MX.autoHold||8,trans:MX.trans||[]}:{}),areas:MX.exPr||'baked',effects:MX.fx!==false?exFx():'dry',reverb:MX.reverb||null,glue:MX.glue.on!==false,master:MX.mast.on!==false,racks:['audio','groove'].includes(MX.exRk)?MX.exRk:'midi',slicers:MX.exSk==='chops'?'chops':'audio',breath:BREATH.exportCfg(MX),nums:MX.num,names:Object.fromEntries(Object.entries(MX.names||{}).filter(([id])=>MX.order.includes(id)||(MX.snaps||[]).some(sn=>(sn.order||[]).includes(id))))};}
  let previewVersion=0;
  async function mxExportPreview(){
   const box=$('mxexpreview'),save=$('mxexgo'),version=++previewVersion;
@@ -7019,6 +7024,12 @@ window.MASHUP.main=function(){
   try{
    const r=await api('api/stems/exportpreview',mxExportRequest());
    if(version!==previewVersion||!box.isConnected)return;
+   const choices=r.audioChoices||[],panel=$('mxexaudio');
+   const focus=document.activeElement?.dataset?.printTrack,scroll=panel.scrollTop;
+   panel.innerHTML=choices.length?`<b>Render patterns as audio</b> · applies to all snapshots
+    ${choices.map(t=>`<label style="display:block"><input type="checkbox" data-print-track="${esc(t.id)}" ${t.audio?'checked':''}> ${esc(t.name)}</label>`).join('')}`:'';
+   panel.scrollTop=scroll;
+   if(focus)Array.from(panel.querySelectorAll('input')).find(el=>el.dataset.printTrack===focus)?.focus({preventScroll:true});
    const rows=r.tracks.map(t=>`<li><b>${esc(t.name)}</b> · ${esc(t.details.join(' '))}</li>`);
    const notes=r.warnings.map(w=>`<div>${esc(w)}</div>`);
    if(r.not_carried)notes.push(`<div>Effects changes left out in ${r.not_carried} snapshot${r.not_carried===1?'':'s'}.</div>`);
@@ -7241,7 +7252,7 @@ window.MASHUP.main=function(){
    finally{MX._saving=false;draw()}
    return}
   if(t.id==='mxaskno'){MX.ask=null;draw();return}
-  if(t.id==='mxexport'){mxExportOpen();return}
+  if(t.id==='mxexport'){exportAudio.clear();mxExportOpen();return}
   if(t.id==='mxundo'||t.id==='mxredo'){undoGo(t.id==='mxundo'?-1:1);return}
   if(t.id==='mxload'){MX.fileMenu=false;draw();if($('mxopen'))mxoClose();else mxoOpen();return}
   if(t.id==='mxrevert'){MX.fileMenu=false;draw();await refreshSaved();const m=(MX.saved||[]).find(x=>x.name===MX.opened);if(!m){toast('no saved copy of this one');return}await openSaved(m);toast(`back to “${m.name}” as saved`);return}

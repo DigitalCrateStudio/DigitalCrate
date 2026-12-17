@@ -347,3 +347,36 @@ def test_slicer_preview_conditions(form):
     issues = live_export._clip_limits(p, live_export.role_kind("skip", p), "midi", "chops", None, 16, None, None)
     assert "independently" in issues[0]
     assert "mid-cycle" in issues[1]
+
+
+@pytest.mark.parametrize("layout", ["session", "arrangement", "both", "strip"])
+def test_print_one_chopper_keep_other_editable(signal, layout):
+    from digitalcrate import als
+    try:
+        als.template()
+    except FileNotFoundError:
+        pytest.skip("Live's installed set template is required")
+    sections = [dict(label=label, order=["v1", "v2"], slots=dict(v1=CHOP, v2=CHOP)) for label in ("A", "B")]
+    root = signal.parent / "selective"
+    path = root / "Parts.als"
+    options = dict(layout=layout, effects="dry", to=path, reveal=False, extras=(),
+                   slicers="chops", audio_tracks=["v1"], names=dict(v1="Printed", v2="Editable"))
+    preview = live_export.export("Parts", 100, "C", sections, preview=True, **options)
+    assert not root.exists()
+    assert [(c["id"], c["audio"]) for c in preview["audioChoices"]] == [("v1", True), ("v2", False)]
+    written = live_export.export("Parts", 100, "C", sections, **options)
+    assert written["fidelity"] == preview
+    assert written["slicers"]["form"] == "mixed"
+    with gzip.open(path) as f:
+        tracks = ET.parse(f).find("LiveSet/Tracks")
+    audio, midi = tracks.find("AudioTrack"), tracks.find("MidiTrack")
+    assert "Printed" in audio.find("Name/EffectiveName").get("Value")
+    assert "Editable" in midi.find("Name/EffectiveName").get("Value")
+    assert list(midi.iter("MidiNoteEvent"))
+    expected = root / "expected.wav"
+    vchop.vchop_loop(CHOP, 100, expected, key="C")
+    clips = list(audio.iter("AudioClip"))
+    assert len(clips) >= 2
+    for clip in clips:
+        ref = root / clip.find("SampleRef/FileRef/RelativePath").get("Value")
+        np.testing.assert_array_equal(sf.read(ref)[0], sf.read(expected)[0])
