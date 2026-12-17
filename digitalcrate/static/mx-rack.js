@@ -1,7 +1,7 @@
 // DigitalCrate — the Mashup's drum rack: pads, steps, takes, saved beats and the kit finder.
 // A part of the Mashup in a file of its own (docs/plans/component-library.md, phase 3): studio.js calls
 // MASHUP.rack(hooks) where this code stood, with what it needs of the Mashup by name, and gets back what it calls.
-(window.MASHUP=window.MASHUP||{}).rack=function({api,TR,F_,isRk,has,tkKept,MX,role,save,markSave,chain,apply,osLive,
+(window.MASHUP=window.MASHUP||{}).rack=function({api,TR,F_,isRk,has,tkKept,MX,role,save,markSave,chain,apply,voices,
   play,decode,sync,hpush,hgo,favMiss,dbv,draw,L,rackPads,trSM,trVol,trHist,kindList,kindOf,skFrom,kdMap,skFromName,
   skDens,skRun,skTrack,skNum,skIsVC,vcChops,rkSetCond,lyS,rateHTML,PAT,skSel,GEN}){
  // ---------------------------------------------------------------- drum rack tracks
@@ -89,17 +89,19 @@
    const T=(x.takes||[]).slice(),key=T.join('|');if((x._tkk||'')===key)return;  // a pad's takes: each decoded too, from its own hit (one that fails is left out: the pad's own plays there)
    const tk=await Promise.all(T.map(async q=>{try{const buf=await decode(url(q));return {path:q,buf,start:SKP.padAttack(buf)}}catch(e){return {path:q,buf:null}}}));if(owns()&&(x.takes||[]).join('|')===key){x._tk=tk;x._tkk=key}}));
   if(owns()){p._loading=false;p._ready=true;if(p._c)apply(id);if(moved)rkChanged(id)}}
- // one hit: take w (0: the pad's own sample) from its start for its length (a take from its own hit), tape-tuned,
- // its decay or a 4 ms fade at a set end (stems._rk_voice renders the same)
- function rkHit(p,x,t,v,w){const tk=w&&x._tk&&x._tk[w-1]&&x._tk[w-1].buf?x._tk[w-1]:null,B=tk?tk.buf:x._buf;if(!B)return null;
-  const src=AC.createBufferSource(),g=AC.createGain(),rate=Math.pow(2,(x.tune||0)/12),a=tk?Math.min(tk.start||0,B.duration):Math.min(x.start||0,B.duration),span=x.end?x.end-(x.start||0):B.duration-a,
-   spanC=Math.max(0.005,Math.min(span,B.duration-a)),len=spanC/rate,amp=v*Math.pow(10,(x.db||0)/20);  // (start's duration is the buffer's own seconds: len is what it lasts)
-  src.buffer=B;src.playbackRate.value=rate;src.connect(g);g.connect(p._c.in);g.gain.setValueAtTime(amp,t);
-  if(x.decay){g.gain.setTargetAtTime(0,t+0.005,x.decay/4.6);src.start(t,a,Math.min(spanC,x.decay*1.5*rate))}
-  else{if(x.end){g.gain.setValueAtTime(amp,t+Math.max(0,len-0.004));g.gain.linearRampToValueAtTime(0,t+len)}src.start(t,a,spanC)}
-  src._g=g;src._t=t;src.onended=()=>osLive.delete(src);return src}
- // choke groups: a hit cuts off whatever its group still has ringing (a closed hat silences the open one)
- function rkChoke(p,grp,src,t){const m=p._ck||(p._ck={}),prev=m[grp];if(prev&&prev!==src&&prev._t<=t){try{prev._g.gain.cancelScheduledValues(t);prev._g.gain.setTargetAtTime(0,Math.max(t,AC.currentTime),0.004);prev.stop(t+0.06)}catch(e){}}m[grp]=src}
+ // A take starts at its own transient but inherits the main pad's trimmed length.
+ function rkHit(p,x,t,v,w){
+  const take=w&&x._tk&&x._tk[w-1],tk=take&&take.buf?take:null,B=tk?tk.buf:x._buf;
+  if(!B)return null;
+  const offset=Math.min((tk||x).start||0,B.duration),span=x.end?x.end-(x.start||0):B.duration-offset;
+  return voices.start(AC,p._c.in,B,t,{offset,span:Math.max(0.005,Math.min(span,B.duration-offset)),
+   rate:Math.pow(2,(x.tune||0)/12),gain:v*Math.pow(10,(x.db||0)/20),decay:x.decay,fade:x.end?0.004:0});
+ }
+ function rkChoke(p,grp,voice){
+  const m=p._ck||(p._ck={}),prev=m[grp];
+  if(prev&&prev!==voice&&prev.time<=voice.time){try{prev.release(voice.time)}catch(e){}}
+  m[grp]=voice;
+ }
  // what plays on the rack's k-th 16th from the top: [{j: pad, dt: seconds from the step, v, w: take, grace}]. The
  // same function as stems.rack_hits: swing, seeded humanize, flams, takes in turn over rkPasses times round.
  const rkGcd=(a,b)=>b?rkGcd(b,a%b):a,rkSteps=(x,cyc)=>[...new Set(x.steps||[])].filter(s=>s>=0&&s<cyc).sort((a,b)=>a-b);
@@ -125,7 +127,7 @@
  function rackTick(now,st){MX.order.forEach(id=>{const p=MX.slots[id];if(role(id)!=='rack'||!isRk(p)||!p.pads.length)return;
    if(!p._c){chain(id);apply(id)}let k=p._next!=null?p._next:Math.ceil((now-MX.t0)/st-1e-6);
    for(;MX.t0+k*st<now+0.25;k++){if(k<0)continue;
-    rkPlan(p,k,st).forEach(h=>{const x=p.pads[h.j];if(!x||!x._buf)return;try{const t=Math.max(now,MX.t0+k*st+h.dt),src=rkHit(p,x,t,h.v,h.w);if(!src)return;osLive.add(src);if(x.choke&&!h.grace)rkChoke(p,x.choke,src,t)}catch(e){console.error('drum rack',id,e)}})}
+    rkPlan(p,k,st).forEach(h=>{const x=p.pads[h.j];if(!x||!x._buf)return;try{const t=Math.max(now,MX.t0+k*st+h.dt),src=rkHit(p,x,t,h.v,h.w);if(!src)return;if(x.choke&&!h.grace)rkChoke(p,x.choke,src)}catch(e){console.error('drum rack',id,e)}})}
    p._next=k})}
  // a rack changed, kept as an edit; the grid's selection lasts while only the grid's gestures, a step's own clicks and the
  // wheel change the rack (MX._pgKeep), any other change drops it
@@ -365,8 +367,8 @@
    else if(e.shiftKey&&on){const v=(x.vel||{})[s]??1,nv=v>=0.9?0.6:v>=0.5?0.35:1;x.vel=x.vel||{};if(nv===1)delete x.vel[s];else x.vel[s]=nv}
    else{const t=PAT.of(a.p);PAT.set(a.p,on?PAT.remove(t,[a.j+':'+s]).pat:PAT.add(t,a.j,s).pat)}   // (a click: the step on or off, through the pattern model; its strength, flam and pin go with it)
    MX._pgKeep=a.id;rkChanged(a.id);return}
-  if(ds.rkplay){if(!x._buf)return;AC.resume();BLEND.out(MX,AC);if(!a.p._c){chain(a.id);apply(a.id)}osLive.add(rkHit(a.p,x,AC.currentTime+0.01,1,0));return}
-  if(ds.rktkplay){if(!x._buf)return;AC.resume();BLEND.out(MX,AC);if(!a.p._c){chain(a.id);apply(a.id)}const src=rkHit(a.p,x,AC.currentTime+0.01,1,+a.how);if(src)osLive.add(src);return}
+  if(ds.rkplay){if(!x._buf)return;AC.resume();BLEND.out(MX,AC);if(!a.p._c){chain(a.id);apply(a.id)}rkHit(a.p,x,AC.currentTime+0.01,1,0);return}
+  if(ds.rktkplay){if(!x._buf)return;AC.resume();BLEND.out(MX,AC);if(!a.p._c){chain(a.id);apply(a.id)}rkHit(a.p,x,AC.currentTime+0.01,1,+a.how);return}
   if(ds.rkmute){x.mute=!x.mute;rkChanged(a.id);return}
   if(ds.rkrm){a.p.pads.splice(a.j,1);MX.rkPe=null;rkChanged(a.id);return}
   if(ds.rkpe){MX.rkPe=MX.rkPe===ds.rkpe?null:ds.rkpe;draw();return}
