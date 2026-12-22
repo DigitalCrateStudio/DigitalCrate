@@ -121,6 +121,39 @@ def test_the_drag_number_shows_its_value_and_range(pp):
     settle(page)
 
 
+RACK_NUMS = [("rkswing", "swing", 20, .2), ("rkhuman", "human", 35, .35), ("rkdens", "density", 60, .6)]
+
+
+def test_the_racks_numbers_are_the_same_drag_numbers(pp):
+    """A drum rack's Edit: swing, humanize, density and run are drag numbers (TR.num) as the slicer's, the chopper's and the
+    one-shot's are, no sliders or boxes; Generate has the same word on every kind."""
+    page, ids = pp["page"], pp["ids"]
+    rid = ids["rack"]
+    head = f'[data-rkbox="{rid}"] .mxrkhead'
+    if not page.locator(head).count():
+        page.click(f'[data-mxrow="{rid}"] button[data-rkedit]')
+    page.wait_for_selector(head)
+    assert page.locator(f"{head} input").count() == 0
+    for key, field, typed, want in RACK_NUMS:
+        sel = f'{head} [data-v="{rid}:{key}"]'
+        _type(page, sel, str(typed))
+        page.wait_for_function("([id,f,v])=>CRATE.MX.slots[id][f]===v", arg=[rid, field, want])
+        assert page.inner_text(f"{sel} output") == f"{typed} %"
+        page.focus(sel)
+        page.keyboard.press("ArrowUp")
+        page.wait_for_function("([id,f,v])=>Math.abs(CRATE.MX.slots[id][f]-v)<1e-9", arg=[rid, field, want + .05])
+    assert _part(page, rid, "seed")                                    # (humanize draws its seed)
+    _drag(page, f'{head} [data-v="{rid}:rkdens"]', 66)                # (220 px the range: 30 more)
+    page.wait_for_function("id=>CRATE.MX.slots[id].density===.95", arg=rid)
+    _type(page, f'{head} [data-v="{rid}:rkrun0"]', "5")
+    page.wait_for_function("id=>JSON.stringify(CRATE.MX.slots[id].run)==='[5,5]'", arg=rid)   # (the longest goes up with it)
+    words = page.evaluate("([a,b,c,d])=>[`[data-rkstarter=\"${a}\"]`,`[data-skrand=\"${b}\"]`,`[data-skrand=\"${c}\"]`,`[data-osgen=\"${d}\"]`].map(q=>document.querySelector(q).textContent)",
+                          [rid, ids["skip"], ids["vchop"], ids["oneshot"]])
+    assert words == ["Generate"] * 4
+    page.click(f'{head} [data-rkedit]')
+    settle(page)
+
+
 # ---------------------------------------------------------------- the list number (skNum)
 
 def _sk(page, kind, sid):

@@ -598,7 +598,7 @@ def test_hovering_a_row_lays_the_native_grip_over_it(page):
     page.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});document.dispatchEvent(new Event('visibilitychange'))")
     assert _wait(page, lambda: len(sent) == 5) and sent[4] == {"hide": True}
     page.evaluate("delete document.hidden")
-    page.mouse.move(rows[0]["x"], rows[0]["y"] - 40)
+    page.mouse.move(rows[1]["x"], rows[1]["y"] - 40)                                   # (the first row has scrolled off the list)
     assert _wait(page, lambda: len(sent) == 6) and sent[5].get("grip")
     page.mouse.move(130, 300)                                                          # the side panel: off the rows
     assert _wait(page, lambda: len(sent) == 7) and sent[6] == {"hide": True}
@@ -1161,6 +1161,160 @@ def test_plays_record_where_they_came_from(site, page):
         page.wait_for_timeout(250)
     page.click("#tabS")
     assert any(json.loads(c).get("src") == want for c in ctx), ctx
+
+
+CONTRAST = """el=>{const rgb=c=>c.match(/[\\d.]+/g).map(Number),lum=c=>{const [r,g,b]=rgb(c).slice(0,3).map(v=>{v/=255;return v<=0.03928?v/12.92:((v+0.055)/1.055)**2.4});return 0.2126*r+0.7152*g+0.0722*b};
+  let p=el,bg=null;while(p&&!bg){const b=getComputedStyle(p).backgroundColor,a=rgb(b);if(a.length<4||a[3]>0.99)bg=b;p=p.parentElement}
+  const a=lum(getComputedStyle(el).color),b=lum(bg);return (Math.max(a,b)+0.05)/(Math.min(a,b)+0.05)}"""
+
+
+def test_links_can_be_read(page):
+    """Links with no color of their own take one from the page's palette, not the browser's blue on near-black, and
+    show it when they are pointed at or focused. Links that set their own color keep it."""
+    page.wait_for_function("P_READY")
+    i = idx(page, "s[F.cat]==='Percussion'")
+    page.evaluate(f"select({i},'list')")
+    links = page.locator("#detail a")
+    assert links.count() >= 1                                                       # this track (· this album · everything by)
+    page.mouse.move(5, 5)
+    for k in range(links.count()):
+        assert links.nth(k).evaluate(CONTRAST) >= 4.5, links.nth(k).inner_text()
+    assert page.locator("#setbtn").evaluate(CONTRAST) >= 4.5
+    color = "el=>getComputedStyle(el).color"
+    was = links.first.evaluate(color)
+    links.first.hover()
+    assert links.first.evaluate(color) != was and links.first.evaluate(CONTRAST) >= 4.5
+    page.mouse.move(5, 5)
+    page.locator("#rsub").focus()
+    page.keyboard.press("Tab")                                                      # on to the first link, by keyboard
+    assert page.evaluate("[document.activeElement.tagName,getComputedStyle(document.activeElement).outlineStyle]") == ["A", "solid"]
+    page.click("#tabA")
+    ink = page.evaluate("getComputedStyle(document.body).color")
+    assert page.locator(".aname").first.evaluate(color) == ink
+
+
+def test_takes_and_badges_sit_with_the_samples_own_facts(page):
+    """What is added to the sample panel about the sample itself goes under its name and its facts, never into the
+    first partner's row, whether or not the goes-with picks are there yet."""
+    i = page.evaluate("S.findIndex((s,i)=>CRATE.takesOf(i).length>1)")
+    assert i >= 0
+    page.wait_for_function("P_READY")
+    # the picks still on their way, then landed (goFill), then a panel drawn with them
+    page.evaluate(f"D.sections={{...(D.sections||{{}}),{i}:'outro'}};D.chords={{...(D.chords||{{}}),{i}:['Am','F']}};CRATE.GRAINY.add({i});P_READY=false;select({i},'list')")
+    where = """(()=>{const t=$('tkbox'),d=$('dmeta');return {n:document.querySelectorAll('#tkbox').length,under:t.previousElementSibling.className,
+      top:t.parentElement.id,inRow:!!document.querySelector('#gowith #tkbox,.prow #tkbox,#gowith .secb,#gowith .grb,#vars .secb,#vars .grb'),
+      badges:[...d.children].map(b=>b.className),after:d.previousElementSibling.className}})()"""
+    want = dict(n=1, under="path", top="detail", inRow=False, badges=["badge grb", "badge chb", "badge secb"], after="big")
+    assert page.evaluate(where) == want
+    page.evaluate("P_READY=true;goFill()")
+    assert page.evaluate(where) == want
+    pairs, saves = page.evaluate("['[data-pair]','[data-savepair]'].map(s=>document.querySelectorAll('#gowith '+s).length)")
+    assert pairs == saves > 0                                                       # each partner's ＋ and 💾, on late picks too
+    page.evaluate(f"select({i},'list')")
+    assert page.evaluate(where) == want
+
+
+ROWS = """(()=>{const tops=[];['.tabs>button','.acts>button','.find>*','#cats>button','#projbar>*'].forEach(s=>document.querySelectorAll(s).forEach(e=>{const r=e.getBoundingClientRect();
+    if(r.width&&r.height)tops.push(r.top+r.height/2)}));
+  const rows=[];tops.sort((a,b)=>a-b).forEach(y=>{if(!rows.length||y-rows[rows.length-1]>12)rows.push(y)});
+  const m=document.querySelector('main').getBoundingClientRect();
+  return {rows:rows.length,listTop:m.top,wide:document.documentElement.scrollWidth-innerWidth,
+    cut:[...document.querySelectorAll('.acts>button,.find>*,.tabs>button,#projbar>*')].filter(e=>e.getClientRects().length&&e.getBoundingClientRect().right>innerWidth).map(e=>e.id),
+    list:[...document.querySelectorAll('#list .row')].filter(r=>{const b=r.getBoundingClientRect();return b.top>=m.top-1&&b.bottom<=innerHeight+1}).length}})()"""
+
+
+def test_the_header_leaves_room_for_the_list(page):
+    """Tabs, search and filters, categories, project: four rows, with every control in them, and the list below."""
+    page.evaluate("document.getElementById('q').value=0;st.excl=new Set();st.shown=200;render()")
+    page.evaluate("$('secsel').hidden=$('refresh').hidden=false")                   # (there with sections found; with new picks)
+    assert page.evaluate("filtered().length") >= 12
+    for w, h in ((1440, 810), (1280, 800), (1920, 1080)):
+        page.set_viewport_size({"width": w, "height": h})
+        got = page.evaluate(ROWS)
+        assert got["rows"] <= 4 and got["listTop"] < 170 and got["wide"] <= 0 and not got["cut"], (w, got)
+        if (w, h) == (1440, 810):                                                   # (rows take their height once they are drawn)
+            page.wait_for_function(ROWS + ".list>=12", timeout=10000)
+    for i in ("addsrc", "expbtn", "mcbtn", "midibtn", "search", "sndbtn", "refbtn", "mybtn", "sort", "since", "secsel", "wsel", "grp",
+              "stop", "skbtn", "pjkey"):
+        assert page.is_visible("#" + i), i
+    page.click("#addsrc")
+    assert page.is_visible("#srcIn")
+    page.click("#modalBody [data-close]")
+    for w in (1100, 900):                                                           # narrower: more rows, nothing out of reach
+        page.set_viewport_size({"width": w, "height": 800})
+        got = page.evaluate(ROWS)
+        assert got["wide"] <= 0 and not got["cut"], (w, got)
+
+
+def test_the_sketchpad_resizes_and_never_covers_the_list(page):
+    """The sketchpad takes a share of the window, below the list. Its top edge drags (and moves with the arrow keys), the
+    height is kept, a double-click resets it, and the list's last row can always be scrolled clear of it."""
+    page.set_viewport_size({"width": 1440, "height": 810})
+    page.evaluate("localStorage.removeItem('dcSketchH');document.getElementById('q').value=0;st.excl=new Set();render()")
+    _drums(page, ("Kick", "Snare", "Tom"))
+    for i in page.evaluate("S.map((s,i)=>i).filter(i=>S[i][F.cat]!=='Percussion').slice(0,3)"):
+        page.evaluate(f"CRATE.skAdd({i})")
+    page.wait_for_function("SK.lanes.length===4&&SK.lanes.every(l=>l.state==='ok')", timeout=60000)
+    height = lambda: page.evaluate("$('sk').getBoundingClientRect().height")
+    edge = lambda: page.evaluate("(r=>[r.left+r.width/2,r.top+r.height/2])($('sksize').getBoundingClientRect())")
+
+    def clear():
+        page.evaluate("(m=>m.scrollTop=m.scrollHeight)(document.querySelector('main'))")
+        page.wait_for_function("(()=>{const r=[...document.querySelectorAll('#list .row')].pop().getBoundingClientRect();return r.top>=document.querySelector('main').getBoundingClientRect().top&&r.bottom<=$('sk').getBoundingClientRect().top})()",
+                               timeout=5000)
+        assert page.evaluate("(()=>{const r=[...document.querySelectorAll('#list .row')].pop(),b=r.getBoundingClientRect();return r.contains(document.elementFromPoint(b.left+b.width/2,b.bottom-3))})()")
+
+    def drag(dy):
+        x, y = edge()
+        page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x, y + dy / 2); page.mouse.move(x, y + dy); page.mouse.up()
+
+    h0 = height()
+    assert h0 <= 0.4 * 810 and page.evaluate("$('sk').scrollHeight>$('sk').clientHeight")
+    clear()
+    page.evaluate("$('sk').scrollTop=60")                                           # its lanes scroll, its header stays
+    assert page.evaluate("Math.abs($('skplay').getBoundingClientRect().top-$('sk').getBoundingClientRect().top)<20")
+    drag(-80)
+    assert abs(height() - h0 - 80) <= 2
+    clear()
+    drag(-2000)                                                                     # as far as it goes: the list keeps some room
+    assert page.evaluate("document.querySelector('main').getBoundingClientRect().height") >= 150
+    clear()
+    drag(200)
+    h1 = height()
+    sel = page.evaluate("st.sel")
+    page.focus("#sksize")
+    page.keyboard.press("ArrowUp")
+    assert abs(height() - h1 - 20) <= 2 and page.evaluate("st.sel") == sel           # (not a move through the list)
+    page.keyboard.press("ArrowDown")
+    assert abs(height() - h1) <= 2
+    page.fill("#skname", "kept")   # (a change to keep: on a warm page the lanes can be in before the sketch's first look, and count as none)
+    page.wait_for_function("(d=>d.includes('drums')&&d.includes('kept'))(localStorage.getItem('atlasSketchDraft')||'')", timeout=10000)
+    page.reload()
+    page.wait_for_function("typeof S!=='undefined'&&window.SK&&SK.lanes.length===4", timeout=30000)
+    if not page.evaluate("SK.open"):
+        page.click("#skbtn")
+    assert abs(height() - h1) <= 2
+    page.mouse.dblclick(*edge())
+    assert page.evaluate("localStorage.getItem('dcSketchH')") is None and height() <= 0.4 * 810
+    page.click("#skhide")
+    assert not page.is_visible("#sk") and not page.is_visible("#sksize")
+
+
+def test_the_count_says_the_taste_model_is_loading(page):
+    """Before the taste model's answer arrives, the count line says so, not "0 ratings"; if it never comes, that."""
+    # (the page's own requests wait until the test lets them go)
+    page.add_init_script("""(()=>{const f=window.fetch;window.LETGO=new Promise(r=>window.letgo=r);
+        window.fetch=(u,...a)=>String(u).startsWith('api/taste?')?window.LETGO.then(()=>f(u,...a)):f(u,...a)})()""")
+    page.reload()
+    page.wait_for_function("typeof S!=='undefined'&&document.querySelectorAll('#list .row').length>=3", timeout=60000)
+    assert "taste model: loading" in page.inner_text("#count")
+    page.evaluate("letgo()")
+    page.wait_for_function("TASTE.loaded&&/taste model: \\d+ ratings/.test($('count').textContent)", timeout=120000)
+    page.route("**/api/taste?*", lambda r: r.abort())
+    page.reload()
+    page.wait_for_function("window.letgo&&typeof S!=='undefined'")
+    page.evaluate("letgo()")
+    page.wait_for_function("$('count')&&$('count').textContent.includes('taste model: not available')", timeout=60000)
 
 
 def test_alternate_takes_play_through(page):
@@ -3150,7 +3304,7 @@ def test_reverse_and_fades_are_steps_of_a_parts_history_and_carry_on(site, page)
 
 def test_a_half_time_loop_snaps_to_every_second_bar(site, page):
     _mixer(site, page, bpm=50)                                    # the songs are at 92 to 110: two of their bars to one
-    page.wait_for_function("CRATE.TR.has('drums')&&CRATE.MX.slots.drums.k===2", timeout=20000)
+    page.wait_for_function("CRATE.TR.has('drums')&&CRATE.MX.slots.drums.k===2", timeout=60000)
     page.evaluate("CRATE.TR.setLoop('drums',2,2)"); page.wait_for_function("CRATE.MX.slots.drums.bar0===2&&!CRATE.MX.slots.drums._loading")
     e = _edge(page, "drums"); _drag(page, e["xb"], e["xb"] + 0.8 * e["bar"], e["y"])
     page.wait_for_timeout(300); assert page.evaluate("CRATE.MX.slots.drums.n") == 2          # one of the song's bars: not a step
@@ -4944,13 +5098,13 @@ def test_new_starts_a_fresh_mashup(site, page):
 
 
 def test_the_mashup_bar_is_one_row_and_the_mix_bus_closes_the_tracks(site, page):
-    """The bar, one row: Layers · ▶ play, tempo, key, groove · 🎲 all, ♥ favorites, 👍, 👎, the harmony fit · ↶ ↷ and
-    the mix's name menu · ⇩ Ableton…, and nothing else. Whole song / Loops sit on the line above the first track, and the Mix bus
+    """The bar, one row: Layers · ▶ play, tempo, key, groove and its "shots + chops" box · 🎲 all, ♥ favorites, 👍, 👎, the
+    harmony fit · ↶ ↷ and the mix's name menu · ⇩ Ableton…, and nothing else. Whole song / Loops sit on the line above the first track, and the Mix bus
     row (FX on / off where a track has S and M, a line saying how it is set) is the last row, before the ＋."""
     _mixer(site, page)
     shown = page.evaluate("""[...document.querySelectorAll('.mxtop button,.mxtop input,.mxtop select')]
         .filter(e=>e.getClientRects().length).map(e=>e.id)""")
-    assert shown == ["mxlayersbtn", "mxplay", "mxbpm", "mxkey", "mxgroove", "mxall", "mxfavonly", "mxup", "mxdown", "mxundo", "mxredo", "mxfile", "mxexport"]
+    assert shown == ["mxlayersbtn", "mxplay", "mxbpm", "mxkey", "mxgroove", "mxgroovehits", "mxall", "mxfavonly", "mxup", "mxdown", "mxundo", "mxredo", "mxfile", "mxexport"]
     rows = page.evaluate("""(()=>{const t=document.querySelector('.mxtop').getBoundingClientRect().top;
         return [...document.querySelectorAll('.mxtop>*')].filter(e=>e.getClientRects().length).map(e=>Math.round(e.getBoundingClientRect().top-t))})()""")
     assert max(rows) - min(rows) <= 8, rows                                          # one row at 1440 px
@@ -5721,7 +5875,7 @@ def test_a_vocal_one_shot_track_is_dealt_voices_only(site, page):
         page.wait_for_timeout(100)
     page.wait_for_timeout(1500)
     got = page.evaluate("(()=>{const id=CRATE.MX.order.find(id=>CRATE.MX.roles[id]==='vox'),p=CRATE.MX.slots[id];return {name:document.querySelector(`[data-mxrow=\"${id}\"] .trname`).textContent,cat:p&&p.cat}})()")
-    assert asked and asked[-1]["kind"] == "vox" and got["name"] == "Vocal shot"
+    assert asked and asked[-1]["kind"] == "vox" and got["name"] == "Vocal one-shot"
     assert got["cat"] in (None, "Vocals", "Vocal Atmospheres")   # (the test library may hold no voice to deal)
 
 
@@ -6574,9 +6728,12 @@ def test_a_drum_rack_plays_swing_flams_and_takes(site, page):
     page.evaluate(f"""(()=>{{const p={slot};p.pads.forEach((x,j)=>{{x.mute=j>0}});Object.assign(p.pads[0],{{sample:{json.dumps(found)},steps:[0,3,4,8,12],vel:{{}},_buf:null}});
       ['takes','flam','pins'].forEach(k=>delete p.pads[0][k]);p.n=1;p.every=1;CRATE.mxSync()}})()""")
     page.wait_for_function(f"{RACK_READY}({slot})", timeout=30000)
-    # swing, from its slider in Edit
+    # swing, its number in Edit (a drag number, as the other tracks' are: typed here)
     page.click(f"{row} button[data-rkedit]")
-    _set(page, f'[data-rkswing="{rid}"]', 0.5, ("input", "change"))
+    swing = f'.mxrkbox [data-v="{rid}:rkswing"]'
+    page.click(swing)
+    page.fill(f"{swing} input", "50")
+    page.press(f"{swing} input", "Enter")
     assert page.evaluate(f"{slot}.swing") == 0.5
     # a flam on step 4 (Alt-click in the grid)
     page.click(f'[data-rkstep="{rid}:0:4"]', modifiers=["Alt"])

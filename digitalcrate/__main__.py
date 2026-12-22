@@ -14,7 +14,7 @@ from . import config as C
 # around never runs five copies at once and fills memory. Two slots: one for what you start (mining, ingest, scout),
 # one for library passes, so a long pass never holds up your scouting. A job waiting for its slot says so in its log.
 FOREGROUND = {"process", "firstrun", "drums", "ingest", "ytscout", "shootout", "mangle", "transform"}
-BACKGROUND_PASSES = {"sections", "pads", "styles", "lyrics", "grain", "stems", "drumcheck"}
+BACKGROUND_PASSES = {"sections", "pads", "styles", "lyrics", "grain", "stems", "drumcheck", "filecheck"}
 _SLOT = None
 
 
@@ -223,6 +223,10 @@ def main():
                     help="put back every hit the check moved, through the running app")
     dc.add_argument("--calibrate", action="store_true", help="agreement with your drum labels, before and after")
     dc.add_argument("--limit", type=int)
+    fc = sub.add_parser("filecheck", help="find misfiled genres and voices (a dry run unless --apply)")
+    fc.add_argument("--apply", action="store_true", help="make the changes the dry run lists (--undo puts them back)")
+    fc.add_argument("--undo", action="store_true", help="put back everything filecheck changed")
+    fc.add_argument("--out", help="write every finding, and the lists to look at yourself, to this JSON file")
     a = ap.parse_args()
     _slot(a.cmd)
 
@@ -376,6 +380,9 @@ def main():
             raise SystemExit("drumcheck --apply is disabled: the check's verdicts failed a listening test and must not "
                              "file hits until it is rebuilt (docs/plans/drum-check.md). The dry run and --undo work.")
         drumcheck(apply_to=a.apply, undo_at=a.undo, out=a.out, limit=a.limit, calib=a.calibrate)
+    elif a.cmd == "filecheck":
+        from .filecheck import main as filecheck
+        filecheck(apply_=a.apply, undo_=a.undo, out=a.out)
     elif a.cmd == "loops":
         from .loopfind import run as loops
         loops(a.redo)

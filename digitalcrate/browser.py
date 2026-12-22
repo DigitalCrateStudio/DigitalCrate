@@ -195,16 +195,35 @@ font:13px/1.4 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif}
 button{font:inherit;color:inherit;background:none;border:1px solid var(--line);border-radius:6px;padding:4px 9px;cursor:pointer}
 button:hover{border-color:var(--mute)}button.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}#tabP.busy{border-color:var(--acc);color:var(--acc)}
 input,select{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 8px}
-.app{display:grid;grid-template-columns:260px 1fr var(--dw,480px);height:100vh;position:relative}
-#dsplit{position:absolute;top:0;bottom:0;right:calc(var(--dw,480px) - 3px);width:7px;cursor:col-resize;z-index:5}
+/* links: one readable color everywhere; the places that set their own keep it */
+a{color:var(--acc2)}#setbtn{color:var(--ink)}a:hover,#setbtn:hover{color:var(--acc)}a:focus-visible{outline:2px solid var(--acc);outline-offset:2px;border-radius:3px}
+/* the filters on the left; the header over the list and the sample panel; the list scrolls between it and the dock (the
+   sketchpad and the now-playing bar, put there by studio.js), so no row is ever under either */
+.app{display:grid;grid-template:"side head head" auto "side list panel" minmax(0,1fr) "side dock panel" auto/260px minmax(0,1fr) var(--dw,clamp(400px,33vw,480px));height:100vh;position:relative}
+aside{grid-area:side}#head{grid-area:head;min-width:0}main{grid-area:list}.detail{grid-area:panel}.app>.dock{grid-area:dock;min-width:0}
+body.wide #app{grid-template:"head" auto "list" minmax(0,1fr) "dock" auto/minmax(0,1fr)}
+#dsplit{grid-area:panel;position:absolute;top:0;bottom:0;left:-4px;width:7px;cursor:col-resize;z-index:5}
 #dsplit:hover,#dsplit.on{background:linear-gradient(90deg,transparent 2px,var(--acc) 2px,var(--acc) 4px,transparent 4px)}
 aside,.detail{overflow:auto;padding:16px;border-right:1px solid var(--line)}.detail{border-right:0;border-left:1px solid var(--line)}
 main{overflow:auto;display:flex;flex-direction:column}
 h1{font-size:15px;letter-spacing:.08em;text-transform:uppercase;margin:0 0 2px}h2{font-size:11px;letter-spacing:.1em;
 text-transform:uppercase;color:var(--mute);margin:18px 0 8px;font-weight:600}
 .sub{color:var(--mute);font-size:12px}.chips{display:flex;flex-wrap:wrap;gap:5px}.chips button{font-size:12px;padding:3px 8px}
-.top{position:sticky;top:0;background:var(--bg);border-bottom:1px solid var(--line);padding:12px 16px;display:flex;gap:8px;align-items:center;z-index:2;flex-wrap:wrap}
-.top input[type=search]{flex:1;min-width:200px}
+/* the header's rows: tabs and actions · search, its modes and the filters · categories (and, with one picked, its types) */
+.top{background:var(--bg);border-bottom:1px solid var(--line);padding:8px 16px 0;display:grid;gap:6px}
+.trow{display:flex;gap:6px;align-items:center;min-width:0}
+.top .tabs{flex:1 1 auto;gap:4px}.top .tabs button{padding:4px 7px}.acts{display:flex;gap:4px;flex:none}.acts button{padding:4px 7px;white-space:nowrap}
+.find{font-size:12px}.find button{white-space:nowrap;flex:none}.find .hq{margin-left:0}
+.find select{padding:4px 2px 4px 5px;flex:0 1 auto;min-width:0;text-overflow:ellipsis}#sort{max-width:190px}#since{max-width:126px}#secsel{max-width:104px}#wsel{max-width:108px}#grp{max-width:112px}
+.top input[type=search]{flex:1 1 150px;min-width:130px}
+@media (max-width:1680px){.top .tabs{gap:3px}.top .tabs button,.acts button{font-size:12px;padding:4px 6px}.acts .lx{display:none}#sort{max-width:140px}}
+@media (max-width:1400px){.acts .lb{display:none}.top .tabs{gap:2px}.top .tabs button,.acts button{padding:4px}}
+/* a narrow list keeps room for the names: the ID and the quality are in the sample panel too */
+body:not(.wide) #list{container:list/inline-size}
+@container list (max-width:760px){#list .row{gap:8px}#list .row .right{gap:7px}#list .row .right>span{white-space:nowrap}#list .row .qbar{display:none}}
+@container list (max-width:680px){#list .row .id{display:none}#list .row .right{gap:4px}}
+@container list (max-width:520px){#list .row[data-i]{grid-template-columns:30px 1fr auto}#list .row[data-i]>svg.wave{display:none}}
+@media (max-width:1220px){.trow:not(.catrow){flex-wrap:wrap}}
 .row{display:grid;grid-template-columns:30px 120px 1fr auto;gap:12px;align-items:center;padding:7px 16px;border-bottom:1px solid #1a1d23;cursor:pointer}
 #list .row{content-visibility:auto;contain-intrinsic-size:auto 56px}
 #list .row[data-i]{position:relative}.grip{position:absolute;left:1px;top:0;bottom:0;width:14px;cursor:grab;border-radius:3px}
@@ -254,19 +273,19 @@ svg.wave{display:block}.name{white-space:nowrap;overflow:hidden;text-overflow:el
 .rtop{display:flex;justify-content:space-between;align-items:center}.rtop b{color:var(--acc);font-size:13px}.rpad.hit .rtop b{color:#000}
 .rx{border:0;padding:0 3px;font-size:11px;color:#4a515c}.rx:hover{color:var(--ink)}.rpad span{font-size:12px}.rpad span i{color:var(--mute);font-style:normal;font-size:10px;margin-left:4px}
 .rpad svg{width:100%;height:22px}.alb{margin:4px 0 6px 28px}.alb>a{color:var(--ink);text-decoration:none;font-size:12px;font-weight:600}.song{margin-left:14px;font-size:12px}.song a{color:var(--ink);text-decoration:none}
-.cattabs{display:flex;flex-wrap:wrap;gap:0;flex-basis:100%;border-bottom:1px solid var(--line);margin:4px -16px -12px;padding:0 16px}
-.cattabs button{border:0;border-bottom:2px solid transparent;border-radius:0;padding:8px 6px 7px;font-size:12.5px;white-space:nowrap;color:var(--mute)}
+.cattabs{display:flex;flex:1 1 auto;min-width:0;overflow-x:auto;scrollbar-width:thin}
+.cattabs button{flex:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:5px 6px;font-size:12.5px;white-space:nowrap;color:var(--mute)}
 .cattabs button:hover{color:var(--ink)}.cattabs button.on{background:none;color:var(--ink);border-bottom-color:var(--c,var(--ink))}
 .cattabs button .n{font-size:11px;opacity:.6;margin-left:4px;font-variant-numeric:tabular-nums}
 .cattabs button i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--c);margin-right:5px;vertical-align:1px}
-.subrow{flex-basis:100%;margin-top:12px}
+.catrow .pill{flex:none;white-space:nowrap;padding:2px 8px}.subrow{padding-bottom:7px}.catrow{min-height:6px}
 </style></head><body>
-<div class="app">
+<div class="app" id="app">
 <aside>
   <h1 style="display:flex;align-items:center;gap:6px">DigitalCrate<span style="flex:1"></span><button id="actbtn" title="recent actions: undo any of them (⌘Z undoes the last)" hidden style="font-size:12px;padding:1px 6px">🕘</button><a id="setbtn" href="setup" title="your music and library folders" hidden style="font-size:13px;text-decoration:none">⚙</a><button id="quitbtn" title="turn DigitalCrate off (mining runs keep going)" hidden style="font-size:12px;padding:1px 6px">⏻</button></h1><div class="sub" id="count"></div>
   <h2>Key <span class="sub" id="keylbl"></span></h2>
   <svg class="wheel" id="wheel" viewBox="-110 -110 220 220" width="220" height="220"></svg>
-  <div class="chips" style="margin-top:6px"><button id="nbr" class="on" title="include Camelot neighbours">+ neighbours</button><button id="clrkey">clear</button></div>
+  <div class="chips" style="margin-top:6px"><button id="nbr" class="on" title="include Camelot neighbors">+ neighbors</button><button id="clrkey">clear</button></div>
   <h2>Tempo (loops)</h2>
   <div style="display:flex;gap:6px;align-items:center"><input id="bmin" type="number" placeholder="min" style="width:70px"> – <input id="bmax" type="number" placeholder="max" style="width:70px"> <label class="sub"><input type="checkbox" id="half"> ×½ ×2</label></div>
   <h2>Genre</h2><div class="chips" id="genres"></div>
@@ -275,12 +294,14 @@ svg.wave{display:block}.name{white-space:nowrap;overflow:hidden;text-overflow:el
   <h2>Mood</h2><div class="chips" id="moods"></div>
   <h2>Min quality <span class="sub" id="qv"></span></h2><input id="q" type="range" min="0" max="1" step="0.05" value="0.4" style="width:100%">
 </aside>
+<header id="head">
+  <div class="top"><div class="trow"><div class="tabs"><button id="tabS" class="on">Samples</button><button id="tabA" title="browse by artist, album and song">👤 Artists</button><button id="tabK" title="recommended kits and your saved sketches">Kits &amp; sketches</button><button id="tabF">★ Favorites</button><button id="tabR">🆕 Recent</button><button id="tabP" title="mining runs: what's processing, start a new run, how much of your library is mined" hidden>⚙ Processing</button><button id="tabT" title="your taste model: how accurate it is, what it has learned, what to rate next" hidden>🧠 Taste</button></div>
+     <div class="acts"><button id="addsrc" title="add a source: a link, an audio file or a folder to mine">＋<span class="lb"> <span class="lx">add </span>source</span></button><button id="expbtn" title="export to Ableton: copy what's listed into its User Library">⇩<span class="lb"> export<span class="lx"> to Ableton</span></span></button></div></div>
+    <div class="trow find"><input type="search" id="search" placeholder="search artist, title, mood, instrument, id…">
+    <select id="sort"><option value="div">diverse (best of each artist)</option><option value="you">for you</option><option value="vibe">today's vibe</option><option value="disc">discover</option><option value="q">best quality</option><option value="key">key</option><option value="bpm">tempo</option><option value="dur">length</option><option value="ref">closest to reference</option><option value="var">has variations</option><option value="new">newest first</option><option value="rnd">shuffle</option></select><span id="sorthq"></span><select id="since" title="only samples added recently — combine with any sort, e.g. for you"><option value="">added any time</option><option value="batch">latest run</option><option value="pads">new from the pad finder</option><option value="0.25">last 6 hours</option><option value="1">last day</option><option value="3">last 3 days</option><option value="7">last week</option><option value="30">last month</option></select><select id="secsel" hidden title="the part of the song a sample comes from (All-In-One): intros, outros and breaks are where songs are most exposed"><option value="">any section</option><option value="exposed">intro · break · outro</option><option value="intro">intro</option><option value="verse">verse</option><option value="chorus">chorus</option><option value="bridge">bridge</option><option value="inst">instrumental break</option><option value="solo">solo</option><option value="outro">outro</option></select><select id="wsel" title="vocals: with sung words, or wordless (oohs, hums, vowels) — words are transcribed by Whisper; search finds lyrics too"><option value="">words or not</option><option value="w">with words</option><option value="n">wordless</option></select><select id="grp" title="group by"><option value="">no grouping</option><option value="track">group by track</option><option value="type">group by type</option><option value="genre">group by genre</option></select><button id="stop">■ stop all</button></div>
+    <div class="trow catrow"><div class="cattabs" id="cats" title="⌘/ctrl-click to pick several"></div><button id="refresh" class="pill" hidden>↻ recommendations updated</button></div><div id="subsBox" class="chips subrow" hidden></div></div>
+</header>
 <main>
-  <div class="top"><div class="tabs"><button id="tabS" class="on">Samples</button><button id="tabA" title="browse by artist, album and song">👤 Artists</button><button id="tabK" title="recommended kits and your saved sketches">Kits &amp; sketches</button><button id="tabF">★ Favorites</button><button id="tabR">🆕 Recent</button><button id="tabP" title="mining runs: what's processing, start a new run, how much of your library is mined" hidden>⚙ Processing</button><button id="tabT" title="your taste model: how accurate it is, what it has learned, what to rate next" hidden>🧠 Taste</button></div>
-    <input type="search" id="search" placeholder="search artist, title, mood, instrument, id…">
-    <select id="sort"><option value="div">diverse (best of each artist)</option><option value="you">for you</option><option value="vibe">today's vibe</option><option value="disc">discover</option><option value="q">best quality</option><option value="key">key</option><option value="bpm">tempo</option><option value="dur">length</option><option value="ref">closest to reference</option><option value="var">has variations</option><option value="new">newest first</option><option value="rnd">shuffle</option></select><span id="sorthq"></span><select id="since" title="only samples added recently — combine with any sort, e.g. for you"><option value="">added any time</option><option value="batch">latest run</option><option value="pads">new from the pad finder</option><option value="0.25">last 6 hours</option><option value="1">last day</option><option value="3">last 3 days</option><option value="7">last week</option><option value="30">last month</option></select><select id="secsel" hidden title="the part of the song a sample comes from (All-In-One): intros, outros and breaks are where songs are most exposed"><option value="">any section</option><option value="exposed">intro · break · outro</option><option value="intro">intro</option><option value="verse">verse</option><option value="chorus">chorus</option><option value="bridge">bridge</option><option value="inst">instrumental break</option><option value="solo">solo</option><option value="outro">outro</option></select><select id="wsel" title="vocals: with sung words, or wordless (oohs, hums, vowels) — words are transcribed by Whisper; search finds lyrics too"><option value="">words or not</option><option value="w">with words</option><option value="n">wordless</option></select>
-    <button id="addsrc">＋ add source</button><button id="expbtn" title="copy what's listed into Ableton's User Library">⇩ export to Ableton</button><button id="refresh" class="pill" hidden>↻ recommendations updated</button><select id="grp" title="group by"><option value="">no grouping</option><option value="track">group by track</option><option value="type">group by type</option><option value="genre">group by genre</option></select><button id="stop">■ stop all</button>
-    <div class="cattabs" id="cats" title="⌘/ctrl-click to pick several"></div><div id="subsBox" class="chips subrow" hidden></div></div>
   <div id="tbanner" class="prov" style="margin:8px 16px" hidden></div>
   <div id="list"></div>
   <div class="np" id="np" hidden></div>
@@ -303,7 +324,7 @@ const S=D.samples, AB=D.abbr;
 S.forEach(s=>{if(s[9]===0){const t=D.tracks[s[21]]||[];s[9]=t[1]||'';s[10]=t[2]||''}if(D.refs&&typeof s[19]==='number')s[19]=D.refs[s[19]]});
 // goes-with picks: in Browser-partners.js, loaded once the list is up (older pages carry them inline)
 const P=D.partners?unpackP(D.partners):new Array(S.length);let P_READY=!!D.partners,P_FAIL=false;
-const goFill=()=>{const g=$('gowith');if(st.sel!=null&&g&&$('goload')){g.innerHTML=goHTML(st.sel);mark()}};
+const goFill=()=>{const g=$('gowith');if(st.sel!=null&&g&&$('goload')){g.innerHTML=goHTML(st.sel);if(window.PANEL)PANEL.pairs();mark()}};
 function loadPartners(){if(P_READY)return;const sc=document.createElement('script');sc.src='Browser-partners.js?v='+(D.partners_v||'');
  sc.onload=()=>{const all=unpackP(window.__PARTNERS);delete window.__PARTNERS;for(let k=0;k<all.length;k++)if(P[k]===undefined)P[k]=all[k];P_READY=true;
   goFill()};
@@ -315,12 +336,12 @@ const HELP={
  sound:['Search by sound','<b>≈ by sound</b>: describe a sound in words and press Enter. Commas mean AND (“female voice, distant, rainy”); <b>-word</b> pushes away from something (“-drums”). <b>🎧 feels like…</b>: give a YouTube link, a file or “artist – title” and get the samples that feel most like it. Searches match timbre and mood, not key or tempo.'],
  project:['Project key & tempo','Set the key and tempo of the track you\'re making. Previews (with the box ticked), the sketchpad and exports are retuned by the smallest shift that fits, and loops (and phrases with a reliable tempo) are stretched to the tempo. <b>🔗 Live</b> follows Ableton Live\'s tempo over Link.'],
  sketch:['Sketchpad','Layer up to 8 samples in time. Loops lock to the bar; other clips repeat every N bars (⋯ to change).<br><b>Amber lines</b>: the project\'s bars and beats as that lane plays. <b>White ticks</b>: the clip\'s own attacks (tall = strong). <b>▼</b>: the attack placed on the beat.<br><b>no pulse</b>: a pad or texture with nothing to line up; it plays from its start. <b>pulse ≈ N bpm</b>: a steady rhythm; <b>⟷ match tempo</b> stretches it so every attack stays on the grid.<br>Drag a waveform to use part of it, <b>⌥-drag</b> to slide it in time, <b>↺ re-align</b> to fit the selection to the grid. Faders are relative: every lane starts equally loud at 0 dB.<br><b>⇩ stems</b>: each lane as its own WAV, same length from bar 1, so they line up in Live.'],
- pads:['Pads','Your sample cut at its syllables (or notes), one slice per pad, in order, like an MPC. Tap keys <b>1–4 · Q–R · A–F · Z–V</b> to play the pieces back in a new order and rhythm.<br><b>● record</b> loops 1–4 bars with a click: play pads to lay down a pattern (it overdubs, and quantises if you like). <b>▶ pattern</b> plays it; <b>save pattern</b> keeps it as a new sample. <b>chops → Drum Rack</b> sends every slice to Ableton as a playable rack.'],
- chords:['Chord suggestions','Progressions picked to suit this sample: every chord is scored on how much of what the sample plays falls on its notes (and penalized for clashing a semitone away), then whole sequences are chosen for good movement and smooth voice leading. The sample\'s mood picks the flavour (soulful = 7ths/9ths, dark = minor 9ths, ethereal = sus/add9).<br>If the sample has chords of its own, suggestions change where it does: <b>follows</b> enriches its chords in another register, <b>reharmonized</b> swaps in chords that still contain what it plays.<br>On the keyboard, <span style="color:#7fb0c9">blue</span> = bass, <span style="color:#e0a458">amber</span> = the chord. <b>bass</b> adds a bassline under the chords: held roots, root &amp; fifth, an 8th-note pulse, syncopated R&amp;B or a walking line (✓ marks the one suited to this sample). ⇩ MIDI for your own instruments (chords and bass on separate tracks); ＋ sketch renders the pad, and the bass as its own lane.'],
- rack:['Drum Rack','Every drum hit cut from this song (or album/artist), kicks first, then snares, hats, toms, cymbals and combinations. Keys <b>1–4 · Q–R · A–F · Z–V</b> play the current page. ✕ drops a pad before export. The type names come from automatic drum labelling, which is often wrong; trust your ears.'],
+ pads:['Pads','Your sample cut at its syllables (or notes), one slice per pad, in order, like an MPC. Tap keys <b>1–4 · Q–R · A–F · Z–V</b> to play the pieces back in a new order and rhythm.<br><b>● record</b> loops 1–4 bars with a click: play pads to lay down a pattern (it overdubs, and quantizes if you like). <b>▶ pattern</b> plays it; <b>save pattern</b> keeps it as a new sample. <b>chops → Drum Rack</b> sends every slice to Ableton as a playable rack.'],
+ chords:['Chord suggestions','Progressions picked to suit this sample: every chord is scored on how much of what the sample plays falls on its notes (and penalized for clashing a semitone away), then whole sequences are chosen for good movement and smooth voice leading. The sample\'s mood picks the flavor (soulful = 7ths/9ths, dark = minor 9ths, ethereal = sus/add9).<br>If the sample has chords of its own, suggestions change where it does: <b>follows</b> enriches its chords in another register, <b>reharmonized</b> swaps in chords that still contain what it plays.<br>On the keyboard, <span style="color:#7fb0c9">blue</span> = bass, <span style="color:#e0a458">amber</span> = the chord. <b>bass</b> adds a bassline under the chords: held roots, root &amp; fifth, an 8th-note pulse, syncopated R&amp;B or a walking line (✓ marks the one suited to this sample). ⇩ MIDI for your own instruments (chords and bass on separate tracks); ＋ sketch renders the pad, and the bass as its own lane.'],
+ rack:['Drum Rack','Every drum hit cut from this song (or album/artist), kicks first, then snares, hats, toms, cymbals and combinations. Keys <b>1–4 · Q–R · A–F · Z–V</b> play the current page. ✕ drops a pad before export. The type names come from automatic drum labeling, which is often wrong; trust your ears.'],
  suggest:['Suggested edits','DigitalCrate tries a dozen edits that suit this kind of sound (gentle lifts, natural tuning and a little space for voices; an octave down, darker, washed out or slower for pads and textures) and renders each one. Your taste model then judges how each <i>result</i> sounds: whether it sounds more like what you star than the original does, with a cost for losing what the sample is. You get its three best, from three different kinds of edit, plus one <b>wildcard</b> picked at random. <b>use</b> sets the editor to it (then adjust anything). <b>👍 / 👎</b> rate it, with an optional reason: <i>too much</i> or <i>too subtle</i> tune how strong that kind of edit is made, <i>sounds processed</i> steers away from that move (only your ears can hear artifacts), <i>wrong mood</i> just counts against it. You can rate your own edits too (<i>rate this edit</i> under the preview button). After about 8 ratings a small edit model learns from how each rated edit changed the sound. The Taste page shows whether its picks beat the wildcard, so you can tell if it really helps. It judges how a result sounds, not processing artifacts, so every move uses the engines you rated best in blind tests.'],
- tune:['Tune to','Pulls a vocal toward a key by gently changing its speed, tape-style (nothing is resynthesised). <b>Strength</b>: how far each note moves. <b>Glide</b>: how slowly it moves (low = the hard Auto-Tune effect). <b>Detune</b> and <b>drift</b> add back human looseness.'],
- galaxy:['Galaxy','Every sample on a map by sound: neighbours sound alike, and clusters are families of sounds (distances between far-apart clusters mean little). Hover to hear, click to open, wheel to zoom. <b>Show taste</b> colours by how much the taste model thinks you\'ll like each one.'],
+ tune:['Tune to','Pulls a vocal toward a key by gently changing its speed, tape-style (nothing is resynthesized). <b>Strength</b>: how far each note moves. <b>Glide</b>: how slowly it moves (low = the hard Auto-Tune effect). <b>Detune</b> and <b>drift</b> add back human looseness.'],
+ galaxy:['Galaxy','Every sample on a map by sound: neighbors sound alike, and clusters are families of sounds (distances between far-apart clusters mean little). Hover to hear, click to open, wheel to zoom. <b>Show taste</b> colors by how much the taste model thinks you\'ll like each one.'],
  crate:['Crate','A daily dig: samples the taste model rates highest that you haven\'t heard yet, plus wildcards. ★ and ✕ teach it; a fresh crate appears each day and never repeats.'],
  scout:['Scout','Searches YouTube and listens to a minute of each result (from the middle of long videos), scored for <b>🎤 raw singing</b>, <b>🌫 pads & textures</b>, or <b>🧭 your styles</b> (the Discogs styles of songs you like). Playlists, DJ mixes and music videos are skipped.<br><br><b>▶</b> plays its three best moments; the title opens YouTube at the best one. <b>🔭 more</b> listens through that video\'s channel and a search built from its title: a channel with one great acapella usually has more. <b>✕</b> and <b>add source</b> teach the ranking (scores are within each kind of search). <b>dig deeper</b> repeats a search further down YouTube\'s results. With <b>daily finds</b> on, it runs a few searches by itself once a day and shows them at the top. Nothing enters the library until you press add source.'],
  kits:['Kits & sketches','<b>Kits</b> are built automatically: a few samples in compatible keys whose sounds and roles fit together. Open one in the sketchpad (🎛), play it together, export it, or make a Drum Rack. <b>Your sketches</b> are the ones you saved, including pairs saved with 💾.'],
@@ -334,7 +355,13 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-help]'),po
  const r=b.getBoundingClientRect(),w=Math.min(360,window.innerWidth-24);pop.style.width=w+'px';
  pop.style.left=Math.max(12,Math.min(window.innerWidth-w-12,r.left-w/2))+'px';const below=r.bottom+8+pop.offsetHeight<window.innerHeight;
  pop.style.top=(below?r.bottom+8:Math.max(12,r.top-8-pop.offsetHeight))+'px'},true);
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('helppop'))$('helppop').hidden=true});
+// Esc closes the topmost of these, one a press: the ? pop-up, then the open dialog (modal). First on the window, so
+// nothing under them hears the key. A dialog with something marked data-busy (an export being written) stays open.
+window.addEventListener('keydown',e=>{if(e.key!=='Escape'||e.isComposing)return;const pop=$('helppop'),box=$('modal'),at=document.activeElement;
+ if(pop&&!pop.hidden){const k=pop.dataset.k;if(!at||at===document.body||pop.contains(at))focusBack(document.querySelector(`[data-help="${k}"]`));pop.hidden=true}
+ else if(box&&!box.hidden){if(!$('modalBody').querySelector('[data-busy]'))closeModal()}
+ else return;
+ e.preventDefault();e.stopImmediatePropagation()},true);
 
 S.forEach(s=>{if(typeof s[13]==='string'){const b=atob(s[13]);const e=new Array(b.length);for(let k=0;k<b.length;k++)e[k]=b.charCodeAt(k);s[13]=e}});
 const F={id:0,path:1,cat:2,sub:3,kind:4,cam:5,key:6,bpm:7,dur:8,artist:9,title:10,q:11,tags:12,env:13,note:14,inst:15,bars:16,start:17,ref:18,refm:19,genre:20,tid:21,parent:22,root:23,ops:24};
@@ -348,7 +375,7 @@ const WAVES=new WeakMap();
 function wave(env,w=120,h=26,c='#7d8592'){if(!env||!env.length)return'';let m=WAVES.get(env);if(!m){m=new Map();WAVES.set(env,m)}const k=w+'|'+h;
  let d=m.get(k);if(d==null){const bw=w/env.length,bwd=(bw*.7).toFixed(1);d=env.map((v,i)=>{const hh=Math.max(1,v/99*h);return`M${(i*bw).toFixed(1)} ${((h-hh)/2).toFixed(1)}h${bwd}v${hh.toFixed(1)}h-${bwd}z`}).join('');m.set(k,d)}
  return `<svg class="wave" width="${w}" height="${h}"><path d="${d}" fill="${c}"/></svg>`}
-// ---------- favourites
+// ---------- favorites
 const FAV=new Map(); let SERVED=location.protocol.startsWith('http');
 function lsGet(){try{return JSON.parse(localStorage.getItem('atlasFavs')||'[]')}catch(e){return[]}}
 function lsSet(){try{localStorage.setItem('atlasFavs',JSON.stringify([...FAV.values()]))}catch(e){}}
@@ -358,19 +385,22 @@ async function toggleFav(path,id,label){const on=!FAV.has(path);
  if(on)FAV.set(path,{path,sample_id:id,label,added_at:new Date().toISOString()});else FAV.delete(path);
  if(SERVED){try{const r=await fetch('api/fav',{method:'POST',body:JSON.stringify({path,id,label,on})});if(!r.ok)throw 0}catch(e){SERVED=false}}
  if(!SERVED)lsSet();document.querySelectorAll(`[data-fav="${CSS.escape(path)}"]`).forEach(b=>b.classList.toggle('on',on));if(st.tab==='F')render()}
-const star=(path,id,label)=>`<button class="star${FAV.has(path)?' on':''}" data-fav="${esc(path)}" data-fid="${esc(id||'')}" data-flabel="${esc(label||'')}" title="favourite">★</button>`;
+const star=(path,id,label)=>`<button class="star${FAV.has(path)?' on':''}" data-fav="${esc(path)}" data-fid="${esc(id||'')}" data-flabel="${esc(label||'')}" title="favorite">★</button>`;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-fav]');if(!b)return;e.stopPropagation();toggleFav(b.dataset.fav,b.dataset.fid,b.dataset.flabel)},true);
 // ---------- taste
 let TASTE={score:{},discover:{},vibe:{},disliked:new Set(),n:0};
 // scores come keyed by sample id (?ids=1, a quarter of the size); the page keeps them keyed by path
 const byIds=(r,k)=>{const o={};if(!r.ids)return r[k]||{};r.ids.forEach((id,j)=>{const i=BYID.get(id);if(i!=null)o[S[i][F.path]]=r[k][j]});return o};
+// the count line's last part: how much the taste model has to go on, or that it isn't here yet
+const tasteNote=()=>!SERVED?'':` · taste model: ${TASTE.loaded?`${TASTE.n} ratings`:TASTE.failed?'not available':'loading…'}`;
 async function loadTaste(){if(!SERVED)return;try{const [a,b]=await Promise.all([fetch('api/taste?ids=1').then(r=>r.json()),fetch('api/taste?recent=1&ids=1').then(r=>r.json())]);
  const first=!TASTE.loaded;
  if(a.served)fetch('api/reco/served',{method:'POST',body:JSON.stringify({token:a.served})}).catch(()=>{});  // logged once: what "for you" and discover were served
  // what you're looking at, ranked before and after: "updated" only when the top of the list would really change
  const top=()=>{try{return st.tab==='S'?filtered().slice(0,30).join(','):''}catch(e){return''}},before=first?'':top();
  TASTE={loaded:true,score:byIds(a,'score'),discover:byIds(a,'discover'),vibe:byIds(b,'score'),disliked:new Set([...(a.disliked||[]),...TASTE.disliked]),n:a.n_labels||0};
- if(first)render();else if(before&&top()!==before){$('refresh').hidden=false;const c=$('count');if(c&&!c.textContent.includes('taste'))render.countOnly&&render.countOnly()}}catch(e){}}
+ if(first)render();else if(before&&top()!==before){$('refresh').hidden=false;const c=$('count');if(c&&!c.textContent.includes('taste'))render.countOnly&&render.countOnly()}}
+ catch(e){if(!TASTE.loaded){const c=$('count'),was=tasteNote();TASTE.failed=true;if(c&&was)c.textContent=c.textContent.replace(was,tasteNote())}}}
 // ---------- deleting samples (served only): files go to _data/trash, undo brings them back
 let GONE=new Set();
 const trashBtn=i=>SERVED?`<button class="xp" data-del="${i}" title="delete this sample (you can undo)">🗑</button>`:'';
@@ -388,7 +418,7 @@ async function delSamples(idx,what){idx=idx.filter(i=>!GONE.has(i));if(!idx.leng
 document.addEventListener('click',e=>{const b=e.target.closest('[data-del],[data-delsong]');if(!b)return;e.stopPropagation();e.preventDefault();
  if(b.dataset.del!=null){const i=+b.dataset.del;delSamples([i],`${S[i][F.sub]} from ${S[i][F.title]}`);return}
  const all=trk(+b.dataset.delsong),keep=all.filter(i=>FAV.has(S[i][F.path])||S[i][F.parent]||(D.variants[i]||[]).some(v=>FAV.has(v[3]))),go=all.filter(i=>!keep.includes(i));
- const s=S[all[0]];if(!go.length){toast('only favourites and edits left in this song');return}
+ const s=S[all[0]];if(!go.length){toast('only favorites and edits left in this song');return}
  if(b.dataset.armed!=='1'){b.dataset.armed='1';b.textContent=`🗑 delete ${go.length} sample${go.length>1?'s':''}${keep.length?` (keeping ${keep.length} ★/edits)`:''}? click again`;setTimeout(()=>{if(b.isConnected){b.dataset.armed='';b.textContent='🗑'+(b.closest('h2')?" delete this song's samples":'')}},4000);return}
  delSamples(go,`${go.length} samples from ${s[F.artist]} — ${s[F.title]}`)},true);
 // ⏻ turns the local server off (served only); the app turns it back on
@@ -624,7 +654,7 @@ async function edQueuePreview(){const seq=++pvSeq,params=edParams();$('edmsg').t
   $('edmsg').textContent=ED.P.loop?'updated preview queued — plays after this pass':'updated — press preview again to hear it'}
  catch(e){$('edmsg').textContent='error: '+e.message}}
 function edQueueSel(){if(ED&&ED.P&&ED.P.mode==='sel')ED.P.pending=selPass()}
-async function edSave(){$('edmsg').textContent='saving (analysing for related-sample matches)…';
+async function edSave(){$('edmsg').textContent='saving (analyzing for related-sample matches)…';
  const i=ED.i,p=S[i];const r=await (await fetch('api/edit/save',{method:'POST',body:JSON.stringify({path:p[F.path],params:edParams(),name:$('edname').value,label:lbl(i)})})).json();
  if(r.error){$('edmsg').textContent='error: '+r.error;return}const n=r.row,row=p.slice();
  Object.assign(row,{[F.id]:n.id,[F.path]:n.path,[F.sub]:n.subtype,[F.kind]:n.kind,[F.cam]:n.cam,[F.key]:n.key,[F.bpm]:n.bpm,[F.dur]:n.dur,
@@ -698,14 +728,13 @@ $('modalBody').addEventListener('mousedown',e=>{if(!RACK.open)return;const x=e.t
  const pd=e.target.closest('[data-rp]');if(pd){e.preventDefault();const k=+pd.dataset.rp;if(e.shiftKey){const i=RACK.ids[RACK.page*16+k];closeRack();select(i,'list');return}rackHit(k);return}
  if(e.target.id==='rackexp'){makeRack(RACK.ids,RACK.name,e.target)}});
 function closeRack(){RACK.open=false;$('modal').hidden=true;$('modalBody').style.width=''}
-$('modal').addEventListener('click',e=>{if(RACK.open&&(e.target.id==='modal'||e.target.closest('[data-close]')))closeRack()});
-window.addEventListener('keydown',e=>{if(!RACK.open||$('modal').hidden){RACK.open=false;return}if(e.key==='Escape'){closeRack();return}
+window.addEventListener('keydown',e=>{if(!RACK.open||$('modal').hidden){RACK.open=false;return}
  if(e.metaKey||e.ctrlKey||e.target.tagName==='INPUT')return;const k=RKEYS.indexOf(e.key.toLowerCase());if(k<0)return;e.preventDefault();e.stopImmediatePropagation();if(!e.repeat)rackHit(k)},true);
 const rackBtn=(tids,name)=>{const n=drumHits(tids).length;return n?`<button class="rackb" data-rack="${esc(tids.join(','))}" data-rname="${esc(name)}" title="see and play a Drum Rack of ${n} drum hits (kicks first), then export it to Ableton">🥁 ${n}</button>`:''};
 document.addEventListener('click',e=>{const b=e.target.closest('[data-rack]');if(!b)return;e.preventDefault();e.stopPropagation();openRack(b.dataset.rack.split(','),b.dataset.rname)},true);
 $('list').addEventListener('click',e=>{if(st.tab!=='A')return;const t=e.target.closest('[data-aopen],[data-aall],[data-aalb],[data-jump]');if(!t)return;e.preventDefault();e.stopPropagation();
- if(t.dataset.jump){const el=$('art-'+t.dataset.jump),m=document.querySelector('main'),hd=document.querySelector('.top');
-  if(el)m.scrollTop+=el.getBoundingClientRect().top-hd.getBoundingClientRect().bottom-4;return}
+ if(t.dataset.jump){const el=$('art-'+t.dataset.jump),m=document.querySelector('main');
+  if(el)m.scrollTop+=el.getBoundingClientRect().top-m.getBoundingClientRect().top-4;return}
  if(t.dataset.aopen){const n=t.dataset.aopen;st.aopen.has(n)?st.aopen.delete(n):st.aopen.add(n);const y=document.querySelector('main').scrollTop;renderArtists();document.querySelector('main').scrollTop=y;return}
  if(t.dataset.aall){const a=artistBy(t.dataset.aall);showTracks(a.tracks,{label:a.name});return}
  if(t.dataset.aalb){const [n,al]=t.dataset.aalb.split('|');const a=artistBy(n);showTracks(a.albums.get(al).map(x=>x[0]),{label:`${a.name} — ${al}`})}},true);
@@ -721,14 +750,19 @@ async function exportOne(path,btn){if(!SERVED){toast('export needs the local ser
  document.querySelectorAll(`[data-xp="${CSS.escape(path)}"]`).forEach(b=>{b.classList.add('done');b.textContent='✓'});toast(`exported to ${xpName()} ✓`)}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-xp]');if(!b)return;e.stopPropagation();exportOne(b.dataset.xp,b)},true);
 // ---------- add source / export
-function modal(html){$('modalBody').innerHTML=html;$('modal').hidden=false}
-$('modal').addEventListener('click',e=>{if(e.target.id==='modal'||e.target.dataset.close!=null)$('modal').hidden=true});
+// a dialog: modal(html) opens it, or draws the open one again; closeModal (Esc, its close button, a click outside it) puts
+// the focus back on what opened it (by its id when the page was drawn again meanwhile)
+let modalFrom=null;
+function focusBack(el){if(el&&!el.isConnected)el=el.id?$(el.id):null;if(el&&el!==document.body)el.focus({preventScroll:true})}
+function modal(html){if($('modal').hidden)modalFrom=document.activeElement;$('modalBody').innerHTML=html;$('modal').hidden=false}
+function closeModal(){const el=modalFrom;modalFrom=null;if(RACK.open)closeRack();$('modal').hidden=true;focusBack(el)}
+$('modal').addEventListener('click',e=>{if(e.target.id==='modal'||e.target.closest('[data-close]'))closeModal()});
 let jobTimer=null;
 async function pollJobs(){const el=$('jobs');if(!el||$('modal').hidden){clearInterval(jobTimer);return}const js=await (await fetch('api/jobs?kind=ingest')).json();
  el.innerHTML=js.slice(-3).reverse().map(j=>`<div class="prov"><b>${esc(j.target)}</b> — ${j.running?'running…':j.ok?'<span style="color:var(--acc)">done</span>':'stopped'}
   <div class="meta" style="white-space:pre-wrap">${j.tail.map(esc).join('\n')}</div>${!j.running&&j.ok&&j.tracks?`<button class="pill" onclick="location.hash='tracks=${j.tracks}';location.reload()">show the new samples →</button>`:''}</div>`).join('')}
 $('addsrc').onclick=()=>{if(!SERVED){alert('needs the local server');return}
- modal(`<h2 style="margin:0">Add a source</h2><div class="sub">A YouTube (or other) URL, an audio file path, or a folder path. It is downloaded / catalogued, mined for vocals, pads and textures (and optionally percussion), then the library is rebuilt.</div>
+ modal(`<h2 style="margin:0">Add a source</h2><div class="sub">A YouTube (or other) URL, an audio file path, or a folder path. It is downloaded / cataloged, mined for vocals, pads and textures (and optionally percussion), then the library is rebuilt.</div>
  <input id="srcIn" placeholder="https://www.youtube.com/watch?v=…   or   /path/to/song.mp3   or   /path/to/folder" style="width:100%">
  <label class="sub"><input type="checkbox" id="srcDrums"> also mine percussion (slower)</label>
  <label class="sub"><input type="checkbox" id="srcStems" checked> stems for Mashup</label>
@@ -737,7 +771,7 @@ $('addsrc').onclick=()=>{if(!SERVED){alert('needs the local server');return}
  pollJobs();clearInterval(jobTimer);jobTimer=setInterval(pollJobs,2500)};
 $('expbtn').onclick=()=>{if(!SERVED){alert('needs the local server');return}
  const scope=st.tab==='F'?'favorites':'list',ids=st.tab==='F'?[...FAV.keys()]:filtered().slice(0,500).map(i=>S[i][F.path]);
- modal(`<h2 style="margin:0">Export to Ableton</h2><div class="sub">${ids.length} ${scope==='favorites'?'favourites':'samples from the current list'}${scope!=='favorites'&&filtered().length>500?' (first 500)':''} → <code>User Library/Samples/DigitalCrate/&lt;name&gt;/&lt;category&gt;/&lt;subtype&gt;/</code>, with an _info.csv of keys, tempos and sources. Live's browser shows it under User Library.</div>
+ modal(`<h2 style="margin:0">Export to Ableton</h2><div class="sub">${ids.length} ${scope==='favorites'?'favorites':'samples from the current list'}${scope!=='favorites'&&filtered().length>500?' (first 500)':''} → <code>User Library/Samples/DigitalCrate/&lt;name&gt;/&lt;category&gt;/&lt;subtype&gt;/</code>, with an _info.csv of keys, tempos and sources. Live's browser shows it under User Library.</div>
  <input id="expName" placeholder="export name (e.g. Night session)" style="width:100%"><div class="edrow"><button id="expGo" class="pill">export</button><button data-close>close</button></div><div id="expMsg" class="sub"></div>`);
  $('expGo').onclick=async()=>{$('expMsg').textContent='copying…';const r=await (await fetch('api/export',{method:'POST',body:JSON.stringify(scope==='favorites'?{scope,name:$('expName').value}:{scope:'paths',paths:ids,name:$('expName').value})})).json();
   $('expMsg').textContent=r.error?'error: '+r.error:`exported ${r.count} files to ${r.dest} (opened in Finder)`}};
@@ -854,25 +888,25 @@ function render(){paintWheel();drawCats();const L=$('list');$('refresh').hidden=
   L.innerHTML=tr.map(([t,[ep,ar,ti,kind]])=>`<div class="row" style="grid-template-columns:1fr auto;cursor:default"><div style="min-width:0"><div class="name">${kind?`<span class="badge" style="background:var(--acc)">${esc(kind)}</span>`:''}${esc(ar)} — ${esc(ti)}</div>
    <div class="meta">${ep?new Date(ep*1000).toLocaleString():''} · ${cnt[t]} samples</div></div><button data-showt="${t}">show samples →</button></div>`).join('');return}
  if(st.tab==='F'){const favs=[...FAV.values()].sort((a,b)=>(b.added_at||'').localeCompare(a.added_at||''));
-  $('count').textContent=`${favs.length} favourites`+(SERVED?' · also in SampleLibrary/Favorites':' · run "python -m digitalcrate serve" to sync them to Ableton');
+  $('count').textContent=`${favs.length} favorites`+(SERVED?' · also in SampleLibrary/Favorites':' · run "python -m digitalcrate serve" to sync them to Ableton');
   L.innerHTML=favs.length?favs.map(f=>{const i=byPath.get(f.path);if(i!=null)return rowHTML(i);
    return `<div class="row" style="cursor:default"><button class="play" data-vp2="${esc(f.path)}">▶</button><span class="sub">variation</span>
    <div style="min-width:0"><div class="name">${esc(f.label||f.path)}</div><div class="meta">${esc(f.path)}</div></div><div class="right">${star(f.path,f.sample_id,f.label)}</div></div>`}).join('')
-   :'<div class="empty">No favourites yet — click ★ on any sample or variation.</div>';mark();return}
+   :'<div class="empty">No favorites yet — click ★ on any sample or variation.</div>';mark();return}
  if(st.tab==='A'){renderArtists();return}
  if(st.tab==='K'){if(SERVED&&TASTE.loaded&&P_READY&&!P_FAIL&&(KITS_FOR!==String(TASTE.n)||$('kitnew')?.dataset.go==='1'))dealKits();
   const shown=D.kits.map((k,ki)=>[k,ki]).filter(([k])=>kitMembers(k).length>=3),hid=D.kits.length-shown.length;
   $('count').textContent=`${shown.length} kits`+(hid?` · ${hid} hidden: mostly ${[...st.excl].join(', ')}`:'')+(st.excl.size?` · ${[...st.excl].join(', ')} samples left out`:'');
   const kitHead=SERVED?`<div class="hint" style="margin:4px 0 10px">${D.kits[0]?.yours?`Dealt for you: each kit starts from a vocal your taste model rates highly and adds samples from other songs that fit it. ★ and ✕ samples (here or anywhere) to steer what it picks; listening counts too.`:(TASTE.loaded&&P_READY?'':'Loading your taste model… kits will be dealt for you in a moment.')} <button id="kitnew" title="deal a new set of kits">↻ new kits</button></div>`:'';
   L.innerHTML=kitHead+(shown.length?shown.map(([k,ki])=>`<div class="kit"><h3><span>${esc(k.name)}</span><button data-kit="${ki}">▶ play together</button> <button data-kitexp="${esc(k.name)}" data-kiti="${ki}">⇩ export</button></h3>${kitMembers(k).map(rowHTML).join('')}</div>`).join(''):'<div class="empty">No kits yet.</div>');const kn=$('kitnew');if(kn)kn.onclick=()=>{kn.dataset.go='1';render();document.querySelector('main').scrollTop=0};return}
- const ids=filtered();$('count').textContent=`${ids.length.toLocaleString()} of ${S.length.toLocaleString()} samples`+(st.excl.size?` · excluding ${[...st.excl].join(', ')}`:'')+(SERVED?` · taste model: ${TASTE.n} ratings`:'');
+ const ids=filtered();$('count').textContent=`${ids.length.toLocaleString()} of ${S.length.toLocaleString()} samples`+(st.excl.size?` · excluding ${[...st.excl].join(', ')}`:'')+tasteNote();
  const gm=$('grp').value;
  if(gm&&ids.length){const keyOf={track:i=>S[i][F.artist]+' — '+S[i][F.title],type:i=>S[i][F.cat]+' / '+S[i][F.sub],genre:i=>S[i][F.genre]}[gm];
   const per=gm==='track'?3:6,g=new Map();ids.forEach(i=>{const k=keyOf(i);if(!g.has(k))g.set(k,[]);g.get(k).push(i)});
   let groups=[...g.entries()];if(gm!=='track')groups.sort((a,b)=>b[1].length-a[1].length);
   const shownGroups=gm==='track'?groups.slice(0,Math.ceil(st.shown/3)):groups;
   L.innerHTML=shownGroups.map(([k,l])=>{const open=st.open.has(gm+k),lim=open?Math.min(l.length,60):per;
-   return `<div class="kit"><h3><span>${esc(k)}</span><span class="sub">${l.length} samples ${gm==='track'&&SERVED?`<button data-delsong="${S[l[0]][F.tid]}" title="delete every sample cut from this song, except your favourites and edits">🗑</button> `:''}${l.length>per?`<button data-grp="${esc(gm+k)}">${open?'collapse':'show more'}</button>`:''}</span></h3>${l.slice(0,lim).map(rowHTML).join('')}</div>`}).join('')
+   return `<div class="kit"><h3><span>${esc(k)}</span><span class="sub">${l.length} samples ${gm==='track'&&SERVED?`<button data-delsong="${S[l[0]][F.tid]}" title="delete every sample cut from this song, except your favorites and edits">🗑</button> `:''}${l.length>per?`<button data-grp="${esc(gm+k)}">${open?'collapse':'show more'}</button>`:''}</span></h3>${l.slice(0,lim).map(rowHTML).join('')}</div>`}).join('')
    +(gm==='track'&&g.size>shownGroups.length?`<button class="more" id="more">show more tracks</button>`:'');mark();return}
  L.innerHTML=ids.length?ids.slice(0,st.shown).map(rowHTML).join('')+(ids.length>st.shown?`<button class="more" id="more">show more (${ids.length-st.shown})</button>`:''):'<div class="empty">Nothing matches these filters.</div>';mark()}
 $('list').addEventListener('click',async e=>{const stb=e.target.closest('[data-showt]');if(stb){e.preventDefault();showTracks([stb.dataset.showt],{label:stb.dataset.tlabel||''});return}const ke=e.target.closest('[data-kitexp]');if(ke){const r=await (await fetch('api/export',{method:'POST',body:JSON.stringify({scope:'paths',paths:kitMembers(D.kits[+ke.dataset.kiti]).map(i=>S[i][F.path]),name:ke.dataset.kitexp})})).json();ke.textContent=r.error?'error':`exported ${r.count} ✓`;return}
@@ -957,7 +991,7 @@ function select(i,from){edStop&&edStop();if(from==='go'&&st.sel!=null&&st.sel!==
  <div id="vars">${[[0,'original','',s[F.path]],...D.variants[i]].map(([k,t,c,p])=>`<div class="prow vrow" data-v="${k}">
  <button class="play" data-vp="${esc(p)}" data-vk="${k}">▶</button><div style="min-width:0"><div class="name">${String(k).padStart(2,'0')} · ${esc(t.replace('_',' '))}</div>
  <div class="meta">${esc(c)}</div></div>${star(p,s[F.id],`${s[F.artist]} — ${s[F.title]} · ${String(k).padStart(2,'0')} ${t}`)}${nope(p,s[F.id])}${xp(p)}</div>`).join('')}</div>`:''}
- <h2 style="display:flex;gap:6px;align-items:center"><button data-rel="go" class="${st.rel==='go'?'on':''}">Goes well with</button><button data-rel="song" class="${st.rel==='song'?'on':''}">Same song (${trk(s[F.tid]).length-1})</button>${SERVED&&st.rel==='song'?`<button data-delsong="${s[F.tid]}" title="delete every sample cut from this song, except your favourites and edits">🗑 delete this song's samples</button>`:''}${hq('goes')}</h2>
+ <h2 style="display:flex;gap:6px;align-items:center"><button data-rel="go" class="${st.rel==='go'?'on':''}">Goes well with</button><button data-rel="song" class="${st.rel==='song'?'on':''}">Same song (${trk(s[F.tid]).length-1})</button>${SERVED&&st.rel==='song'?`<button data-delsong="${s[F.tid]}" title="delete every sample cut from this song, except your favorites and edits">🗑 delete this song's samples</button>`:''}${hq('goes')}</h2>
  <div class="hint">${st.rel==='go'?'▶ auditions alone · ⧉ plays it together with the selected sample':'every sample cut from this track, in song order · ⧉ plays it with the selected one'}</div>
  ${st.rel==='song'?trk(s[F.tid]).filter(j=>j!==i).map(j=>{const t=S[j];return`<div class="prow"><button class="play" data-play="${j}">▶</button>
  <div style="min-width:0"><div class="name"><span class="badge" style="background:${col(t[F.cat])}">${AB[t[F.cat]]}</span>${Math.floor(t[F.start]/60)}:${String(t[F.start]%60).padStart(2,'0')} · ${esc(t[F.sub])} · ${t[F.dur]}s${t[F.note]?' · '+t[F.note]:''}</div>

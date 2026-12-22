@@ -579,8 +579,9 @@ def test_a_drum_rack_has_the_variations_tab_too(vpage, tmp_path):
     page.evaluate(f"""(()=>{{const p=CRATE.MX.slots['{rid}'];p.pads=[{{sample:'Percussion/kick.wav',name:'kick',kind:'kick',steps:[0,8]}},{{sample:'Percussion/hat.wav',name:'hat',kind:'hat',steps:[2,6,10]}}];p.tall=true;CRATE.mxSave();CRATE.TR.select('{rid}','vary')}})()""")
     page.wait_for_selector("#treditor .skvrail")
     assert page.locator(f'[data-tredit="{rid}:vary"]').count() == 1
-    assert page.locator("#treditor [data-dev=steps] .trfxlabel").text_content().startswith("All 5 hits")
-    assert page.locator(f'#treditor [data-skvfx="{rid}"] option[value="reverse"]').count() == 0
+    assert page.eval_on_selector(f'#treditor [data-skvtgt="{rid}"]', "e=>e.selectedOptions[0].textContent") == "All hits"
+    assert "5 of 5 hits" in page.locator("#treditor .skloops span").get_attribute("title")
+    assert page.locator("#treditor .skfxrow").evaluate_all("r=>r.map(x=>x.dataset.skfxk)") == ["stutter"]
     time.sleep(0.7)
     page.evaluate(f"CRATE.TR.set('{rid}','skvw',50)")
     page.select_option(f'#treditor [data-skvab="{rid}"]', "1:4")

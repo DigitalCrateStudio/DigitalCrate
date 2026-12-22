@@ -3,7 +3,7 @@
 // MASHUP.rack(hooks) where this code stood, with what it needs of the Mashup by name, and gets back what it calls.
 (window.MASHUP=window.MASHUP||{}).rack=function({api,TR,F_,isRk,has,tkKept,MX,role,save,markSave,chain,apply,voices,
   play,decode,sync,hpush,hgo,favMiss,dbv,draw,L,rackPads,trSM,trVol,trHist,kindList,kindOf,skFrom,kdMap,skFromName,
-  skDens,skRun,skTrack,skNum,skIsVC,vcChops,rkSetCond,lyS,rateHTML,PAT,skSel,GEN}){
+  skdHas,skDens,skRun,skTrack,skNum,skIsVC,vcChops,rkSetCond,lyS,rateHTML,PAT,skSel,GEN}){
  // ---------------------------------------------------------------- drum rack tracks
  // A rack track holds pads: library drum hits, each with its own steps on the track's cycle, played as they are (never
  // shifted to the key) through the track's one chain, with the sketchpad drum lane's features (swing, humanize, flams,
@@ -141,7 +141,7 @@
   p.n=n;p._next=null}
  function rackMore(id){const p=MX.slots[id],filled=has(p),item=(key,label,attrs='')=>`<button type="button" data-mx${key}="${id}" ${attrs}>${label}</button>`;
   return `<button type="button" class="tbtn" data-trmore="${id}" aria-label="Track options" aria-expanded="${TR.isOpen(id)}" title="track options">⋯</button>
-      <div class="trmenu">${item('rename','Rename…')}${filled?item('lock','Keep on “all”',`aria-pressed="${!!p.lock}"`)+item('dup','Duplicate')+(role(id)==='skip'?item('slbounce','Bounce to a layer'):'')+(skIsVC(p)?item('vcclean','Clean vocal (lead only, no reverb)',`role="menuitemcheckbox" aria-checked="${p.clean!==false}" title="play each song's lead vocal alone, its reverb taken off (made once a song, in the background: it plays as it is until then)"`)+item('vcclear','Clear chops',vcChops(p).length?'':'disabled')+item('vcfind','Find chops',p._vm?'':'disabled'):'')+item('kdsave',`Save as default for new ${TR.name(kindOf(id))} tracks`)+(kdMap()[kindOf(id)]?item('kdreset','Reset default'):'')+(role(id)==='skip'&&!skIsVC(p)?item('sldefault',`Save as default for ${skFromName(skFrom(p.from))} slicers`):'')+((MX.snaps||[]).some((s,k)=>k!==MX.snapSel)?item('cpsnap','Copy to snapshots…',`aria-expanded="${!!(BLEND.cp&&BLEND.cp.id===id)}"`):'')+item('del','Empty this track'):''}
+      <div class="trmenu">${item('rename','Rename…')}${filled?item('lock','Keep on “all”',`aria-pressed="${!!p.lock}"`)+item('dup','Duplicate')+(role(id)==='skip'?item('slbounce','Bounce to a layer'):'')+(skIsVC(p)?item('vcclean','Clean vocal (lead only, no reverb)',`role="menuitemcheckbox" aria-checked="${p.clean!==false}" title="play each song's lead vocal alone, its reverb taken off (made once a song, in the background: it plays as it is until then)"`)+item('vcclear','Clear chops',vcChops(p).length?'':'disabled')+item('vcfind','Find chops',p._vm?'':'disabled'):'')+(kindOf(id)==='skip'?item('sldefault',`Save as default for new ${skFromName(skFrom(p.from))} slicers`)+(skdHas(p)?item('kdreset','Reset default'):''):item('kdsave',`Save as default for new ${TR.name(kindOf(id))} tracks`)+(kdMap()[kindOf(id)]?item('kdreset','Reset default'):''))+((MX.snaps||[]).some((s,k)=>k!==MX.snapSel)?item('cpsnap','Copy to snapshots…',`aria-expanded="${!!(BLEND.cp&&BLEND.cp.id===id)}"`):'')+item('del','Empty this track'):''}
         ${!filled&&(MX.hist[id]||[]).length?`<button type="button" data-mxhist="${id}:0">Bring back last part</button>`:''}
         <label>Plays <select data-mxrole="${id}" aria-label="What this track plays">${kindList().map(r=>`<option value="${r}" ${r===kindOf(id)?'selected':''}>${TR.name(r)}</option>`).join('')}</select></label>
         ${role(id)==='skip'?TR.speedMenu(id):''}${MX.order.length>1?item('rm','Remove the track'):''}</div>`}
@@ -150,7 +150,7 @@
  const rkMark=c=>{if(!c)return null;let m='',tip='';const pc=w=>Math.round(w*100)+'%';
   if(c.w!==undefined&&c.w<1)tip+=` · plays ${pc(c.w)} of passes`;
   if(Array.isArray(c.ab)){m+=c.ab[0]+'/'+c.ab[1];tip+=` · plays pass ${c.ab[0]} of every ${c.ab[1]}`}else if(c.ab==='fill'){m+='F';tip+=' · plays only on the fill pass'}else if(c.ab==='nofill'){m+='¬F';tip+=' · plays on every pass but the fill'}
-  if(c.fx==='stutter'){m+='⁞';tip+=` · stutters ×${c.fxn||4}${c.fw!==undefined&&c.fw<1?' on '+pc(c.fw)+' of the passes it plays':''}`}
+  for(const e of (window.SLICETUNE?SLICETUNE.fxList(c):[]))if(e.fx==='stutter'){m+='⁞';tip+=` · stutters ×${e.fxn||4}${Array.isArray(e.ab)?` on loop ${e.ab[0]} of every ${e.ab[1]}`:''}${e.fw!==undefined&&e.fw<1?' on '+pc(e.fw)+' of the passes it plays':''}`}
   return {m,tip,dim:c.w!==undefined&&c.w<1}};
  // a step's look, in the lane and the Edit grid: on (its strength as its strength), a flam, a pin to one take
  const rkStepLook=(x,k,on)=>{if(!on)return {cls:'',attrs:''};const v=(x.vel||{})[k]??1,pin=(x.takes||[]).length&&x.pins&&x.pins[k];
@@ -279,12 +279,10 @@
   const match=i=>q.split(/\s+/).every(w=>`${S[i][F_.artist]} ${S[i][F_.title]} ${S[i][F_.sub]} ${rkKind(S[i][F_.sub])} ${S[i][F_.kind]}`.toLowerCase().includes(w));
   const full=p.pads.length>=RK_MAX,found=q&&!full?rkHits().filter(i=>!in_.has(S[i][F_.path])&&match(i)).slice(0,14):[],loops=q?rkPoolNow().loops.filter(match).slice(0,4):[];
   return `<div class="mxtrimbox mxrkbox" data-rkbox="${id}"><div class="mxrkhead"><b>Drum rack</b><span class="sub">click a step: a hit · Shift-click: softer · Alt-click: a flam · scroll: its strength · drag across steps: select them</span><span style="flex:1"></span>
-    <label title="delays every other 16th: 0 is straight">swing <input type="range" min="0" max="0.6" step="0.05" value="${p.swing||0}" data-rkswing="${id}"><output>${Math.round((p.swing||0)*100)}%</output></label>
-    <label title="loosens timing (up to ±12 ms) and strength (up to ±15%), the same every time round and in the export">humanize <input type="range" min="0" max="1" step="0.05" value="${p.human||0}" data-rkhuman="${id}"><output>${Math.round((p.human||0)*100)}%</output></label>
+    ${TR.num(id,'rkswing','swing')}${TR.num(id,'rkhuman','humanize')}
     <button class="tbtn" data-rkdouble="${id}" ${n>=4?'disabled':''} title="twice as long: the pattern comes round again (1, 2, 4 bars), ready to vary">×2</button>
-    <label title="how much of the cycle plays: down, whole runs become rests; up, rests fill with a pad">density <input type="range" min="0" max="1" step="0.05" value="${skDens(p.density)}" data-rkdens="${id}" aria-label="Density"><output>${Math.round(skDens(p.density)*100)}%</output></label>
-    <span class="trgroup skrun" title="a run: how many steps Generate stays on one pad, at least and at most"><span class="mxlab">run</span><input type="number" min="1" max="64" value="${skRun(p.run)[0]}" data-rkrun="${id}:0" aria-label="Shortest run, in steps">–<input type="number" min="1" max="64" value="${skRun(p.run)[1]}" data-rkrun="${id}:1" aria-label="Longest run, in steps"></span>
-    <button class="tbtn" data-rkstarter="${id}" title="a new pattern: one pad a step, hopping between them round a home pad, in phrases over the cycle, ${Math.round(skDens(p.density)*100)}% of it playing">generate</button>
+    ${TR.num(id,'rkdens','density')}<span class="trgroup skrun" title="a run: how many steps Generate stays on one pad, at least and at most"><span class="mxlab">run</span>${TR.num(id,'rkrun0','')}–${TR.num(id,'rkrun1','')}</span>
+    <button class="tbtn" data-rkstarter="${id}" title="a new pattern: one pad a step, hopping between them round a home pad, in phrases over the cycle, ${Math.round(skDens(p.density)*100)}% of it playing">Generate</button>
     <button class="tbtn${MX.rkFind&&MX.rkFind.id===id&&!MX.rkFind.anchor?' on':''}" data-rkfind="${id}" title="hits for the kinds this kit is missing, that sound like they were recorded with the pads you have">complete the kit</button>
     ${(MX.rkSk||[]).length?`<select data-rksk="${id}" title="copy a saved sketch's drum lane in: its pads, their pattern, swing, takes, flams and trims"><option value="">from a sketch…</option>${MX.rkSk.map((x,j)=>`<option value="${j}">${esc(x.name)}</option>`).join('')}</select>`:''}
     <button class="tbtn" data-rkclear="${id}" title="take every hit off; the pads stay">clear steps</button><button class="tbtn" data-rkedit="${id}">done</button></div>
@@ -337,6 +335,12 @@
   put:(p,seq,seed)=>{if(!seq){const seen=new Set();p.pads.forEach(x=>{Object.assign(x,seen.has(x.kind)?{steps:[],vel:{}}:rkStarter(x.kind,p.n||1));delete x.flam;delete x.pins;seen.add(x.kind)});return}
    p.pads.forEach((x,j)=>{x.steps=seq.map((v,s)=>v===j?s:-1).filter(s=>s>=0);x.vel={};delete x.flam;delete x.pins});p.rseed=seed},
   done:id=>rkChanged(id)});   // (a press or a density: the selection goes, as any rkChanged without MX._pgKeep)
+ // the rack's numbers in Edit (TR.num: drag numbers, as the slicer's and the chopper's): swing and humanize, heard as it is
+ // scheduled, and Generate's density and run
+ TR.P.rkswing={min:0,max:60,step:5,def:0,unit:'pct',after:'skip',tip:'delays every other 16th: 0 is straight',get:p=>Math.round((p.swing||0)*100),put:(p,id,v)=>{p.swing=v/100;rkChanged(id)}};
+ TR.P.rkhuman={min:0,max:100,step:5,def:0,unit:'pct',after:'skip',tip:'loosens timing (up to ±12 ms) and strength (up to ±15%), the same every time round and in the export',get:p=>Math.round((p.human||0)*100),put:(p,id,v)=>{p.human=v/100;if(v&&!p.seed)p.seed=1+Math.floor(Math.random()*99999);rkChanged(id)}};
+ TR.P.rkdens={min:0,max:100,step:5,def:85,unit:'pct',after:'skip',tip:'how much of the cycle plays: down, whole runs become rests; up, rests fill with a pad',get:p=>Math.round(skDens(p.density)*100),put:(p,id,v)=>GEN.density(id,v/100)};
+ [0,1].forEach(i=>{TR.P['rkrun'+i]={min:1,max:64,step:1,def:i?3:1,unit:'',after:'skip',tip:i?'the longest run: how many steps one pad holds at most':'the shortest run: how many steps one pad holds at least',get:p=>skRun(p.run)[i],put:(p,id,v)=>{const r=skRun(p.run);r[i]=v;if(i&&v<r[0])r[0]=v;if(!i&&v>r[1])r[1]=v;p.run=skRun(r);rkChanged(id)}}});
  // the open pads' sample pictures (the drum lane's padWave), drawn after the mixer is
  function rkWaves(){if(!MX.rkPe)return;const [id,j]=MX.rkPe.split(':'),x=MX.slots[id]?.pads?.[+j],c=document.querySelector(`canvas[data-rkpc="${MX.rkPe}"]`);if(x&&x._buf&&c)SKP.padWave(c,{buf:x._buf,start:x.start||0,end:x.end||null})}
  const rkAudition=async path=>{try{const b=await decode(url(path));AC.resume();const s=AC.createBufferSource();s.buffer=b;s.connect(AC.destination);s.start()}catch(e){}};
@@ -407,16 +411,10 @@
  L.addEventListener('input',e=>{if(st.tab!=='M')return;const t=e.target,ds=t.dataset||{},o=t.parentNode&&t.parentNode.querySelector('output');
   if(ds.rkq!=null){MX.rkQ=t.value;draw();const q=$('rkq');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}return}  // (the list is drawn again: the box keeps the cursor)
   if(ds.rkdb){const [id,j]=ds.rkdb.split(':'),x=MX.slots[id]?.pads?.[+j];if(x){x.db=+t.value;t.title=dbv(x.db)}return}
-  if(ds.rkswing){const p=MX.slots[ds.rkswing];if(p){p.swing=+t.value;if(o)o.textContent=Math.round(p.swing*100)+'%'}return}  // (heard as it is scheduled)
-  if(ds.rkdens){if(o)o.textContent=Math.round(skDens(t.value)*100)+'%';return}  // (applied on release: GEN.density)
-  if(ds.rkhuman){const p=MX.slots[ds.rkhuman];if(p){p.human=+t.value;if(p.human&&!p.seed)p.seed=1+Math.floor(Math.random()*99999);if(o)o.textContent=Math.round(p.human*100)+'%'}return}
   const pk=ds.rktune||ds.rkdecay;if(pk){const [id,j]=pk.split(':'),x=MX.slots[id]?.pads?.[+j];if(!x)return;
    if(ds.rktune){x.tune=tuneSet(t,x.tune);if(o)o.textContent=tuneTxt(x.tune)}else{x.decay=+decayS(+t.value).toFixed(3);if(o)o.textContent=x.decay?x.decay.toFixed(2)+' s':'natural'}}});
  L.addEventListener('change',e=>{if(st.tab!=='M')return;const t=e.target,ds=t.dataset||{};
   if(ds.rkdb||ds.rktune||ds.rkdecay){rkChanged((ds.rkdb||ds.rktune||ds.rkdecay).split(':')[0]);return}
-  if(ds.rkswing||ds.rkhuman){rkChanged(ds.rkswing||ds.rkhuman);return}
-  if(ds.rkdens){if(isRk(MX.slots[ds.rkdens]))GEN.density(ds.rkdens,skDens(t.value));return}
-  if(ds.rkrun){const [id,i]=ds.rkrun.split(':'),p=MX.slots[id];if(!isRk(p))return;const r=skRun(p.run),v=Math.max(1,Math.min(64,Math.round(+t.value)||1));r[+i]=v;if(+i===1&&v<r[0])r[0]=v;if(+i===0&&v>r[1])r[1]=v;p.run=skRun(r);rkChanged(id);return}
   if(ds.rklabel||ds.rkkind||ds.rkchoke||ds.rkord){const k=ds.rklabel||ds.rkkind||ds.rkchoke||ds.rkord,[id,j]=k.split(':'),x=MX.slots[id]?.pads?.[+j];if(!x)return;
    if(ds.rklabel){const v=t.value.trim().slice(0,24);if(v&&v!==x.kind)x.label=v;else delete x.label}
    else if(ds.rkkind)x.kind=RK_KINDS.includes(t.value)?t.value:'perc';
@@ -434,6 +432,6 @@
     if((d.takes||[]).length){x.takes=d.takes.slice();rkSet(x,'pins',pins);if(d.order==='shuffle'){x.order='shuffle';x.seed=d.seed||1}}return x});
    p.swing=l.swing||0;p.human=l.human||0;if(p.human&&!p.seed)p.seed=1+Math.floor(Math.random()*99999);
    p.n=n;p.artist='sketch';p.title=sk.name;p._next=null;MX.rkPe=null;hpush(ds.rksk);rkChanged(ds.rksk,true);toast(`the drum lane of “${sk.name}” is in the rack`)}});
- return {rkSet,rkStarter,rkComplete,rackRoll,syncRack,rkPasses,rkCondOf,rkPlan,rackTick,rkChanged,rackMore,rackRow,
+ return {rkSet,rkStarter,rkComplete,rackRoll,syncRack,rkVar,rkPassOf,rkPasses,rkCondOf,rkPlan,rackTick,rkChanged,rackMore,rackRow,
   rkBeatsLoad,rkRefocus,rkSlice,rkWaves};
 };

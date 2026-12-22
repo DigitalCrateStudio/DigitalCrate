@@ -12,6 +12,17 @@ import pytest
 
 pytestmark = pytest.mark.ui
 
+# The server, with Live's own devices and racks taken as there: the export dialog's preview only asks whether they are
+# (it writes no set), and without Live (GitHub's Macs) it answers for a set with no devices and its racks as audio, so
+# the dialog has none of the choices tested here. What it says then is the server's: tests/test_export_without_live.py.
+SERVE = """import sys
+from digitalcrate import als
+als.devices_ok = als.drums_ok = als.groove_template = als._rack_template = als._group_template = lambda: None
+als.device = lambda name: None
+from digitalcrate.__main__ import main
+sys.argv = ["digitalcrate", "serve", "--no-browser", "--port", sys.argv[1]]
+main()"""
+
 SWUNG = [0, .1, 0, .1, 0, .1, 0, .1, 0, .1, 0, .1, 0, .1, 0, .1]
 
 
@@ -52,7 +63,7 @@ write_browser({'rows': []}, [], [], [])
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     log = (root / "server.log").open("w")
-    server = subprocess.Popen([sys.executable, "-m", "digitalcrate", "serve", "--port", str(port), "--no-browser"],
+    server = subprocess.Popen([sys.executable, "-c", SERVE, str(port)],
                               env=env, stdout=log, stderr=subprocess.STDOUT)
     base = f"http://127.0.0.1:{port}/"
     try:

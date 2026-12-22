@@ -5,13 +5,13 @@
 // (restore, save and the first draw read it), and skListen() where the header's listeners stood, after the chopper's.
 (window.MASHUP=window.MASHUP||{}).slicer=function({voices,api,apply,barLenM,chain,decode,draw,favMiss,GEN,gProf,gSig,has,
   hint,hpush,ICON,isRk,isSk,kindOf,L,LY_GROUPS,lyDraw,lyIn,lyOpen,lyS,markSave,mdCount,mdKey,mdName,mdRecTick,MX,
-  PITCHED,rateHTML,role,save,skFeelOut,skIsVC,skNum,skSel,skTenvBuf,state,stopSrc,sync,tkF,tkKept,TR,trHist,trSM,
+  PITCHED,kdFor,kdMap,rateHTML,role,save,skFeelOut,skIsVC,skNum,skSel,skTenvBuf,state,stopSrc,sync,tkF,tkKept,TR,trHist,trSM,
   trVol,UN,vcAll,vcBars,vcChops,vcConds,vcDealN,vcFeel,vcOut,vcOwnStep,vcPickPaint,vcRetune,vcRow,vcSync,vcTick,
   vcView}){
  // ---------- the Step Slicer: a track that hops between drum layers, a step at a time
  // A slot: {stem:'skip', loops:[{track, bar0, n, k, artist, title}] (2..8 drums parts, each n bars long at the tempo, the
  //   whole kit), seq:[a loop's index, or -1 for a rest, a step of the cycle], res: 8|16|32 steps a bar, n: bars a cycle
- //   (1 for now; the server takes any), run:[min, max] steps randomize holds one loop, artist, title (the first loop's),
+ //   (1 for now; the server takes any), run:[min, max] steps Generate holds one loop, artist, title (the first loop's),
  //   and the usual mix fields}. Every loop plays all the time, in the mixer's phase, through the track's one chain; step s
  //   opens loop seq[s]'s gain and closes the others': the leaving loop's over the 4 ms before the step line, the entering
  //   loop's from the line (1 ms on drums, tops and low, 4 ms on pitched stems: skXin), so nothing a leaving loop plays after
@@ -20,20 +20,34 @@
  //   A lit step is a piece of its layer's audio: the chop it plays (l.order, "the chops" below) goes with it when it is moved or copied; its loop is re-cut, the gating above it unchanged.
  // what a Step Slicer's layers are: a stem, or 'low', the drums without their tops (the kit's low half) from songs that have Tops
  function skFrom(f){return ['drums','low','tops','bass','vocals','other'].includes(f)?f:'drums'}  // (declared, not const: mixNow can run before this line)
- // "Save as default for <stem> slicers" (the ⋯ menu): a new Step Slicer of that stem starts with these settings. Kept on the
+ // "Save as default for new <stem> slicers" (the ⋯ menu): a new Step Slicer of that stem starts with these settings. Kept on the
  // server (mash_defaults, layers.py), loaded once at Mashup load. Settings only: count, length, step size, density, run,
  // volume, the effects chain (eq, delay, reverb send, EQ Eight, order, room, wobble, tenv, harm, speed, tune) and the
- // Variations' track values (vary, drift, fill, formant); never a layer's audio, the sequence, chops, conditions or p.pitch
+ // Variations' track values (vary, drift, fill, formant, the rule for every step: acond) and Accent; never a layer's audio,
+ // the sequence, chops, a step's conditions or p.pitch.
+ // There used to be a second default, one for every new slicer (kdSave, the kind 'skip'). Where one was saved it is still
+ // laid over the stem's as ＋ adds a slicer (mxAdd), so while it is there it is what a new slicer starts from. Saving a
+ // stem's takes its place: a new slicer opens on drums, so another stem's save first moves it into drums' (skdFold),
+ // then it goes. Reset takes away the stem's and it
  function skdMap(){return skdMap.m||(skdMap.m={})}
  function skdLoad(){skdMap.p=api('api/stems/skip_defaults',{}).then(r=>{skdMap.m=r&&r.defaults||{}}).catch(()=>{});return skdMap.p}
  async function skdWait(){if(!skdMap.p)skdLoad();await skdMap.p}
  function skdFor(stem){const d=skdMap()[stem];return d?JSON.parse(JSON.stringify(d)):null}
  function skdCapture(p){const o={};['eq','dly','dt','fb','eqOn','dlyOn','rev','revOn','harm','speed','tune'].forEach(k=>{if(p[k]!==undefined)o[k]=p[k]});
-  const v=BLEND.shotFeel(p);['vary','drift','fill','formant'].forEach(k=>{if(p[k]!==undefined&&p[k]!==0&&p[k]!==null)v[k]=p[k]});
+  const v=BLEND.shotFeel(p);['vary','drift','fill','formant'].forEach(k=>{if(p[k]!==undefined&&p[k]!==0&&p[k]!==null)v[k]=p[k]});['acond','accAmt'].forEach(k=>{if(p[k]!=null)v[k]=p[k]});
   return JSON.parse(JSON.stringify({count:p.loops.length,n:p.n||1,res:p.res||16,run:skRun(p.run),density:skDens(p.density),db:p.db,fx:{...o,...BLEND.fxFields(p)},var:v}))}
  function skdUntouched(p){return isSk(p)&&!!p._skd0&&JSON.stringify(skdCapture(p))===p._skd0}
- async function skdSave(id){const p=MX.slots[id];if(!isSk(p))return;const stem=skFrom(p.from);
-  try{const r=await api('api/stems/skip_default_save',{stem,data:skdCapture(p)});skdMap.m=r&&r.defaults||skdMap();toast(`New ${stem} slicers will start like this`)}catch(e){toast('default: '+e.message)}}
+ // the older default for every slicer as drums' own: over what drums' has (else the built-in start), as mxAdd lays it
+ function skdFold(old){const d=skdFor('drums')||{count:4,n:1,res:16,run:[1,3],density:0.875,db:-2},fx={...d.fx},v={...d.var};
+  Object.entries(old).forEach(([k,x])=>{if(['res','run','density','db'].includes(k))d[k]=x;else if(['vary','drift','fill','formant','acond','accAmt','shotSwing','shotTime','shotDynamics','feelSeed'].includes(k))v[k]=x;else fx[k]=x});
+  return {...d,fx,var:v}}
+ function skdHas(p){return !!(skdMap()[skFrom(p.from)]||kdMap().skip)}
+ async function skdSave(id,reset){const p=MX.slots[id];if(!isSk(p))return;const stem=skFrom(p.from),said=skFromName(stem),old=kdFor('skip'),data=reset?null:skdCapture(p),
+   put=async(stem,data)=>{const r=await api('api/stems/skip_default_save',{stem,data});skdMap.m=r&&r.defaults||skdMap()};
+  try{if(old&&!reset&&stem!=='drums')await put('drums',skdFold(old));
+   await put(stem,data);
+   if(old){const r=await api('api/stems/kind_default_save',{kind:'skip',data:null});kdMap.m=r&&r.defaults||kdMap()}
+   toast(reset?`New ${said} slicers start as built in`:`New ${said} slicers will start like this`);draw()}catch(e){toast('default: '+e.message)}}
  const SK_FROMS=['drums','low','tops','bass','other'],skStem=f=>f==='low'?'drums':f,skPickStem=f=>f==='low'?'tops':f,skFromName=f=>f==='low'?'drums (low)':f;
  function skDens(d){return Number.isFinite(+d)&&d!==null&&d!==''?Math.max(0,Math.min(1,+d)):0.85}
  // level-matched loops: the loudness of what sounds (above -50 dBFS, as the sketchpad levels its lanes: skNorm) to 0.07 RMS,
@@ -46,7 +60,7 @@
  // the slicer's drawn melody (static/slicetune.js): p.pitch, a note or null a step of the cycle, whichever layer plays it
  // ({n: semitones from the key's root, g: glide 0..1, w: chance, alts}), p.pseed (the seed of its per-pass draws) and
  // p.formant ('move': tape-style; else the formants kept). As saved (undefined when no step has a note), and the fields
- // a part carries (key: with the mixer's key, for a render request). The die, randomize and every chop gesture leave it be
+ // a part carries (key: with the mixer's key, for a render request). The die, Generate and every chop gesture leave it be
  function skPitch(p){if(!p||!Array.isArray(p.pitch))return undefined;const cyc=skPsteps(p);return window.SLICETUNE?window.SLICETUNE.clean(p.pitch,cyc):JSON.parse(JSON.stringify(p.pitch))}
  // the melody's own length (p.plen: 1, 2, 4, 8 or 16 bars, left out when it is the slicer's): it runs round that many
  // bars while the chops cycle, pass k singing its steps k*cyc .. (static/slicetune.js win); a recording past its end
@@ -161,7 +175,7 @@
  const SKT={worker:null,jobs:new Map(),reg:new Set(),job:0,slow:0,log:[],cuts:0,flog:[]};  // (flog: the feel's runs as scheduled, skipTick)  // (cuts: per-pass buffers made, skCutBuf)
  {const base=((document.currentScript&&document.currentScript.src)||'').replace(/studio\.js(\?.*)?$/,'')||'studio/';
   try{const s=document.createElement('script');s.src=base+'slicetune.js';document.head.appendChild(s)}catch(e){}
-  try{const s=document.createElement('script');s.src=base+'stepgen.js';document.head.appendChild(s)}catch(e){}   // (randomize's generator: skPattern)
+  try{const s=document.createElement('script');s.src=base+'stepgen.js';document.head.appendChild(s)}catch(e){}   // (Generate's: skPattern)
   try{SKT.worker=new Worker(base+'slicetune.js');SKT.worker.onmessage=e=>skTuneDone(e.data);SKT.worker.onerror=()=>{SKT.worker=null}}catch(e){SKT.worker=null}}
  function skTunes(p){return skFrom(p.from)==='vocals'&&!!skPitch(p)}
  // the song's pitch on the layer's own loop (api/stems/contour, the render's request): asked once per render; null until it is in
@@ -240,7 +254,7 @@
      if(k<0)k=skPickW(Array.from({length:count},(_,q)=>ok(q,s)?near(q):0));
      if(k<0)continue;out[s]=k;cur=k;room--}}}
   return out}
- // ---------- randomize: static/stepgen.js (window.STEPGEN, a voice-agnostic step generator: a motif,
+ // ---------- Generate: static/stepgen.js (window.STEPGEN, a voice-agnostic step generator: a motif,
  // a home layer, phrases over longer cycles, the sound changing more often than it stays, a fixed rank the density
  // keeps the top of), with the layers as its voices, skOk as which sound where and skOnChops as their onsets. p.rseed:
  // the press's seed, kept with the slicer (↶ ↷, ⌘Z and saving give the same pattern back)
@@ -323,7 +337,7 @@
  // back as many as went to rests, with layers that sound. Part of the deal's step (↶ ↷ and ⌘Z), not one of its own;
  // the other layers' chops and the melody stay
  function skRepair(id,p){const L=p.loops||[],old=!p.ck;if(!(old||p._gen||L.some(l=>l._deal))||!L.every(l=>l._buf||l._err)||!L.some(l=>l._buf))return;
-  if(p._gen){delete p._gen;L.forEach(l=>{delete l._deal});p.ck=1;save();UN.t=performance.now();p.seq=GEN.fresh(p,p.rseed);skGenerateFeel(p,p.rseed);skChanged(id);return}  // (a fresh slicer: randomize's pattern, in the deal's step)
+  if(p._gen){delete p._gen;L.forEach(l=>{delete l._deal});p.ck=1;save();UN.t=performance.now();p.seq=GEN.fresh(p,p.rseed);skGenerateFeel(p,p.rseed);skChanged(id);return}  // (a fresh slicer: Generate's pattern, in the deal's step)
   const dealt=new Set();L.forEach((l,j)=>{if((old||l._deal)&&l._buf)dealt.add(j);delete l._deal});p.ck=1;  // (ck: its steps checked; a slicer saved before there was a check has every layer's checked once, as a deal's are)
   const ok=skOk(p,true),seq=(p.seq||[]).slice();let lost=0,moved=0;
   for(let s=0;s<seq.length;s++){const j=seq[s];if(!(j>=0)||!dealt.has(j)||ok(j,s))continue;const k=skAlt(ok,L.length,j,s,[seq[s-1],seq[s+1]]);seq[s]=k;if(k<0)lost++;else moved++}
@@ -409,9 +423,9 @@
     ${skNum('skcount',id,'Layers',[1,2,3,4,5,6,7,8].map(c=>[c,`${c} layer${c===1?'':'s'}`]),L_.length||4,'how many layers it hops between (more: dealt now; fewer: the last ones go, their steps to the rest)',4)}
     ${skNum('skres',id,'Step',[[8,'1/8'],[16,'1/16'],[32,'1/32']],res,'step size: how often it can hop',16)}`;
   const dsl=TR.num(id,'skdens','density')+TR.num(id,'tenv','transients');
-  const rnd=`<span class="trgroup skrun" title="a run: how many steps randomize stays on one layer, at least and at most"><span class="mxlab">run</span>${TR.num(id,'skrun0','')}–${TR.num(id,'skrun1','')}</span>${TR.num(id,'vcacc','Accent')}<button type="button" class="tbtn trfine" data-skrand="${id}" title="a new sequence, about one hit in three accented: runs of ${run[0]===run[1]?run[0]:run[0]+' to '+run[1]} step${run[1]===1?'':'s'} on one layer, ${Math.round(dens*100)}% of the cycle playing">randomize</button>`;
+  const rnd=`<span class="trgroup skrun" title="a run: how many steps Generate stays on one layer, at least and at most"><span class="mxlab">run</span>${TR.num(id,'skrun0','')}–${TR.num(id,'skrun1','')}</span>${TR.num(id,'vcacc','Accent')}<button type="button" class="tbtn trfine" data-skrand="${id}" title="a new sequence, about one hit in three accented: runs of ${run[0]===run[1]?run[0]:run[0]+' to '+run[1]} step${run[1]===1?'':'s'} on one layer, ${Math.round(dens*100)}% of the cycle playing">Generate</button>`;
   const mix=trVol(id,p);
-  // a lit step on an empty chop (one put there by hand: randomize, shuffle and deals never light one) is drawn hollow
+  // a lit step on an empty chop (one put there by hand: Generate, shuffle and deals never light one) is drawn hollow
   const mtOf=(l,j,o)=>{const em=skEmpty(p,l);return k=>seq[k]===j&&!!em&&!((o?o[k]:k)>=0&&!em[o?o[k]:k])};
   // a lit step's marks (as .mv's dot): dimmed by its chance; its passes (a/b, F the fill, ¬F not the fill), stutter ⁞,
   // reverse ◂ and ♯ for a melody note with alternatives (its note's name where there is room), each with its rule in the
@@ -455,7 +469,7 @@
   T=window.SLICETUNE,k=T?T.conds(c,c.length):c.some(Boolean)?c:undefined;if(k)p.cond=k;else delete p.cond}
  function skListen({VC_ALL,VC_NEW}){   // (the header's listeners: studio.js runs this where they stood)
  {
-  // the lane's own clicks: randomize, and the settings (change)
+  // the lane's own clicks: Generate, and the settings (change)
   L.addEventListener('click',e=>{if(st.tab!=='M'||!e.target.closest)return;const b=e.target.closest('[data-skrand]');if(!b)return;const id=b.dataset.skrand,p=MX.slots[id];if(!isSk(p))return;
    GEN.press(id)});
   // a layer's name opens its menu (one a page, this session only): shuffle its chops (every chop once, where it plays), or
@@ -511,7 +525,7 @@
  document.addEventListener('click',e=>{if(st.tab!=='M'||!e.target.closest)return;const u=e.target.closest('[data-skuse]');
   if(u){const [id,j]=u.dataset.skuse.split(':');MX.skMenu={id,j:+j,use:true};draw();return}
   const k=e.target.closest('[data-skpick]');if(!k)return;const [id,j,lid]=k.dataset.skpick.split(':');slUse(id,+j,(lyS().list||[]).find(x=>x.id===+lid))});
- return {SK_PLENS,skChanged,skCond,skCondTidy,skContour,skCutOf,skDens,skDensify,skDensPut,skdLoad,skdSave,skEmpty,
+ return {SK_PLENS,skChanged,skCond,skCondTidy,skContour,skCutOf,skDens,skDensify,skDensPut,skdHas,skdLoad,skdSave,skEmpty,
   skFixOrder,skFrom,skFromName,skipLoops,skipReq,skipRoll,skipRow,skipStop,skipTick,skipWaves,skIsOrder,skKey,
   skLaneBars,skLayerAt,skListen,skMelody,skOk,skOnChops,skOrder,skPassOf,skPlen,skPsteps,skPutChop,skPutCond,
   skPutStart,skRun,skStem,SKT,skTip,skTrack,skVarNow,skVarOut,skVarSig,skVoiceStop,skWave,slBounce,syncSkip,VC_SLOW,

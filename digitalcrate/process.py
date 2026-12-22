@@ -46,6 +46,16 @@ INST_CATEGORY = {
     "bass": "Bass & Sub",
 }
 
+# Solo instruments TYPE_PROMPTS has no words for. Asked only "a singer, or piano chords, or a synthesizer?", CLAP calls
+# an old recording of a harpsichord, a violin or a flute a woman singing. voice_scores asks the fuller question.
+SOLO_PROMPTS = ("a solo piano playing", "a harpsichord playing", "a solo violin playing", "a solo cello playing",
+                "a flute playing", "an oboe or clarinet playing", "a string orchestra playing", "an acoustic guitar playing",
+                "a trumpet playing", "a synthesizer playing", "an organ playing", "a zither, koto or guzheng playing",
+                "an erhu playing", "a saxophone playing", "an electric guitar playing")
+VOICE_MIN = -5.5      # voice_scores below this: an instrument, whatever the voice types' probabilities say
+VOICE_SONG = 0.5      # how much the song's other clips count
+UNVOICED = ("texture", "field", "bass")   # not what an instrument that was taken for a voice is
+
 MOOD_PROMPTS = {
     "dark": "dark, ominous music",
     "melancholic": "sad, melancholic, mournful music",
@@ -78,8 +88,32 @@ def _safe(s, n=40):
     return s[:n] or "Unknown"
 
 
-def classify(c, probs, source_has_stems):
-    """Return (category, subtype) or None to reject."""
+def voice_scores(embs, clap=None, weight=VOICE_SONG):
+    """How much each of one song's clips sounds like a voice rather than a solo instrument: CLAP's log-odds of the voice
+    prompts against SOLO_PROMPTS, plus `weight` times the song's average (a piano piece is a piano piece throughout).
+    Used where separation didn't look: a song mined whole, with no drums. Below VOICE_MIN were 51 of 74 such clips from
+    recordings known to be instrumental, and none of 415 with sung words in them (docs/plans/file-check.md)."""
+    clap = clap or models.clap()
+    E = np.asarray(embs, np.float32)
+    E = E / (np.linalg.norm(E, axis=1, keepdims=True) + 1e-9)
+    scale = float(clap.model.logit_scale_a.exp().clamp(max=100))
+
+    def total(prompts):
+        x = scale * E @ clap.embed_text(tuple(prompts)).T
+        top = x.max(1, keepdims=True)
+        return np.log(np.exp(x - top).sum(1)) + top[:, 0]
+    m = total(TYPE_PROMPTS[k] for k in VOCAL_TYPES) - total(SOLO_PROMPTS)
+    return m + weight * m.mean()
+
+
+def instrument_of(p, skip=()):
+    """The likeliest instrument type (a key of INST_CATEGORY) in the type probabilities p, leaving out `skip`."""
+    return max((k for k in INST_CATEGORY if k not in skip), key=lambda k: p.get(k, 0))
+
+
+def classify(c, probs, source_has_stems, voice=None):
+    """Return (category, subtype) or None to reject. voice: the clip's voice_scores, for a song without stems (where
+    nothing but CLAP says there is a voice)."""
     p = dict(zip(TYPE_KEYS, probs))
     if p["drums"] > 0.35 or p["silence"] > 0.5:
         return None
@@ -88,6 +122,9 @@ def classify(c, probs, source_has_stems):
                if not (k == "bass" and (c["source"] == "other" or p["bass"] < 0.6))]
     inst = max(allowed, key=lambda k: p[k])
     c["instrument"] = max(TYPE_KEYS, key=lambda k: p[k] if k not in ("drums", "silence") else -1)
+    if not source_has_stems and voc > 0.55 and voice is not None and voice < VOICE_MIN:
+        c["instrument"] = inst = instrument_of(p, UNVOICED)
+        return INST_CATEGORY[inst], KIND_SUBTYPE[c["kind"]]
     if c["group"] in ("vocal_phrase", "vocal_chop") or (not source_has_stems and voc > 0.55):
         if c["kind"] == "oneshot" or c["group"] == "vocal_chop":
             return "Vocals", "Chops"
@@ -228,10 +265,11 @@ def process_track(con, row, separate_mode="auto", verbose=False, vocals="demucs"
         probs = np.exp(logits - logits.max(1, keepdims=True))
         probs /= probs.sum(1, keepdims=True)
         moods = embs @ M.T
+        voices = [None] * len(cands) if stems is not None else voice_scores(embs, cl)
         kept = []
         from .grain import score as grain_score, penalty as grain_penalty
-        for c, e, pr, md in zip(cands, embs, probs, moods):
-            cat = classify(c, pr, stems is not None)
+        for c, e, pr, md, vs in zip(cands, embs, probs, moods, voices):
+            cat = classify(c, pr, stems is not None, vs)
             if cat is None:
                 continue
             if stems is not None and c["rendered_from"] == "other":  # separation grain: a grainy cut sinks
@@ -471,6 +509,8 @@ def run(where_sql="1=1", params=(), separate_mode="auto", limit=None, reprocess=
                 continue
             tqdm.write(f"NOW {row['artist']} - {row['title']}")
             total += process_track(con, row, separate_mode, verbose, vocals, mashup=mashup)
+            from .styles import tag_mined
+            tag_mined(con, row)
         except KeyboardInterrupt:
             raise
         except Exception as e:

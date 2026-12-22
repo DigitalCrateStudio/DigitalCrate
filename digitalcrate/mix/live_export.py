@@ -8,7 +8,7 @@ import numpy as np
 from .. import config as C
 from . import core
 from .core import DRUM_ROLES, REVERBS, RVB, rvb_clean, rvb_res
-from .kinds import BOUNCE, CHOPPER, kind_of, PAD, RACK, role_kind, SHOT, slicer_from, SLICERS, STEM
+from .kinds import BOUNCE, CHOPPER, kind_of, NAMES, PAD, RACK, role_kind, SHOT, slicer_from, SLICERS, STEM, track_name
 from .prep import library
 from .groove import target
 from .align import apply as align_apply
@@ -369,10 +369,11 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
         roles = dict(BRm.run_tracks(sections))
         for sec, sid, p in ordered:
             role = roles.get(sid, p.get("stem", sid))
+            said = " ".join(x for x in (track_tag(nums, sid), (names or {}).get(sid) or track_name(role, p)) if x)
             if BRm.moving(BRm.track(br_cfg, sid, role)):
-                raise ValueError(f"Ordered rendered export cannot render active Spatial FX on {sid}. Use effects as Live devices, or reset that track's Spatial FX.")
+                raise ValueError(f"Ordered rendered export cannot render active Spatial FX on {said}. Use effects as Live devices, or reset that track's Spatial FX.")
             if _active_duck(sec, sid, role, roles):
-                raise ValueError(f"Ordered rendered export cannot render active Duck on {sid}. Switch Duck off on that track, or choose dry export. Live devices retain the documented Duck limitations.")
+                raise ValueError(f"Ordered rendered export cannot render active Duck on {said}. Switch Duck off on that track, or choose dry export. Live devices retain the documented Duck limitations.")
     fx_note = None
     if mode == "live":
         from .. import als as _als
@@ -643,8 +644,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
             rack_form, slicer_form = racks, slicers
             editable = (kd == RACK and racks != "audio") or (kd in SLICERS and slicers == "chops")
             if editable:
-                instrument = "Drum rack" if kd == RACK else "Vocal Chopper" if kd == CHOPPER else "Step Slicer"
-                title = (names or {}).get(sid) or p.get("title") or instrument
+                title = (names or {}).get(sid) or p.get("title") or NAMES[kd]
                 tag = track_tag(nums, sid) or sid
                 choices.setdefault(sid, dict(id=sid, name=f"{tag} · {title}", audio=sid in selected))
                 if sid in selected:
@@ -705,7 +705,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                 elif layout in ("both", "strip"):
                     issues.append("Spatial automation plays in Arrangement only.")
             if issues:
-                label_ = (names or {}).get(sid) or p.get("title") or role.capitalize()
+                label_ = (names or {}).get(sid) or p.get("title") or track_name(role, p)
                 row = affected.setdefault(tk, dict(id=tk, name=label_, details=[]))
                 row["details"].extend(x for x in issues if x not in row["details"])
             if preview:
@@ -713,7 +713,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
             clip_fades, clip_tenv = None, 100
             ar_baked = False
             if kd in (SHOT, PAD):
-                f = parts / (_safe(f"{'Pad' if kd == PAD else 'One-shot'} - {p.get('artist', '')} - {p.get('title', '')}")[:70] + f" {sid[-4:]}{si}.wav")
+                f = parts / (_safe(f"{NAMES[kd]} - {p.get('artist', '')} - {p.get('title', '')}")[:70] + f" {sid[-4:]}{si}.wav")
                 beats = oneshot_loop(p, bpm, key, f, areas=not live)
                 if mode == "rendered":
                     g = baked(f, p, sid)
@@ -729,7 +729,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                 note_of = _rack_pads_midi(p, reg, parts)
                 grooved = rack_form == "groove" and als_groove_fits(p.get("swing"), gv)
                 if rack_form == "groove" and not grooved:
-                    rk_baked.setdefault(" — ".join(x_ for x_ in (p.get("artist"), p.get("title")) if x_) or f"drum rack {sid}",
+                    rk_baked.setdefault(" — ".join(x_ for x_ in (p.get("artist"), p.get("title")) if x_) or f"drum rack {track_tag(nums, sid) or sid}",
                                        round(float(p.get("swing") or 0) * 100))
                 def pad_note(j, w):
                     note = note_of.get((j, w))
@@ -747,7 +747,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                 f, ar = None, []
                 label = f"{p.get('artist', '')} — {p.get('title', '')} (drum rack)"
             elif kd == RACK:  # a drum rack: its pattern as one loop (the pads summed, as they are)
-                f = parts / (_safe(f"Drum rack - {p.get('artist', '')} - {p.get('title', '')}")[:70] + f" {sid[-4:]}{si}.wav")
+                f = parts / (_safe(f"{NAMES[kd]} - {p.get('artist', '')} - {p.get('title', '')}")[:70] + f" {sid[-4:]}{si}.wav")
                 beats = rack_loop(p, bpm, f, groove=gv, passes=audio_passes, pass_offset=audio_start - 1)
                 if mode == "rendered":
                     g = baked(f, p, sid)
@@ -766,10 +766,10 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                     if not notes and not fixed:
                         continue
                     f, ar = None, []
-                    label = f"{p.get('artist', '')} — {p.get('title', '')} ({'vocal chopper' if kd == CHOPPER else 'step slicer, chops'})"
+                    label = f"{p.get('artist', '')} — {p.get('title', '')} ({NAMES[kd].lower()}{'' if kd == CHOPPER else ', chops'})"
                 else:
                     vc = kd == CHOPPER   # (a Vocal Chopper: its passes as one loop, as the play strip has it)
-                    f = parts / (_safe(f"{'Vocal Chopper' if vc else 'Step Slicer'} - {p.get('artist', '')} - {p.get('title', '')}")[:70] + f" {sid[-4:]}{si}.wav")
+                    f = parts / (_safe(f"{NAMES[kd]} - {p.get('artist', '')} - {p.get('title', '')}")[:70] + f" {sid[-4:]}{si}.wav")
                     beats = skip_loop(p, bpm, f, groove=gv, key=key, passes=audio_passes, pass_offset=audio_start - 1)   # (a vocals slicer's drawn Tune is in the key)
                     if mode == "rendered":
                         g = baked(f, p, sid)
@@ -777,7 +777,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                             f.unlink(missing_ok=True)
                             f = g
                     ar = []
-                    label = f"{p.get('artist', '')} — {p.get('title', '')} ({'vocal chopper' if vc else 'step slicer'})"
+                    label = f"{p.get('artist', '')} — {p.get('title', '')} ({NAMES[kd].lower()})"
             else:
                 m = lib[int(p["track"])]
                 k, n = float(p.get("k") or 1), int(p.get("n") or 4)
@@ -837,7 +837,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
             db = float(p.get("db") or 0)
             if tk not in tracks:
                 order.append(tk)
-                tracks[tk] = dict(label=(names or {}).get(sid) or {"oneshot": "One-shot", "vox": "Vocal shot", "rack": "Drum rack", "skip": "Step Slicer"}.get(role, role.capitalize()), category=ROLE_CAT.get(role),
+                tracks[tk] = dict(label=(names or {}).get(sid) or track_name(role, p), category=ROLE_CAT.get(role),
                                    volume=10 ** (db / 20), db=db, drums=role in DRUM_ROLES, clips=[], names=set(),
                                    mute=sid in off_all, solo=sid in solo, lane=lanes[si, sid] if plan else 0,
                                    tag=track_tag(nums, sid, lanes[si, sid] if plan else 0), **(_export_fx(p) if effects else {}))
@@ -948,7 +948,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
         order.sort(key=lambda tk: (first[base[tk]], tracks[tk]["lane"]))
         for tk in order:
             tracks[tk]["blend"] = strip_envelopes([c.pop("span") for c in sorted(tracks[tk]["clips"], key=lambda c: c["start"])])
-        approx = sorted({r["stem"] for t_ in plan["trans"] for r in t_["rows"].values() if r["kind"] == "same" and effects
+        approx = sorted({track_name(r["stem"], r["a"]).lower() for t_ in plan["trans"] for r in t_["rows"].values() if r["kind"] == "same" and effects
                          and json.dumps(_export_fx(r["a"]), sort_keys=True) != json.dumps(_export_fx(r["b"]), sort_keys=True)})
         st_out = dict(hold=plan["hold"], bars=plan["end"] / 4, transitions=len(plan["trans"]),
                       tracks=sum(1 for tk in order if tracks[tk]["lane"]))

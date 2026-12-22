@@ -1602,7 +1602,7 @@ def test_density_and_transients_are_the_headers_drag_numbers_live_as_they_move(v
 
 def test_swap_chop_on_its_own_loops_and_an_old_rule_plays_as_before(vpage):
     """Swap chop 100 % on loop 2 of 2: another chop on even loops only. A rule saved before ("only in fills") plays as it
-    did and shows on the row as an old rule whose ✕ takes it off."""
+    did and shows as the card's Plays on, where Every loop takes it off."""
     page = vpage
     sid = _chopper(page, bars=4)
     page.evaluate("CRATE.MX.on&&CRATE.mxPlay(false)")
@@ -1617,9 +1617,10 @@ def test_swap_chop_on_its_own_loops_and_an_old_rule_plays_as_before(vpage):
         hits = [j for s, j in enumerate(seq) if s % 4 == 0]
         assert all(j != 0 for j in hits) == (k % 2 == 1) and all(j >= 0 for j in hits), (k, hits)
     page.evaluate(f"(()=>{{const p={P};p.cond=p.seq.map(j=>j>=0?{{ab:'fill'}}:null);p.fill=2;CRATE.mxSave();CRATE.skDockPaint&&CRATE.skDockPaint({SID})}})()")
-    page.wait_for_selector(f'#treditor [data-skvold="{sid}"]')
-    assert "only in fills" in page.locator(f'#treditor [data-skvold="{sid}"]').inner_text()
-    page.click(f'#treditor [data-skvold="{sid}"]')
+    rule = f'#treditor [data-skvab="{sid}"]'
+    page.wait_for_function(f"document.querySelector('{rule}')?.value==='fill'")
+    assert page.eval_on_selector(rule, "e=>e.selectedOptions[0].textContent") == "Only in fills"
+    page.select_option(rule, "every")
     page.wait_for_function(f"!{P}.cond")
 
 

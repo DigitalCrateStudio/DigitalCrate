@@ -400,6 +400,11 @@ def test_bad_audio_pass_count_does_not_create_files(tmp_path, count):
 
 
 def test_chopper_pass_range_rebases_wav_and_midi(signal):
+    from digitalcrate import als
+    try:
+        als.template()
+    except FileNotFoundError:
+        pytest.skip("Live's installed set template is required")
     p = dict(CHOP, cond={"8": {"ab": [2, 3]}})
     sec = dict(order=["v"], slots=dict(v=p), label="A")
     path = signal.parent / "Range.als"

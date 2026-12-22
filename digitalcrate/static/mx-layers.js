@@ -17,7 +17,10 @@
  function lyPart(id,p){const o=snap(id,p);['fit','imp','alt','why'].forEach(k=>delete o[k]);
   return Object.assign(o,{db:p.db||0,...BLEND.fxFields(p),eq:p.eq||[0,0,0],eqOn:p.eqOn!==false,dly:p.dly||0,dt:p.dt||'1/8',fb:p.fb??0.35,dlyOn:p.dlyOn!==false,rev:p.rev||0,revOn:p.revOn!==false,harm:p.harm==null?undefined:BLEND.harmAmt(p),hk:p.hk==='oct'?'oct':undefined,cond:p.cond||undefined,tune:p.tune?{...p.tune}:undefined,fadein:p.fadein||undefined,fadeout:p.fadeout||undefined,semis:p.sample?p.semis||0:undefined})}  // (a sample's shift to the key: until the fit for the new key comes)
  function lySrc(p){return `${p.artist||''}${p.artist&&p.title?' — ':''}${p.title||''}${p.sample&&p.sub?' · '+p.sub:''}`}
- const LY_GROUPS=[['drums','Drums'],['tops','Tops'],['bass','Bass'],['vocals','Vocals'],['other','Other'],['oneshot','One-shots'],['vox','Vocal shots'],['pad','Pads'],['rack','Racks'],['skip','Step Slicers']];
+ // the groups, a kind of track each (a layer's kind: its role, but a slicer of vocals is a Vocal Chopper), by its name
+ const lyOf=x=>BLEND.kindAt(x.role,x.part);
+ const LY_GROUPS=[...['drums','tops','bass','vocals','other'].map(k=>[k,TR.name(k)]),...['oneshot','vox','pad','rack','skip','vchop'].map(k=>[k,TR.name(k)+'s'])];
+ const lyGroup=x=>(LY_GROUPS.find(g=>g[0]===lyOf(x))||[0,x.role])[1];
  function lySvg(w){return w==='heart'?'<svg class="lyico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.3s-7.6-4.7-9.4-9.3C1.3 7.6 3.4 4.2 6.9 4.2c2.1 0 3.7 1.2 5.1 3.1 1.4-1.9 3-3.1 5.1-3.1 3.5 0 5.6 3.4 4.3 6.8-1.8 4.6-9.4 9.3-9.4 9.3z"/></svg>'
   :'<svg class="lyico" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h9.6c1 0 1.8.7 2 1.6l1.3 7c.2 1.2-.7 2.4-2 2.4H13l.8 4.1c.2 1.1-.4 2.2-1.4 2.6l-.6.3L7 14V3zM7 3H3.5v11H7"/></svg>'}
  function lyIn(r){if(!r)return;const S_=lyS();S_.list=r.layers||[];S_.tags=r.tags||[];S_.keys=new Set(S_.list.map(x=>x.key));S_.sel=S_.sel.filter(t=>S_.tags.some(([x])=>x===t))}
@@ -50,7 +53,7 @@
  // right after a favorite: a small box to tag it (optional; it goes by itself)
  function lyPop(L,at){let el=$('lypop');if(el)el.remove();if(!at)return;el=document.createElement('div');el.id='lypop';el.className='lypop';
   const left=Math.max(8,Math.min(innerWidth-300,at.left-120)),top=at.bottom+6>innerHeight-90?at.top-84:at.bottom+6;el.style.left=left+'px';el.style.top=top+'px';
-  const paint=()=>{const x=(lyS().list||[]).find(q=>q.id===L.id)||L;el.innerHTML=`<div><b>In Layers</b> under ${esc((LY_GROUPS.find(g=>g[0]===x.role)||[0,x.role])[1])} <button class="tbtn" data-lypopx aria-label="Close">×</button></div>
+  const paint=()=>{const x=(lyS().list||[]).find(q=>q.id===L.id)||L;el.innerHTML=`<div><b>In Layers</b> under ${esc(lyGroup(x))} <button class="tbtn" data-lypopx aria-label="Close">×</button></div>
    <div class="lychips">${x.tags.map(t=>`<span class="lychip">${esc(t)}</span>`).join('')}<input data-lypopin list="lytaglist" placeholder="add a tag (Enter)" aria-label="Add a tag"></div>
    <div class="sub"><button class="tbtn" data-lypopopen>open Layers</button></div>`;lyDatalist(el)};
   paint();document.body.appendChild(el);let t=setTimeout(()=>el.remove(),7000);
@@ -69,7 +72,7 @@
     <input id="lyq" type="search" placeholder="search names, songs, tags" aria-label="Search layers"><div class="lytags" id="lytagbar"></div><div class="lylist" id="lylist"></div>`;
    document.body.appendChild(el);lyWire(el);lyDraw()}
   el.hidden=!show}
- function lyFilt(){const S_=lyS(),q=S_.q.trim().toLowerCase();return (S_.list||[]).filter(x=>S_.sel.every(t=>x.tags.includes(t))&&(!q||[x.name,x.source,x.tags.join(' '),(LY_GROUPS.find(g=>g[0]===x.role)||[])[1]||''].join(' ').toLowerCase().includes(q)))}
+ function lyFilt(){const S_=lyS(),q=S_.q.trim().toLowerCase();return (S_.list||[]).filter(x=>S_.sel.every(t=>x.tags.includes(t))&&(!q||[x.name,x.source,x.tags.join(' '),lyGroup(x)].join(' ').toLowerCase().includes(q)))}
  function lyDraw(){const el=$('mxlayers');if(!el||el.hidden&&!lyS().open)return;const S_=lyS(),bar=$('lytagbar'),list=$('lylist');lyDatalist();
   bar.innerHTML=S_.tags.length?S_.tags.map(([t,n])=>`<button class="tbtn lychip${S_.sel.includes(t)?' on':''}" data-lysel="${esc(t)}" aria-pressed="${S_.sel.includes(t)}" title="${S_.sel.includes(t)?'show every layer again':'only the layers tagged “'+esc(t)+'”'}">${esc(t)} <span class="sub">${n}</span></button>`).join(''):'';
   if(!S_.list){list.innerHTML='<div class="sub">loading…</div>';return}
@@ -79,22 +82,22 @@
    const tagEd=ed&&ed.id===x.id&&ed.what==='tags',nameEd=ed&&ed.id===x.id&&ed.what==='name';
    return `<div class="lyrow" data-lyrow="${x.id}"><div class="lyl1"><button class="tbtn${MX._lyAud===x.id?' on':''}" data-lyaud="${x.id}" aria-label="Hear it" title="hear it once, at the mixer's tempo">${MX._lyAud===x.id?'■':'▶'}</button>
     ${nameEd?`<input data-lyname="${x.id}" value="${esc(x.name||x.source)}" aria-label="Name">`:`<span class="lyname" title="${esc(x.source)}">${esc(x.name||x.source||'(no name)')}</span>`}
-    <button class="tbtn" data-lyput="${x.id}" title="put it in a ${esc(TR.name(x.role))} track: an empty one, else the first one not locked (↶ there goes back), else a new one">put in</button><button class="tbtn" data-lynew="${x.id}" title="put it in a new ${esc(TR.name(x.role))} track">＋ track</button></div>
+    <button class="tbtn" data-lyput="${x.id}" title="put it in a ${esc(TR.name(lyOf(x)))} track: an empty one, else the first one not locked (↶ there goes back), else a new one">put in</button><button class="tbtn" data-lynew="${x.id}" title="put it in a new ${esc(TR.name(lyOf(x)))} track">＋ track</button></div>
     <div class="lyl2 sub">${x.name&&x.source?esc(x.source)+' · ':''}${what}${x.bpm?` · made at ${Math.round(x.bpm)} bpm`:''}${x.song_key?' · '+esc(x.song_key):''}</div>
     <div class="lyl3">${tagEd?`<span class="lychips">${x.tags.map(t=>`<span class="lychip">${esc(t)}<button class="lyx" data-lyuntag="${x.id}" data-t="${esc(t)}" aria-label="Remove the tag ${esc(t)}">×</button></span>`).join('')}<input data-lytagin="${x.id}" list="lytaglist" placeholder="add a tag (Enter)" aria-label="Add a tag"><button class="tbtn" data-lydone>done</button></span>`
      :`${x.tags.map(t=>`<button class="tbtn lychip${S_.sel.includes(t)?' on':''}" data-lysel="${esc(t)}">${esc(t)}</button>`).join('')}<button class="tbtn lysm" data-lytags="${x.id}" title="add or remove tags">${x.tags.length?'edit tags':'＋ tags'}</button>`}
      <button class="tbtn lysm" data-lyren="${x.id}" title="name it">rename</button><button class="tbtn lysm lyunfav" data-lyunfav="${x.id}" aria-label="Unfavorite" title="unfavorite: out of Layers (its tags are kept if you favorite it again)">${lySvg('heart')}</button></div></div>`};
-  list.innerHTML=(L.length?'':'<div class="sub lyempty">Nothing matches.</div>')+LY_GROUPS.map(([R,lab])=>{const g=L.filter(x=>x.role===R);return g.length?`<section class="lygrp" data-lygrp="${R}"><h4>${lab} <span class="sub">${g.length}</span></h4>${g.map(row).join('')}</section>`:''}).join('');
+  list.innerHTML=(L.length?'':'<div class="sub lyempty">Nothing matches.</div>')+LY_GROUPS.map(([R,lab])=>{const g=L.filter(x=>lyOf(x)===R);return g.length?`<section class="lygrp" data-lygrp="${R}"><h4>${lab} <span class="sub">${g.length}</span></h4>${g.map(row).join('')}</section>`:''}).join('');
   if(ed){const i=list.querySelector(ed.what==='tags'?`[data-lytagin="${ed.id}"]`:`[data-lyname="${ed.id}"]`);if(i){i.focus();if(ed.what==='name')i.select()}}}
  // a layer into the mixer, as ↶ brings a part back: it follows the mixer's tempo and key like any part put in
- async function lyPut(x,fresh){const R=x.role,ids=MX.order.filter(id=>role(id)===R);
+ async function lyPut(x,fresh){const R=x.role,K=lyOf(x),ids=MX.order.filter(id=>role(id)===R&&(!has(MX.slots[id])||BLEND.kindAt(R,MX.slots[id])===K));   // (a chopper's never over a Step Slicer: they share a role)
   let id=fresh?null:ids.find(s=>!has(MX.slots[s]))||ids.find(s=>!MX.slots[s].lock);
   if(!id){if(MX.order.length>=MAXT){toast(`the mixer is full (${MAXT} tracks)`);return}id='s'+Date.now().toString(36);MX.order.push(id);MX.roles[id]=R}
   const old=MX.slots[id];if(has(old)){leaving(id);out('replaced',id,{by:'layer'});if(!(MX.hist[id]||[]).length)hpush(id)}stopSrc(id);
   const keep=old?{mute:old.mute,solo:old.solo,_c:old._c,_v:old._v,_viewMode:old._viewMode,tall:old.tall,wide:old.wide}:{};
   const part=JSON.parse(JSON.stringify(x.part));if(isRk(part))part.pads.forEach(q=>{q.steps=q.steps||[]});if(isSk(part)){part.seq=part.seq||[];part.run=skRun(part.run);part.from=skFrom(part.from);part.density=skDens(part.density)}
   MX.slots[id]=Object.assign({db:-2},keep,part,{since:performance.now(),buf:null,_key:null,_next:null,harm:part.harm??null});if(MX.pr&&MX.pr.id===id)MX.pr=null;
-  hpush(id);toast(`${x.name||x.source||'the layer'} → ${TR.name(R)}`);await sync();if(!MX.on)play(true)}
+  hpush(id);toast(`${x.name||x.source||'the layer'} → ${TR.name(K)}`);await sync();if(!MX.on)play(true)}
  async function lyAud(x){const was=MX._lyAud;if(MX._lyAudSrc){try{MX._lyAudSrc.stop()}catch(e){}MX._lyAudSrc=null}MX._lyAud=null;if(was===x.id){lyDraw();return}
   MX._lyAud=x.id;lyDraw();AC.resume();const p=x.part;let buf;
   try{if(x.kind==='stem'){const r=await api('api/stems/render',TR.bounceRq(p,{track:p.track,stem:x.role,bar0:p.bar0,n:p.n,k:p.k||1,bpm:MX.bpm,semis:0,cond:p.cond,tune:x.role==='vocals'?TR.tuneReq(p,x.song_key||MX.key||(MX.info&&MX.info.key)):undefined,cut:p.cut&&p.cut.length?p.cut:undefined,xf:p.xf||undefined,pr:p.pr&&p.pr.length?p.pr:undefined,groove:gProf(p)},skKey()));buf=TR.faded(await decode(url(r.url)),p)}

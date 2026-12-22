@@ -33,8 +33,8 @@ async function play(){AC.resume();if(src)try{src.stop()}catch(e){};const tok=++T
 function draw(){const it=M.items[k];if(!it){document.querySelector('.card').innerHTML=REVIEW?'<h2>Nothing left to review</h2><p class="sub">Each hit you labeled is filed where your label says.</p>':'<h2>All done, thank you!</h2><p class="sub">Tell Claude the labels are in.</p>';return}
   sel=new Set(L[it.id]||[]);
   document.getElementById('grid').innerHTML=M.pieces.map(p=>`<button data-p="${p}" class="${sel.has(p)?'on':''}">${NAMES[p][0]}<kbd>${NAMES[p][1]}</kbd></button>`).join('');
-  const done=M.items.filter(x=>L[x.id]).length;document.getElementById('prog').textContent=`${k+1} of ${M.items.length} · ${done} labelled`;
-  document.getElementById('bar').style.width=(done/M.items.length*100)+'%';document.getElementById('info').textContent=REVIEW?`filed as ${it.subtype}${it.reason?' · '+it.reason:''}`:(L[it.id]?'already labelled — change it if you like':'');play()}
+  const done=M.items.filter(x=>L[x.id]).length;document.getElementById('prog').textContent=`${k+1} of ${M.items.length} · ${done} labeled`;
+  document.getElementById('bar').style.width=(done/M.items.length*100)+'%';document.getElementById('info').textContent=REVIEW?`filed as ${it.subtype}${it.reason?' · '+it.reason:''}`:(L[it.id]?'already labeled — change it if you like':'');play()}
 function toggle(p){sel.has(p)?sel.delete(p):sel.add(p);if(p==='not_drum'&&sel.has(p))sel=new Set(['not_drum']);else if(p!=='not_drum'&&p!=='unsure')sel.delete('not_drum');
   document.querySelectorAll('#grid button').forEach(b=>b.classList.toggle('on',sel.has(b.dataset.p)))}
 async function save(){if(![...sel].some(p=>p!=='unsure'))return;const it=M.items[k];const r=await (await fetch('/api/drumlabel/vote',{method:'POST',body:JSON.stringify({id:it.id,pieces:[...sel],review:REVIEW})})).json();L[it.id]=[...sel];

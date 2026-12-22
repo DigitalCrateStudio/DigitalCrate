@@ -172,7 +172,7 @@
  function vcKeyName(j){return vcName(VC_KEY0+j)}
  function vcBlack(j){return [1,3,6,8,10].includes((VC_KEY0+j)%12)}
  // the note chop j sings (what Tune puts it on, before its own offset): spread across the key (p.cmode unset: SLICETUNE.chopSpread,
- // the scale's root, third and fifth first, then its other notes, neighbours never alike, each the nearest of its degree to where the
+ // the scale's root, third and fifth first, then its other notes, neighbors never alike, each the nearest of its degree to where the
  // chop was sung: never more than 6 semitones from it), else as sung (p.cmode 'sung': its own note, in the key). null: as it is
  function vcSpread(p){const T=window.SLICETUNE,K=T?T.keyOf(skKey()):null,C=vcChops(p);if(!K||!T.chopSpread)return C.map(()=>null);return T.chopSpread(C.map((c,j)=>vcSung(p,j)),K)}
  // chop j's own pitch offset (its line on the waveform: -7..7 semitones, p.coff)
@@ -308,7 +308,7 @@
  function vcRelease(hk){const H=MX.vcHeld,h=H&&H.get(hk);if(!h)return;H.delete(hk);const p=MX.slots[h.id],e=h.e,now=AC.currentTime;if(!p)return;if(!vcHeldJ(h.id).has(e.j))document.querySelectorAll(`[data-vcrow="${CSS.escape(h.id)}:${e.j}"] .vcl`).forEach(el=>el.classList.remove('lit'));
   if(e.end>now){try{e.g.gain.cancelScheduledValues(now);e.g.gain.setValueAtTime(1,now);e.g.gain.linearRampToValueAtTime(0,now+0.005);(e.srcs||[]).forEach(s=>s.stop(now+0.02))}catch(x){}e.end=now+0.005}
   const R=MX.mdRec,r=e.rec;if(r&&R&&R.id===h.id&&Array.isArray(p.seq)){const n=Math.max(1,Math.round((now-e.t)/r.sl));for(let m=1;m<n&&m<r.cyc;m++){p.seq[(r.s+m)%r.cyc]=e.j;if(Array.isArray(p.nst))p.nst[(r.s+m)%r.cyc]=0}R.dirty=true}}
- // a row's key on the roll's left lit (.lit, its chop's colour, a pressed piano key) while its key or MIDI note is held
+ // a row's key on the roll's left lit (.lit, its chop's color, a pressed piano key) while its key or MIDI note is held
  // (MX.vcHeld) and while its chop sounds (js: the chops sounding now, a click's or the line's); the class toggled, no redraw
  function vcHeldJ(id){const out=new Set();(MX.vcHeld||new Map()).forEach(h=>{if(h.id===id&&h.e)out.add(h.e.j)});return out}
  function vcLit(id,js){const p=MX.slots[id];if(!p)return;if(!js){const t=AC.currentTime;js=new Set((p._sk||[]).filter(e=>e.j!=null&&e.t<=t&&t<e.end).map(e=>e.j))}const h=vcHeldJ(id);

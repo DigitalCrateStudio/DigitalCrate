@@ -2,7 +2,8 @@
 
 Status: phase 0 is done (see "What phase 0 found"); on the page, phases 1 to 4 are done (see "Phase 1 (page)", "Phase 2
 (page)", "Phase 3 (page)" and "Phase 4 step 1 (page)" to "Phase 4 step 4": the pattern model, one grid, one Generate, and
-the Step Slicer, the pattern grid and the Vocal Chopper in files of their own). Each phase below ships on its own and leaves the app working.
+the Step Slicer, the pattern grid and the Vocal Chopper in files of their own). Phase 6 has begun: one Variations editor for
+every pattern kind ("Phase 6, first part"). Each phase below ships on its own and leaves the app working.
 
 ## The problem
 
@@ -44,7 +45,7 @@ On top of those sit components that any track can load when its kind allows it:
 | Pattern grid / roll | Steps or notes; select, move, copy, duplicate, resize | Slicer, chopper, rack, one-shot (one grid since phase 4 step 2; resize on the chopper) | All pattern kinds |
 | Pitch | Shift, cents, areas, Tune to key, drawn melody, wheel | Split across kinds | Any pitched source |
 | Generate | Density, run, accent, lean toward a played part | Rack, slicer, chopper, one-shots (one wrapper since phase 4 step 3) | |
-| Variations | Chance, "loop a of b", repeat, reverse, stutter, glide | Rack, slicer, chopper | One-shots too |
+| Variations | Chance, "loop a of b", repeat, reverse, stutter, glide | Rack, slicer, chopper, one-shots (one editor since phase 6's first part; no effects on one-shots) | |
 | Feel | Swing, humanize, follow the Master Groove | Rack | All pattern kinds |
 | Shape | Fades, reverse, transients | Split across kinds | All |
 | Keys and MIDI play | Play regions from the keyboard | Chopper | Rack, slicer, one-shots |
@@ -182,6 +183,9 @@ What phase 1 should take from this:
   for what it is (P part, I about the part, S setting kept by "Save as default", C the track's own content, D derived, R
   runtime, K follows a new part) and, where it has one, its default. `tkF(kind, letters)` lists fields; `kindOf(x)` takes
   a slot id or a part. A test fails when save() writes, or a part holds, a field its kind does not declare.
+- **Names.** What each kind is called (its name, its short form in a line of text, its icon, what it plays) is one list,
+  `BL.KIND`, read by kind (`kindOf`, or `BL.kindAt(role, part)` for a part of a snapshot); the server's twin is `NAMES` in
+  `mix/kinds.py` (`track_name`).
 - **Read from the table:** undo (`partId`, now with a slicer's layers; `UNDO_OPT`), "Save as default" (`kdCapture` an
   allow-list of the kind's S fields; `kdFor` cleans an older default on read), the dirty check (`sig()` leaves out D
   fields; a working mix kept by an older page is still taken as saved), the four keep-lists used when a part is replaced
@@ -702,6 +706,45 @@ call's `const {...}`. A new listener that shares an element and event with the g
 `pgListen` or `skListen`; one of the chopper's own goes where its code is. Data (not a function) from a later part
 cannot be a hook: put the code in the part set up first, or pass it to a `*Listen` function. `tests/test_fix_js.py`
 checks the file lists and that each part parses.
+
+## Phase 6, first part: one Variations editor
+
+The Mashup had two: the slicer's, chopper's and rack's in `mx-variations.js`, and the one-shot's own in `studio.js`. There
+is one now, in `mx-variations.js`, for every pattern kind. The engines, what is saved, the signatures and the server are
+as they were. What a user sees is in the guide (Variations).
+
+**How a kind declares its editor.** One entry in `VK` (the top of `mx-variations.js`); the card, its numbers, its edits
+and its listeners read that and ask almost nothing else about the kind. `vkOf(part)` finds it.
+
+| Option | What it says | One-shot, vox, pad | Rack | Slicer | Chopper |
+|---|---|---|---|---|---|
+| `word` | what a lit place is called | hit | hit | step | step |
+| `lit(p)`, `place(x)` | its lit places, and how the grid's selection names one | steps | pad * 1024 + step, `'pad:step'` | steps | steps |
+| `picks(p)` | what the title offers beside all of them | each hit | each pad | each layer | its chops |
+| `plays` | the loops Plays on offers | any of 2, 3, 4, 8 | `SLICETUNE.PLAYS` | the same | the same |
+| `levels` | its rules are the track's, a chop's and a step's, one over the other | | | yes | yes |
+| `fx` | effect rows (`SK_FXDEF`) | none | stutter | repeat, reverse, stutter | repeat, reverse, glides, pitch |
+| `move` | Movement's numbers before Fill | none | Change pads, Density drift | Change chops, Density drift | the same |
+| `fill` | the field Fill is kept in | `shotFill` | `fill` | `fill` | `fill` |
+| `feel` | the Feel card | yes | no (its Edit header) | yes | yes |
+| `draw(id)`, `random(p)` | a new draw, and whether anything is left to chance | `shotSeed` | `pseed` | `pseed` | `pseed` |
+| `loops(p)`, `pass(p, k)`, `alt` | how many loops to show, what loop k plays at a place (`on`, `alt`, or nothing; `fx`), and what `alt` is | `osPassOn`, `osStepOn` | `rkPassOf` | `skPassOf` | `vcPassOf` |
+
+`pass` must be the logic the kind's player reads, never a copy of it; `tests/test_variations_editor.py` compares it, kind
+by kind, with the play plan. A new pattern kind adds an entry, a branch in `vkOf`, and, if it keeps its rules in fields of
+its own, one in `skCondAt` and `skSetCond`. `CRATE.skLoops(id)` is the Loops card's data. The Explore panel
+(`rhythmTrial`) is untouched.
+
+- **Edits.** `vyRule(id, 'ab' | 'w', value)` sets Plays on or Chance for what the card edits; `skSetCond` takes any kind.
+  A looser rule than the track's cannot be written on one step (`cleanCond` drops "every loop" and 100 %), so then the
+  track's rule is given to each of the other steps instead, and they play as before.
+- **Slicer and chopper** always read a step's `ab` and `w`; the card had stopped offering them and showed an "old" tag.
+  They are Plays on and Chance again. Swap chop (`sw`, `sab`) shows as a row only in a mix that has it.
+- **Fill** is never disabled. A one-shot saves `shotFill` only while a hit plays by it (`BL.shotPhrase`), so Fill turned up
+  alone is not kept there; the button under it sets the rule and the interval in one step.
+- **The rack's card** follows the grid's selection now, and an edit in it keeps the selection (`MX._pgKeep`).
+- **Not on every kind, for want of a field:** effects, Change chops and Density drift on one-shots; Feel's fields on the
+  rack. Loops 2 to 8 of 8 on the rack, slicer and chopper would need `PLAYS` widened here and in `mix/slicetune.py`.
 
 ## Phases 1, 2 and 5 (server): done
 

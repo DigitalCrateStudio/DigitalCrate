@@ -4,6 +4,16 @@ import pytest
 from test_groove_ui import ctx, groove_site  # noqa: F401
 
 pytestmark = pytest.mark.ui
+LOOPS = '#treditor [data-dev="loops"]'
+PLAYED = LOOPS + " .skloops .on"
+
+
+def typed(page, key, value):
+    """A drag number's value typed as a hand does: a click, the number, Enter."""
+    page.click(f'[data-v="os:{key}"]')
+    box = page.locator(f'[data-v="os:{key}"] input')
+    box.fill(str(value))
+    box.press("Enter")
 
 
 @pytest.fixture
@@ -33,12 +43,12 @@ def test_answer_and_pickup(shot_page):
     page.click("#mxredo")
     page.wait_for_function("CRATE.MX.slots.os.loopA===4")
     page.click('[data-tredit="os:vary"]')
-    page.select_option('[data-oswhich="os"]', "14")
-    rule = page.locator('[data-osrule="os"]')
+    page.select_option('[data-skvtgt="os"]', "14")
+    rule = page.locator('[data-skvab="os"]')
     rule.select_option("1:2")
-    assert "Silent steps 15" in page.inner_text(".osphrase")
+    assert "Silent steps 15" in page.inner_text(LOOPS)
     rule.select_option("4:4")
-    assert page.locator(".osphrase .on").all_text_contents() == ["4"]
+    assert page.locator(PLAYED).all_text_contents() == ["4"]
     page.click("#sncap")
     page.wait_for_function("CRATE.MX.snaps[0]?.slots.os.loopA===4")
     track.select_option("1")
@@ -65,22 +75,21 @@ def test_answer_and_pickup(shot_page):
 def test_fill_and_repeatable_draw(shot_page):
     page = shot_page
     page.click('[data-tredit="os:vary"]')
-    which = page.locator('[data-oswhich="os"]')
-    rule = page.locator('[data-osrule="os"]')
-    fill = page.locator('[data-osfill="os"]')
-    chance = page.locator('[data-oschance="os"]')
-    draw = page.locator('[data-osdraw="os"]')
-    preview = page.locator(".osphrase .on")
+    which = page.locator('[data-skvtgt="os"]')
+    rule = page.locator('[data-skvab="os"]')
+    draw = page.locator('[data-skvdie="os"]')
+    assert draw.is_disabled()                       # (nothing is left to chance yet)
+    preview = page.locator(PLAYED)
     which.select_option("14")
     rule.select_option("fill")
     assert preview.all_text_contents() == ["4"]
-    fill.select_option("2")
+    page.locator('[data-v="os:skfill"]').press("ArrowDown")          # every 4 loops -> every 2
+    assert "every 2 loops" in page.inner_text('[data-v="os:skfill"]')
     assert preview.all_text_contents() == ["2"]
     which.select_option("0")
     rule.select_option("nofill")
     assert preview.all_text_contents() == ["1"]
-    chance.fill("50")
-    chance.press("Tab")
+    typed(page, "skvw", 50)
     assert preview.all_text_contents() == ["1", "3", "5", "7"]
     draw.click()
     assert preview.all_text_contents() == ["3", "7"]
@@ -96,14 +105,12 @@ def test_fill_and_repeatable_draw(shot_page):
     page.click('[data-tredit="os:vary"]')
     which.select_option("0")
     assert preview.all_text_contents() == ["3", "7"]
-    chance.fill("0")
-    chance.press("Tab")
-    assert "Silent steps 1 " in page.inner_text(".osphrase")
+    typed(page, "skvw", 0)
+    assert "Silent steps 1 " in page.inner_text(LOOPS)
     assert page.evaluate("CRATE.mxState().slots.os.shotCond[0].w") == 0
     which.select_option("all")
-    rule.select_option("all")
-    chance.fill("100")
-    chance.press("Tab")
+    rule.select_option("every")
+    typed(page, "skvw", 100)
     assert not {"shotFill", "shotCond", "shotSeed"}.intersection(page.evaluate("CRATE.mxState().slots.os"))
 
 

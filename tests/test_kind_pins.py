@@ -232,7 +232,7 @@ def test_a_slicer_renders_and_is_kept_as_before(lib):
     (dict(seq=[0] * 16), True), (dict(res=8, seq=[0, 1] * 4), True), (dict(n=2, seq=[0] * 32), True),
     (dict(loops=[dict(track=1, bar0=5, n=1, k=1)]), True), (dict(loops=[dict(track=1, bar0=4, n=1, k=1, semis=2)]), True),
     (dict(tenv=50), True), (dict(acc=[1, 0] * 8), True), (dict(fill=2), True), (dict(cond=[None] * 3 + [dict(w=0.5)] + [None] * 12), True),
-    (dict(cond={3: dict(w=0.5)}), False),      # (the render reads a list only; slicer_live._cond reads a dict too)
+    (dict(cond={3: dict(w=0.5)}), True),       # (conditions keyed by step play as a list's do, so they are in the key)
     (dict(groove=[0.0] * 16), True),            # (straight is a groove too: in the key, the same audio)
     (dict(artist="Other", title="Other", db=-9, mute=True, eq=[3, 0, 0], dly=0.4), False),
     (dict(key="D"), False),                     # (no melody, no bounced layer: the key is not in it)
@@ -247,6 +247,14 @@ def test_which_fields_move_a_slicers_key(lib, change, moves):
     groove = change.pop("groove", None)
     got = stems.skip_render(dict(base, **change), BPM, groove=groove)
     assert (got.name != stems.skip_render(base, BPM).name) is moves
+
+
+def test_conditions_by_step_are_the_same_slicer_as_a_list(lib):
+    stems, _ = lib
+    rule = dict(w=0.5)
+    as_list = stems.skip_render(_slicer(cond=[None] * 3 + [rule] + [None] * 12), BPM)
+    assert stems.skip_render(_slicer(cond={3: rule}), BPM) == as_list == stems.skip_render(_slicer(cond={"3": rule}), BPM)
+    assert stems.skip_render(_slicer(cond={}), BPM) == stems.skip_render(_slicer(), BPM)   # (none: as before)
 
 
 def test_a_slicer_with_a_bounced_layer_is_keyed_by_the_mixers_key(lib):

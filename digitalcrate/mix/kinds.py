@@ -6,6 +6,7 @@ BL.isRack, BL.isSkip, BL.isShot and kindOf (studio.js) do it, so a mix saved bef
     kind_of(p)              STEM, BOUNCE, SHOT, PAD, RACK, SLICER or CHOPPER from a part's fields (None: an empty slot)
     role_kind(role, p)      the same from the slot's role (what the export reads), the part's fields where the role is
                             not enough (a slicer of vocals is a chopper; a stem part may play a bounced file)
+    track_name(role, p)     what a track is called when it has no name of its own (NAMES)
     KINDS[kind]             plays: the fields that make up what it plays (its render's cache key, where it has a list);
                             settings: its level and effects (in no render's cache key)
 
@@ -15,6 +16,10 @@ kindOf's name). A vocal one-shot ("vox") is a SHOT: it plays and renders as one.
 STEM, BOUNCE, SHOT, PAD, RACK, SLICER, CHOPPER = "stem", "bounce", "oneshot", "pad", "rack", "skip", "vchop"
 SHOT_ROLES = ("oneshot", "vox", "pad")    # (the slot roles that hold a SHOT or a PAD)
 SLICERS = (SLICER, CHOPPER)               # (the kinds a slicer part is: role "skip")
+# What each kind of track is called wherever the server names one (the Live set, a bounce): a song's stem by its role,
+# the rest by kind. The page's list is BL.KIND (studio.js); tests/test_kind_names.py holds the two together.
+NAMES = {RACK: "Drum rack", SLICER: "Step Slicer", CHOPPER: "Vocal Chopper", "drums": "Drums", "tops": "Tops", "bass": "Bass",
+         "other": "Other", "vocals": "Vocals", "vox": "Vocal one-shot", SHOT: "One-shot", PAD: "Pad"}
 STEM_SAMPLE = "stem:"                     # (a one-shot's sample that is a song's stem part turned into one: loops.shot_source)
 
 
@@ -228,6 +233,13 @@ def role_kind(role, p):
     if role in SHOT_ROLES:
         return PAD if role == "pad" else SHOT
     return BOUNCE if p.get("bounce") else STEM
+
+
+def track_name(role, p):
+    """What a slot's track is called when the person gave it no name: its kind's name (a slicer of vocals is a Vocal
+    Chopper, whatever its role), a song's stem by its role."""
+    kind = role_kind(role, p)
+    return NAMES[kind] if kind in SLICERS + (RACK,) else NAMES.get(role) or str(role).capitalize()
 
 
 # ---------------------------------------------------------------- what each kind keeps

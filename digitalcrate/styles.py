@@ -90,6 +90,46 @@ def analyse(path, duration):
     return predict([w for w in (_window(path, a, 10.0 if d > 40 else 30.0) for a in ats) if len(w) > SR * 3])
 
 
+def tops(p, names=None):
+    """The eight most likely styles, as the styles table keeps them: [[name, probability], ...]."""
+    names = names or classes()
+    return [[names[i], round(float(p[i]), 3)] for i in np.argsort(-p)[:8]]
+
+
+def save(con, track_id, res):
+    """One song's result (analyse's; None: too short or unreadable, noted so it isn't tried again)."""
+    if res is None:
+        con.execute("INSERT OR REPLACE INTO styles (track_id, top) VALUES (?, '[]')", (track_id,))
+    else:
+        p, e = res
+        con.execute("INSERT OR REPLACE INTO styles (track_id, top, probs, emb) VALUES (?,?,?,?)",
+                    (track_id, json.dumps(tops(p)), p.astype(np.float16).tobytes(), e.astype(np.float16).tobytes()))
+    con.commit()  # right away: holding the write lock across songs blocks the app and other jobs
+
+
+_OFF = []  # (why tagging as songs are mined stopped, this run)
+
+
+def tag_mined(con, row):
+    """(Mining.) Tag a song that was just mined, if it isn't yet: without styles a song with no genre tag, by an artist
+    with none, has nothing to say what it is. About 0.2 s a song; never stops the mining."""
+    if _OFF:
+        return
+    try:
+        _db(con)
+        if con.execute("SELECT 1 FROM styles WHERE track_id=?", (row["id"],)).fetchone():
+            return
+        _session()
+    except Exception as e:  # (no model and no way to fetch it now: once is enough)
+        _OFF.append(str(e))
+        print(f"    styles not tagged ({str(e)[:80]}); `digitalcrate styles` does it later", flush=True)
+        return
+    try:
+        save(con, row["id"], analyse(row["path"], row["duration"]))
+    except Exception as e:
+        print("    styles failed:", str(e)[:100], flush=True)
+
+
 def _db(con):
     con.execute("""CREATE TABLE IF NOT EXISTS styles (track_id INTEGER PRIMARY KEY, top TEXT, probs BLOB, emb BLOB,
                    created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
@@ -102,7 +142,7 @@ def run(limit=None, con=None):
     rows = con.execute("""SELECT t.id, t.path, t.duration FROM tracks t LEFT JOIN styles s ON s.track_id=t.id
                           WHERE s.track_id IS NULL AND t.status != 'duplicate'
                           ORDER BY (t.status='done') DESC, t.id""").fetchall()[:limit]
-    names, t0, n = classes(), time.time(), 0
+    t0, n = time.time(), 0
     from .memguard import breathe
     seen_ = 0
     for r in tqdm(rows, desc="styles", mininterval=5):
@@ -115,16 +155,8 @@ def run(limit=None, con=None):
         except Exception as e:
             print(f"  {r['path']}: {e}")
             res = None
-        if res is None:
-            con.execute("INSERT OR REPLACE INTO styles (track_id, top) VALUES (?, '[]')", (r["id"],))
-            con.commit()
-            continue
-        p, e = res
-        top = [[names[i], round(float(p[i]), 3)] for i in np.argsort(-p)[:8]]
-        con.execute("INSERT OR REPLACE INTO styles (track_id, top, probs, emb) VALUES (?,?,?,?)",
-                    (r["id"], json.dumps(top), p.astype(np.float16).tobytes(), e.astype(np.float16).tobytes()))
-        n += 1
-        con.commit()  # right away: holding the write lock across songs blocks the app and other jobs
+        save(con, r["id"], res)
+        n += res is not None
     con.commit()
     print(f"styled {n} songs in {time.time() - t0:.0f}s")
     return n
@@ -154,26 +186,41 @@ PARENT = {"Blues": "Folk", "Classical": "Classical", "Electronic": "Electronic",
           "Brass & Military": "Classical", "Non-Music": None}
 
 
-def families(con=None):
+# for a song whose own styles are unsure to take its artist's family: that many of their songs, that share of the ones
+# with a family, and that share of all of them (a spoken-word act with two folk songs in nineteen isn't folk)
+MIN_SONGS, MIN_SHARE, MIN_OF_ALL = 2, 0.6, 1 / 3
+
+
+def families(con=None, extra=None):
     """track_id -> family from audio styles, for tracks whose tags and artist say nothing: the artist's most common
-    family across all their songs (one song can sound off-genre), else the song's own."""
+    family across all their songs (one song can sound off-genre), else the song's own. A song whose own styles are
+    unsure takes its artist's when enough of their songs agree (the limits above), else it is left out.
+    extra: {track_id: (top styles, artist)} not in the table yet (filecheck's dry run)."""
     import collections
     con = con or connect()
     try:
         rows = con.execute("""SELECT s.track_id, s.top, t.artist FROM styles s JOIN tracks t ON t.id=s.track_id
                               WHERE s.top != '[]'""").fetchall()
     except Exception:
-        return {}
-    own, by_artist = {}, collections.defaultdict(collections.Counter)
-    for r in rows:
-        f = family_of(json.loads(r["top"]))
+        rows = []
+    songs = [(r["track_id"], json.loads(r["top"]), r["artist"]) for r in rows]
+    songs += [(t, top, a) for t, (top, a) in (extra or {}).items() if top]
+    own, art, by_artist, count = {}, {}, collections.defaultdict(collections.Counter), collections.Counter()
+    for t, top, a in songs:
+        own[t], art[t] = family_of(top), " ".join((a or "").lower().split())
+        count[art[t]] += 1
+        if own[t] and art[t] and art[t] not in ("various artists", "various", "unknown artist"):
+            by_artist[art[t]][own[t]] += 1
+    out = {}
+    for t, f in own.items():
+        c = by_artist.get(art[t])
+        if c:
+            best, n = c.most_common(1)[0]
+            if f or n >= max(MIN_SONGS, MIN_SHARE * sum(c.values()), MIN_OF_ALL * count[art[t]]):
+                f = best
         if f:
-            own[r["track_id"]] = f
-            a = " ".join((r["artist"] or "").lower().split())
-            if a and a not in ("various artists", "unknown artist"):
-                by_artist[a][f] += 1
-    art = {r["track_id"]: " ".join((r["artist"] or "").lower().split()) for r in rows}
-    return {t: (by_artist[art[t]].most_common(1)[0][0] if art[t] in by_artist else f) for t, f in own.items()}
+            out[t] = f
+    return out
 
 
 _EMB = {}  # the last embeddings read, by database file and table state (an in-memory database is never cached)

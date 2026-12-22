@@ -1,5 +1,7 @@
-"""Save as default for <stem> slicers: a Step Slicer track's settings kept on the server as the start of every new slicer
-of that stem (the fixture's songs have drums and bass stems, so bass stands in for vocals; the code is stem-blind)."""
+"""Save as default for new <stem> slicers: a Step Slicer track's settings kept on the server as the start of every new slicer
+of that stem (the fixture's songs have drums and bass stems, so bass stands in for vocals; the code is stem-blind). And the
+older default for every slicer whatever its stem (the kind "skip"), saved when the menu had two: still applied, until a
+stem's is saved or Reset."""
 import json
 import time
 import urllib.request
@@ -49,7 +51,7 @@ def set_bass_slicer(page, sid):
 def save_default(page, sid):
     page.click(f'[data-trmore="{sid}"]')
     item = page.locator(f'[data-mxsldefault="{sid}"]')
-    assert item.inner_text() == "Save as default for bass slicers"
+    assert item.inner_text() == "Save as default for new bass slicers"
     item.click()
     page.wait_for_selector("text=New bass slicers will start like this")
 
@@ -111,3 +113,95 @@ def test_the_default_survives_a_reload_and_a_new_mix_and_saving_again_replaces_i
     to_stem(page, third, "bass", 2)
     s = settings(page, third)
     assert (s["n"], s["dens"], s["res"]) == (2, 0.4, 8)
+
+
+# ---------------------------------------------------------------- one choice, and the older default for every slicer
+
+OLD = dict(res=8, density=0.5, run=[2, 2], db=-7, rev=0.4, vary=30, accAmt=80)   # (as "Save as default for new Step Slicer tracks" kept it)
+
+
+def api(page, what, body):
+    req = urllib.request.Request(page.url.split("#")[0] + "api/stems/" + what, data=json.dumps(body).encode())
+    return json.loads(urllib.request.urlopen(req, timeout=10).read())["defaults"]
+
+
+def menu(page, sid):
+    """The track's ⋯ menu's items about defaults, and shut again."""
+    page.click(f'[data-trmore="{sid}"]')
+    said = [x.strip() for x in page.locator(f'[data-mxrow="{sid}"] .trmenu button').all_inner_texts() if "default" in x]
+    page.keyboard.press("Escape")
+    return said
+
+
+def reset(page, sid):
+    page.click(f'[data-trmore="{sid}"]')
+    page.click(f'[data-mxkdreset="{sid}"]')
+
+
+def had(page, old, stems=None):
+    """The page opened with these defaults already saved (the older one, and per stem), nothing in the mixer."""
+    for stem in ("drums", "bass"):
+        api(page, "skip_default_save", dict(stem=stem, data=(stems or {}).get(stem)))
+    api(page, "kind_default_save", dict(kind="skip", data=old))
+    page.evaluate("localStorage.clear()")
+    page.reload()
+    page.click("#tabM")
+    page.wait_for_selector("#mxadd")
+
+
+def look(page, sid):
+    return page.evaluate(f"(()=>{{const p=CRATE.MX.slots['{sid}'];return {{n:p.loops.length,res:p.res,dens:p.density,run:p.run,db:p.db,rev:p.rev||0,vary:p.vary||0,acc:p.accAmt??50,seq:p.seq.length}}}})()")
+
+
+BUILT = dict(n=4, res=16, dens=0.875, run=[1, 3], db=-2, rev=0, vary=0, acc=50, seq=16)
+
+
+def test_the_slicers_menu_has_one_save_as_default_and_reset_only_when_one_is_saved(page):
+    had(page, None)
+    sid = new_slicer(page)
+    assert menu(page, sid) == ["Save as default for new drums slicers"]
+    page.evaluate(f"(()=>{{const p=CRATE.MX.slots['{sid}'];p.accAmt=20;p.acond={{fx:[{{fx:'reverse',fw:.3}}]}};CRATE.mxSave()}})()")
+    page.click(f'[data-trmore="{sid}"]')
+    page.click(f'[data-mxsldefault="{sid}"]')
+    page.wait_for_selector("text=New drums slicers will start like this")
+    assert menu(page, sid) == ["Save as default for new drums slicers", "Reset default"]
+    second = new_slicer(page, 4, [sid])                                          # (Accent and the rule for every step are in it too)
+    assert page.evaluate(f"(p=>[p.accAmt,p.acond.fx[0].fx])(CRATE.MX.slots['{second}'])") == [20, "reverse"]
+    reset(page, second)
+    page.wait_for_selector("text=New drums slicers start as built in")
+    assert server_defaults(page) == {} and menu(page, second) == ["Save as default for new drums slicers"]
+
+
+def test_an_older_default_for_every_slicer_still_applies_and_reset_clears_it(page):
+    """Saved before the menu had one item: a new slicer takes it over the stem's own (whose layer count it never had), as
+    before; Reset default is offered and takes both away."""
+    had(page, OLD, dict(drums=dict(count=3, n=1, res=32, run=[1, 1], density=0.9, db=-4, fx={}, var={})))
+    sid = new_slicer(page, 3)
+    want = dict(n=3, res=8, dens=0.5, run=[2, 2], db=-7, rev=0.4, vary=30, acc=80)
+    assert {k: v for k, v in look(page, sid).items() if k in want} == want
+    assert "Reset default" in menu(page, sid)
+    reset(page, sid)
+    page.wait_for_selector("text=New drums slicers start as built in")
+    assert server_defaults(page) == {} and api(page, "kind_defaults", {}).get("skip") is None
+    assert look(page, new_slicer(page, 4, [sid])) == BUILT
+
+
+def test_saving_a_stems_default_takes_the_older_ones_place(page):
+    """Bass's saved while the older one is there: bass slicers start from bass's (the older one hid it), and new slicers,
+    which open on drums, start as they did: the older one is drums' now."""
+    had(page, OLD)
+    sid = new_slicer(page)
+    was = {k: v for k, v in look(page, sid).items() if k != "seq"}
+    to_stem(page, sid, "bass", 4)
+    set_sknum(page, "skcount", sid, 2)
+    page.wait_for_function(f"CRATE.MX.slots['{sid}'].loops.length===2")
+    page.evaluate(f"(()=>{{CRATE.MX.slots['{sid}'].rev=0.1;CRATE.mxSave()}})()")
+    save_default(page, sid)
+    assert api(page, "kind_defaults", {}).get("skip") is None and set(server_defaults(page)) == {"drums", "bass"}
+    second = new_slicer(page, 4, [sid])
+    assert {k: v for k, v in look(page, second).items() if k != "seq"} == was
+    to_stem(page, second, "bass", 2)
+    assert look(page, second)["rev"] == 0.1
+    reset(page, second)                                                          # (bass's alone: drums' stays)
+    page.wait_for_selector("text=New bass slicers start as built in")
+    assert set(server_defaults(page)) == {"drums"}

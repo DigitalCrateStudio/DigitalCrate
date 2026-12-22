@@ -611,11 +611,17 @@ def _menu_item(page, sid, item):
 NOT_DEFAULT = ["buf", "wbuf", "wbufs", "abufs", "err", "rated", "score", "of", "alt", "since", "sid", "sub", "cat", "dur", "key", "fit"]
 
 
+def _is_slicer(page, sid):
+    return page.evaluate("id=>BLEND.kindAt(CRATE.MX.roles[id],CRATE.MX.slots[id])==='skip'", sid)
+
+
 def _save_default(page, sid):
-    """"Save as default for new … tracks" from the track's menu -> the kind's default as the server keeps it."""
-    _menu_item(page, sid, "mxkdsave")
+    """"Save as default for new … tracks" from the track's menu -> the kind's default as the server keeps it (a Step
+    Slicer's is its stem's: "Save as default for new drums slicers")."""
+    slicer = _is_slicer(page, sid)
+    _menu_item(page, sid, "mxsldefault" if slicer else "mxkdsave")
     _saved_toast(page, "will start like this")
-    return page.evaluate("CRATE.api('api/stems/kind_defaults',{}).then(r=>r.defaults||{})")
+    return page.evaluate("what=>CRATE.api('api/stems/'+what,{}).then(r=>r.defaults||{})", "skip_defaults" if slicer else "kind_defaults")
 
 
 def _reset_default(page, sid):
@@ -634,7 +640,7 @@ def test_save_as_default_keeps_settings_only(built, request):
         d = _save_default(page, sid)
         saved = list(d.values())
         assert len(saved) == 1
-        bad = sorted(k for k in saved[0] if k in NOT_DEFAULT)
+        bad = sorted(k for part in (saved[0], saved[0].get("fx") or {}, saved[0].get("var") or {}) for k in part if k in NOT_DEFAULT)
         assert not bad, f"the default holds {bad}"
     finally:
         _reset_default(page, sid)
@@ -652,8 +658,9 @@ def test_save_as_default_starts_a_new_track_of_the_kind_with_its_settings(built)
         # (what it should hold: the fields the test above finds in it taken out first, so a new track starts from
         # settings alone; saved as kdSave saves it, then the page reloaded to read it)
         ((name, data),) = d.items()
-        page.evaluate("([kind,data])=>CRATE.api('api/stems/kind_default_save',{kind,data})",
-                      [name, {k: v for k, v in data.items() if k not in NOT_DEFAULT}])
+        what, by = ("skip_default_save", "stem") if _is_slicer(page, sid) else ("kind_default_save", "kind")
+        page.evaluate("([what,by,name,data])=>CRATE.api('api/stems/'+what,{[by]:name,data})",
+                      [what, by, name, {k: v for k, v in data.items() if k not in NOT_DEFAULT}])
         page.reload()
         page.wait_for_selector("#mxadd")
         page.wait_for_function("!!window.CRATE&&!!CRATE.mxSync")

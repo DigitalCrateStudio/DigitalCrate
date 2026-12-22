@@ -66,7 +66,7 @@ RUN = """a=>{const C=CRATE,M=C.MX,id=a.id,F=""" + FROZEN + """,rng=""" + RNG + "
   const skForm=q=>J({rseed:q.rseed??null,density:q.density??null,run:q.run??null,seq:q.seq,acc:q.acc??null});
   const page=(st)=>{if(rk){M.rkOpen=id;C.setTab('M')}
    if(st[0]==='gen')document.querySelector(rk?`[data-rkstarter="${id}"]`:`[data-skrand="${id}"]`).click();
-   else if(rk){const el=document.querySelector(st[0]==='dens'?`[data-rkdens="${id}"]`:`[data-rkrun="${id}:${st[1]}"]`);el.value=String(st[0]==='dens'?st[1]:st[2]);el.dispatchEvent(new Event('change',{bubbles:true}))}
+   else if(rk)C.TR.set(id,st[0]==='dens'?'rkdens':'rkrun'+st[1],st[0]==='dens'?st[1]*100:st[2])
    else C.TR.set(id,st[0]==='dens'?(a.kind==='vchop'?'vcdens':'skdens'):'skrun'+st[1],st[0]==='dens'?st[1]:st[2])};
   const frozen=(st)=>{const q=p();
    if(rk){const m=rackOf(q);if(st[0]==='gen')F.rkGenerate(m);else if(st[0]==='dens')F.rkDensity(m,st[1]);else F.rkRun(m,st[1],st[2]);return rackForm(m)}

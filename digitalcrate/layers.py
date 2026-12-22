@@ -156,7 +156,7 @@ def remove(layer_id, con=None):
     return n
 
 
-# a new Step Slicer's start, per stem ("Save as default for <stem> slicers"): settings only, never audio or steps
+# a new Step Slicer's start, per stem ("Save as default for new <stem> slicers"): settings only, never audio or steps
 SKIP_DEFAULT_KEYS = ("count", "n", "res", "run", "density", "db", "fx", "var")
 
 
@@ -212,12 +212,17 @@ def skip_defaults(con=None):
 
 
 def save_skip_default(stem, data, con=None):
-    """Replace the stem's default with the settings given (only the known keys). -> the settings kept"""
+    """Replace the stem's default with the settings given (only the known keys); data None: it goes (back to the built-in
+    start). -> the settings kept"""
     stem = str(stem or "").strip()
-    if not stem or not isinstance(data, dict):
+    if not stem or not (data is None or isinstance(data, dict)):
         raise ValueError("a stem and its settings")
-    keep = {k: data[k] for k in SKIP_DEFAULT_KEYS if data.get(k) is not None}
     con = _con(con)
+    if data is None:
+        con.execute("DELETE FROM mash_defaults WHERE key = ?", ("skip:" + stem,))
+        con.commit()
+        return None
+    keep = {k: data[k] for k in SKIP_DEFAULT_KEYS if data.get(k) is not None}
     con.execute("INSERT INTO mash_defaults (key, data, updated_at) VALUES (?,?,datetime('now')) "
                 "ON CONFLICT(key) DO UPDATE SET data=excluded.data, updated_at=excluded.updated_at",
                 ("skip:" + stem, json.dumps(keep)))

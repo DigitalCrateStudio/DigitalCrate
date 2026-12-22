@@ -403,6 +403,7 @@ def bounce_skip(req):
     import soundfile as sf
     from . import layers as LY, stems as SM
     from .edit import store
+    from .mix.kinds import NAMES, slicer_kind
     skip = dict(req.get("skip") or {})
     loops = [x for x in skip.get("loops") or [] if x and (x.get("bounce") or x.get("track") is not None)]
     if not loops or not (skip.get("seq") or []):
@@ -454,7 +455,7 @@ def bounce_skip(req):
     role = "drums" if frm == "low" else frm
     part = dict(track=songs[0]["track"], bar0=first.get("bar0") or 0, n=n, k=1, bounce=row["path"], artist=songs[0]["artist"],
                 title=songs[0]["title"] if len(songs) == 1 else f"{songs[0]['title']} + {len(songs) - 1} more", sub="bounce")
-    layer = LY.save(role, part, req.get("name") or "", f"Slicer bounce: {who}", bpm, key or "", ["bounce"])
+    layer = LY.save(role, part, req.get("name") or "", f"{NAMES[slicer_kind(skip)]} bounce: {who}", bpm, key or "", ["bounce"])
     return dict(row=_with_partners(row), layer=layer, layers=LY.layers(), tags=LY.all_tags())
 
 

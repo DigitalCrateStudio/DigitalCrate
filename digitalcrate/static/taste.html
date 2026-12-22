@@ -41,8 +41,8 @@ function render(){if(!D.ready){$('app').innerHTML='<div class="card">No samples 
  <div class="grid"><div>
  <section class="card"><h2>How well it knows you</h2>
   ${A.auc==null?`<div class="sub">${A.measuring?(A.model==='reco.taste'?'Measuring… (a few minutes, in the background)':'Measuring… (about 15 seconds)'):'Star about 10 samples and it can be measured.'}</div>`:`
-  <div class="big">${pct(A.auc)}<small>of the time it picks your favourite</small></div>
-  <div class="sub" style="margin-top:8px">The honest test: the samples you've heard are split into five groups. For each group, everything you told it about those samples (★, ✕, listening) is hidden, the model learns from the rest, then it's shown pairs of one of the group's favourites and one it heard but you didn't star. This is how often it ranks the favourite higher. A coin flip gets 50%.</div>
+  <div class="big">${pct(A.auc)}<small>of the time it picks your favorite</small></div>
+  <div class="sub" style="margin-top:8px">The honest test: the samples you've heard are split into five groups. For each group, everything you told it about those samples (★, ✕, listening) is hidden, the model learns from the rest, then it's shown pairs of one of the group's favorites and one it heard but you didn't star. This is how often it ranks the favorite higher. A coin flip gets 50%.</div>
   <div class="cmp"><span>your taste model</span><div class="hb"><i style="width:${A.auc*100}%"></i></div><b>${pct(A.auc)}</b>
    ${A.auc_regression!=null?`<span class="sub">· regression alone</span><div class="hb"><i style="width:${A.auc_regression*100}%;background:#c9a36b"></i></div><span>${pct(A.auc_regression)}</span>`:''}
    ${A.auc_trees!=null?`<span class="sub">· trees alone</span><div class="hb"><i style="width:${A.auc_trees*100}%;background:#8fc98f"></i></div><span>${pct(A.auc_trees)}</span>`:''}
@@ -55,12 +55,12 @@ function render(){if(!D.ready){$('app').innerHTML='<div class="card">No samples 
  </section>
  ${sourcesHTML()}
  <section class="card"><h2>What it learns from</h2>
-  <div class="stats"><div class="stat"><b>${S.favourites}</b><span>★ favourites (strongest signal)</span></div><div class="stat"><b>${S.dislikes}</b><span>✕ not for me (strong)</span></div>
+  <div class="stats"><div class="stat"><b>${S.favourites}</b><span>★ favorites (strongest signal)</span></div><div class="stat"><b>${S.dislikes}</b><span>✕ not for me (strong)</span></div>
   <div class="stat"><b>${S.liked_by_listening}</b><span>liked by listening</span></div><div class="stat"><b>${S.skipped}</b><span>skipped</span></div><div class="stat"><b>${S.listens.toLocaleString()}</b><span>plays in total</span></div></div>
   <details style="margin-top:10px"><summary>How plays count</summary><div class="sub" style="margin-top:6px">
   A sample counts as <b>liked by listening</b> after 3 plays or 12 seconds of listening in total; as <b>skipped</b> when every play of a longer sample stopped in the first 15%. Plays fade over about two months, so recent listening counts most. Stars and ✕ always win over plays. "Played to the end" doesn't count by itself: a half-second chop always plays to the end.<br><br>
   A short sample (3 s or less) you played once and passed over, while starring others in the same session, counts as a weak "not this one": a 1-second clip can't be skipped.<br><br>
-  To fill in the gaps, the model also treats random samples you've never heard as weak "probably not" examples (60 per favourite, each worth a tenth of a skip). Most of the library is like that, so the model learns what sets your picks apart.</div></details>
+  To fill in the gaps, the model also treats random samples you've never heard as weak "probably not" examples (60 per favorite, each worth a tenth of a skip). Most of the library is like that, so the model learns what sets your picks apart.</div></details>
  </section>
  ${editsHTML(D.edits)}
  <section class="card"><h2>Where it's going wrong</h2>
@@ -104,8 +104,8 @@ function recosHTML(){const R=D.recommenders||{},T=R.tasks||[],St=D.settings||{},
 function wrongHTML(E){const miss=E.missed.filter(r=>r.pct<70),bad=E.wrong.filter(r=>r.pct>50);
  const lowest=E.missed.length?Math.min(...E.missed.map(r=>r.pct)):null;
  let h='<div class="sub" style="margin-bottom:6px">The number on the right is where it ranks a sample in your library (100 = its top pick). If the samples below have something in common, that\'s what it hasn\'t understood yet.</div>';
- h+=miss.length?`<div class="sub" style="margin:6px 0 2px">★ favourites it ranks low</div>${miss.map(r=>exRow(r)).join('')}`
-  :lowest!=null?`<div class="sub" style="margin:6px 0">Every ★ favourite ranks in its top ${100-lowest}% (the lowest is at ${lowest}): it isn't badly wrong about any of them.</div>`:'';
+ h+=miss.length?`<div class="sub" style="margin:6px 0 2px">★ favorites it ranks low</div>${miss.map(r=>exRow(r)).join('')}`
+  :lowest!=null?`<div class="sub" style="margin:6px 0">Every ★ favorite ranks in its top ${100-lowest}% (the lowest is at ${lowest}): it isn't badly wrong about any of them.</div>`:'';
  h+=bad.length?`<div class="sub" style="margin:10px 0 2px">✕ samples it still ranks above the middle</div>${bad.map(r=>exRow(r)).join('')}`
   :'<div class="sub" style="margin:6px 0">Everything you marked ✕ ranks below the middle.</div>';
  return h}
@@ -128,7 +128,7 @@ function forwardHTML(){const F=D.forward,R=F&&F.results||[];
  const grid=[0.3,0.5,0.7,0.9,1];
  return `<h3 style="margin:18px 0 4px;font-size:14px">Predicting what you'll like next</h3>
  <div class="big" style="font-size:26px">${pct(m)}<small> ± ${Math.round(se*100)} · the last ${last.length} stretches</small></div>
- <div class="sub" style="margin-top:6px">A stricter test that replays your history: the model learns only what you'd told it up to a moment, then ranks the samples you heard for the first time after it (each stretch holds about 18 new favourites). This is the real job, guessing what you'll like next, so it reads lower than the score above, and older ratings can't flatter it. Both scores are shaped by what you choose to listen to; <b>Where your stars come from</b> (below) compares against random picks, so it isn't. Sample quality alone scores ${pct(qb)} on the same stretches.</div>
+ <div class="sub" style="margin-top:6px">A stricter test that replays your history: the model learns only what you'd told it up to a moment, then ranks the samples you heard for the first time after it (each stretch holds about 18 new favorites). This is the real job, guessing what you'll like next, so it reads lower than the score above, and older ratings can't flatter it. Both scores are shaped by what you choose to listen to; <b>Where your stars come from</b> (below) compares against random picks, so it isn't. Sample quality alone scores ${pct(qb)} on the same stretches.</div>
  <div style="overflow-x:auto"><svg viewBox="0 0 ${W} ${Ht}" width="100%" style="max-width:${W}px">
  ${grid.map(g=>`<line x1="${L}" x2="${W-Rr}" y1="${y(g)}" y2="${y(g)}" stroke="${g===0.5?'#3a414c':'#242932'}"/><text x="${L-6}" y="${y(g)+3}" text-anchor="end">${Math.round(g*100)}%</text>`).join('')}
  ${R.map((r,i)=>`<line x1="${xs[i]}" x2="${xs[i]}" y1="${y(Math.min(1,r.auc+r.se))}" y2="${y(Math.max(0.3,r.auc-r.se))}" stroke="var(--acc)" stroke-opacity=".45" stroke-width="2"/>`).join('')}
@@ -141,7 +141,7 @@ function sourcesHTML(){const R=D.sources||[];
  const head=`<section class="card"><h2>Where your stars come from</h2><div class="sub">Every play is now logged with where you played it from. This is the plainest test of the recommendations: of the samples you first heard from each place, how many you starred. <b>For you</b> and the crate's picks should beat <b>best quality</b>, <b>random</b> and the wildcards (which are there to teach the model, not to please you).</div>`;
  if(!R.length)return head+'<div class="sub" style="margin-top:10px">Collecting: this fills in as you listen. Give it a few sessions.</div></section>';
  const mx=Math.max(...R.map(r=>r[2]),0.01);
- return head+`<div class="w" style="grid-template-columns:200px 1fr 120px;margin-top:10px">${R.map(r=>`<span>${esc(r[0])} <span class="sub">${r[1]} heard</span></span><div class="hb"><i style="width:${r[2]/mx*100}%;background:var(--ok)"></i></div><span>${Math.round(r[2]*100)}% ★ <span class="sub">${Math.round(r[3]*100)}% ✕</span></span>`).join('')}</div>
+ return head+`<div class="w" style="grid-template-columns:200px 1fr 120px;margin-top:10px">${R.map(r=>`<span>${esc(r[0]==='favourites'?'favorites':r[0])} <span class="sub">${r[1]} heard</span></span><div class="hb"><i style="width:${r[2]/mx*100}%;background:var(--ok)"></i></div><span>${Math.round(r[2]*100)}% ★ <span class="sub">${Math.round(r[3]*100)}% ✕</span></span>`).join('')}</div>
  <div class="sub" style="margin-top:6px">Under about 30 heard, a row is mostly chance.</div></section>`}
 function chart(){const H=D.history||[];if(H.length<2)return H.length?'<div class="sub" style="margin-top:10px">The trend appears here after the next change to your ratings.</div>':'';
  // the vertical scale fits the data (not 0-100%), so a change of a point or two is visible; gridlines say where it is
@@ -156,7 +156,7 @@ function chart(){const H=D.history||[];if(H.length<2)return H.length?'<div class
  return `<div class="sub" style="margin:12px 0 2px">Over time (each point is a measurement after your ratings changed)</div><div style="overflow-x:auto"><svg viewBox="0 0 ${W} ${Ht}" width="100%" style="max-width:${W}px">
  ${grid.map(g=>`<line x1="${L}" x2="${W-R}" y1="${y(g)}" y2="${y(g)}" stroke="#242932"/><text x="${L-6}" y="${y(g)+3}" text-anchor="end">${Math.round(g*100)}%</text>`).join('')}
  ${pr?`<path d="${pr}" fill="none" stroke="#c9a36b" stroke-width="1.5" stroke-dasharray="4 3"/>`:''}${pt?`<path d="${pt}" fill="none" stroke="#8fc98f" stroke-width="1.5" stroke-dasharray="4 3"/>`:''}
- ${band()}<path d="${path}" fill="none" stroke="var(--acc)" stroke-width="2.5"/>${H.map((h,i)=>`<circle cx="${xs[i]}" cy="${y(h.auc)}" r="3.5" fill="var(--acc)"><title>${new Date(h.ts*1000).toLocaleString()} · ${pct(h.auc)}${h.auc_regression!=null?` (regression ${pct(h.auc_regression)}, trees ${pct(h.auc_trees)})`:''} · ${h.n_fav} favourites</title></circle>`).join('')}
+ ${band()}<path d="${path}" fill="none" stroke="var(--acc)" stroke-width="2.5"/>${H.map((h,i)=>`<circle cx="${xs[i]}" cy="${y(h.auc)}" r="3.5" fill="var(--acc)"><title>${new Date(h.ts*1000).toLocaleString()} · ${pct(h.auc)}${h.auc_regression!=null?` (regression ${pct(h.auc_regression)}, trees ${pct(h.auc_trees)})`:''} · ${h.n_fav} favorites</title></circle>`).join('')}
  <text x="${xs[xs.length-1]}" y="${y(last.auc)-8}" text-anchor="end" style="fill:var(--ink);font-size:11px">${pct(last.auc)}</text>
  <text x="${L}" y="${Ht-8}">${H[0].n_fav} ★</text><text x="${W-R}" y="${Ht-8}" text-anchor="end">${last.n_fav} ★</text></svg></div>
  <div class="sub">${pr||pt?'— your model &nbsp; <span style="color:#c9a36b">- - regression alone</span> &nbsp; <span style="color:#8fc98f">- - trees alone</span> &nbsp; · ':''}the scale is zoomed in to the range measured (a coin flip would be 50%)</div>`}
@@ -164,7 +164,7 @@ function words(ws,c){const m=Math.max(...ws.map(w=>Math.abs(w[1])),1);return `<d
 function bars(rows){return `<div class="w" style="grid-template-columns:150px 1fr 40px">${(rows||[]).map(r=>`<span>${esc(r[0])} <span class="sub">${r[2].toLocaleString()}</span></span><div class="hb"><i style="width:${r[1]}%;background:${r[1]>=50?'var(--ok)':'var(--acc2)'}"></i></div><span class="sub">${r[1]}</span>`).join('')}</div>`}
 function exRow(r,rate){const st=rated[r.path];return `<div class="ex"><button class="play" data-p="${esc(r.path)}">${playing===r.path?'■':'▶'}</button>
  <div class="t"><b>${esc(r.sub||'')}</b> · ${esc(r.artist||'')} — ${esc(r.title||'')}${r.why?`<div class="sub">${esc(r.why)}</div>`:''}</div>
- <div><span class="pct" title="its score, as a percentile of your library">${r.pct}</span>${rate?`<button data-fav="${esc(r.path)}" data-id="${esc(r.id)}" class="${st==='fav'?'on':''}" title="★ favourite">★</button> <button data-no="${esc(r.path)}" data-id="${esc(r.id)}" class="no ${st==='no'?'on':''}" title="not for me">✕</button>`:''}</div></div>`}
+ <div><span class="pct" title="its score, as a percentile of your library">${r.pct}</span>${rate?`<button data-fav="${esc(r.path)}" data-id="${esc(r.id)}" class="${st==='fav'?'on':''}" title="★ favorite">★</button> <button data-no="${esc(r.path)}" data-id="${esc(r.id)}" class="no ${st==='no'?'on':''}" title="not for me">✕</button>`:''}</div></div>`}
 document.addEventListener('click',async e=>{const rb=e.target.closest('[data-reco]');if(rb){await fetch('api/reco/settings',{method:'POST',body:JSON.stringify({surface:rb.dataset.reco,value:rb.dataset.val})});load();return}
  if(e.target.closest('#recoeval')){await fetch('api/reco/eval',{method:'POST',body:'{}'});load();return}
  const p=e.target.closest('[data-p]');if(p){const path=p.dataset.p;if(audio){audio.pause();audio=null}

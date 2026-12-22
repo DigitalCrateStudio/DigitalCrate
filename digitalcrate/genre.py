@@ -5,31 +5,30 @@ Order of evidence, per track:
   2. the file's genre tag, mapped by keyword; Ambient and Electronic win in compound tags ("Disco/Deep House/Funk");
   3. the artist's consensus: the most common family among their tagged tracks anywhere in the collection;
   4. the Discogs styles heard in the audio (styles.py), the artist's most common one across their songs;
-  5. CLAP on the average embedding of the track's samples (weak: samples are stems and fragments).
+  5. "Other": nothing says what it is. (CLAP used to guess here from the average of the song's samples. Against songs
+     with known tags its guess was right 42% of the time, 12% when it said "Choral & Sacred": a stem of anyone singing
+     sounds like a choir to it.)
 """
 import re
 from collections import Counter
 
-import numpy as np
-
-FAMILIES = {  # family: (tag keywords, CLAP prompt)
-    "Choral & Sacred": (["choral", "sacred", "chant", "gospel", "mass", "requiem"], "choral sacred music, a choir singing in a church"),
-    "Classical": (["classical", "baroque", "opera", "symphon", "romantic", "chamber", "orchestr", "concerto"], "classical orchestral or chamber music"),
-    "Jazz": (["jazz", "bebop", "bebob", "swing", "fusion", "bossa"], "jazz music"),
-    "Soul & R&B": (["r&b", "rnb", "soul", "funk", "motown", "neo soul", "quiet storm"], "soul and r&b music"),
-    "Hip-Hop": (["hip-hop", "hip hop", "rap"], "hip hop music with rapping"),
-    "Folk": (["folk", "singer-songwriter", "americana", "country", "bluegrass", "blues"], "acoustic folk music"),
-    "World": (["world", "african", "ethnic", "latin", "brazil", "mpb", "reggae", "chinese", "japanese", "indian", "afro"], "traditional world music"),
-    "Soundtrack": (["soundtrack", "score", "film", "game", "library", "exotica", "mall"], "film soundtrack music"),
-    "Ambient": (["ambient", "new age", "drone", "meditat", "kankyo", "chillout"], "ambient music"),
-    "Electronic": (["electronic", "electronica", "techno", "house", "idm", "dub", "minimal", "dance", "trance",
+FAMILIES = {  # family: tag keywords
+    "Choral & Sacred": ["choral", "sacred", "chant", "gospel", "mass", "requiem"],
+    "Classical": ["classical", "baroque", "opera", "symphon", "romantic", "chamber", "orchestr", "concerto"],
+    "Jazz": ["jazz", "bebop", "bebob", "swing", "fusion", "bossa"],
+    "Soul & R&B": ["r&b", "rnb", "soul", "funk", "motown", "neo soul", "quiet storm"],
+    "Hip-Hop": ["hip-hop", "hip hop", "rap"],
+    "Folk": ["folk", "singer-songwriter", "americana", "country", "bluegrass", "blues"],
+    "World": ["world", "african", "ethnic", "latin", "brazil", "mpb", "reggae", "chinese", "japanese", "indian", "afro"],
+    "Soundtrack": ["soundtrack", "score", "film", "game", "library", "exotica", "mall"],
+    "Ambient": ["ambient", "new age", "drone", "meditat", "kankyo", "chillout"],
+    "Electronic": ["electronic", "electronica", "techno", "house", "idm", "dub", "minimal", "dance", "trance",
                     "footwork", "juke", "bass", "garage", "electro", "trip hop", "trip-hop", "disco", "edits",
                     "downtempo", "breaks", "breakbeat", "jungle", "drum and bass", "drum & bass", "dnb", "synth",
                     "leftfield", "glitch", "broken beat", "acid", "balearic", "krautrock", "kosmische"],
-                   "electronic dance music"),
-    "Experimental": (["experimental", "noise", "avant", "musique concrete"], "experimental avant-garde music"),
-    "Rock & Indie": (["rock", "indie", "alternative", "punk", "psych", "shoegaze", "alt."], "indie rock music with guitars"),
-    "Pop": (["pop"], "pop music"),
+    "Experimental": ["experimental", "noise", "avant", "musique concrete"],
+    "Rock & Indie": ["rock", "indie", "alternative", "punk", "psych", "shoegaze", "alt."],
+    "Pop": ["pop"],
 }
 ORDER = list(FAMILIES) + ["Other"]
 PRIORITY = ["Ambient", "Electronic"] + [f for f in FAMILIES if f not in ("Ambient", "Electronic")]
@@ -41,8 +40,10 @@ EXACT = {"garage rock": "Rock & Indie", "acid rock": "Rock & Indie", "symphonic 
          "acid jazz": "Soul & R&B", "future jazz": "Electronic",
          "dancehall": "World", "lovers rock": "World", "rocksteady": "World", "gamelan": "World",
          "new jack swing": "Soul & R&B", "swingbeat": "Soul & R&B", "rnb/swing": "Soul & R&B",
-         "rhythm & blues": "Soul & R&B", "minimalism": "Classical", "trap": "Hip-Hop"}
-WORD = {"rap", "mall", "mass", "game"}  # short keywords that count only at the start of a word ("therapy" isn't rap)
+         "rhythm & blues": "Soul & R&B", "minimalism": "Classical", "trap": "Hip-Hop",
+         "samba": "World", "highlife": "World", "chill out": "Ambient"}
+WORD = {"rap", "mall", "mass", "game"}  # short keywords that count only at the start of a word ("therapy" isn't rap);
+#                                         "mass" only as the whole word ("massive" isn't sacred)
 
 
 def from_tag(tag):
@@ -51,8 +52,12 @@ def from_tag(tag):
         return None
     if t in EXACT:
         return EXACT[t]
+    def has(k):
+        if k not in WORD:
+            return k in t
+        return re.search(r"\b" + re.escape(k) + (r"(es)?\b" if k == "mass" else ""), t)
     for fam in PRIORITY:
-        if any((re.search(r"\b" + re.escape(k), t) if k in WORD else k in t) for k in FAMILIES[fam][0]):
+        if any(has(k) for k in FAMILIES[fam]):
             return fam
     return "Other"
 
@@ -85,7 +90,7 @@ def artist_consensus():
 
 
 def family(artist, tag, ov=None, cons=None, tid=None, sty=None):
-    """Family for one track, or None when only the audio can tell. sty: styles.families() (track id -> family)."""
+    """Family for one track, or None when nothing says. sty: styles.families() (track id -> family)."""
     ov = overrides() if ov is None else ov
     a = _norm(artist)
     if a in ov:
@@ -97,26 +102,13 @@ def family(artist, tag, ov=None, cons=None, tid=None, sty=None):
     return cons.get(a) or (sty or {}).get(tid) or f
 
 
-def assign(rows, emb):
-    """rows: sample rows with track_id + genre tag; emb: (n, d) CLAP. Returns family per row."""
-    by_track = {}
-    for i, r in enumerate(rows):
-        by_track.setdefault(r["track_id"], []).append(i)
-    fam_track = {}
-    need = []
+def assign(rows, emb=None):
+    """rows: sample rows with track_id + genre tag. Returns the family per row, "Other" when nothing says. (emb, the
+    rows' CLAP embeddings, is not used: see the note at the top.)"""
     from .styles import families
     ov, cons, sty = overrides(), artist_consensus(), families()
-    for tid, idx in by_track.items():
-        f = family(rows[idx[0]]["artist"], rows[idx[0]]["genre"], ov, cons, tid, sty)
-        if f:
-            fam_track[tid] = f
-        else:
-            need.append(tid)
-    if need:
-        from . import models
-        T = models.clap().embed_text(tuple(p for _, p in FAMILIES.values()))
-        names = list(FAMILIES)
-        for tid in need:
-            m = emb[by_track[tid]].mean(0)
-            fam_track[tid] = names[int(np.argmax(T @ (m / (np.linalg.norm(m) + 1e-9))))]
-    return [fam_track[r["track_id"]] for r in rows]
+    fam = {}
+    for r in rows:
+        if r["track_id"] not in fam:
+            fam[r["track_id"]] = family(r["artist"], r["genre"], ov, cons, r["track_id"], sty) or "Other"
+    return [fam[r["track_id"]] for r in rows]
