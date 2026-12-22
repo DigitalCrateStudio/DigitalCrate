@@ -497,7 +497,7 @@ body.mash .top>#mcbtn,body.mash .top>#midibtn,body.mash .acts>#mcbtn,body.mash .
 .trdock-fx.moreleft.moreright>.trfxrail{mask-image:linear-gradient(90deg,transparent,#000 48px,#000 calc(100% - 48px),transparent)}
 .trdock-fx.moreleft::before,.trdock-fx.moreright::after{position:absolute;top:50%;transform:translateY(-50%);z-index:2;font-size:28px;line-height:1;color:var(--acc);pointer-events:none}
 .trdock-fx.moreleft::before{content:'‹';left:2px}.trdock-fx.moreright::after{content:'›';right:2px}
-input[type=range]{touch-action:none}body.vdragging,body.vdragging *{cursor:ns-resize!important;user-select:none}
+input[type=range]{touch-action:none}body.vdragging,body.vdragging *{cursor:ns-resize!important;user-select:none}body.hdragging,body.hdragging *{cursor:ew-resize!important;user-select:none}
 .sknum{min-width:48px;justify-content:center;cursor:ns-resize}.sknum::after{display:none}
 /* the Vocal Chopper (vcRow): its loops as chips, the joined vocal with its chops as highlighted sections, a piano roll
    of a row a chop under it, and the pitch wheel beside them */

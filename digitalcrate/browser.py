@@ -256,7 +256,7 @@ svg.wave{display:block}.name{white-space:nowrap;overflow:hidden;text-overflow:el
 .edrow{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.edgrid{display:grid;grid-template-columns:auto 1fr auto;gap:6px 10px;align-items:center;font-size:12px}
 .prov{border-left:2px solid var(--acc);padding:4px 10px;margin:8px 0;font-size:12px}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:10;display:grid;place-items:center}
-.toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:7px 14px;border-radius:8px;font-size:12px;z-index:20}
+.toast{position:fixed;left:50%;bottom:70px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:7px 14px;border-radius:8px;font-size:12px;z-index:20;pointer-events:none}.toast button{pointer-events:auto}
 .xp{border:0;padding:2px 4px;font-size:13px;color:#4a515c}.xp:hover{color:var(--acc)}.xp.done{color:var(--acc)}
 .hint{font-size:11px;color:var(--mute);margin-top:6px}
 .hq{display:inline-grid;place-items:center;width:17px;height:17px;padding:0;border-radius:50%;font-size:11px;font-weight:700;color:var(--mute);border:1px solid var(--line);margin-left:4px;vertical-align:middle;line-height:1}
@@ -742,7 +742,9 @@ $('list').addEventListener('click',e=>{if(st.tab!=='A')return;const t=e.target.c
 const XPKEY='atlasExportName';
 function xpName(){try{return localStorage.getItem(XPKEY)||'Clips'}catch(e){return 'Clips'}}
 function setXpName(v){try{localStorage.setItem(XPKEY,v||'Clips')}catch(e){}}
-function toast(msg){const t=$('toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2200)}
+function toast(msg){const t=$('toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,toastMs(msg))}
+// a message stays long enough to read: 2.2 s for a short one, and longer by its length, up to 10 s
+function toastMs(msg){return Math.min(10000,2200+45*Math.max(0,String(msg).length-40))}
 const xp=path=>`<button class="xp" data-xp="${esc(path)}" title="export this clip to Ableton (${esc(xpName())})">⇩</button>`;
 async function exportOne(path,btn){if(!SERVED){toast('export needs the local server');return}
  const r=await (await fetch('api/export',{method:'POST',body:JSON.stringify({scope:'paths',paths:[path],name:xpName(),reveal:false})})).json();

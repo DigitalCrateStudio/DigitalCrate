@@ -847,7 +847,7 @@ play the same loops.
     usual default (filter handoff over the whole transition) wherever one snapshot has it and the next doesn't.
 - **▶ play strip** shows two snapshots side by side, every slot of both, with the transition between them: for each
   layer that differs a style (filter handoff or crossfade), the bars it changes over, and its own slider. The
-  **master** moves them all. Fully on the right snapshot, the arrow moves the view on. **auto** holds each snapshot
+  **master** moves them all. Drag these sliders sideways, or up and down like the app's other sliders. Fully on the right snapshot, the arrow moves the view on. **auto** holds each snapshot
   (**hold**: 4, 8 or 16 bars, saved with the mix; 8 for a mix saved before it), makes the transition over its bars
   and moves on by itself. The design is in [docs/plans/blend.md](plans/blend.md).
 - Every track plays in the strip: stem parts, drum racks, Step Slicers, and one-shot, vocal one-shot and pad tracks, each as it

@@ -8019,18 +8019,20 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
 })();
 // every slider follows vertical motion, as Live's knobs do: drag up for more, down for less (200 px for the whole range, ⇧ five times finer).
 // A click on the track still jumps there, the keys, the wheel and each slider's own double-click are left alone.
+// The play strip's sliders (.pbab, from A to B) also follow a sideways drag, the thumb staying under the pointer: a drag keeps the
+// direction it starts in.
 (()=>{let d=null;
  const fire=(el,t)=>el.dispatchEvent(new Event(t,{bubbles:true}));
  const put=(d,v)=>{const el=d.el;v=Math.max(d.min,Math.min(d.max,d.step>0?d.min+Math.round((v-d.min)/d.step)*d.step:v));v=+v.toFixed(6);if(String(v)===el.value)return;el.value=v;fire(el,'input')};
  document.addEventListener('mousedown',e=>{const el=e.target.closest&&e.target.closest('input[type=range]');if(el&&e.button===0&&!el.disabled)e.preventDefault()},true);
  document.addEventListener('pointerdown',e=>{const el=e.target.closest&&e.target.closest('input[type=range]');if(!el||e.button!==0||el.disabled)return;
   const min=+el.min||0,max=el.max===''?100:+el.max,step=+el.step>0?+el.step:1,r=el.getBoundingClientRect();
-  d={el,id:e.pointerId,x:e.clientX,y:e.clientY,y0:e.clientY,min,max,step,v0:+el.value,raw:+el.value,start:el.value,far:0,moved:false,r};
+  d={el,id:e.pointerId,x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,ew:!!el.closest('.pbab'),side:false,min,max,step,v0:+el.value,raw:+el.value,start:el.value,far:0,moved:false,r};
   el.focus({preventScroll:true});try{el.setPointerCapture(e.pointerId)}catch(_){}});
- window.addEventListener('pointermove',e=>{if(!d||e.pointerId!==d.id)return;const dy=d.y-e.clientY;d.y=e.clientY;d.far+=Math.abs(dy)+Math.abs(e.clientX-d.x);d.x=e.clientX;
-  if(!d.moved){if(d.far<3)return;d.moved=true;document.body.classList.add('vdragging')}
-  d.raw=Math.max(d.min,Math.min(d.max,d.raw+dy*(d.max-d.min)/(200*(e.shiftKey?5:1))));put(d,d.raw)});
- const end=e=>{if(!d||e.pointerId!==d.id)return;const c=d;d=null;document.body.classList.remove('vdragging');
+ window.addEventListener('pointermove',e=>{if(!d||e.pointerId!==d.id)return;const dy=d.y-e.clientY,dx=e.clientX-d.x;d.y=e.clientY;d.far+=Math.abs(dy)+Math.abs(dx);d.x=e.clientX;
+  if(!d.moved){if(d.far<3)return;d.moved=true;d.side=d.ew&&Math.abs(e.clientX-d.x0)>Math.abs(e.clientY-d.y0);document.body.classList.add(d.side?'hdragging':'vdragging')}
+  d.raw=Math.max(d.min,Math.min(d.max,d.raw+(d.side?dx/Math.max(1,d.r.width-12):dy/200)*(d.max-d.min)/(e.shiftKey?5:1)));put(d,d.raw)});
+ const end=e=>{if(!d||e.pointerId!==d.id)return;const c=d;d=null;document.body.classList.remove('vdragging','hdragging');
   if(!c.moved&&e.type==='pointerup'){const r=c.r,th=6,f=Math.max(0,Math.min(1,(e.clientX-r.left-th)/Math.max(1,r.width-2*th)));const on=Math.abs(c.v0-c.min)/((c.max-c.min)||1);   // (a click on the thumb itself changes nothing)
    if(Math.abs(f-on)*(r.width-2*th)>7){c.raw=c.min+f*(c.max-c.min);put(c,c.raw)}}
   else if(c.moved&&e.type==='pointercancel'){c.el.value=c.start;fire(c.el,'input')}

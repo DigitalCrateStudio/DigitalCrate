@@ -2006,6 +2006,49 @@ def test_playback_arrows_walk_the_strip(site, page):
     assert page.evaluate("CRATE.PB.m") == 1
 
 
+def test_strip_sliders_follow_a_sideways_drag(site, page):
+    """The strip's sliders run from A to B: a sideways drag moves them, the thumb under the pointer, and up and down still
+    works. A drag keeps the direction it started in, and other sliders still only follow up and down."""
+    _strip(site, page)
+    page.click("#snplay")
+    page.wait_for_function("CRATE.PB.on&&CRATE.PB.ready&&CRATE.PB.playing", timeout=90000)
+    def drag(sel, *to, frm=0.0):
+        page.locator(sel).scroll_into_view_if_needed()
+        b = page.locator(sel).bounding_box(); w = b["width"] - 12; x, y = b["x"] + 6 + w * frm, b["y"] + b["height"] / 2
+        page.mouse.move(x, y); page.mouse.down()
+        for dx, dy in to: page.mouse.move(x + w * dx, y + dy, steps=12)
+        page.mouse.up()
+        return int(float(page.input_value(sel)))
+    assert abs(drag("#pbm", (.5, 0)) - 50) <= 3
+    assert abs(page.evaluate("CRATE.PB.m") - .5) <= .03
+    assert drag("#pbm", (.7, 0), frm=.5) == 100                                                # past the end: all the way over, so the arrow can open
+    assert page.evaluate("CRATE.PB.atEnd(1)") is True
+    assert drag("#pbm", (-1.2, 0), frm=1.0) == 0
+    assert abs(drag("#pbm", (0, -100)) - 50) <= 3                                              # up is still more
+    assert abs(drag("#pbm", (0, 60), (.4, 60), frm=.5) - 20) <= 4                              # begun downward: sideways does nothing
+    assert abs(drag('[data-pbpos="drums"]', (.6, 0), frm=.2) - 80) <= 4                        # a layer's own slider
+    assert not page.evaluate("document.body.matches('.hdragging,.vdragging')")
+    page.click("#pbback")
+    v = page.locator('[data-mxdb="drums"]').first
+    v.scroll_into_view_if_needed(); was = v.input_value(); b = v.bounding_box()
+    page.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2); page.mouse.down(); page.mouse.move(b["x"] + b["width"], b["y"] + b["height"] / 2, steps=10); page.mouse.up()
+    assert v.input_value() == was
+
+
+def test_long_messages_stay_longer(site, page):
+    """A message stays as long as it takes to read, and never blocks what is under it."""
+    page.goto(site["base"])
+    page.wait_for_function("typeof toast==='function'")
+    short, long_, huge = page.evaluate("[toastMs('added to the sketch'),toastMs('x'.repeat(170)),toastMs('x'.repeat(5000))]")
+    assert short == 2200 and 7000 < long_ < 9000 and huge == 10000
+    page.evaluate("toast('Live set saved. '.repeat(9))")
+    page.wait_for_timeout(3000)
+    assert page.is_visible("#toast")
+    assert page.evaluate("getComputedStyle(document.getElementById('toast')).pointerEvents") == "none"
+    page.evaluate("toast('done')")                                                             # a new one has its own time
+    page.wait_for_function("document.getElementById('toast').hidden", timeout=4000)
+
+
 def test_playback_waits_for_the_next_snapshot(site, page):
     """The arrow stays off until the next snapshot's parts are loaded, however long that takes."""
     _strip(site, page, three=True)
