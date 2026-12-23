@@ -311,6 +311,18 @@ svg.wave{display:block}.name{white-space:nowrap;overflow:hidden;text-overflow:el
 </main>
 <div id="dsplit" title="drag to resize the sample panel · double-click to reset"></div><section class="detail" id="detail"><div class="empty">Select a sample to see what it goes with.<br><br>Click an <span class="id">ID</span> to copy it — paste into Ableton's browser search to find the file instantly.</div></section>
 </div>
+<script>
+// an error nothing here handled: a short message, and the details to _data/page_errors.log (serve.page_error). Each one
+// once, 30 a page at most; not what a browser reports as an error without anything being wrong, nor the server being away
+(()=>{const seen=new Set(),quiet=/ResizeObserver loop|^Script error|AbortError|NotAllowedError|play.. request|Failed to fetch|NetworkError|Load failed/;
+ function report(kind,e,where){const msg=String(e&&e.message||e||'unknown'),name=e&&e.name||'';if(!location.protocol.startsWith('http')||quiet.test(name+' '+msg)||quiet.test(msg))return;
+  const stack=String(e&&e.stack||where||''),key=msg+stack.slice(0,300);if(seen.has(key)||seen.size>=30)return;seen.add(key);
+  let tab='';try{tab=st.tab}catch(_){}
+  fetch('api/pagelog',{method:'POST',keepalive:true,body:JSON.stringify({kind,msg:(name&&!msg.startsWith(name)?name+': ':'')+msg,stack,tab})}).catch(()=>{});
+  try{if(document.getElementById('toast').hidden)toast(`Something went wrong: ${msg.slice(0,120)} (saved to page_errors.log)`)}catch(_){}}
+ window.addEventListener('error',e=>{if(e.error||e.message)report('error',e.error||e.message,`${e.filename}:${e.lineno}:${e.colno}`)});
+ window.addEventListener('unhandledrejection',e=>report('promise',e.reason))})();
+</script>
 <script id="data" type="application/json">__DATA__</script>
 <script>
 const D=JSON.parse(document.getElementById('data').textContent);
@@ -743,6 +755,10 @@ const XPKEY='atlasExportName';
 function xpName(){try{return localStorage.getItem(XPKEY)||'Clips'}catch(e){return 'Clips'}}
 function setXpName(v){try{localStorage.setItem(XPKEY,v||'Clips')}catch(e){}}
 function toast(msg){const t=$('toast');t.textContent=msg;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,toastMs(msg))}
+// backups that have stopped: said once a day (the server makes a missed one a minute after it starts, so later than that)
+async function backupCheck(){if(!SERVED)return;try{const b=await (await fetch('api/backup')).json(),day=new Date().toDateString();if(!b.late||localStorage.getItem('dcBackupSaid')===day)return;
+ localStorage.setItem('dcBackupSaid',day);toast(`${b.when?`Your last backup was ${Math.floor((Date.now()/1000-b.when)/86400)} days ago`:'There is no backup yet'}${b.error?`: ${b.error}`:''}. Run digitalcrate backup, or see Processing.`)}catch(e){}}
+setTimeout(backupCheck,180000);setInterval(backupCheck,6*3600e3);
 // a message stays long enough to read: 2.2 s for a short one, and longer by its length, up to 10 s
 function toastMs(msg){return Math.min(10000,2200+45*Math.max(0,String(msg).length-40))}
 const xp=path=>`<button class="xp" data-xp="${esc(path)}" title="export this clip to Ableton (${esc(xpName())})">⇩</button>`;

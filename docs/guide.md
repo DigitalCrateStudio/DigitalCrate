@@ -1160,7 +1160,11 @@ Finds new music to sample on YouTube. Nothing enters the library until you press
 - **Mining again** (`--reprocess`) keeps a song's old samples until its new ones are written; a run that stops halfway
   leaves them as they were.
 - **Backups:** `digitalcrate backup --install` saves ratings, favorites, sketches, edits and config nightly (14 kept);
-  `--restore FILE` puts one back.
+  `--restore FILE` puts one back. A night that was missed (the Mac off, the drive away) is made up for while the app is
+  open, and the page says so when the last backup is more than 3 days old. A damaged database is never backed up over
+  the good copies.
+- **When something goes wrong on the page** a short message says so, and the details go to `_data/page_errors.log` in
+  your library. It stays on your Mac; send it along with a bug report. It can name the songs you had open.
 
 ## Export
 

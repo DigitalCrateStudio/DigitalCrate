@@ -795,6 +795,9 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json([dict(r) for r in _sketch_db().execute("SELECT * FROM sketches ORDER BY updated_at DESC")])
         except Exception as e:
             return self._json({"error": str(e)}, 400)
+        if u.path == "/api/backup":  # how the backups stand (the page warns when they are late)
+            from .backup import last_backup
+            return self._json(last_backup())
         if u.path == "/api/activity":
             from .batches import coverage
             if q.get("jobs") == "1":  # the main page's badge: just what's running
@@ -839,6 +842,8 @@ class Handler(SimpleHTTPRequestHandler):
             req = json.loads(self.rfile.read(n) or b"{}")
             from .taste import log_event
             path = unquote(req.get("path") or "")  # (a null path is no path)
+            if self.path == "/api/pagelog":
+                return self._json(dict(ok=page_error(req)))
             if self.path == "/api/fav":
                 on = bool(req.get("on", True))
                 set_fav(path, on, req.get("id"), req.get("label"))
@@ -1327,6 +1332,32 @@ def _warm():
         print("galaxy warm-up failed:", e)
 
 
+PAGE_LOG_MAX = 500_000  # bytes: past this the older half goes
+
+
+def page_error(req):
+    """An error the page didn't handle: a line here and an entry in _data/page_errors.log, so what went wrong can be
+    looked up (or sent along with a bug report) later. It stays on this Mac. -> whether it was written."""
+    t = lambda k, n: str(req.get(k) or "")[:n]
+    head = f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {t('kind', 20)}  tab {t('tab', 10) or '?'}  {t('msg', 500)}"
+    print("page error:", t("msg", 200))
+    f = C.DATA_DIR / "page_errors.log"
+    try:
+        with _PAGE_LOG:
+            if f.exists() and f.stat().st_size > PAGE_LOG_MAX:
+                old = f.read_text(encoding="utf-8", errors="replace")
+                f.write_text(old[len(old) // 2:].split("\n\n", 1)[-1], encoding="utf-8")
+            with open(f, "a", encoding="utf-8") as o:
+                o.write(head + "\n" + "".join(f"    {x}\n" for x in t("stack", 4000).splitlines()) + "\n")
+        return True
+    except OSError as e:   # (the drive away: the line above is all there is)
+        print("page error not logged:", e)
+        return False
+
+
+_PAGE_LOG = threading.Lock()
+
+
 def _scout_daily():
     """The scout's daily inbox: once a day while the app is open, when nothing else is running."""
     while True:
@@ -1349,6 +1380,8 @@ def serve(port=8765, open_browser=True):
         from .edit import clear_previews
         clear_previews()
         threading.Thread(target=_warm, daemon=True).start()
+        from .backup import keep_up
+        threading.Thread(target=keep_up, daemon=True).start()
         if not os.environ.get("DIGITALCRATE_NO_SCOUT"):
             threading.Thread(target=_scout_daily, daemon=True).start()
     httpd = HTTPD = ThreadingHTTPServer(("127.0.0.1", port), partial(Handler, directory=str(C.LIB_ROOT)))

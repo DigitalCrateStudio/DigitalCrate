@@ -133,7 +133,7 @@ function render(){if(!A)return;  // (the server wasn't reachable yet)
   $('topart').innerHTML=c.top_artists.map(([a,n])=>`<div><span>${esc(a)}</span><span class="sub num">${n} songs</span></div>`).join('');
   $('recent').innerHTML=c.recent.map(r=>`<div><span>${esc(r.artist)} – ${esc(r.title)}</span><span class="sub num">${r.n} · ${ago(utc(r.processed_at))}</span></div>`).join('');
   const b=A.backup;if(b){const old=!b.when||Date.now()/1000-b.when>3*86400;
-    $('bk').innerHTML=b.when?`<span style="color:var(${old?'--bad':'--ok'})">●</span> Last backup ${ago(b.when)} · ${b.count} kept in <code>${esc(b.dir.replace(/^\/Users\/[^/]+/,'~'))}</code>${b.installed?' · nightly at 3:30':' · <b>not scheduled</b>: run <code>digitalcrate backup --install</code>'}`
+    $('bk').innerHTML=b.when?`<span style="color:var(${old?'--bad':'--ok'})">●</span> Last backup ${ago(b.when)} · ${b.count} kept in <code>${esc(b.dir.replace(/^\/Users\/[^/]+/,'~'))}</code>${b.installed?' · nightly at 3:30':' · <b>not scheduled</b>: run <code>digitalcrate backup --install</code>'}${b.error?`<br><span style="color:var(--bad)">The last try failed: ${esc(b.error)}</span>`:''}`
       :'<span style="color:var(--bad)">●</span> No backup yet: run <code>digitalcrate backup --install</code>'}
   $('errbox').hidden=!c.errors.length;
   $('errors').innerHTML=c.errors.map(r=>`<div title="${esc(r.error)}"><span>${esc(r.artist)} – ${esc(r.title)}</span><span class="sub err">${esc(r.error.split(/[:\n]/)[0].slice(0,40))}</span></div>`).join('')}

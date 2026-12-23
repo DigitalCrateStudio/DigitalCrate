@@ -6145,7 +6145,7 @@ window.MASHUP.main=function(){
   vcCommit,vcConds,vcDealN,vcDebug,vcFeel,vcFind,vcHarm,vcHit,vcKey,vcKeyName,vcMidi,vcNote,vcOut,vcOwnStep,vcPassOf,
   vcPickPaint,vcPickPart,vcPickSet,vcReadHeads,vcRelease,vcRetune,vcRow,vcSpring,vcSung,vcSync,vcTarget,vcTick,
   vcTuneOn,vcTuneToggle,vcView,vcWauto,vcWheelSet}=MASHUP.chopper({voices:layerVoices,api,apply,barLenM:(...a)=>barLenM(...a),chain,
-  decode,draw,F_,GEN,gProf:(...a)=>gProf(...a),hint:(...a)=>hint(...a),hpush,isSk,L,lyS,
+  decode,draw,F_,fq,GEN,gProf:(...a)=>gProf(...a),hint:(...a)=>hint(...a),hpush,isSk,L,lyS,
   mdKnobOf:(...a)=>mdKnobOf(...a),mdRecTick:(...a)=>mdRecTick(...a),MX,PG_CELL,pgGrid,rateHTML,role,save,skChanged,
   skCond,skDens,skDensPut,skDockPaint:(...a)=>skDockPaint(...a),skFrom,skGrid,skKey,skLaneBars,skNum,skPaintSel,
   skPsteps,skPutStart,skRun,skSel,skSetSel,SKT,skTip,skTrack,skVoiceStop,skWave,sync,TR,trHist,trSM,trVol,UN,VC_SLOW,
@@ -6968,7 +6968,7 @@ window.MASHUP.main=function(){
  window.addEventListener('resize',()=>{if(st.tab==='M')waves()});
  function mxMeter(){
   // (the Mix bus: its Glue and Master cards' readouts, and the same in its line while the dock is shut)
-  const el=$('mxgr'),line=document.querySelectorAll('[data-busgr]');if(!el&&!line.length)return;
+  const el=$('mxgr'),line=fq('[data-busgr]');if(!el&&!line.length)return;
   const playing=st.tab==='M'&&MX.on,chain=MX.mast.chain,text=playing&&MX.mast.on&&chain?`${chain.glue.reduction.toFixed(1)} dB`:'';
   if(el&&el.textContent!==text)el.textContent=text;
   const gl=$('mxglgr'),group=MX.bus?.g;
@@ -6977,9 +6977,18 @@ window.MASHUP.main=function(){
   if(gl&&gl.textContent!==reduction)gl.textContent=reduction;
   line.forEach(b=>{const g=b.dataset.busgr==='glue',v=(g?reduction:text)||((g?MX.glue.on:MX.mast.on)?'on':'off');if(b.textContent!==v)b.textContent=v});
  }
- let phRaf=0;function playheads(){phRaf=0;if(MX.mast.on||MX.glue.on)mxMeter();if(!MX.on||st.tab!=='M')return;MX.order.forEach(id=>{
+ // what a frame moves (play lines, meters, read heads), looked up once and kept until an element comes or goes: a frame
+ // starts after the observer has heard of every change before it, so it never moves a row that was drawn again. Only a
+ // frame uses what is kept (FQ.on); a call from anywhere else looks it up. (var: a draw can run before this line)
+ var FQ={kept:new Map(),on:false,obs:null};
+ function fq(sel){if(!FQ||!FQ.on)return [...document.querySelectorAll(sel)];let r=FQ.kept.get(sel);if(!r)FQ.kept.set(sel,r=[...document.querySelectorAll(sel)]);return r}
+ function inFrame(f){if(!FQ.obs){FQ.kept.clear();FQ.obs=new MutationObserver(R=>{if(R.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1)))FQ.kept.clear()});  // (a readout's new text is no element)
+   FQ.obs.observe(document.body,{childList:true,subtree:true})}
+  FQ.on=true;try{f()}finally{FQ.on=false}}
+ let phRaf=0;function playheads(){phRaf=0;inFrame(playheadsNow);if(MX.on&&st.tab==='M')phRaf=requestAnimationFrame(playheads)}
+ function playheadsNow(){if(MX.mast.on||MX.glue.on)mxMeter();if(!MX.on||st.tab!=='M')return;MX.order.forEach(id=>{
   if(role(id)==='rack'||role(id)==='skip'){rackPlayhead(id);return}
-  const p=MX.slots[id],el=document.querySelector(`[data-mxwave="${id}"] i`);if(!p?.buf||!el)return;
+  const p=MX.slots[id],el=fq(`[data-mxwave="${id}"] i`)[0];if(!p?.buf||!el)return;
   // a one-shot's grid is one pass of its cycle: the playhead crosses it every pass, faint on the passes "every 2nd / 4th" sits out
   const os=isOS(id),d=os?(p.n||1)*barLenM():p.buf.duration,el2=AC.currentTime-MX.t0;
   const phase=os?((el2%d)+d)%d/d:sourcePosition(p)/d,x=os?phase:TR.playhead(id,phase);
@@ -6991,20 +7000,20 @@ window.MASHUP.main=function(){
    if(counter){const value=String(pass%+counter.dataset.shotpass+1);if(counter.textContent!==value)counter.textContent=value}
   }
   if(MX.splice===id){const sl=document.querySelector('.mxpcstrip i');if(sl)sl.style.left=((TR.back(p)?1-phase:phase)*100).toFixed(2)+'%'}
- });phRaf=requestAnimationFrame(playheads)}
+ })}
  // a rack's play line, in its lane and in each pad's row of its Edit grid: one pass of its cycle (n bars), faint on the
  // passes "every 2nd / 4th" sits out, as a one-shot's
- function rackPlayhead(id){const p=MX.slots[id],L=document.querySelectorAll(`[data-rkph="${CSS.escape(id)}"]`);if(!p||!L.length)return;
+ function rackPlayhead(id){const p=MX.slots[id],L=fq(`[data-rkph="${CSS.escape(id)}"]`);if(!p||!L.length)return;
   const d=(isSk(p)?skLaneBars(p):p.n||1)*barLenM(),t=AC.currentTime-MX.t0,x=((t%d)+d)%d/d,rest=(p.every||1)>1&&Math.floor(t/d)%(p.every||1);
   L.forEach(e=>{e.style.setProperty('--x',x.toFixed(4));e.style.display=t<0?'none':'block';e.style.opacity=rest?'.25':''});if(isSk(p))skReadHeads(id,p)}
  // a Step Slicer's read heads, a frame at a time while it plays: the cell sounding now lit brighter (.now), and in its
  // layer's row a thin marker (.skrh) at the place in that song's audio its chop comes from (the pass's own order when
  // the Variations vary it: skCutOf, else the layer's), moving through it during the step. Rows not sounding: none
- function skReadHeads(id,p){if(skIsVC(p)){vcReadHeads(id,p);return}const ln=document.querySelector(`[data-sklane="${CSS.escape(id)}"]`);if(!ln||!(p.seq||[]).length)return;
+ function skReadHeads(id,p){if(skIsVC(p)){vcReadHeads(id,p);return}const at=`[data-sklane="${CSS.escape(id)}"]`,ln=fq(at)[0];if(!ln||!(p.seq||[]).length)return;
   const res=p.res||16,cyc=(p.n||1)*res,Ls=skLaneBars(p)*res,sl=barLenM()/res,t=AC.currentTime-MX.t0,kf=t/sl,k=Math.floor(kf),f=kf-k,s=((k%cyc)+cyc)%cyc,kk=((k%Ls)+Ls)%Ls;
   const VV=t<0?null:skVarNow(p),j=t<0?-1:skLayerAt(p,VV,k,cyc),l=j>=0?p.loops[j]:null,o=l?skCutOf(p,VV,l,j,Math.floor(k/cyc)).o:null,c=l?(o?o[s]:s):-1;
-  const now=j>=0?ln.querySelector(`[data-skcell="${CSS.escape(id)}:${j}:${kk}"]`):null;ln.querySelectorAll('.mxskc.now').forEach(e=>{if(e!==now)e.classList.remove('now')});if(now)now.classList.add('now');
-  p.loops.forEach((_,jj)=>{const cv=ln.querySelector(`[data-skwave="${CSS.escape(id)}:${jj}"]`),box=cv&&cv.parentElement;if(!box)return;let m=box.querySelector(':scope>.skrh');
+  const now=j>=0?fq(`${at} [data-skcell="${CSS.escape(id)}:${j}:${kk}"]`)[0]||null:null;ln.querySelectorAll('.mxskc.now').forEach(e=>{if(e!==now)e.classList.remove('now')});if(now)now.classList.add('now');
+  p.loops.forEach((_,jj)=>{const cv=fq(`${at} [data-skwave="${CSS.escape(id)}:${jj}"]`)[0],box=cv&&cv.parentElement;if(!box)return;let m=box.querySelector(':scope>.skrh');
    if(jj!==j||!(c>=0)){if(m)m.style.display='none';return}
    if(!m){m=document.createElement('i');m.className='skrh';m.dataset.skrh=id+':'+jj;box.appendChild(m)}m.style.setProperty('--x',((c+Math.min(1,Math.max(0,f)))/Ls).toFixed(4));m.dataset.chop=c;m.style.display='block'})}
  // open a saved combination (also: back to it as saved, dropping what you changed since)

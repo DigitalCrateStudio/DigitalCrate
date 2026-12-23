@@ -1,7 +1,7 @@
 // DigitalCrate — the Mashup's Vocal Chopper: a Step Slicer of vocals as its own track (its chops, piano roll, keys,
 // wheel, Tune, material and bakes). A part of the Mashup in a file of its own (docs/plans/component-library.md, phase 4
 // step 4): studio.js calls MASHUP.chopper(hooks) after the slicer and the grid, before the saved mix is restored.
-(window.MASHUP=window.MASHUP||{}).chopper=function({voices,api,apply,barLenM,chain,decode,draw,F_,GEN,gProf,hint,hpush,isSk,
+(window.MASHUP=window.MASHUP||{}).chopper=function({voices,api,apply,barLenM,chain,decode,draw,F_,fq,GEN,gProf,hint,hpush,isSk,
   L,lyS,mdKnobOf,mdRecTick,MX,PG_CELL,pgGrid,rateHTML,role,save,skChanged,skCond,skDens,skDensPut,skDockPaint,skFrom,
   skGrid,skKey,skLaneBars,skNum,skPaintSel,skPsteps,skPutStart,skRun,skSel,skSetSel,SKT,skTip,skTrack,skVoiceStop,
   skWave,sync,TR,trHist,trSM,trVol,UN,VC_SLOW,VC_SLOW_MS,vcStartsOf}){
@@ -312,17 +312,17 @@
  // (MX.vcHeld) and while its chop sounds (js: the chops sounding now, a click's or the line's); the class toggled, no redraw
  function vcHeldJ(id){const out=new Set();(MX.vcHeld||new Map()).forEach(h=>{if(h.id===id&&h.e)out.add(h.e.j)});return out}
  function vcLit(id,js){const p=MX.slots[id];if(!p)return;if(!js){const t=AC.currentTime;js=new Set((p._sk||[]).filter(e=>e.j!=null&&e.t<=t&&t<e.end).map(e=>e.j))}const h=vcHeldJ(id);
-  document.querySelectorAll(`[data-vcrow^="${CSS.escape(id)}:"] .vcl`).forEach(el=>{const j=+el.parentElement.dataset.vcrow.split(':')[1];el.classList.toggle('lit',h.has(j)||js.has(j))})}
+  fq(`[data-vcrow^="${CSS.escape(id)}:"] .vcl`).forEach(el=>{const j=+el.parentElement.dataset.vcrow.split(':')[1];el.classList.toggle('lit',h.has(j)||js.has(j))})}
  // the sounding chops lit while nothing plays (a key pressed while stopped): read heads drawn until the last ends
  function vcGlow(id){if(MX._vcGlow)return;const tick=()=>{MX._vcGlow=0;const p=MX.slots[id];if(!p||MX.on)return;vcReadHeads(id,p);if((p._sk||[]).some(e=>e.end>AC.currentTime-0.05))MX._vcGlow=requestAnimationFrame(tick)};MX._vcGlow=requestAnimationFrame(tick)}
  // the read heads, a frame at a time: the sections sounding now lit with their rows (.now), a thin line in the one heard
  // last at the place it is reading, and the hit sounding now in the roll
- function vcReadHeads(id,p){const box=document.querySelector(`[data-vcbox="${CSS.escape(id)}"]`);if(!box)return;const t=AC.currentTime,on=(p._sk||[]).filter(e=>e.j!=null&&e.t<=t&&t<e.end),js=new Set(on.map(e=>e.j));
-  box.querySelectorAll('[data-vcsec]').forEach(el=>el.classList.toggle('now',js.has(+el.dataset.vcsec.split(':')[1])));
-  box.querySelectorAll('[data-vcrow]').forEach(el=>el.classList.toggle('now',js.has(+el.dataset.vcrow.split(':')[1])));vcLit(id,js);
-  const e=on[on.length-1],h=box.querySelector('.vcrh'),c=e&&vcChops(p)[e.j];
+ function vcReadHeads(id,p){const at=`[data-vcbox="${CSS.escape(id)}"]`,box=fq(at)[0];if(!box)return;const t=AC.currentTime,on=(p._sk||[]).filter(e=>e.j!=null&&e.t<=t&&t<e.end),js=new Set(on.map(e=>e.j));
+  fq(at+' [data-vcsec]').forEach(el=>el.classList.toggle('now',js.has(+el.dataset.vcsec.split(':')[1])));
+  fq(at+' [data-vcrow]').forEach(el=>el.classList.toggle('now',js.has(+el.dataset.vcrow.split(':')[1])));vcLit(id,js);
+  const e=on[on.length-1],h=fq(at+' .vcrh')[0],c=e&&vcChops(p)[e.j];
   if(h){if(c&&p._vm){h.style.setProperty('--x',Math.min(c[1],c[0]+(t-e.t)*e.rate/p._vm.dur).toFixed(4));h.style.display='block'}else h.style.display='none'}
-  const res=p.res||16,Ls=skLaneBars(p)*res,cell=e&&e.step!=null?box.querySelector(`[data-skcell="${CSS.escape(id)}:${e.j}:${((e.step%Ls)+Ls)%Ls}"]`):null;
+  const res=p.res||16,Ls=skLaneBars(p)*res,cell=e&&e.step!=null?fq(`${at} [data-skcell="${CSS.escape(id)}:${e.j}:${((e.step%Ls)+Ls)%Ls}"]`)[0]||null:null;
   box.querySelectorAll('.mxskc.now').forEach(x=>{if(x!==cell)x.classList.remove('now')});if(cell)cell.classList.add('now')}
  // the chops changed by hand (moved, stretched, added, taken out): each on its own key (a new one on the next free key), the roll's hits
  // following their chops (a chop taken out: its hits go to rests), one edit. list: [{c: [a, b], from: its index or -1}]

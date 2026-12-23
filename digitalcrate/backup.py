@@ -4,13 +4,17 @@ your edits. Samples, stems and models can be re-made from the music; these can't
 
 Each backup is one zip named by date in BACKUP_DIR (default ~/Documents/DigitalCrate Backups, or `backup_dir` in
 digitalcrate.toml); the newest KEEP are kept. The database is copied with SQLite's online backup, so it's consistent
-even while the app or a mining run is writing.
+even while the app or a mining run is writing, and checked before it is kept: a damaged one never replaces a good one.
+While the app is open it also makes a nightly backup that was missed (the Mac off, the drive away): keep_up.
 
     digitalcrate backup                 back up now
     digitalcrate backup --install       also back up every night at 3:30 (a launchd agent; runs on wake if asleep)
     digitalcrate backup --restore FILE  put a backup's database and files back (the current ones are kept as *.before-restore)
 """
+import contextlib
+import fcntl
 import os
+import plistlib
 import shutil
 import sqlite3
 import sys
@@ -26,6 +30,9 @@ KEEP = int(C._cfg.get("backup_keep", 14))
 SMALL = 2_000_000  # small files in _data (manifests, caches of your choices); big ones are regenerable
 SKIP = {"galaxy.json", "pairing.pt", "jobs.json"}
 LABEL = "com.digitalcrate.backup"
+LATE = 26 * 3600      # the app makes a missed nightly backup once the last one is older than this
+WARN_DAYS = 3         # and the page says so once it is older than this
+_failed = None        # why the last try here failed
 
 
 def _config_file():
@@ -41,13 +48,39 @@ def backup(dest=None, quiet=False):
         return None
     dest = Path(dest or BACKUP_DIR)
     dest.mkdir(parents=True, exist_ok=True)
+    with _alone(dest) as free:
+        if not free:
+            print("a backup is already running")
+            return None
+        return _backup(dest, quiet)
+
+
+@contextlib.contextmanager
+def _alone(dest):
+    """One backup into dest at a time: the nightly one and the app's can both start as the Mac wakes. Yields whether
+    this one may go ahead."""
+    with open(dest / ".lock", "w") as f:
+        try:
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            yield False
+            return
+        yield True   # (let go when the file closes, or the process ends)
+
+
+def _backup(dest, quiet):
     out = dest / f"digitalcrate-{time.strftime('%Y-%m-%d_%H%M')}.zip"
     with tempfile.TemporaryDirectory() as tmp:
         db = Path(tmp) / "samples.sqlite"
         src = sqlite3.connect(C.DB_PATH, timeout=60)
         dst = sqlite3.connect(db)
-        src.backup(dst)
-        dst.close(); src.close()
+        try:
+            src.backup(dst)
+            bad = dst.execute("PRAGMA quick_check(1)").fetchone()[0]
+        finally:
+            dst.close(); src.close()
+        if bad != "ok":
+            raise RuntimeError(f"the database looks damaged ({bad}): no backup made, the earlier ones are kept")
         with zipfile.ZipFile(out.with_suffix(".part"), "w", zipfile.ZIP_DEFLATED) as z:
             z.write(db, "_data/samples.sqlite")
             for f in sorted(C.DATA_DIR.glob("*")):
@@ -72,8 +105,54 @@ def backup(dest=None, quiet=False):
 
 def last_backup():
     zs = sorted(BACKUP_DIR.glob("digitalcrate-*.zip")) if BACKUP_DIR.exists() else []
-    return dict(dir=str(BACKUP_DIR), last=zs[-1].name if zs else None,
-                when=zs[-1].stat().st_mtime if zs else None, count=len(zs), installed=_plist().exists())
+    when = zs[-1].stat().st_mtime if zs else None
+    return dict(dir=str(BACKUP_DIR), last=zs[-1].name if zs else None, when=when, count=len(zs),
+                installed=_plist().exists(), error=_failed,
+                late=nightly_here() and (when is None or time.time() - when > WARN_DAYS * 86400))
+
+
+def nightly_here():
+    """Whether the nightly backup is installed and is of this very library. It runs from its own folder with no
+    settings in the environment, so a server given a library or a config that way (a test's, a copy's) is another one:
+    its backups would push the real ones out."""
+    if any(os.environ.get(k) for k in ("DIGITALCRATE_CONFIG", "DIGITALCRATE_LIBRARY")):
+        return False
+    try:
+        with open(_plist(), "rb") as f:
+            return Path(plistlib.load(f)["WorkingDirectory"]).resolve() == C.PROJECT_DIR.resolve()
+    except Exception:   # not installed, or not readable
+        return False
+
+
+def catch_up():
+    """Make the nightly backup that was missed, if one was. -> the new backup's path, or None."""
+    global _failed
+    if not nightly_here() or not C.DB_PATH.exists():
+        return None
+    when = last_backup()["when"]
+    if when is not None and time.time() - when < LATE:
+        _failed = None
+        return None
+    try:
+        out = backup()
+        _failed = None
+        return out
+    except Exception as e:
+        _failed = str(e) or type(e).__name__
+        print("backup failed:", _failed)
+        return None
+
+
+def keep_up(first=60, every=1800):
+    """For the app's server, in a thread of its own: a missed backup made a minute after it starts, then looked for
+    every half hour (the Mac may have slept through the night, or the drive just come back)."""
+    time.sleep(first)
+    while True:
+        try:
+            catch_up()
+        except Exception as e:
+            print("backup check failed:", e)
+        time.sleep(every)
 
 
 def _plist():
