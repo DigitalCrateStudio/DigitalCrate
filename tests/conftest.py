@@ -90,6 +90,34 @@ def add_track(page, role="drums"):
     page.click(f'#mxaddmodal [data-mxaddpick="{role}"]')
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _earlier_layout():
+    """The browser tests written for the page's earlier layout go on opening it: every browser context starts with that
+    choice made, as ?shell=1 leaves it. ?shell=2 in an address opens the new one (tests/test_shell_ui.py)."""
+    try:
+        from playwright.sync_api import Browser
+    except ImportError:
+        yield
+        return
+    choose = "try{if(!localStorage.getItem('dcShell'))localStorage.setItem('dcShell','1')}catch(e){}"
+    context, page = Browser.new_context, Browser.new_page
+
+    def new_context(self, **kw):
+        ctx = context(self, **kw)
+        ctx.add_init_script(choose)
+        return ctx
+
+    def new_page(self, **kw):
+        pg = page(self, **kw)
+        pg.add_init_script(choose)
+        return pg
+
+    new_context.plain = context  # (a context as a new user has it: no choice made)
+    Browser.new_context, Browser.new_page = new_context, new_page
+    yield
+    Browser.new_context, Browser.new_page = context, page
+
+
 def tone(freqs, secs=4.0, sr=SR):
     """A soft stereo chord: sum of sines with a gentle attack and release."""
     t = np.arange(int(secs * sr)) / sr

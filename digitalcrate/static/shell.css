@@ -1,4 +1,4 @@
-/* The page's other frame (shell.js, ?shell=2). Every rule is under body.sh2, so with the switch off nothing here applies.
+/* The page's other frame (shell.js). Every rule is under body.sh2, so without it (?shell=1) nothing here applies.
    The look is the page's own: its colours and typeface (Browser.html's :root), plus two greys on the same ramp. What
    changes is which things show, and how loudly. Classes of its own start with sh-. */
 body.sh2{--ink2:#a9b0bb;--faint:#49505c;--sel:#1f252e;font-variant-numeric:tabular-nums;color:var(--ink2);overflow:hidden}

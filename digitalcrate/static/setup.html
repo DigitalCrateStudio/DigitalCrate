@@ -70,7 +70,7 @@ function drawMine(){const job=S.job,run=job&&job.running,failed=job&&!job.runnin
  const step=job?.step?.[0]||(run?1:0),p=job?.progress;
  $('app').innerHTML=toolsWarn()+`<div class="card done"><h2><span class="num">✓</span>Folders</h2><div class="sub">Music: ${esc(S.music)}<br>Samples: ${esc(S.library)} · <a href="/setup" id="chg">change</a></div></div>
  <div class="card"><h2><span class="num">3</span>Mine your first samples</h2>
- ${run||failed?'':`<div class="sub">DigitalCrate listens to a few hundred of your songs, picks the most promising, and cuts samples from them. You can mine more later from the ⚙ Processing tab. The first time, it also downloads its listening models (about 2 GB).</div>
+ ${run||failed?'':`<div class="sub">DigitalCrate listens to a few hundred of your songs, picks the most promising, and cuts samples from them. You can mine more later from Import. The first time, it also downloads its listening models (about 2 GB).</div>
  <div class="sizes">${[[10,'A quick look','about 10 minutes'],[25,'A good start','about 25 minutes'],[60,'A real crate','about an hour']].map(([n,t,d])=>`<button class="size${SIZE===n?' on':''}" data-n="${n}"><b>${n} songs</b><span class="sub">${t} · ${d}</span></button>`).join('')}</div>
  <div class="row"><button class="go" id="start">Start mining</button><span class="sub">Times are for a recent Apple Silicon Mac.</span></div>`}
  ${run?`<ul class="steps">${STEPS.map((s,k)=>`<li class="${k+1<step?'past':k+1===step?'now':''}">${k+1<step?'✓':k+1===step?'▸':'·'} ${s}</li>`).join('')}</ul>

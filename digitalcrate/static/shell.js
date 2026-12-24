@@ -1,17 +1,18 @@
-// The page's other frame: the same page, laid out so only what matters now is showing. It is off unless the address says
-// ?shell=2 (?shell=1 turns it off again; the choice is remembered per browser), and with it off nothing here runs.
+// The page's other frame: the same page, laid out so only what matters now is showing. It is the one the page opens in;
+// ?shell=1 in the address goes back to the page without it and ?shell=2 returns (remembered per browser). Without it nothing here runs.
 //
 // It builds no feature of its own. Browser.html and studio.js draw every control as they always did; this file, loaded
 // last, moves those elements (by id, or by their data- attribute) into named places, and its style sheets (shell.css, shell-look.css) are
 // the only ones it uses. Clicks keep working because they are handled on the page, not on the place an element is in.
 // What it does not recognise in the sample's panel is put under Details, where it shows.
 (function(){
-let want=null;try{const q=new URLSearchParams(location.search).get('shell');if(q)localStorage.setItem('dcShell',q);want=localStorage.getItem('dcShell')}catch(e){}
-if(want!=='2'||typeof S==='undefined'||!window.CRATE||!$('head'))return;
+let want=null;try{want=new URLSearchParams(location.search).get('shell');if(want)localStorage.setItem('dcShell',want);else want=localStorage.getItem('dcShell')}catch(e){}
+const shown=()=>document.documentElement.classList.remove('sh-wait');  // (browser.py's SHELL_WAIT keeps the page unseen until this)
+if(want==='1'||typeof S==='undefined'||!window.CRATE||!$('head')){shown();return}
 const C=window.CRATE,B=document.body,app=$('app'),SH=window.SHELL={};
 B.classList.add('sh2');
 // (shell.css lays the frame out; shell-look.css, after it, is its colours, type and edges)
-{let left=2;const show=()=>app.style.visibility='';app.style.visibility='hidden';setTimeout(show,3000);
+{let left=2;const show=()=>{app.style.visibility='';shown()};app.style.visibility='hidden';setTimeout(show,3000);
  ['shell.css','shell-look.css'].forEach(f=>{const css=document.createElement('link');css.rel='stylesheet';css.href='studio/'+f;css.onload=css.onerror=()=>{if(!--left)show()};document.head.append(css)})}
 
 // ================= small parts =================

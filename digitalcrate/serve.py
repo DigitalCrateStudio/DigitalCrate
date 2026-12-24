@@ -623,13 +623,14 @@ class Handler(SimpleHTTPRequestHandler):
             self.wfile.write(body)
             return
         if page == "/Browser.html":  # a page built before a script it loads: it goes in as it is served
-            from .browser import SHELL_TAG, STUDIO_PARTS, STUDIO_TAG, studio_scripts
+            from .browser import SHELL_TAG, SHELL_WAIT, STUDIO_PARTS, STUDIO_TAG, studio_scripts
             f = C.LIB_ROOT / "Browser.html"
-            with open(f, "rb") as fh:  # (the tag is at the page's end: no need to read all of it to know)
+            with open(f, "rb") as fh:  # (the tags are at the page's end, the wait near its start: no need to read all of it)
+                start = fh.read(32768).decode("utf-8", "ignore")
                 fh.seek(max(0, f.stat().st_size - 4096))
                 end = fh.read().decode("utf-8", "ignore")
-            if STUDIO_TAG in end and ('src="studio/mx-' not in end or SHELL_TAG not in end):
-                return self._file(f, "text/html", revalidate=True, salt="-shell-" + "-".join(STUDIO_PARTS),
+            if STUDIO_TAG in end and ('src="studio/mx-' not in end or SHELL_TAG not in end or SHELL_WAIT not in start):
+                return self._file(f, "text/html", revalidate=True, salt="-shell2-" + "-".join(STUDIO_PARTS),
                                   data=studio_scripts(f.read_text(encoding="utf-8")).encode("utf-8"))
         if self.path.split("?")[0] in ("/pairtest", "/drumlabel"):
             return self._file(Path(__file__).resolve().parent / "static" / (self.path.split("?")[0][1:] + ".html"),

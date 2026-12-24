@@ -2,8 +2,8 @@
 
 Everything the [README](../README.md) skips. **How it works**, where the app shows it, explains a feature in place too.
 
-The library is described here in its new layout. Until that is the one the app starts in, open it by adding `?shell=2`
-to the address (`?shell=1` goes back; the browser remembers which).
+The earlier layout of the library is still there for now: add `?shell=1` to the address to open it, `?shell=2` to come
+back. The browser remembers which.
 
 New to it? The [3-minute video](../README.md) at the top of the README shows the main features with sound.
 

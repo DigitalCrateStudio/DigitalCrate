@@ -1,4 +1,4 @@
-/* The look of the page's other frame (shell.js, ?shell=2): its colours, its type, the little depth of its raised and sunk
+/* The look of the page's other frame (shell.js): its colours, its type, the little depth of its raised and sunk
    things. Loaded after shell.css, which lays the frame out and is not changed by this; every rule is under body.sh2.
    The Mashup is left as it is without the frame: the values this sets are put back inside it. */
 body.sh2{--bg:#252a34;--panel:#2f3541;--line:rgba(255,255,255,.055);--ink:#f2f4f8;--ink2:#d0d5df;--mute:#adb4c2;--faint:#6f788b;--sel:#465062;--acc:#b9aaff;

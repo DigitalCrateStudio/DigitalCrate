@@ -1,4 +1,4 @@
-"""The page's other frame (static/shell.js, ?shell=2), in a real browser on test_ui.py's throwaway library.
+"""The page's other frame (static/shell.js), in a real browser on test_ui.py's throwaway library.
 
 The census first: every control the page offers on a sample of each kind and in each of its views, found by clicking
 through the frame it has without the switch, is written down here (CENSUS); the same controls must be reachable, by
@@ -9,6 +9,7 @@ clicks, in the other one. A control that changed its name is fine; one that cann
 import json
 import subprocess
 import sys
+import time
 
 import pytest
 
@@ -72,6 +73,35 @@ def page(lib, browser):  # noqa: F811
     yield pg
     pg.context.close()
     assert not pg.errors, pg.errors
+
+
+# ------------------------------------------------------------------------------------------- which layout opens
+
+def test_the_plain_address_opens_the_new_layout_and_a_choice_of_the_earlier_one_is_kept(lib, browser):  # noqa: F811
+    ctx = type(browser).new_context.plain(browser, viewport={"width": 1440, "height": 810})  # (as a new user's browser)
+    pg = ctx.new_page()
+    listed = "typeof S!=='undefined'&&document.querySelectorAll('#list .row').length>=3"
+    new = lambda: pg.evaluate("document.body.classList.contains('sh2')")  # noqa: E731
+    for address, want in (("", True), ("?shell=1", False), ("", False), ("?shell=2", True), ("", True)):
+        pg.goto(lib["base"] + address)
+        pg.wait_for_function(listed + ("&&window.SHELL&&SHELL.ready" if want else ""), timeout=60000)
+        assert new() is want, address
+    ctx.close()
+
+
+def test_the_earlier_layout_is_never_seen_on_the_way_to_the_new_one(lib, browser):  # noqa: F811
+    ctx = type(browser).new_context.plain(browser, viewport={"width": 1440, "height": 810})
+    ctx.add_init_script("""window.__seen=[];(function look(){const a=document.getElementById('app');
+        if(a&&getComputedStyle(a).visibility==='visible')__seen.push(document.body.classList.contains('sh2'));requestAnimationFrame(look)})()""")
+    pg = ctx.new_page()
+    pg.route("**/studio/shell.js", lambda r: (time.sleep(0.4), r.continue_()))  # (a slow load: many frames before the script)
+    pg.goto(lib["base"])
+    pg.wait_for_function("window.SHELL&&SHELL.ready&&__seen.length>5", timeout=60000)
+    assert pg.evaluate("__seen.every(x=>x)")
+    pg.route("**/studio/shell.js", lambda r: r.abort())  # without its script the page is still there
+    pg.goto(lib["base"])
+    pg.wait_for_function("getComputedStyle(document.getElementById('app')).visibility==='visible'&&document.querySelectorAll('#list .row').length>=3", timeout=60000)
+    ctx.close()
 
 
 # ---------------------------------------------------------------------------------------------------- the census
