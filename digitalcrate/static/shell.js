@@ -268,12 +268,13 @@ const _render=render;render=function(...a){if(st.tab!==lastTab){VIEW=null;lastTa
 const _deselect=deselect;deselect=function(){const i=st.sel;_deselect();PAIR=null;paintFrame();if(i!=null){const r=document.querySelector(`#list .row[data-i="${i}"]`);if(r)r.scrollIntoView({block:'nearest'})}};
 
 // ================= an open sample =================
-let GROUP='',PAIR=null,GWF='',AT=null;  // the open group; the partner heard with it; the list's filter; the sample they belong to
+let DET=false,SEND=false,PAIR=null,GWF='',AT=null;  // the details and the Send menu, open or not; the partner heard with it; the list's filter; the sample they belong to
 const TOOLS={edopen:'editor',padsopen:'pads',chordsopen:'chordbox',midiopen:'midibox',playit:'shplaybox'};
 const TILE={edopen:['Edit','trim, stretch, pitch, fades, loop'],padsopen:['Chop','playable chops on keys'],chordsopen:['Chords','progressions that fit its notes'],midiopen:['MIDI','its notes as a clip'],playit:['Playable','an instrument tuned to its chord'],
  sliceit:['Slice into pads','each hit a pad on its step, in the sketch'],kitaround:['Build a kit around this','into the sketch, then finds the rest'],
  xp:['Export to Ableton','into your User Library'],reveal:['Show in Finder','the file, selected'],dragpad:['Drag window','a window to drag from'],mxosadd:['To Mashup','as a one-shot there'],col:['Collection','for a project in mind']};
-const ORDER={make:['edopen','padsopen','chordsopen','midiopen','playit','sliceit','kitaround'],send:['xp','reveal','dragpad','mxosadd','col']};
+// where each of the page's buttons goes: a tool under the waveform, a way into the sketch on the action line, a way out in the Send menu
+const ORDER={make:['edopen','padsopen','chordsopen','midiopen','playit'],sketch:['sliceit','kitaround'],send:['xp','reveal','dragpad','mxosadd','col']};
 const kindOf=b=>b.id||(b.dataset.xp!=null?'xp':b.dataset.col!=null?'col':b.dataset.sk!=null?'sk':b.dataset.del!=null?'del':b.dataset.fav!=null?'fav':b.dataset.play!=null?'play':'');
 // a button of the page as a tile: its name, and a line on what it does (or on what it just did: the page writes there)
 function dress(b){const k=kindOf(b),t=TILE[k];if(!t)return;if(b.querySelector(':scope>b')&&b.childElementCount===2)return;
@@ -288,13 +289,13 @@ function takeOut(k){const w=KEEP[k],b=w&&$(w.box);if(!b||!b.hidden||b.shWork!==w
 const tool=()=>Object.entries(TOOLS).find(([,box])=>$(box)&&!$(box).hidden)?.[0]||'';
 SH.tool=tool;
 function arrange(){const d=$('detail'),i=st.sel;if(i==null||!d.querySelector(':scope>.big'))return;const s=S[i];
- if(AT!==i){GROUP='';PAIR=null;if(GWF!=='song')GWF='';AT=i}
+ if(AT!==i){DET=SEND=false;PAIR=null;if(GWF!=='song')GWF='';AT=i}
  const q=x=>d.querySelector(x),kids=[...d.children],used=new Set(),take=e=>{if(e)used.add(e);return e};
- const sv=mk(`<article class="sh-sv"><div class="sh-one"><header class="sh-hdr"><div class="sh-id"><div class="sh-crumb">${dot(s[F.cat])}<b>${esc(s[F.cat])}</b> <span>${esc(s[F.sub])}</span></div><h3 class="sh-h"></h3><div class="sh-facts"></div></div>
-  <div class="sh-tools">${[['make','Make'],['send','Send'],['details','Details']].map(([k,t])=>`<button data-shgr="${k}" aria-expanded="false">${I.tri}<span>${t}</span><em></em></button>`).join('')}</div></header>
-  <div class="sh-strip" data-shs="make" hidden></div><div class="sh-strip" data-shs="send" hidden></div><div class="sh-det" data-shs="details" hidden><div class="sh-facts2"></div><div class="sh-do"></div><div class="sh-more"></div></div>
+ const sv=mk(`<article class="sh-sv"><div class="sh-one"><header class="sh-hdr"><div class="sh-id"><div class="sh-crumb">${dot(s[F.cat])}<b>${esc(s[F.cat])}</b> <span>${esc(s[F.sub])}</span></div><h3 class="sh-h"></h3><div class="sh-facts"></div><button class="sh-dline" data-shgr="details" aria-expanded="false">${I.tri}<span>Details</span><em></em></button></div>
+  <div class="sh-sendw"><button class="sh-sendb" data-shgr="send" aria-expanded="false" aria-haspopup="true">Send${I.tri}</button><div class="sh-pop" data-shs="send" hidden></div></div></header>
+  <div class="sh-det" data-shs="details" hidden><div class="sh-facts2"></div><div class="sh-do"></div><div class="sh-more"></div></div>
   <div class="sh-hear"><div class="sh-hearb" title="play or stop">${playBtn(i,'sh-big')}<div class="sh-wave">${wv(i,984,104,'sh-main')}<div class="sh-over"></div></div></div><span class="sh-grip" title="drag into Live (Send, then Drag window, for a window to drag from)">${I.grip}</span></div>
-  <div class="sh-lane" hidden></div><div class="sh-set sh-sendset" hidden><span class="sh-lb">Export folder</span></div><div class="sh-set sh-pj"></div><div class="sh-box"></div>
+  <div class="sh-lane" hidden></div><div class="sh-set sh-toolrow"><span class="sh-well sh-tabs" data-shs="make"></span><span class="sh-m sh-hint"></span></div><div class="sh-set sh-pj"></div><div class="sh-box"></div>
   <div class="sh-act"></div></div><section class="sh-gw"></section></article>`);
  const $s=x=>sv.querySelector(x);
  // the name, with its star
@@ -302,19 +303,21 @@ function arrange(){const d=$('detail'),i=st.sel;if(i==null||!d.querySelector(':s
  const bs=[...row.querySelectorAll('button')],by={};bs.forEach(b=>by[kindOf(b)]=b);
  $s('.sh-h').append(by.fav);by.play&&by.play.remove();
  $s('.sh-facts').textContent=[s[F.cam]?`${s[F.cam]} ${s[F.key]}`:'no key',s[F.note]&&s[F.kind]!=='oneshot'?`root ${s[F.note]}`:'',s[F.bpm]?`${s[F.bpm]} bpm`:'free',s[F.kind]==='loop'&&s[F.bars]?`${s[F.bars]} bar${s[F.bars]>1?'s':''}`:'',secs(s[F.dur]),`from ${at(s[F.start])}`].filter(Boolean).join(' · ');
- // the groups
+ // the tools, under the waveform they work on; the ways out, in the menu under Send; the ways into the sketch wait for the action line
  const make=$s('[data-shs=make]'),send=$s('[data-shs=send]');
- ORDER.make.forEach(k=>{if(by[k]){dress(by[k]);make.append(by[k]);delete by[k]}});
+ ORDER.make.forEach(k=>{if(by[k]){dress(by[k]);make.append(by[k]);delete by[k]}});make.hidden=!make.children.length;
  ORDER.send.forEach(k=>{if(by[k]){dress(by[k]);send.append(by[k]);delete by[k]}});
  send.append(mk(`<button class="sh-tile sh-own" data-id="${s[F.id]}" title="copy the id: paste it into Live's browser to find the file"><b>Copy id</b><em>${s[F.id]}</em></button>`));
- const xpn=$('xpname');if(xpn){$s('.sh-sendset').append(xpn,mk('<span class="sh-m sh-xpath"></span>'))}
+ {const c=send.querySelector('[data-col]');c&&send.append(c)}  // (last: its list of collections opens under it, over nothing else in the menu)
+ const xpn=$('xpname'),xpb=send.querySelector('[data-xp]');if(xpn&&xpb){xpb.after(mk('<div class="sh-sendset"><span class="sh-lb">Export folder</span><span class="sh-m sh-xpath"></span></div>'));send.querySelector('.sh-lb').after(xpn)}
+ const intoSketch=ORDER.sketch.map(k=>{const b=by[k];if(b){dress(b);delete by[k]}return b}).filter(Boolean);
  // the details: the facts, what corrects them, and whatever has no other place
  const kv=take(q('.kv')),path=take(q(':scope>.path')),facts=$s('.sh-facts2');if(kv)facts.append(kv);if(path){kv.append(mk('<span>File</span>'),path)}
  const doB=$s('.sh-do'),more=$s('.sh-more');
  if(by.whybtn){by.whybtn.textContent='Why this';by.whybtn.prepend(mk(I.tri));doB.append(by.whybtn)}delete by.whybtn;
  const hide=mk(nope(s[F.path],s[F.id]));hide.innerHTML='Hide';hide.className='sh-hide';hide.classList.toggle('on',TASTE.disliked.has(s[F.path]));hide.title='not for me (X)';doB.append(hide);
  if(by.del){by.del.textContent='Delete';doB.append(by.del);delete by.del}
- if(by.holdit){const h=$s('.sh-pj');by.holdit.innerHTML='Hold';by.holdit.className='sh-dotb';h.before(mk('<div class="sh-set sh-hold"></div>'));sv.querySelector('.sh-hold').append(by.holdit,mk('<span class="sh-m"></span>'));delete by.holdit}
+ if(by.holdit){const h=$s('.sh-pj');by.holdit.innerHTML='Hold';by.holdit.className='sh-dotb';$s('.sh-toolrow').append(mk('<span class="sh-hold"></span>'));$s('.sh-hold').append(by.holdit,mk('<span class="sh-m"></span>'));delete by.holdit}
  const add=by.sk;delete by.sk;delete by.fav;delete by.play;
  Object.values(by).forEach(b=>doB.append(b));  // a button added since: here, in view
  const pj=take($('pjinfo'));if(pj)$s('.sh-pj').append(pj);
@@ -322,7 +325,7 @@ function arrange(){const d=$('detail'),i=st.sel;if(i==null||!d.querySelector(':s
  if($s('#playit'))$s('.sh-box').append(mk(`<div id="shplaybox" class="ed" hidden></div>`));
  Object.values(TOOLS).forEach(id=>{const e=id!=='shplaybox'&&take($(id));if(e)$s('.sh-box').append(e)});
  // the action line, and what goes with it
- const act=$s('.sh-act');if(add){add.className='sh-pri sh-own';act.append(add)}act.append(mk(`<button class="sh-pri" data-sh="addboth" hidden>${I.plus}Add both to sketch</button>`),mk(`<span class="sh-in" hidden>${I.check}In the sketch</span>`),mk('<button class="sh-q" data-shpair="save" hidden title="keep this pair as a saved sketch, to open later">Save the pair</button>'),mk('<button class="sh-q" data-shpair="off" hidden title="back to the open sample by itself">Without the partner</button>'),mk('<span class="sh-paira"></span>'));
+ const act=$s('.sh-act');if(add){add.className='sh-pri sh-own';act.append(add)}act.append(mk(`<button class="sh-pri" data-sh="addboth" hidden>${I.plus}Add both to sketch</button>`),mk(`<span class="sh-in" hidden>${I.check}In the sketch</span>`),mk('<button class="sh-q" data-shpair="save" hidden title="keep this pair as a saved sketch, to open later">Save the pair</button>'),mk('<button class="sh-q" data-shpair="off" hidden title="back to the open sample by itself">Without the partner</button>'),mk('<span class="sh-paira"></span>'),...intoSketch);
  const gw=$s('.sh-gw'),vars=take($('vars')),tk=take($('tkbox')),gow=$('gowith')||mk('<div id="gowith"></div>');
  gw.append(mk('<div class="sh-gh2"></div>'),gow);if(vars)gw.append(vars);if(tk)gw.append(tk);
  used.add($('back'));used.add($('dclose'));
@@ -332,17 +335,15 @@ function arrange(){const d=$('detail'),i=st.sel;if(i==null||!d.querySelector(':s
  d.scrollTop=0;fillGW();paintSample()}
 // the panel, again whenever something in it changed
 function paintSample(){const d=$('detail'),i=st.sel,sv=d.querySelector('.sh-sv');if(!sv||i==null)return;const s=S[i],T=tool();
- if(T&&!GROUP)GROUP='make';
  sv.querySelectorAll('.sh-tile').forEach(b=>{dress(b);b.classList.toggle('sh-cur',!!(T&&b.id===T||b.dataset.col!=null&&$('colpop')&&!$('colpop').hidden))});
- const say={make:[...sv.querySelectorAll('[data-shs=make] .sh-tile>b')].map((b,k)=>k||b.textContent==='MIDI'?b.textContent==='MIDI'?'MIDI':b.textContent.toLowerCase():b.textContent.toLowerCase()).join(', '),
-  send:[...sv.querySelectorAll('[data-shs=send] .sh-tile>b')].map(b=>({'Export to Ableton':'Ableton','Show in Finder':'Finder','To Mashup':'Mashup','Collection':'a collection'}[b.textContent])).filter(Boolean).join(', '),
-  details:[s[F.inst].replace('_',' '),s[F.tags].slice(0,3).join(', '),s[F.genre]].filter(Boolean).join(' · ')};
- sv.querySelectorAll('[data-shgr]').forEach(b=>{const on=b.dataset.shgr===GROUP;b.classList.toggle('sh-open',on);b.setAttribute('aria-expanded',on);const t=on?'':say[b.dataset.shgr];const e=b.querySelector('em');if(e.textContent!==t)e.textContent=t});
- sv.querySelectorAll('[data-shs]').forEach(x=>x.hidden=x.dataset.shs!==GROUP);
- const ss=sv.querySelector('.sh-sendset');ss.hidden=GROUP!=='send';const xh=ss.querySelector('.sh-xpath');if(xh)xh.textContent='User Library / Samples / DigitalCrate / '+xpName();
+ // Details says what it holds while it is shut, and opens under its own line; Send's menu hangs from its button
+ const say=[s[F.inst].replace('_',' '),s[F.tags].slice(0,3).join(', '),s[F.genre]].filter(Boolean).join(' · ');
+ sv.querySelectorAll('[data-shgr]').forEach(b=>{const on=b.dataset.shgr==='send'?SEND:DET;b.classList.toggle('sh-open',on);b.setAttribute('aria-expanded',on);const e=b.querySelector('em'),t=on?'':say;if(e&&e.textContent!==t)e.textContent=t});
+ sv.querySelector('[data-shs=details]').hidden=!DET;sv.querySelector('[data-shs=send]').hidden=!SEND;
+ const xh=sv.querySelector('.sh-xpath');if(xh)xh.textContent='User Library / Samples / DigitalCrate / '+xpName();
  const dsb=sv.querySelector('.sh-delsong [data-delsong]');if(dsb&&dsb.dataset.armed!=='1'&&dsb.textContent!=='Delete this song’s samples')dsb.textContent='Delete this song’s samples';
  const wb=$('whybtn');if(wb&&$('whybox')){wb.classList.toggle('sh-open',!$('whybox').hidden)}
- const hb=$('holdit');if(hb){const on=players.has('hold'),l=C.LOOPS[i],m=hb.nextElementSibling,t=`${on?'going round its seamless loop':'play it and hold it on its seamless loop'}${l?`, ${l[0].toFixed(1)} – ${l[1].toFixed(1)} s`:''}`;hb.classList.toggle('on',on);if(m.textContent!==t)m.textContent=t}
+ const hb=$('holdit');if(hb){const on=players.has('hold'),l=C.LOOPS[i],m=hb.nextElementSibling,t=`${on?'going round its loop':'on its loop'}${l?`, ${l[0].toFixed(1)} – ${l[1].toFixed(1)} s`:''}`;hb.classList.toggle('on',on);if(m.textContent!==t)m.textContent=t}
  sv.dataset.tool=T;sv.querySelector('.sh-pj').hidden=!($('pjinfo')&&$('pjinfo').textContent.trim()&&PROJ.on);
  // the lane of a partner, and the one filled button
  const lane=sv.querySelector('.sh-lane'),act=sv.querySelector('.sh-act');if(PAIR==null){lane.hidden=true;lane.shI=null}else if(lane.shI!==PAIR){const p=S[PAIR];lane.shI=PAIR;lane.hidden=false;
@@ -352,7 +353,11 @@ function paintSample(){const d=$('detail'),i=st.sel,sv=d.querySelector('.sh-sv')
  b2.hidden=PAIR==null||done;act.querySelector('.sh-in').hidden=!done;act.querySelectorAll('[data-shpair]').forEach(b=>b.hidden=PAIR==null);
  const live=tray.querySelector('[data-sh=live]');live.classList.toggle('sh-pri',liveIsNext());
  sv.querySelectorAll('.sh-prow').forEach(r=>{const j=+r.dataset.shj;r.classList.toggle('sh-playing',PAIR===j);const a=r.querySelector('[data-sk]');if(a&&a.shIn!==inn(j)){a.shIn=inn(j);a.innerHTML=inn(j)?I.check:I.plus;a.title=inn(j)?'in the sketch':'add to the sketch'}});
- SH.paints.forEach(f=>f(sv,i))}
+ SH.paints.forEach(f=>f(sv,i));sayTool()}
+// beside the tools, a line on what the one pointed at does, or else the one in use
+function sayTool(){const sv=$('detail').querySelector('.sh-sv'),h=sv&&sv.querySelector('.sh-hint');if(!h)return;
+ const t=sv.querySelector('.sh-tabs .sh-tile:hover')||sv.querySelector('.sh-tabs .sh-tile.sh-cur'),e=t&&t.querySelector('em'),x=e?e.textContent:'';if(h.textContent!==x)h.textContent=x}
+$('detail').addEventListener('mouseover',sayTool);$('detail').addEventListener('mouseleave',sayTool);
 const inSketch=j=>SK.lanes.some(l=>l.i===j||(l.pads&&l.pads.some(p=>p.i===j)));
 const liveIsNext=()=>SK.lanes.length>0&&(!isOpen()||(tool()?!!SH.toolDone:inSketch(st.sel)&&(PAIR==null||inSketch(PAIR))));
 
@@ -378,7 +383,7 @@ function fillGW(){const i=st.sel,g=$('gowith');if(i==null||!g)return;if(GWF==='v
 // its clicks: a filter, a row (hear it with the open sample), an arrow (open it)
 $('detail').addEventListener('click',e=>{const d=$('detail'),i=st.sel;if(i==null)return;const stop=()=>{e.stopPropagation();e.preventDefault()};
  const f=e.target.closest('.sh-gh2 button');if(f){stop();GWF=f.dataset.shgw||(f.dataset.rel==='song'?'song':f.dataset.gcat||'');fillGW();return}
- const g=e.target.closest('[data-shgr]');if(g){stop();const t=tool();if(t&&g.dataset.shgr==='make'&&GROUP==='make')putAway(t);GROUP=GROUP===g.dataset.shgr?'':g.dataset.shgr;paintSample();return}
+ const g=e.target.closest('[data-shgr]');if(g){stop();if(g.dataset.shgr==='send')SEND=!SEND;else DET=!DET;paintSample();return}
  const t=e.target.closest('.sh-tile');if(t&&TOOLS[t.id]){const o=tool();if(o&&o===t.id&&KEEP[o]&&KEEP[o].ready(i)){stop();putAway(o);paintSample();return}if(o&&o!==t.id)putAway(o);if(takeOut(t.id)){stop();paintSample();return}if(t.id==='playit'&&!SH.making){stop();$('shplaybox').hidden=!$('shplaybox').hidden;paintSample()}return}
  if(e.target.closest('.sh-hearb')){if(e.target.closest('#edc,.sh-sl'))return;stop();if(SH.hear&&SH.hear())return;if(PAIR!=null&&players.has(i)){stopAll();return}if(PAIR!=null){playTogether([i,PAIR]);return}toggle(i,null);return}
  const go=e.target.closest('[data-go]');if(go&&go.closest('.sh-prow')){stop();openPartner(+go.dataset.go);return}
@@ -388,6 +393,9 @@ $('detail').addEventListener('click',e=>{const d=$('detail'),i=st.sel;if(i==null
  if(e.target.closest('[data-shpair=off]')){stop();if(players.has(PAIR))stopAll();PAIR=null;paintSample();return}
  const p=e.target.closest('[data-shpair=save]');if(p){stop();const b=mk(`<button hidden data-savepair="${PAIR}"></button>`);d.append(b);b.click();b.remove();return}
  const v=e.target.closest('.vrow');if(v&&!e.target.closest('button')){stop();v.querySelector('[data-vk]').click()}},true);
+// Send's menu shuts on a press anywhere else, and on Escape before anything else hears it
+document.addEventListener('pointerdown',e=>{if(SEND&&!e.target.closest('.sh-sendw')){SEND=false;paintSample()}},true);
+window.addEventListener('keydown',e=>{if(!SEND||e.key!=='Escape')return;SEND=false;paintSample();const b=document.querySelector('.sh-sendb');b&&b.focus({preventScroll:true});e.preventDefault();e.stopImmediatePropagation()},true);
 // the page's own waveform-less row click for variations by keyboard: the list turns to them
 {const pv=playVar;playVar=function(k){if(isOpen()&&$('vars')&&GWF!=='vars'){GWF='vars';fillGW()}return pv(k)}}
 PANEL.before.push(()=>{st.rel='go';st.gcat='';if(VIEW||st.tab==='M'||st.tab==='Y'){VIEW=null;C.setTab('S')}});

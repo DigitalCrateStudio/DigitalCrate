@@ -52,7 +52,7 @@ body.sh2 .sh-acts button:hover,body.sh2 .sh-prow button.sh-ic:hover,body.sh2 .st
 /* ---- an open sample ---- */
 body.sh2 .sh-sv{padding:10px 10px 0}
 body.sh2 .sh-one{padding:0 28px 20px}
-body.sh2 .sh-hdr{grid-template-rows:auto auto 1fr}
+body.sh2 .sh-hdr{grid-template-rows:auto auto auto auto}
 body.sh2 .sh-id{display:contents}
 body.sh2 .sh-crumb{grid-column:1/-1;display:flex;align-items:center;gap:10px;height:44px;margin:0 -28px 18px;padding:0 20px;border-bottom:1px solid var(--line)}
 body.sh2 .sh-crumb .sh-dot{width:9px;height:9px;margin:0}body.sh2 .sh-crumb span{color:var(--mute)}
@@ -60,11 +60,16 @@ body.sh2 .sh-h{grid-column:1;margin:0 0 4px;gap:10px}
 body.sh2 .sh-h .big{font-size:21px;line-height:28px;font-weight:700}
 body.sh2 .sh-facts{grid-column:1;font-weight:600;color:var(--ink2)}
 body.sh2 .sh-h .star:not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)){width:26px;height:26px;border-radius:50%;background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr);color:var(--ink2)}
-body.sh2 .sh-tools{grid-column:2;grid-row:2/span 2;background:var(--panel);border-radius:10px;box-shadow:var(--sink)}
-body.sh2 .sh-tools button{padding:6px 14px 6px 12px;border-radius:0}
-body.sh2 .sh-tools button+button{border-top:1px solid var(--line)}
-body.sh2 .sh-tools button span{font-weight:700;color:var(--ink)}body.sh2 .sh-tools em{font-weight:400}
-body.sh2 .sh-strip,body.sh2 .sh-det,body.sh2 .sh-fold{border-radius:10px;box-shadow:var(--sink)}
+body.sh2 .sh-dline{grid-column:1}body.sh2 .sh-dline span{font-weight:700;color:var(--ink)}body.sh2 .sh-dline em{font-weight:400}
+body.sh2 .sh-sendw{grid-column:2;grid-row:2;align-self:center}
+body.sh2 .sh-sendb{padding:6px 14px 6px 16px;border-radius:999px;background:var(--raise);box-shadow:var(--hl),var(--dr);color:var(--ink);font-weight:600}
+body.sh2 .sh-sendb:hover,body.sh2 .sh-sendb.sh-open{color:#fff}body.sh2 .sh-sendb .sh-tri{color:var(--ink2)}
+body.sh2 .sh-pop{background:var(--pop);border-radius:10px;box-shadow:var(--hl),0 10px 30px rgba(10,13,19,.5)}
+body.sh2 .sh-pop .sh-tile{border-radius:6px}body.sh2 .sh-pop .sh-tile:hover{background:rgba(255,255,255,.07)}
+body.sh2 .sh-tabs .sh-tile{border-radius:999px;height:26px}body.sh2 .sh-tabs .sh-tile b{font-weight:600;color:var(--ink2)}
+body.sh2 .sh-tabs .sh-tile:hover b,body.sh2 .sh-tabs .sh-tile.sh-cur b{color:#fff}
+body.sh2 .sh-act .sh-tile:hover{background:var(--hov)}
+body.sh2 .sh-det,body.sh2 .sh-fold{border-radius:10px;box-shadow:var(--sink)}
 body.sh2 .sh-tile{border-radius:8px}body.sh2 .sh-tile b{font-weight:600}
 body.sh2 .sh-tile:hover{background:var(--hov)}
 body.sh2 .sh-tile.sh-cur{background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr)}body.sh2 .sh-tile.sh-cur b{font-weight:700}

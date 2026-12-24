@@ -389,7 +389,6 @@ def walk_new(pg):
                     pg.click("#whybtn")
                 pg.wait_for_selector(TOOLS["#whybtn"], timeout=15000)
                 at |= seen_new(pg)
-        pg.click("[data-shgr=make]")
         at |= seen_new(pg)
         for b, ready in TOOLS.items():
             if b != "#whybtn" and pg.locator(b).count():
@@ -507,7 +506,6 @@ def test_the_path_from_hearing_a_sample_to_live_has_one_filled_button_at_every_s
 @pytest.mark.parametrize("tool,go", [("#edopen", "Save as new sample"), ("#padsopen", "Record"), ("#midiopen", "Download .mid"), ("#chordsopen", "Add to sketch")])
 def test_an_open_tool_has_the_one_filled_button(page, tool, go):
     page.click(row(page, index_of(page, KINDS["loop"])) + " .name")
-    page.click("[data-shgr=make]")
     page.click(tool)
     page.wait_for_selector(READY[tool], timeout=15000)
     page.wait_for_timeout(300)
@@ -515,6 +513,35 @@ def test_an_open_tool_has_the_one_filled_button(page, tool, go):
     got = filled(page)
     assert len(got) == 1 and got[0].startswith(go), got
 
+
+
+def test_what_a_button_of_the_sample_opens_is_where_the_button_is(page):
+    """The tools are in view under the waveform and a tool opens beneath them; Send's menu hangs from Send; Details opens
+    under its own line. Nothing opens away from what was pressed."""
+    page.click(row(page, index_of(page, KINDS["loop"])) + " .name")
+    page.wait_for_selector("#detail .sh-sv")
+    box = lambda sel: page.eval_on_selector(sel, "e=>{const r=e.getBoundingClientRect();return {l:r.left,t:r.top,r:r.right,b:r.bottom}}")
+    wave, tabs = box(".sh-wave"), box(".sh-tabs")
+    assert page.eval_on_selector_all(".sh-tabs .sh-tile", "l=>l.filter(e=>e.getBoundingClientRect().width).map(e=>e.id)")[:2] == ["edopen", "padsopen"]
+    assert 0 <= tabs["t"] - wave["b"] < 40 and abs(tabs["l"] - wave["l"]) < 2
+    page.hover("#padsopen")
+    assert page.inner_text(".sh-hint") == "playable chops on keys"
+    page.click("#edopen")
+    page.wait_for_selector(READY["#edopen"], timeout=15000)
+    assert 0 <= box("#editor")["t"] - box(".sh-tabs")["b"] < 40 and "sh-cur" in page.get_attribute("#edopen", "class")
+    page.click("[data-shgr=send]")
+    send, menu = box("[data-shgr=send]"), box("[data-shs=send]")
+    assert 0 <= menu["t"] - send["b"] < 12 and abs(menu["r"] - send["r"]) < 2
+    assert page.is_visible("[data-shs=send] [data-xp]") and page.is_visible("#xpname") and page.is_visible("#editor .sh-ed")
+    page.keyboard.press("Escape")
+    assert not page.is_visible("[data-shs=send]") and page.is_visible("#detail .sh-sv")
+    page.click("[data-shgr=send]")
+    page.click(".sh-facts")                                          # (a press anywhere else)
+    assert not page.is_visible("[data-shs=send]")
+    page.click("[data-shgr=details]")
+    line, det = box("[data-shgr=details]"), box("[data-shs=details]")
+    assert 0 <= det["t"] - line["b"] < 24 and abs(det["l"] - line["l"]) < 2
+    assert page.locator("[data-shgr]").count() == 2
 
 
 # every word in sight against what it stands on; what cannot be pressed is left out, and so is a picture's own lettering
@@ -533,7 +560,6 @@ def test_every_word_can_be_read_on_what_it_stands_on(page):
     page.wait_for_function("players.size>=2")
     assert page.evaluate(FAINT) == []
     page.evaluate("stopAll()")
-    page.click("[data-shgr=make]")
     page.click("#edopen")
     page.wait_for_selector(READY["#edopen"], timeout=15000)
     assert page.evaluate(FAINT) == []
@@ -809,7 +835,6 @@ def test_the_sketchs_top_edge_still_sets_its_height(page):
 
 def test_chop_records_saves_and_exports(page):
     page.click(row(page, index_of(page, KINDS["loop"])) + " .name")
-    page.click("[data-shgr=make]")
     page.click("#padsopen")
     page.wait_for_selector(READY["#padsopen"], timeout=15000)
     assert not page.is_visible("#pdsave")
@@ -831,7 +856,6 @@ def test_playable_opens_first_and_its_button_makes_the_instrument(page):
     page.route("**/api/pad/playable", lambda r: (asked.append(r.request.post_data_json), r.fulfill(status=500, json={"error": "not here"})))
     pads = "['Pads & Atmospheres','Strings & Orchestral','Chords & Keys'].includes(s[F.cat])&&s[F.kind]!=='oneshot'"
     page.click(row(page, index_of(page, pads)) + " .name")
-    page.click("[data-shgr=make]")
     page.click("#playit")
     page.wait_for_selector("[data-sh=makeplay]:visible")
     assert not asked
@@ -844,7 +868,6 @@ def test_playable_opens_first_and_its_button_makes_the_instrument(page):
 def test_a_drums_own_controls_are_reset_and_restored_with_the_rest(page):
     """The page tells that it edits a drum by its drum controls' box: with them on the editor's own line, it still does."""
     page.click(row(page, index_of(page, KINDS["drum hit"])) + " .name")
-    page.click("[data-shgr=make]")
     page.click("#edopen")
     page.wait_for_selector(READY["#edopen"], timeout=15000)
     page.wait_for_function("ED&&ED.buf&&ED.sel", timeout=30000)
@@ -856,7 +879,6 @@ def test_a_drums_own_controls_are_reset_and_restored_with_the_rest(page):
 
 def test_the_editor_closed_while_its_audio_loads_is_no_error_and_opens_again(page):
     page.click(row(page, index_of(page, KINDS["held"])) + " .name")
-    page.click("[data-shgr=make]")
     page.evaluate("const d=AC.decodeAudioData.bind(AC);AC.decodeAudioData=b=>new Promise(r=>setTimeout(r,900)).then(()=>d(b));0")
     page.click("#edopen")
     page.wait_for_selector("#editor .sh-ed")
@@ -945,7 +967,6 @@ def test_undo_takes_back_whichever_came_last_and_save_works_with_the_sketch_clos
 
 def test_an_edit_and_a_recorded_pattern_survive_a_look_elsewhere(page):
     page.click(row(page, index_of(page, KINDS["loop"])) + " .name")
-    page.click("[data-shgr=make]")
     page.click("#edopen")
     page.wait_for_selector(READY["#edopen"])
     page.wait_for_function("ED&&ED.buf&&ED.sel")
@@ -953,7 +974,6 @@ def test_an_edit_and_a_recorded_pattern_survive_a_look_elsewhere(page):
     page.evaluate("()=>{const e=$('edfi');e.value=120;e.dispatchEvent(new Event('input',{bubbles:true}));ED.sel=[.1,.4];edDraw()}")
     page.click("[data-shgr=details]")
     assert page.is_visible("#editor .sh-ed") and page.is_visible("[data-shs=details]")
-    page.click("[data-shgr=make]")
     page.click("#padsopen")
     page.wait_for_selector(READY["#padsopen"])
     page.wait_for_function("CRATE.PADS.buf&&!!$('pdrec')")

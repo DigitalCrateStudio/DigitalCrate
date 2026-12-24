@@ -56,12 +56,14 @@ New to it? The [3-minute video](../README.md) at the top of the README shows the
     Length) sort too.
 - **A row** shows its waveform, what it is and where it came from. Its marks come up under the pointer: keep, hide, add
   to the sketch. A click plays it and opens it, and a second click stops it.
-- **An open sample** takes the wide side, with the list beside it. Under its waveform is the one next step (**Add to
-  sketch**, then **Add both to sketch** once you hear it with another), and at its right three lines that open:
-  - **Make:** Edit, Chop, Chords, MIDI, Playable; on drums, Build a kit around this and Slice into pads.
-  - **Send:** to Ableton, to Finder, to Mashup, into a collection.
-  - **Details:** key, tempo, what it sounds like, its category (change it here), its source (*this track*, the album,
-    the artist), **Why this**, **Hide** and **Delete**.
+- **An open sample** takes the wide side, with the list beside it. Each thing opens where you press it:
+  - **Under its waveform** are its tools: Edit, Chop, Chords, MIDI, Playable. A tool opens right below them, and a
+    second press puts it away. Under those is the one next step (**Add to sketch**, then **Add both to sketch** once
+    you hear it with another); on drums, Build a kit around this and Slice into pads are beside it.
+  - **Send**, at its top right, drops a menu: to Ableton (and the folder it exports into), to Finder, a drag window, to
+    Mashup, into a collection.
+  - **Details**, under its facts, opens in place: key, tempo, what it sounds like, its category (change it here), its
+    source (*this track*, the album, the artist), **Why this**, **Hide** and **Delete**.
 - **Goes well with** lists partners scored on key (Camelot wheel and the notes actually played), tempo, role and sound.
   A click plays the pair together, **Alone** plays the partner by itself, and **Without the partner** goes back to the
   open sample. **Save the pair** keeps it as a sketch. *Same song* and *Takes* are beside it.
@@ -1025,7 +1027,7 @@ your last choices are kept. **⇩ save the Live set…** then asks where to save
 
 ## Chords
 
-**Make**, **Chords** suggests progressions for a sample and plays them on a pad with a keyboard display.
+**Chords**, under an open sample's waveform, suggests progressions for a sample and plays them on a pad with a keyboard display.
 
 - Chords are scored on how much of the sample's notes they contain; progressions favor good movement and smooth voice
   leading, flavored by mood (soulful → 7ths and 9ths, dark → minor 9ths, ethereal → sus and add9).
@@ -1036,7 +1038,7 @@ your last choices are kept. **⇩ save the Live set…** then asks where to save
 
 ## Chop
 
-**Make**, **Chop** slices a sample at its syllables or notes onto keys (`1–4 · Q–R · A–F · Z–V`), and lights each part of
+**Chop**, under an open sample's waveform, slices a sample at its syllables or notes onto keys (`1–4 · Q–R · A–F · Z–V`), and lights each part of
 the waveform as it plays. Play them, **Record** a quantized 1–4 bar pattern, **Save as new sample**, or send the **Chops
 to Drum Rack**.
 
