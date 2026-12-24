@@ -2,7 +2,7 @@
    things. Loaded after shell.css, which lays the frame out and is not changed by this; every rule is under body.sh2.
    The Mashup's own rules are the last section. */
 body.sh2{--bg:#1e222a;--panel:#262a34;--line:rgba(255,255,255,.055);--ink:#f2f4f8;--ink2:#dadfe9;--mute:#b6becc;--faint:#6f788b;--sel:#4a5568;--acc:#bfb3fd;
- --card:#2a303b;--card2:#292e3a;--up:#4a5568;--up2:#444d5e;--fill:#7958f3;--fill2:#704eeb;--lit:#bfb3fd;--wave:#7062c4;--bars:#7c859a;
+ --card:#2a303b;--card2:#292e3a;--up:#4a5568;--up2:#444d5e;--fill:#7466c7;--fill2:#6c5ebe;--lit:#bfb3fd;--wave:#7062c4;--bars:#7c859a;
  --well:#171a21;--wellc:#22262f;--win:#1c2029;--tray:#222731;--field:#1a1e26;--amb:#f2a33a;--hov:rgba(255,255,255,.04);--pop:#2f3642;--off:#282e39;
  --hl:inset 0 1px 0 rgba(255,255,255,.06);--hlv:inset 0 1px 0 rgba(255,255,255,.16);--hlc:inset 0 1px 0 rgba(255,255,255,.05);
  --dr:0 1px 2px rgba(10,13,19,.3);--drv:0 1px 2px rgba(10,13,19,.36);--cdr:0 1px 2px rgba(10,13,19,.3),0 16px 36px -22px rgba(16,20,29,.6);
@@ -82,7 +82,7 @@ body.sh2 .sh-act{margin-top:18px}
 
 /* ---- buttons ---- */
 body.sh2 .sh-pri,body.sh2 .pill:not(:disabled):not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)){background:linear-gradient(var(--fill),var(--fill2)) var(--fill);color:#fff;font-weight:700;padding:7px 17px;border-radius:999px;box-shadow:var(--hlv),var(--drv)}
-body.sh2 .sh-pri:hover,body.sh2 .pill:hover:not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)){background:linear-gradient(#8465f9,var(--fill)) #8465f9;color:#fff}
+body.sh2 .sh-pri:hover,body.sh2 .pill:hover:not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)){background:linear-gradient(#7e71d3,var(--fill)) #7e71d3;color:#fff}
 body.sh2 #quitbtn{padding:7px 17px!important;font-size:13px!important}
 body.sh2 .sh-pri:disabled{background:var(--off);color:var(--faint);box-shadow:none}
 body.sh2 .sh-pri .sh-i{margin:0 7px 0 -3px}
@@ -220,7 +220,7 @@ body.sh2.mash main #mxplay.on{background:var(--raise);box-shadow:var(--hl),var(-
 body.sh2.mash main #mxplay.on::before{border:0;width:9px;height:9px;border-radius:2px;background:var(--lit);transform:translate(-50%,-50%)}
 body.sh2.mash main #mxbpm{width:58px!important;height:26px;padding:0 6px;margin:0 3px;border-radius:7px;background:var(--field);box-shadow:var(--sink);color:var(--ink);font-weight:700;text-align:center}
 body.sh2.mash main #mxall{padding:6px 16px 6px 11px;border-radius:999px;gap:7px;color:#fff;font-weight:700;background:linear-gradient(var(--fill),var(--fill2)) var(--fill);box-shadow:var(--hlv),var(--drv)}
-body.sh2.mash main #mxall:hover{background:linear-gradient(#8465f9,var(--fill)) #8465f9;color:#fff}
+body.sh2.mash main #mxall:hover{background:linear-gradient(#7e71d3,var(--fill)) #7e71d3;color:#fff}
 body.sh2.mash main #mxall .die g{fill:var(--fill2)}
 body.sh2.mash main #mxfavonly{background:none;padding:4px 0;color:var(--mute);font-weight:600}
 body.sh2.mash main #mxfavonly.on{color:#fff;font-weight:700;background:none}
