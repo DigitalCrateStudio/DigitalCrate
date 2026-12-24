@@ -183,11 +183,13 @@ function renderCrate(){const c=buildCrate(false),all=[...c.paths,...c.wild],ids=
 let FAVVIEW=lsj('atlasFavView','list'),SETS=null;
 const favViewBar=()=>`<div class="chips" style="margin:0 16px 10px;display:flex;gap:6px;align-items:center"><span class="sub">View:</span><button data-favview="list" class="${FAVVIEW==='list'?'on':''}">★ list</button><button data-favview="sets" class="${FAVVIEW==='sets'?'on':''}" title="your favorites grouped into sets that fit together, and what would complete each">🧩 sets that fit together</button><button data-favview="cols" class="${FAVVIEW==='cols'?'on':''}" title="collections: samples saved for a project you have in mind">📁 collections</button></div>`;
 document.addEventListener('click',e=>{const b=e.target.closest('[data-favview]');if(!b)return;FAVVIEW=b.dataset.favview;try{localStorage.setItem('atlasFavView',JSON.stringify(FAVVIEW))}catch(err){}render()});
-async function renderSets(){const L=$('list');$('count').textContent='your favorites, grouped into sets that fit together';
+// (into: another place than the list to draw sets and collections in, when the page's other frame gives one)
+const into=k=>window.CRATE&&window.CRATE.into&&window.CRATE.into(k)||$('list'),elsewhere=L=>L.id!=='list';
+async function renderSets(){const L=into('sets');$('count').textContent='your favorites, grouped into sets that fit together';
  const key=[...FAV.keys()].sort().join('|');
  if(!SETS||SETS.key!==key){L.innerHTML=favViewBar()+'<div class="sub" style="margin:12px 16px">grouping your favorites…</div>';
   try{SETS=await api('api/sets');SETS.key=key}catch(e){L.innerHTML=favViewBar()+`<div class="empty">couldn't group them: ${esc(e.message)}</div>`;return}}
- if(st.tab!=='F'||FAVVIEW!=='sets')return;
+ if(!elsewhere(L)&&(st.tab!=='F'||FAVVIEW!=='sets'))return;
  const ids=ps=>ps.map(p=>byPath.get(p)).filter(i=>i!=null&&!GONE.has(i));
  L.innerHTML=favViewBar()+`<div class="hint" style="margin:0 16px 12px">Every pair in a set fits: key (and the notes actually played), tempo for loops, role and sound, scored like "goes well with". ${SETS.loose?`${SETS.loose} favorites don't fit a set strongly yet; starring more fills them in.`:''}</div>`
   +(SETS.sets.length?SETS.sets.map((s,k)=>{const m=ids(s.members),c=s.complete.filter(x=>byPath.has(x.path)&&!GONE.has(byPath.get(x.path)));
@@ -244,7 +246,7 @@ PANEL.after.push(i=>{
  if(SERVED&&S[i][F.cat]==='Percussion'&&S[i][F.kind]!=='loop'){const xb=document.querySelector('#detail [data-xp]');if(xb&&!$('kitaround'))xb.insertAdjacentHTML('afterend',`<button id="kitaround" title="start (or add to) the sketchpad's drum lane with this hit, then find the rest of a kit that sounds like it">🥁 build a kit around this</button>`)}const xb=document.querySelector('#detail [data-xp]');if(xb&&SERVED&&!$('detail').querySelector('[data-col]'))xb.insertAdjacentHTML('afterend',colBtn(i,true))});
 // the Favorites tab's 📁 view
 let COLSEL=lsj('atlasColSel','');
-async function renderCollections(){const L=$('list');await colLoad();if(st.tab!=='F'||FAVVIEW!=='cols')return;
+async function renderCollections(){const L=into('cols');await colLoad();if(!elsewhere(L)&&(st.tab!=='F'||FAVVIEW!=='cols'))return;
  if(!COLS.some(c=>c.name===COLSEL))COLSEL=(COLS[0]||{}).name||'';const c=COLS.find(x=>x.name===COLSEL);
  $('count').textContent=`${COLS.length} collection${COLS.length===1?'':'s'}`+(SERVED?' · also in SampleLibrary/Collections':'');
  const ids=c?c.paths.map(p=>byPath.get(p)).filter(i=>i!=null&&!GONE.has(i)):[];
@@ -676,7 +678,7 @@ dock.insertAdjacentHTML('beforeend','<div id="sksize" role="separator" aria-orie
 // its height: a share of the window until its top edge is dragged (or moved with ↑ ↓), then what was set, kept per browser.
 // The list keeps at least 160 px, however small the window
 (function(){const h=$('sksize'),sk=$('sk'),KEY='dcSketchH',MIN=110;let want=0;
- const room=()=>{const hd=$('head');return Math.max(MIN,innerHeight-(hd?hd.getBoundingClientRect().height:0)-160)};
+ const room=()=>{const hd=$('head'),bar=document.body.classList.contains('sh2')&&$('shtray');return Math.max(MIN,innerHeight-(hd?hd.getBoundingClientRect().height:0)-(bar?bar.getBoundingClientRect().height:0)-160)};
  const paint=()=>{const on=want>0,m=room();sk.classList.toggle('sized',on);if(on)sk.style.setProperty('--skh',Math.max(MIN,Math.min(m,want))+'px');else sk.style.removeProperty('--skh');
   if(!h.hidden){h.setAttribute('aria-valuemin',MIN);h.setAttribute('aria-valuemax',Math.round(m));h.setAttribute('aria-valuenow',Math.round(sk.getBoundingClientRect().height))}};
  const keep=()=>{try{want?localStorage.setItem(KEY,want):localStorage.removeItem(KEY)}catch(e){}};
@@ -1148,18 +1150,22 @@ async function skRestore(st){const was=SK.playing||(reloadLanes===SK.lanes&&relo
   .filter(l=>l.type==='drums'?l.pads.length:l.i!=null);
  drawSK();drawProj();await Promise.all(SK.lanes.filter(l=>l.type==='drums'||l.state!=='ok').map(skLoad));drawSK();if(was&&SK.lanes.length)skPlay()}
 // undo / redo: a change is recorded once the sketch has been still for a moment, so a fader drag is one step
-const UNDO={past:[],future:[],cur:null,seen:null,still:0,hold:false};
+const UNDO={past:[],future:[],cur:null,seen:null,still:0,hold:false,at:0};  // (each step: the sketch before it, and when it was made)
 // the draft: a refresh or crash keeps your sketch (written whenever the sketch settles, undo and redo included)
 const skDraft=()=>{try{localStorage.setItem('atlasSketchDraft',JSON.stringify({snap:UNDO.cur,saved:SK.saved}))}catch(e){}};
 function undoTick(){if(document.hidden||UNDO.hold)return;const s=skSnap();
  if(UNDO.cur===null){UNDO.cur=s;UNDO.seen=s;return}
- if(s!==UNDO.seen){UNDO.seen=s;UNDO.still=0}else if(s!==UNDO.cur&&++UNDO.still>=1){UNDO.past.push(UNDO.cur);if(UNDO.past.length>100)UNDO.past.shift();UNDO.future=[];UNDO.cur=s;skDraft()}
+ if(s!==UNDO.seen){UNDO.seen=s;UNDO.still=0;UNDO.at=Date.now()}else if(s!==UNDO.cur&&++UNDO.still>=1){UNDO.past.push({s:UNDO.cur,t:UNDO.at});if(UNDO.past.length>100)UNDO.past.shift();UNDO.future=[];UNDO.cur=s;skDraft()}
  skMarkSave(s)}
-async function skUndo(dir){const from=dir<0?UNDO.past:UNDO.future,to=dir<0?UNDO.future:UNDO.past;undoTick();
- if(UNDO.seen!==UNDO.cur){to.push(UNDO.cur);UNDO.cur=UNDO.seen}  // an unrecorded change in flight counts as a step
+async function skUndo(dir){undoTick();
+ if(UNDO.seen!==UNDO.cur){UNDO.past.push({s:UNDO.cur,t:UNDO.at});UNDO.future=[];UNDO.cur=UNDO.seen}  // an unrecorded change in flight counts as a step
+ const from=dir<0?UNDO.past:UNDO.future,to=dir<0?UNDO.future:UNDO.past;
  if(!from.length){toast(dir<0?'nothing to undo':'nothing to redo');return}
- to.push(UNDO.cur);const s=from.pop();UNDO.cur=UNDO.seen=s;UNDO.hold=true;try{await skRestore(JSON.parse(s))}finally{UNDO.cur=UNDO.seen=skSnap();UNDO.hold=false}
+ const {s,t}=from.pop();to.push({s:UNDO.cur,t});UNDO.cur=UNDO.seen=s;UNDO.hold=true;try{await skRestore(JSON.parse(s))}finally{UNDO.cur=UNDO.seen=skSnap();UNDO.hold=false}
  skDraft();SK.open=true;drawSK();toast(dir<0?`undone · ${UNDO.past.length} more to undo`:`redone`)}
+// in the frame that keeps the sketch closed while it is added to, ⌘Z takes back whichever came last: a change to it or an action
+function skNext(redo){if(SK.open)return SK.lanes.length||UNDO.past.length||UNDO.future.length;if(!document.body.classList.contains('sh2')||st.tab==='M')return false;if(redo)return UNDO.future.length>0;
+ undoTick();const last=UNDO.seen!==UNDO.cur?UNDO.at:UNDO.past.length?UNDO.past[UNDO.past.length-1].t:0,a=ACTS.filter(x=>!x.done).pop();return last>0&&(!a||last>=a.t)}
 function skMarkSave(s=skSnap()){const b=$('sksave');if(!b)return;const d=SK.lanes.length>0&&s!==SK.saved;b.classList.toggle('dirty',d);b.textContent=d?'save •':'save';b.title=d?'unsaved changes: save to keep this version (⌘S)':'saved (⌘S)';
  const u=$('skundo'),r=$('skredo');if(u)u.disabled=!UNDO.past.length&&UNDO.seen===UNDO.cur;if(r)r.disabled=!UNDO.future.length}
 setInterval(undoTick,300);
@@ -1167,7 +1173,7 @@ $('sk').addEventListener('click',e=>{const t=e.target.closest('#skundo,#skredo')
 document.addEventListener('keydown',e=>{if(!(e.metaKey||e.ctrlKey))return;const k=e.key.toLowerCase();
  if(k==='s'&&SK.lanes.length){e.preventDefault();if(e.target.id==='skname')SK.name=e.target.value;SK.open=true;drawSK();$('sksave')&&$('sksave').click();return}  // ⌘S saves, even from the name field
  if(['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;  // ⌘Z in a text field undoes the typing
- if(k==='z'&&SK.open&&(SK.lanes.length||UNDO.past.length||UNDO.future.length)){e.preventDefault();skUndo(e.shiftKey?1:-1);return}
+ if(k==='z'&&skNext(e.shiftKey)){e.preventDefault();skUndo(e.shiftKey?1:-1);return}
  if(k==='z'&&!e.shiftKey){const a=[...ACTS].reverse().find(x=>!x.done);if(a){e.preventDefault();actUndo(a)};return}
  if(k==='y'&&UNDO.future.length){e.preventDefault();skUndo(1);return}
  });
@@ -1196,7 +1202,8 @@ function skWave(c,buf,trim){if(!c||!buf)return;PERF.skWave++;
  if(c.width!==W||c.height!==H){c.width=W;c.height=H}else g.clearRect(0,0,W,H);
  const [ta,tb]=trim||[0,1],xa=ta*W,xb=tb*W;
  const peaks=wavePeaks(buf,W,0,buf.length,4);
- for(let x=0;x<peaks.length;x++){const m=peaks[x];g.fillStyle=x>=xa&&x<=xb?'#8cc0da':'#3a4048';g.fillRect(x,H/2-m*H/2,1,Math.max(1,m*H))}
+ const bars=window.CRATE.skBars,step=bars?Math.round(3*dpr):1;  // the other frame draws it as the rows' bars
+ for(let x=0;x<peaks.length;x+=step){let m=peaks[x];for(let j=1;j<step&&x+j<peaks.length;j++)m=Math.max(m,peaks[x+j]);g.fillStyle=x>=xa&&x<=xb?bars||'#8cc0da':'#3a4048';g.fillRect(x,H/2-m*H/2,bars?step-dpr:1,Math.max(1,m*H))}
  const ln=SK.lanes[+c.dataset.skw];
  // the project's beats as this lane plays them: the attack (or a loop's start) sits on a beat, shifted by any nudge
  if(ln){const L=barLen(),bt=L/4,[r0]=skRegion(ln),pad=ln.every!==0&&!skPulse(ln),o=r0+(ln.every===0||pad?0:skAttack(ln))-(ln.nudge||0),X=p=>p/buf.duration*W;
@@ -1571,7 +1578,7 @@ async function openMidi(i){const box=$('midibox');if(!box.hidden){box.hidden=tru
   const name=s[F.path].split('/').pop().replace(/\.wav$/,'')+'.mid';
   box.innerHTML=`<div class="edrow"><b>♪ ${r.notes.length} notes</b><span class="sub">${r.chords.length?r.chords.length+' chords (below)':'no clear chords'}</span><a href="${url(r.midi)}" download="${esc(name)}"><button>⇩ .mid</button></a><span class="sub">drag the downloaded file into a MIDI track</span></div>
   <canvas class="roll" id="roll"></canvas><div>${r.chords.map(c=>`<span class="chord" title="${c[0].toFixed(1)}–${c[1].toFixed(1)} s">${esc(c[2])}</span>`).join('')}</div>`;
-  drawRoll($('roll'),r)}catch(e){box.innerHTML='<div class="sub">MIDI failed: '+esc(e.message)+'</div>'}}
+  box.midi=r;drawRoll($('roll'),r)}catch(e){box.innerHTML='<div class="sub">MIDI failed: '+esc(e.message)+'</div>'}}
 function drawRoll(c,r){const dpr=devicePixelRatio||1,W=c.clientWidth*dpr,H=150*dpr;c.width=W;c.height=H;const g=c.getContext('2d');g.fillStyle='#101317';g.fillRect(0,0,W,H);
  if(!r.notes.length)return;const lo=Math.min(...r.notes.map(n=>n[2]))-2,hi=Math.max(...r.notes.map(n=>n[2]))+2,rh=H/(hi-lo+1),X=t=>t/r.dur*W;
  for(let p=lo;p<=hi;p++){if([1,3,6,8,10].includes(p%12)){g.fillStyle='rgba(255,255,255,.03)';g.fillRect(0,H-(p-lo+1)*rh,W,rh)}if(p%12===0){g.fillStyle='rgba(255,255,255,.25)';g.font=`${9*dpr}px sans-serif`;g.fillText('C'+(p/12-1),2,H-(p-lo)*rh-2)}}
@@ -1760,7 +1767,7 @@ $('expbtn').onclick=()=>{if(!SERVED){toast('needs the local server');return}
 // ================= stop everything =================
 $('stop').onclick=()=>{stopAll();skStop();padsStopLoop()};
 
-window.CRATE={api,conformURL,barLen,takeIdx,takeHash,padWave,padAttack,drumFindHTML,laneSolo,setTab,skAdd,skStop,drawSK,openPads,openMidi,PROJ,skBar,drumAdd,sliceLoop,skSnap,LOOPS,laneHold,holdLoop,libLoop,seamLoop,drumTake,perf:PERF,skPlay,skLoad,setProj,wavBytes,wavB64,lruMap,padReverb,drumHit};  // hooks for tools/screenshots.py and the console
+window.CRATE={PADS,skWaves,padWaves,api,conformURL,barLen,takeIdx,takeHash,padWave,padAttack,drumFindHTML,laneSolo,setTab,skAdd,skStop,drawSK,openPads,openMidi,PROJ,skBar,drumAdd,sliceLoop,skSnap,LOOPS,laneHold,holdLoop,libLoop,seamLoop,drumTake,perf:PERF,skPlay,skLoad,setProj,wavBytes,wavB64,lruMap,padReverb,drumHit,renderSets,renderCollections,galNow:()=>({at:GH,pts:GP}),setsNow:()=>SETS};  // hooks for tools/screenshots.py and the console
 drawProj();if(PROJ.link)linkPoll();render();
 })();
 

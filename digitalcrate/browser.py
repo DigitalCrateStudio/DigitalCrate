@@ -142,14 +142,17 @@ def write_browser(d, tags, parts, kits):
 STUDIO_PARTS = ("mx-open.js", "mx-layers.js", "mx-voice.js", "mx-rack.js", "mx-pattern.js", "mx-generate.js", "mx-slicer.js", "mx-grid.js",
                 "mx-chopper.js", "mx-melody.js", "mx-variations.js")
 STUDIO_TAG = '<script src="studio/studio.js"></script>'
+SHELL_TAG = '<script src="studio/shell.js"></script>'  # the page's other frame (static/shell.js), last: it arranges what the rest made
 
 
 def studio_scripts(html):
-    """The page with the Mashup's parts loaded before studio.js. A page built before they existed loads studio.js
-    alone: the server serves it through this too."""
-    if STUDIO_TAG not in html or 'src="studio/mx-' in html:
+    """The page with the Mashup's parts loaded before studio.js and the frame's script after it. A page built before
+    they existed loads studio.js alone: the server serves it through this too."""
+    if STUDIO_TAG not in html:
         return html
-    return html.replace(STUDIO_TAG, "".join(f'<script src="studio/{f}"></script>' for f in STUDIO_PARTS) + STUDIO_TAG)
+    if 'src="studio/mx-' not in html:
+        html = html.replace(STUDIO_TAG, "".join(f'<script src="studio/{f}"></script>' for f in STUDIO_PARTS) + STUDIO_TAG)
+    return html if SHELL_TAG in html else html.replace(STUDIO_TAG, STUDIO_TAG + SHELL_TAG)
 
 
 def write_page(data):

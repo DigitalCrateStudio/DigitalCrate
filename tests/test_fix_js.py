@@ -24,7 +24,7 @@ def _parses(tmp_path, code):
     return _jsc(tmp_path, f"new Function(readFile({str(p)!r}));print('ok')")
 
 
-@pytest.mark.parametrize("name", ["studio.js"] + sorted(p.name for p in STATIC.glob("mx-*.js")))
+@pytest.mark.parametrize("name", ["studio.js", "shell.js", "shell-tools.js", "shell-places.js", "shell-sketch.js"] + sorted(p.name for p in STATIC.glob("mx-*.js")))
 def test_studio_js_parses(tmp_path, name):
     rc, out = _parses(tmp_path, (STATIC / name).read_text())
     assert rc == 0 and "ok" in out, out

@@ -604,13 +604,14 @@ class Handler(SimpleHTTPRequestHandler):
                 steps = re.findall(r"^STEP (\d)/4 (.+)$", txt, re.M)
                 st["job"]["step"] = [int(steps[-1][0]), steps[-1][1]] if steps else None
             return self._json(st)
-        if self.path in ("/", "/setup", "/Browser.html") and (self.path == "/setup" or not app.configured()
-                                                             or not (C.LIB_ROOT / "Browser.html").exists()):
+        page, _, query = self.path.partition("?")
+        if page in ("/", "/setup", "/Browser.html") and (page == "/setup" or not app.configured()
+                                                         or not (C.LIB_ROOT / "Browser.html").exists()):
             return self._file(Path(__file__).resolve().parent / "static" / "setup.html", "text/html",
                               {"Cache-Control": "no-store"})
-        if self.path == "/":
-            self.path = "/Browser.html"
-        if self.path == "/Browser.html" and not (C.LIB_ROOT / "Browser.html").exists():
+        if page == "/":
+            page, self.path = "/Browser.html", "/Browser.html" + (query and "?" + query)
+        if page == "/Browser.html" and not (C.LIB_ROOT / "Browser.html").exists():
             msg = (f"<body style='font:16px system-ui;background:#0e1013;color:#e6e6e6;padding:40px'><h2>No library yet</h2>"
                    f"<p>{C.LIB_ROOT} has no Browser.html. Mine some music first:</p><pre>python -m digitalcrate scan\n"
                    f"python -m digitalcrate process --top 50\npython -m digitalcrate build</pre><p>then reload this page.</p></body>")
@@ -621,14 +622,14 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if self.path.split("?")[0] == "/Browser.html":  # a page built before the Mashup's parts: they go in as it is served
-            from .browser import STUDIO_PARTS, STUDIO_TAG, studio_scripts
+        if page == "/Browser.html":  # a page built before a script it loads: it goes in as it is served
+            from .browser import SHELL_TAG, STUDIO_PARTS, STUDIO_TAG, studio_scripts
             f = C.LIB_ROOT / "Browser.html"
             with open(f, "rb") as fh:  # (the tag is at the page's end: no need to read all of it to know)
                 fh.seek(max(0, f.stat().st_size - 4096))
                 end = fh.read().decode("utf-8", "ignore")
-            if STUDIO_TAG in end and 'src="studio/mx-' not in end:
-                return self._file(f, "text/html", revalidate=True, salt="-" + "-".join(STUDIO_PARTS),
+            if STUDIO_TAG in end and ('src="studio/mx-' not in end or SHELL_TAG not in end):
+                return self._file(f, "text/html", revalidate=True, salt="-shell-" + "-".join(STUDIO_PARTS),
                                   data=studio_scripts(f.read_text(encoding="utf-8")).encode("utf-8"))
         if self.path.split("?")[0] in ("/pairtest", "/drumlabel"):
             return self._file(Path(__file__).resolve().parent / "static" / (self.path.split("?")[0][1:] + ".html"),
