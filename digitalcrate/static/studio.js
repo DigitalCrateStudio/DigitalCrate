@@ -1899,6 +1899,10 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
   if(st.sel==null)return;const g=live(st.sel);if(g.length<2){toast('no other takes of this one');return}e.preventDefault();seq++;
   const j=g[(g.indexOf(st.sel)+1)%g.length];stopAll();select(j,'go');toggle(j,null,{loop:false})});
  window.CRATE.takesOf=live;window.CRATE.playTakes=playTakes}
+// ---------- the Mashup in the page's other frame (shell.js): its labels start with a capital and its marks are drawn,
+// not characters. The earlier layout keeps the words and marks it had.
+const inNewFrame=()=>document.body.classList.contains('sh2');
+const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
 // ---------- 📸 stem blends: the stem mixer's low-end duck, its snapshots, and the view that plays two of them side by
 // side (docs/plans/blend.md). This block comes before the stem mixer's own: that one builds its chains with
 // BLEND.mkChain, sets them with BLEND.applyChain, and hands over its own functions with BLEND.init(hooks) before the
@@ -2874,7 +2878,7 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
   // (sliders don't redraw the strip: the note follows them)
   BL.markSnap = () => { const b = document.getElementById('snrep'), n = document.getElementById('snnote'); if (!b) return;
     const d = BL.changed(), L = BL.LETTERS[H.MX.snapSel];
-    b.classList.toggle('dirty', d); b.textContent = `↻ replace ${L}${d ? ' •' : ''}`;
+    b.classList.toggle('dirty', d); b.textContent = `${frameWord('↻ replace')} ${L}${d ? ' •' : ''}`;
     if (n) n.textContent = d ? `changed since ${L}: kept in ${L} when you move on · 📸 makes it a new snapshot instead · click ${L} again to drop the changes` : ''; };
 
   BL.capture = async () => {
@@ -3107,9 +3111,9 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
     return `<div class="snbar" id="snbar"><span class="snlab">snapshots</span><span class="snchips">${MX.snaps.map((s, i) =>
       `<span class="sncell">${i ? '<span class="snsep">›</span>' : ''}${chip(i)}</span>`).join('')}
      ${MX.loose ? `<span class="snsep">·</span><button class="snchip loose" id="snloose" title="what was in the mixer when you went to a snapshot, and isn't in any of them: click to bring it back (📸 then makes it a snapshot)"><b>✎</b>not in a snapshot</button>` : ''}</span>
-     ${sel != null && sel < n ? `<button class="tbtn" id="snrep" title="write what is playing now over snapshot ${esc(BL.said(sel))}">↻ replace ${L[sel]}</button><button class="tbtn" id="snren" title="name snapshot ${L[sel]} (or double-click its chip): the name shows on its chip, in the play strip and in the Live set">✎ rename</button><button class="tbtn" id="sndup" title="a copy of snapshot ${L[sel]} right after it, to build on" ${n >= BL.MAX_SNAPS ? 'disabled' : ''}>⧉ duplicate</button><button class="tbtn" id="snleft" title="move snapshot ${L[sel]} one place earlier (or drag a snapshot to its place)" ${sel ? '' : 'disabled'}>◂</button><button class="tbtn" id="snright" title="move snapshot ${L[sel]} one place later" ${sel < n - 1 ? '' : 'disabled'}>▸</button><button class="tbtn" id="sndel" title="delete snapshot ${L[sel]}">🗑</button>` : ''}
-     <button class="tbtn" id="sncap" title="keep every slot as it is now, as the next snapshot">📸 snapshot</button><span class="sub" id="snnote"></span><span style="flex:1"></span>
-     ${n ? '<span class="sub">tempo and key belong to the strip</span>' : ''}<button class="pill" id="snplay" title="play the snapshots side by side and move from one to the next" ${n < 2 ? 'disabled' : ''}>▶ play strip</button></div>`;
+     ${sel != null && sel < n ? `<button class="tbtn" id="snrep" title="write what is playing now over snapshot ${esc(BL.said(sel))}">${frameWord('↻ replace')} ${L[sel]}</button><button class="tbtn" id="snren" title="name snapshot ${L[sel]} (or double-click its chip): the name shows on its chip, in the play strip and in the Live set">${frameWord('✎ rename')}</button><button class="tbtn" id="sndup" title="a copy of snapshot ${L[sel]} right after it, to build on" ${n >= BL.MAX_SNAPS ? 'disabled' : ''}>${frameWord('⧉ duplicate')}</button><button class="tbtn" id="snleft" title="move snapshot ${L[sel]} one place earlier (or drag a snapshot to its place)" ${sel ? '' : 'disabled'}>◂</button><button class="tbtn" id="snright" title="move snapshot ${L[sel]} one place later" ${sel < n - 1 ? '' : 'disabled'}>▸</button><button class="tbtn" id="sndel" title="delete snapshot ${L[sel]}">${inNewFrame()?'Delete':'🗑'}</button>` : ''}
+     <button class="tbtn" id="sncap" title="keep every slot as it is now, as the next snapshot">${inNewFrame()?'+ Snapshot':'📸 snapshot'}</button><span class="sub" id="snnote"></span><span style="flex:1"></span>
+     ${n ? `<span class="sub">${frameWord('tempo and key belong to the strip')}</span>` : ''}<button class="pill" id="snplay" title="play the snapshots side by side and move from one to the next" ${n < 2 ? 'disabled' : ''}>▶ ${frameWord('play strip')}</button></div>`;
   };
 
   // ---------------------------------------------------------------- transitions (pure: they never write to MX)
@@ -4485,12 +4489,14 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
     }
   };
   const numberLabel = { st: 'semitones', ct: 'cents' };
+  const atRest = text => /^(0|off)(\s|$)/.test(text);   // a number showing 0 or off changes nothing
   const paintNumber = (el, key, v, set) => {
     const [id] = el.dataset.v.split(':'), text = set || !TR.P[key].mixed?.(H.part(id), id) ? TR.fmt(key, v) : 'mixed';
     el.querySelector('output').textContent = text;
     el.style.cssText = level(key, v);
     el.setAttribute('aria-valuenow', v);
     el.setAttribute('aria-valuetext', text);
+    el.classList.toggle('set', !atRest(text));
     if (key === 'harm') el.closest('.trdev').classList.toggle('mxoff', H.MX.fx === false || v === 0);
     if (key.startsWith('br')) el.closest('.trdev')?.classList.toggle('mxoff', v === TR.P[key].def);
     if (key === 'tenv') el.closest('.trdev')?.classList.toggle('mxoff', v >= 100);
@@ -4505,7 +4511,7 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
   TR.num = (id, key, label) => {
     const p = H.part(id), spec = TR.P[key], v = spec.get(p, id), text = spec.mixed?.(p, id) ? 'mixed' : TR.fmt(key, v);   // (mixed: what it edits differs; an edit sets them all)
     const name = numberLabel[key] || label;
-    return `<span class="trnum" tabindex="0" role="spinbutton" aria-label="${name}" aria-valuemin="${spec.min}" aria-valuemax="${spec.max}" aria-valuenow="${v}" aria-valuetext="${text}" data-v="${id}:${key}" style="${level(key, v)}" title="${name}${spec.tip ? ` · ${spec.tip}` : ''} · drag up or right for more (hold ⇧ for fine) · click to type a value · ↑ ↓ step · double-click to reset">${label ? `<span>${label}</span>` : ''}<output>${text}</output></span>`;
+    return `<span class="trnum${atRest(text) ? '' : ' set'}" tabindex="0" role="spinbutton" aria-label="${name}" aria-valuemin="${spec.min}" aria-valuemax="${spec.max}" aria-valuenow="${v}" aria-valuetext="${text}" data-v="${id}:${key}" style="${level(key, v)}" title="${name}${spec.tip ? ` · ${spec.tip}` : ''} · drag up or right for more (hold ⇧ for fine) · click to type a value · ↑ ↓ step · double-click to reset">${label ? `<span>${label}</span>` : ''}<output>${text}</output></span>`;
   };
   TR.refresh = (root = document) => {
     root.querySelectorAll('[data-v]').forEach(el => {
@@ -4875,7 +4881,7 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
   };
   TR.actions = id => {
     const p=H.part(id),shape=H.isOS(id)||p.track!=null;
-    return `<div class="tractions" aria-label="Track editor">${[['shape','Shape',shape],['pitch','Pitch',true],['fx','FX',true],...(H.role(id)==='skip'&&p.loops||H.role(id)==='rack'&&p.pads||H.isOS(id)&&p.sample?[['vary','Variations',true]]:[])].map(([mode,label,ok])=>`<button type="button" class="tbtn${TR.selected===id&&TR.mode===mode&&TR.editorOpen?' on':''}" data-tredit="${id}:${mode}" aria-expanded="${TR.selected===id&&TR.mode===mode&&TR.editorOpen}" aria-controls="treditor" ${ok?'':'disabled'} title="${mode==='pitch'?'Shift notes higher or lower without changing tempo':mode==='vary'&&H.isOS(id)?'Choose which loops play each hit':mode==='vary'?'how the loop changes from pass to pass: a chance, the passes and an effect for the selected steps; fill, vary and drift for the track':ok?label+' editor':label+' is not available for this track'}">${TR.selected===id&&TR.mode===mode&&TR.editorOpen?'▾':'▸'} ${label}</button>`).join('')}</div>`;
+    return `<div class="tractions" aria-label="Track editor">${[['shape','Shape',shape],['pitch','Pitch',true],['fx','FX',true],...(H.role(id)==='skip'&&p.loops||H.role(id)==='rack'&&p.pads||H.isOS(id)&&p.sample?[['vary','Variations',true]]:[])].map(([mode,label,ok])=>`<button type="button" class="tbtn${TR.selected===id&&TR.mode===mode&&TR.editorOpen?' on':''}" data-tredit="${id}:${mode}" aria-expanded="${TR.selected===id&&TR.mode===mode&&TR.editorOpen}" aria-controls="treditor" ${ok?'':'disabled'} title="${mode==='pitch'?'Shift notes higher or lower without changing tempo':mode==='vary'&&H.isOS(id)?'Choose which loops play each hit':mode==='vary'?'how the loop changes from pass to pass: a chance, the passes and an effect for the selected steps; fill, vary and drift for the track':ok?label+' editor':label+' is not available for this track'}">${inNewFrame()?'':TR.selected===id&&TR.mode===mode&&TR.editorOpen?'▾ ':'▸ '}${label}</button>`).join('')}</div>`;
   };
   TR.collapse = () => {const id=TR.selected,mode=TR.mode;TR.editorOpen=false;TR.views.set(id,{mode,open:false});H.MX.pr=null;H.MX.trimOpen=null;H.draw();document.querySelector(`[data-tredit="${CSS.escape(id+':'+mode)}"]`)?.focus({preventScroll:true})};
   TR.dock = id => TR.selected===id&&TR.editorOpen?`<section class="trdock trdock-${TR.mode}" id="treditor" aria-label="${TR.label(id)} ${TR.mode} editor">${H.editorHTML(id,TR.mode)}</section>`:'';
@@ -5128,7 +5134,8 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
     const { g, w, h, dpr } = surface(canvas), { pk, rate, bars, v0, v1, col, busy } = o;
     if (!w || !h || v1 <= v0) return;
     canvas.parentElement.classList.toggle('busy', !!busy);
-    const xAt = t => (t - v0) * w / (v1 - v0);
+    const xAt = t => (t - v0) * w / (v1 - v0), look = getComputedStyle(canvas), ink = (name, own) => look.getPropertyValue(name).trim() || own;
+    const unlit = ink('--lane-wave', '#39404b');
     // a splice: its pieces lit (each numbered in the order it plays), not one loop
     const pieces = cutTimes(bars, o.cut).map(q => q && [xAt(q[0]), xAt(q[1])]);
     const tint = x => { for (let i = pieces.length - 1; i >= 0; i--) if (pieces[i] && x >= pieces[i][0] && x < pieces[i][1]) return TR.PIECE[i % TR.PIECE.length]; return null; };
@@ -5136,7 +5143,7 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
     const [a, b] = loopTimes(bars, o), xa = pieces.length ? -9 : xAt(a), xb = pieces.length ? -9 : xAt(b);
     canvas.parentElement.style.setProperty('--loop-left', xa + 'px');
     canvas.parentElement.style.setProperty('--loop-right', (xb - 2) + 'px');
-    g.fillStyle = '#1a1f27';
+    g.fillStyle = ink('--lane-loop', '#1a1f27');
     g.fillRect(xa, 0, xb - xa, h);
     g.font = '10px ui-monospace, Menlo, monospace';
     for (let i = TR.floorBar(bars, v0); i < bars.length && bars[i] <= v1; i++) {
@@ -5146,7 +5153,7 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
         g.fillRect(x, 0, 1, h);
       }
       if (gap >= 34) {
-        g.fillStyle = '#a4adba';
+        g.fillStyle = ink('--lane-num', '#a4adba');
         g.fillText(String(i + 1), x + 4, h - 4);
       }
     }
@@ -5157,7 +5164,7 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
       let peak = 0;
       for (let i = lo; i < hi; i++) peak = Math.max(peak, pk[i]);
       const height = Math.max(1, peak / 255 * (h - 6));
-      g.fillStyle = lit(x) || '#39404b';
+      g.fillStyle = lit(x) || unlit;
       g.fillRect(x, (h - height) / 2, 1 / dpr, height);
     }
     const tabs = TR.pieceTabs(pieces, w);
@@ -5499,7 +5506,8 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
     if (!w || !h) return;
     const row = document.querySelector(`[data-mxrow="${CSS.escape(id)}"]`), col = (row && getComputedStyle(row).getPropertyValue('--trcol').trim()) || '#9fb0c8';
     const L = TR.loopBeats(p), [fi, fo] = TR.fades(p), back = TR.back(p), spans = [];
-    g.fillStyle = '#0d1015'; g.fillRect(0, 0, w, h);
+    const look = getComputedStyle(c), ink = (name, own) => look.getPropertyValue(name).trim() || own;
+    g.fillStyle = ink('--lane-ground', '#0d1015'); g.fillRect(0, 0, w, h);
     for (let b = 0; b < L; b++) { g.fillStyle = b % 4 ? 'rgba(255,255,255,.05)' : 'rgba(255,255,255,.14)'; g.fillRect(b / L * w, 0, 1, h); }
     if (p.cut && p.cut.length) {
       const T = p.cut.reduce((t, x) => t + TR.pieceBars(x), 0);
@@ -5518,7 +5526,7 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
     if (fi) { g.moveTo(0, h); g.lineTo(fi / L * w, 0); }
     if (fo) { g.moveTo(w - fo / L * w, 0); g.lineTo(w, h); }
     g.stroke();
-    g.font = '10px ui-monospace, Menlo, monospace'; g.fillStyle = '#a4adba';
+    g.font = '10px ui-monospace, Menlo, monospace'; g.fillStyle = ink('--lane-num', '#a4adba');
     for (let b = 0; b < L; b += 4) g.fillText(String(b / 4 + 1), b / L * w + 4, h - 4);
     if (back) { g.fillStyle = col; g.fillText('◀ reversed', 6, 12); }
   };
@@ -6118,7 +6126,7 @@ window.MASHUP.main=function(){
  // name:(...a)=>name(...a), the same call and the same error if it came too early
  const L=$('list');
  // Layers: static/mx-layers.js (here: the slicer, the rack and the first draw read them)
- const {lyS,lyKey,lyPart,LY_GROUPS,lyIn,lyLoad,rateHTML,lyFav,lyNope,lyOpen,lyVis,lyDraw,lyPut}=MASHUP.layers({api,TR,
+ const {lyS,lyKey,lyPart,LY_GROUPS,lyIn,lyLoad,rateHTML,lyFav,lyNope,lyOpen,lyVis,lyDraw,lyPut,lySvg}=MASHUP.layers({api,TR,
   MAXT,has,isRk,isSk,MX,role,stopSrc,play,gProf:(...a)=>gProf(...a),decode,sync,leaving,ev,out,snap:(...a)=>snap(...a),
   hpush,draw,skFrom:(...a)=>skFrom(...a),skDens:(...a)=>skDens(...a),skRun:(...a)=>skRun(...a),
   skipReq:(...a)=>skipReq(...a),skKey:(...a)=>skKey(...a)});
@@ -6720,7 +6728,7 @@ window.MASHUP.main=function(){
   if(beacon===true&&navigator.sendBeacon){try{navigator.sendBeacon('api/stems/outcome',new Blob([JSON.stringify({out:o})],{type:'application/json'}))}catch(e){}return}api('api/stems/outcome',{out:o}).catch(()=>{})}
  setInterval(()=>{heard();MX.order.forEach(id=>{const p=MX.slots[id],d=has(p)&&MX.dw[dwKey(id,p)];if(d)while(d.k<HEARD.length&&d.s>=HEARD[d.k])out('heard',id,{value:HEARD[d.k++]})})},1000);
  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')oFlush(true)});  // (what is queued goes out even if the page is closing)
- const ratedTxt=()=>MX.rated>=12?`recommendations learned from ${MX.rated} ratings`:`learning: ${MX.rated}/12 ratings before it adapts (👍 👎, what you keep and what you throw out)`;
+ const ratedTxt=()=>frameWord(MX.rated>=12?`recommendations learned from ${MX.rated} ratings`:`learning: ${MX.rated}/12 ratings before it adapts (${inNewFrame()?'the thumbs':'👍 👎'}, what you keep and what you throw out)`);
  // each slot remembers the parts it has held: ↶ goes back to one you liked after trying something else, ↷ forward again
  const snap=(id,p)=>({...BLEND.fxFields(p),...partHead(id,p),legacyLoop:!!p.legacyLoop,kit:p.kit||undefined,hk:p.hk==='oct'?'oct':undefined,cond:p.cond||undefined,tune:p.tune?{...p.tune}:undefined,artist:p.artist,title:p.title,bars:p.bars,why:p.why,alt:p.alt||null,bounce:p.bounce||undefined,...partInst(p),...partShot(p,true),fadein:p.fadein||undefined,fadeout:p.fadeout||undefined,fit:p.fit,imp:p.imp,speed:p.speed||undefined});  // (a stem part's Shape too: its fades and direction)
  MX.hist={};MX.hpos={};
@@ -7085,7 +7093,7 @@ window.MASHUP.main=function(){
    const subText=p.sub>=0.85?` · sub-bass${p.harm?' (+harmonics)':': silent on small speakers'}`:'';
    const songText=i?`from ${i.src_bpm} bpm${rateText}${takeText}${subText} · ${i.key}${shiftText}${BLEND.swingText(i.swing)}${BLEND.alignText(p)}`:'';
    const sub=p.err?'failed: '+esc(p.err):p._loading?(os?'loading…':'rendering…'):os?sampleText:songText;
-   const src=`<div class="mxsrc trsrc" title="${esc(p.artist||'')} — ${esc(p.title||'')}${sub?' · '+sub:''}${why(p)}\n\nclick: the samples cut from this song · ⌥-click: the song's file in Finder"><span class="mxsrcgo" data-mxsrcgo="${id}"><b>${esc(p.artist||'')}</b> — ${esc(p.title||'')}</span> <span class="sub">${sub}</span></div>`;
+   const src=`<div class="mxsrc trsrc" title="${esc(p.artist||'')} — ${esc(p.title||'')}${sub?' · '+sub:''}${why(p)}\n\nclick: the samples cut from this song · ⌥-click: the song's file in Finder"><span class="mxsrcgo" data-mxsrcgo="${id}">${p.artist||!inNewFrame()?`<b>${esc(p.artist||'')}</b> — `:''}${esc(p.title||'')}</span> <span class="sub">${sub}</span></div>`;
    const cycle=`<select data-mxlen="${id}" title="cycle length">${[1,2,4,8,16].map(l=>`<option value="${l}" ${n===l?'selected':''}>${l} bar${l===1?'':'s'}</option>`).join('')}</select>
     <select data-mxevery="${id}" aria-label="Track loop" title="Choose which repetition of this pattern plays">
      ${[1,2,4].map(b=>Array.from({length:b},(_,j)=>`<option value="${j?j+1+':'+b:b}" ${(p.every||1)===b&&(p.loopA||1)===j+1?'selected':''}>${b===1?'Every loop':'Loop '+(j+1)+' of '+b}</option>`).join('')).join('')}</select>`;
@@ -7108,13 +7116,13 @@ window.MASHUP.main=function(){
   L.innerHTML=`<div class="mx"><div class="mxtop">
     <button id="mxlayersbtn" class="${lyS().open?'on':''}" title="your favorite track parts (the heart on a track keeps one): put one in, tag, rename">Layers${lyS().list&&lyS().list.length?` <span class="sub">${lyS().list.length}</span>`:''}</button>
     <span class="mxgrp"><button id="mxplay" class="${MX.on?'on':''}">${MX.on?'■ stop':'▶ play'}</button>
-    <label>tempo <input id="mxbpm" type="number" min="50" max="200" step="0.1" value="${MX.bpm}" style="width:64px" aria-label="Tempo" title="Drag up or right for more; hold Shift for fine adjustment. Click to type. Tempo updates on release."> bpm</label>
-    <label>key <select id="mxkey"><option value="">auto${!MX.key&&I.key?` (${I.key})`:''}</option>${KEYS.map(k=>`<option ${MX.key===k?'selected':''}>${k}</option>`).join('')}</select></label>
-    <label title="the Master Groove, the feel the parts are warped to: it starts on the highest track whose song has a groove; none leaves every part its own feel, straight puts every hit on the grid, or pick a track to follow">groove <select id="mxgroove" aria-label="Master Groove">${grooveOpts(I)}</select></label>
-    <label title="Follow Master Groove on one-shots, pads and Vocal Chopper notes. Off keeps their original timing."><input type="checkbox" id="mxgroovehits" aria-label="Apply Master Groove to one-shots, pads and Vocal Chopper" ${MX.grooveHits?'checked':''}> shots + chops</label></span>
-    <span class="mxgrp"><button id="mxall" title="a new part in every unlocked slot, chosen to fit together">${TR.DIE} all</button><button id="mxfavonly" class="${MX.favOnly?'on':''}" aria-pressed="${!!MX.favOnly}" title="${MX.favOnly?'favorites only is on: every die deals from your favorites alone (click to deal from the whole library again)':'favorites only: every die deals from your favorites alone: samples you hearted in the library, track parts you kept in Layers, and their songs'}">♥ favorites</button>
-    <span class="mxrate"><button id="mxup" title="this combination works: teaches the recommendations">👍</button><button id="mxdown" title="this doesn't work: teaches the recommendations, and deals a new one">👎</button></span>
-    <span class="mxfit" title="harmony fit: how well the pitched parts' notes agree, bar by bar, after shifting to the key (100% = the same notes)">${fit==null?'':`fits <b style="color:${fit>=0.8?'var(--ok,#8fc98f)':fit>=0.65?'var(--acc)':'#d96c6c'}">${Math.round(fit*100)}%</b>`}</span></span>
+    <label>${frameWord('tempo')} <input id="mxbpm" type="number" min="50" max="200" step="0.1" value="${MX.bpm}" style="width:64px" aria-label="Tempo" title="Drag up or right for more; hold Shift for fine adjustment. Click to type. Tempo updates on release."> bpm</label>
+    <label>${frameWord('key')} <select id="mxkey"><option value="">auto${!MX.key&&I.key?` (${I.key})`:''}</option>${KEYS.map(k=>`<option ${MX.key===k?'selected':''}>${k}</option>`).join('')}</select></label>
+    <label title="the Master Groove, the feel the parts are warped to: it starts on the highest track whose song has a groove; none leaves every part its own feel, straight puts every hit on the grid, or pick a track to follow">${frameWord('groove')} <select id="mxgroove" aria-label="Master Groove">${grooveOpts(I)}</select></label>
+    <label title="Follow Master Groove on one-shots, pads and Vocal Chopper notes. Off keeps their original timing."><input type="checkbox" id="mxgroovehits" aria-label="Apply Master Groove to one-shots, pads and Vocal Chopper" ${MX.grooveHits?'checked':''}> ${frameWord('shots + chops')}</label></span>
+    <span class="mxgrp"><button id="mxall" title="a new part in every unlocked slot, chosen to fit together">${TR.DIE} ${frameWord('all')}</button><button id="mxfavonly" class="${MX.favOnly?'on':''}" aria-pressed="${!!MX.favOnly}" title="${MX.favOnly?'favorites only is on: every die deals from your favorites alone (click to deal from the whole library again)':'favorites only: every die deals from your favorites alone: samples you hearted in the library, track parts you kept in Layers, and their songs'}">♥ ${frameWord('favorites')}</button>
+    <span class="mxrate"><button id="mxup" title="this combination works: teaches the recommendations">${inNewFrame()?lySvg('thumb'):'👍'}</button><button id="mxdown" title="this doesn't work: teaches the recommendations, and deals a new one">${inNewFrame()?lySvg('thumb'):'👎'}</button></span>
+    <span class="mxfit" title="harmony fit: how well the pitched parts' notes agree, bar by bar, after shifting to the key (100% = the same notes)">${fit==null?'':`${frameWord('fits')} <b style="color:${fit>=0.8?'var(--ok,#8fc98f)':fit>=0.65?'var(--acc)':'#d96c6c'}">${Math.round(fit*100)}%</b>`}</span></span>
     ${undoHTML()}${mxFileHTML()}
     <button id="mxexport" title="a Live set of this mashup: its layout and effects, then where to save it">⇩ Ableton…</button></div>
    ${MX.ask?`<div class="mxask">The ${MX.snaps.length===1?'snapshot':MX.snaps.length+' snapshots'} above came with “${esc(MX.snapsOf)}”. Save “${esc(MX.ask)}” <button id="mxdropsn">without them</button> <button id="mxkeepsn">with them</button> <button id="mxaskno">cancel</button></div>`:''}
@@ -7165,18 +7173,18 @@ window.MASHUP.main=function(){
   return `<div class="trk mxbus${open?' mxbusopen':''}" aria-label="Mix bus"><div class="trh"><div class="trname">Mix bus</div>
    <span class="trgroup trsm"><button id="mxfx" class="tbtn${fx?' on':''}" aria-pressed="${fx}" title="every track's EQ, delay, reverb and harmonics on / off at once (your settings are kept)">FX ${fx?'on':'off'}</button></span>
    <div class="trsrc sub mxbussum">${open?"all tracks' EQ, delay, reverb and harmonics":say}</div>
-   <button type="button" class="tbtn mxbusfx${open?' on':''}" id="mxbusfx" aria-expanded="${open}" aria-controls="mxbusdock" title="the mix's effects: Glue, Master, the Reverb every track sends to, Spatial FX">${open?'▾':'▸'} FX</button></div>${dock}</div>`}
+   <button type="button" class="tbtn mxbusfx${open?' on':''}" id="mxbusfx" aria-expanded="${open}" aria-controls="mxbusdock" title="the mix's effects: Glue, Master, the Reverb every track sends to, Spatial FX">${inNewFrame()?'':open?'▾ ':'▸ '}FX</button></div>${dock}</div>`}
  // ⇩ Ableton…: the Live set's options in the Samples export's own modal, with their ?, then the save-as flow. The choices
  // stay on MX. Rows that don't apply are hidden: pitch areas without areas, drum racks without a rack, bars each with
  // scenes or the strip.
  // ＋ add slot: a dialog of the kinds of track, each with what it plays; a click picks one, a double-click (or Enter)
  // adds it, the arrows move along them, Esc closes
  function mxAddOpen(){   // (two groups: parts of songs, then the instruments; a click adds one)
-  const SONG=['drums','bass','other','tops','vocals'],L=kindList(),rest=L.filter(x=>!SONG.includes(x)),pick=x=>`<button type="button" role="option" class="mxaddpick" data-mxaddpick="${x}" aria-selected="false" title="${esc(BLEND.KIND[x].what)}"><span class="mxaddic">${ICON[x]}</span><b>${TR.name(x)}</b><span class="mxaddplus" aria-hidden="true">+</span></button>`;
+  const SONG=['drums','bass','other','tops','vocals'],L=kindList(),rest=L.filter(x=>!SONG.includes(x)),pick=x=>`<button type="button" role="option" class="mxaddpick" data-mxaddpick="${x}" aria-selected="false" title="${esc(BLEND.KIND[x].what)}"><span class="mxaddic">${inNewFrame()?`<i class="mxadddot" style="background:var(${BLEND.STEMVAR[x]||'--VOX'})"></i>`:ICON[x]}</span><b>${TR.name(x)}</b><span class="mxaddplus" aria-hidden="true">+</span></button>`;
   modal(`<div id="mxaddmodal" class="mxaddm"><h2 style="margin:0">Add a track</h2>
    <div class="mxaddgrp">From songs</div><div class="mxaddgrid" role="listbox" aria-label="Parts of songs">${SONG.filter(x=>L.includes(x)).map(pick).join('')}</div>
    <div class="mxaddgrp">Instruments</div><div class="mxaddgrid" role="listbox" aria-label="Instruments">${rest.map(pick).join('')}</div>
-   <div class="edrow"><button data-close>cancel</button></div></div>`);
+   <div class="edrow"><button data-close>${frameWord('cancel')}</button></div></div>`);
   $('mxaddmodal').querySelector('[data-mxaddpick]').focus()}
  async function mxAdd(role){if(MX.order.length>=MAXT)return;$('modal').hidden=true;const id='s'+Date.now().toString(36);const chop=role==='vchop';if(chop)role='skip';MX.order.push(id);MX.roles[id]=role;
   if(chop){if(!kdMap.m&&kdMap.p)await kdMap.p;MX.slots[id]=Object.assign({stem:'skip',from:'vocals',loops:[],seq:[],n:1,res:16,run:[1,3],density:0.875,db:-2,vbars:VC_ALL},JSON.parse(JSON.stringify(VC_START)),kdFor('vchop')||{});TR.select(id)}   // (its saved start, else the built-in one)  // (a Vocal Chopper: dealt, its chops found and a sequence generated with no click: skipRoll, vcSync)
@@ -7194,12 +7202,12 @@ window.MASHUP.main=function(){
   const name=(MX.name||'').trim(),areas=exAreas(),noBars=!exportReference&&['session','strip'].includes(exLay()),o=(v,l,cur)=>`<option value="${v}" ${cur===v?'selected':''}>${l}</option>`;
   modal(`<div id="mxexmodal" class="mxexm"><h2 style="margin:0">Ableton Live set${name?` of “${esc(name)}”`:''}</h2>
    <div class="mxexgrid">
-    <label for="mxexlay">layout</label><span><select id="mxexlay" title="where the clips go in the Live set: scenes puts each snapshot in a row of Session View (launch the row to recall it); arrangement lays the snapshots end to end; as the strip plays lays out the play strip on auto, its holds and blends, as one Arrangement, with each snapshot a scene too">${[['session','scenes'],['arrangement','arrangement'],['both','both'],...((MX.snaps||[]).length>1?[['strip','as the strip plays']]:[])].map(([v,l])=>o(v,l,exLay())).join('')}</select>${hq('layout')}</span>
-    <label for="mxexfx">effects</label><span><select id="mxexfx" title="${MX.fx===false?'FX are off here: the set is dry':{live:'Live devices you can change, set from each track\'s first snapshot: later snapshots\' levels and mutes carry, their own effect settings don\'t (the strip layout keeps them on second tracks) · ducks are not exported',rendered:'EQ, delay and reverb rendered; reordered chains include harmonics; active ordered Spatial FX or Duck rejects explicitly; no glue or master',dry:'no effects in the set'}[exFx()]}">${[['live','effects as Live devices'],['rendered','effects rendered'],['dry','dry']].map(([v,l])=>o(v,l,exFx())).join('')}</select>${hq('fx')}</span>
-    <label for="mxexpr" ${areas?'':'hidden'}>pitch areas</label><span ${areas?'':'hidden'}><select id="mxexpr" ${areas?'':'hidden'} title="pitch areas in the Live set: rendered plays them exactly as here (the clip is not processed by Live); editable writes them as the clip's Transposition envelope, which you can change in Live, shifted by Live's Complex Pro warping">${[['baked','areas rendered'],['live','areas editable']].map(([v,l])=>o(v,l,MX.exPr||'baked')).join('')}</select>${hq('areas')}</span>
-    ${exHasRack()?`<label for="mxexrk">drum racks</label><span><select id="mxexrk" title="drum rack tracks in the Live set: a Drum Rack with a MIDI clip you can edit in Live, its swing in the notes or in a groove you can change; or the pattern as a rendered audio loop (the safe choice)">${[['midi','racks as Drum Racks'],['groove','racks as Drum Racks, groove editable'],['audio','racks as audio']].map(([v,l])=>o(v,l,MX.exRk||'midi')).join('')}</select>${hq('racks')}</span>`:''}
-    ${MX.order.some(id=>role(id)==='skip'&&MX.slots[id])||(MX.snaps||[]).some(sn=>sn&&Object.entries(sn.slots||{}).some(([id,q])=>q&&(q.stem==='skip'||(sn.roles||{})[id]==='skip')))?`<label for="mxexsk">step slicers</label><span><select id="mxexsk" title="Step Slicer and Vocal Chopper tracks in the Live set: playable chops are a Simpler per chop and a MIDI clip of the sequence (a Step Slicer's each step's chance as the note's Probability, its A:B only on its passes; a Vocal Chopper's loops written out, each chop on the note it is sung on); or the cycle as a rendered audio loop">${[['audio','Step Slicers and Vocal Choppers as audio'],['chops','Step Slicers and Vocal Choppers as playable chops']].map(([v,l])=>o(v,l,MX.exSk==='chops'?'chops':'audio')).join('')}</select></span>`:''}
-    <label for="mxexbars" ${noBars?'hidden':''}>bars each</label><span ${noBars?'hidden':''}><select id="mxexbars" ${noBars?'hidden':''} title="how long each section is in the Live set's arrangement">${[4,8,16].map(b=>o(b,b+' bars each',MX.exBars||8)).join('')}</select></span>
+    <label for="mxexlay">${frameWord('layout')}</label><span><select id="mxexlay" title="where the clips go in the Live set: scenes puts each snapshot in a row of Session View (launch the row to recall it); arrangement lays the snapshots end to end; as the strip plays lays out the play strip on auto, its holds and blends, as one Arrangement, with each snapshot a scene too">${[['session','scenes'],['arrangement','arrangement'],['both','both'],...((MX.snaps||[]).length>1?[['strip','as the strip plays']]:[])].map(([v,l])=>o(v,l,exLay())).join('')}</select>${hq('layout')}</span>
+    <label for="mxexfx">${frameWord('effects')}</label><span><select id="mxexfx" title="${MX.fx===false?'FX are off here: the set is dry':{live:'Live devices you can change, set from each track\'s first snapshot: later snapshots\' levels and mutes carry, their own effect settings don\'t (the strip layout keeps them on second tracks) · ducks are not exported',rendered:'EQ, delay and reverb rendered; reordered chains include harmonics; active ordered Spatial FX or Duck rejects explicitly; no glue or master',dry:'no effects in the set'}[exFx()]}">${[['live','effects as Live devices'],['rendered','effects rendered'],['dry','dry']].map(([v,l])=>o(v,l,exFx())).join('')}</select>${hq('fx')}</span>
+    <label for="mxexpr" ${areas?'':'hidden'}>${frameWord('pitch areas')}</label><span ${areas?'':'hidden'}><select id="mxexpr" ${areas?'':'hidden'} title="pitch areas in the Live set: rendered plays them exactly as here (the clip is not processed by Live); editable writes them as the clip's Transposition envelope, which you can change in Live, shifted by Live's Complex Pro warping">${[['baked','areas rendered'],['live','areas editable']].map(([v,l])=>o(v,l,MX.exPr||'baked')).join('')}</select>${hq('areas')}</span>
+    ${exHasRack()?`<label for="mxexrk">${frameWord('drum racks')}</label><span><select id="mxexrk" title="drum rack tracks in the Live set: a Drum Rack with a MIDI clip you can edit in Live, its swing in the notes or in a groove you can change; or the pattern as a rendered audio loop (the safe choice)">${[['midi','racks as Drum Racks'],['groove','racks as Drum Racks, groove editable'],['audio','racks as audio']].map(([v,l])=>o(v,l,MX.exRk||'midi')).join('')}</select>${hq('racks')}</span>`:''}
+    ${MX.order.some(id=>role(id)==='skip'&&MX.slots[id])||(MX.snaps||[]).some(sn=>sn&&Object.entries(sn.slots||{}).some(([id,q])=>q&&(q.stem==='skip'||(sn.roles||{})[id]==='skip')))?`<label for="mxexsk">${frameWord('step slicers')}</label><span><select id="mxexsk" title="Step Slicer and Vocal Chopper tracks in the Live set: playable chops are a Simpler per chop and a MIDI clip of the sequence (a Step Slicer's each step's chance as the note's Probability, its A:B only on its passes; a Vocal Chopper's loops written out, each chop on the note it is sung on); or the cycle as a rendered audio loop">${[['audio','Step Slicers and Vocal Choppers as audio'],['chops','Step Slicers and Vocal Choppers as playable chops']].map(([v,l])=>o(v,l,MX.exSk==='chops'?'chops':'audio')).join('')}</select></span>`:''}
+    <label for="mxexbars" ${noBars?'hidden':''}>${frameWord('bars each')}</label><span ${noBars?'hidden':''}><select id="mxexbars" ${noBars?'hidden':''} title="how long each section is in the Live set's arrangement">${[4,8,16].map(b=>o(b,b+' bars each',MX.exBars||8)).join('')}</select></span>
    </div>
    <div id="mxexaudio" style="max-height:16vh;overflow:auto"></div>
    <div id="mxexmidimode" hidden><label><input type="checkbox" id="mxexfixed" ${exportFixed?'checked':''}> Write chosen passes as editable MIDI</label></div>
@@ -7216,7 +7224,7 @@ window.MASHUP.main=function(){
    <label><input type="checkbox" id="mxexreference" ${exportReference?'checked':''}> Save a stereo reference WAV per snapshot</label>
    ${exportReference?`<div class="sub">In the Parts folder · ${MX.exBars||8} bars each · separate snapshots without strip transitions, Spatial FX, Warble or Live clip envelopes. ${MX.fx===false||exFx()==='dry'?'Dry mix.':'Uses enabled Glue and Master. Only drums can duck the bass.'}</div>`:''}
    <div id="mxexpreview" role="status" style="max-height:24vh;overflow:auto;overflow-wrap:anywhere;font-size:13px;line-height:1.5"></div>
-   <div class="edrow"><button data-close>cancel</button><button id="mxexgo" class="pill" title="a Live set of this mashup: a track per slot, each part a looping clip at the tempo; each snapshot a scene in Session View, or laid end to end in the arrangement; muted tracks come muted · asks where to save it, starting at Mashups/&lt;its name&gt; in your Ableton samples folder">⇩ save the Live set…</button></div></div>`);mxExportPreview()}
+   <div class="edrow"><button data-close>${frameWord('cancel')}</button><button id="mxexgo" class="pill" title="a Live set of this mashup: a track per slot, each part a looping clip at the tempo; each snapshot a scene in Session View, or laid end to end in the arrangement; muted tracks come muted · asks where to save it, starting at Mashups/&lt;its name&gt; in your Ableton samples folder">${frameWord('⇩ save the Live set…')}</button></div></div>`);mxExportPreview()}
  $('modalBody').addEventListener('change',e=>{const t=e.target;if(!t.closest?.('#mxexmodal'))return;
   if(t.id==='mxexreference'){exportReference=t.checked;return mxExportOpen()}
   if(t.id==='mxexfixed')exportFixed=t.checked;

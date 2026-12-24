@@ -174,8 +174,8 @@ tempo and key. It's a prototype. See the [Mashup plan](plans/stems.md).
   rest of the kit once a song has Tops. **digitalcrate stems** makes Tops for earlier songs first, adding about
   15 to 20 MB per song. Use `digitalcrate stems --tops-only` to prepare just those songs. Until then, Drums plays
   the whole kit. Old Drums parts get their Tops on a track directly below as soon as the song has them.
-- **The bar** is one row: **Layers**; then what the parts are fitted to, **▶ play**, **tempo**, **key** and
-  **groove**; then dealing and judging, **🎲 all**, **♥ favorites**, **👍 👎** and the harmony fit (*fits 91%*);
+- **The bar** is one row: **Layers**; then what the parts are fitted to, play (the round button), **Tempo**, **Key** and
+  **Groove**; then dealing and judging, **All** (with the die), **♥ Favorites**, the two thumbs and the harmony fit (*Fits 91%*);
   then the mix's **name**, a menu; and **⇩ Ableton…**. The mix's own effects are the **Mix bus** row at the foot of
   the tracks (see Mixing and effects), and **Whole song / Loops** sit on the line above the first track.
 - **The name menu** (click the mix's name; a ● on it while there are unsaved changes) holds what is done to the mix as
@@ -279,7 +279,7 @@ the track's name in the Live set. A mix saved before numbers is numbered when it
   pre-delay share one reverb, and a high cut alone costs nothing extra; each other setting in use costs about as
   much to play as one more track. All of it follows saves, snapshots, Layers, undo and the export. Device dots turn power on/off while retaining settings. **FX on / off** (on the Mix bus row, where a track has S and M) switches every track's processing and harmonics together; Duck retains its existing independent behavior. A muted track costs nothing to play, so a big mix with most tracks muted stays light; unmuted, its effects come back (a reverb tail starts afresh).
 - **The Mix bus** is the last row of the tracks, as Live's Main track: **FX on / off** where a track has S and M, a line
-  saying how it is set (*Glue −1.8 dB · Master −0.9 dB · Reverb plate 1.8 s · Modulate off*), and **▸ FX**, a dock of
+  saying how it is set (*Glue −1.8 dB · Master −0.9 dB · Reverb plate 1.8 s · Modulate off*), and **FX**, a dock of
   cards made as a track's: **Glue**, **Master**, **Reverb** (the return every track's send feeds: type and decay) and
   **Spatial FX** (**Modulate** and its controls).
 - **🛡 stable / ⚡ low latency** (**Audio buffer** in **Settings**, *MIDI controller and audio*) sets the audio buffer,
@@ -345,7 +345,7 @@ The Spatial FX device is lit when a knob is set. Vowel can bring a voice's vibra
 the shadow, the server stretches the part into a smooth wash the first time (a few seconds) and keeps it. **reset**
 puts every knob back. The design is in [docs/plans/spatial-fx.md](plans/spatial-fx.md).
 
-**Modulate** (the Mix bus's Spatial FX card, under its **▸ FX**) is optional: it is the spatial modulation, the slow movement across the whole mix. It starts
+**Modulate** (the Mix bus's Spatial FX card, under its **FX**) is optional: it is the spatial modulation, the slow movement across the whole mix. It starts
 off, and off, the knobs stay where you set them. Switched on, one conductor moves every track's knobs slowly between
 dry and where you set them, never past them, a few tracks at a time:
 
@@ -843,7 +843,7 @@ play the same loops.
 
 ### Snapshots and the play strip
 
-- **📸 snapshot** keeps the mixer as it is, in a strip above the slots (A, B, C… up to 16, A to P). Click one to
+- **+ Snapshot** keeps the mixer as it is, in a strip above the slots (A, B, C… up to 16, A to P). Click one to
   bring it back; while playing, what plays carries on and the snapshot comes in on the next bar line, from its top.
   **↻** replaces it, **🗑** deletes it (the blend out of the one before it then leads to the one after). Moving,
   duplicating or deleting a snapshot takes its Spatial FX clear point with it. Tempo and key belong to the strip,
@@ -855,7 +855,7 @@ play the same loops.
 - Each snapshot after A names the kinds of track that differ from the one before it, each kind once with a count
   (*rack · vox 2 · one-shot 14 · pad*), or *same*. Hover over it for what came in, went out and changed.
 - The snapshot you are on keeps your work: what you change is written into it when you move on (to another snapshot,
-  the play strip, a save or an export), or at once with **↻**. **📸** makes the changes a new snapshot instead and
+  the play strip, a save or an export), or at once with **↻**. **+ Snapshot** makes the changes a new snapshot instead and
   leaves the one you were on as it was. Clicking the snapshot you are on again drops the changes (with an undo).
 - **Copy a track to other snapshots.** A track you add while on a snapshot is in that snapshot only: the others don't
   have it, so it is silent there and the play strip brings it in or takes it out. To put it in others too, choose
@@ -1017,9 +1017,9 @@ your last choices are kept. **⇩ save the Live set…** then asks where to save
   few songs you like most).
 - **Parts you turned down come back less:** a part you re-rolled within seconds (or 20 s of listening), removed or
   disliked, and never kept, scores lower the next times, more for each time, fading by half in a week. The rest of
-  that song's stem gets a milder version. Anything you keep, lock, snapshot, save, rate 👍 or listen to for a minute
+  that song's stem gets a milder version. Anything you keep, lock, snapshot, save, rate with the thumb up or listen to for a minute
   clears it. (Before, a part re-rolled away was dealt again and re-rolled again 118 times out of 127.)
-- **It learns:** 👍 and 👎 rate the whole combination; a part you throw out within seconds counts a little against
+- **It learns:** the two thumbs in the bar rate the whole combination; a part you throw out within seconds counts a little against
   it, one you keep or lock a little for it. These feed the taste model (refitted in the background).
 - The model switch for the dice is in **Settings**, **Taste** (see [Taste](#taste)).
 

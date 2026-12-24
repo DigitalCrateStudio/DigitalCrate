@@ -1,14 +1,14 @@
 /* The look of the page's other frame (shell.js): its colours, its type, the little depth of its raised and sunk
    things. Loaded after shell.css, which lays the frame out and is not changed by this; every rule is under body.sh2.
-   The Mashup is left as it is without the frame: the values this sets are put back inside it. */
-body.sh2{--bg:#252a34;--panel:#2f3541;--line:rgba(255,255,255,.055);--ink:#f2f4f8;--ink2:#d0d5df;--mute:#adb4c2;--faint:#6f788b;--sel:#465062;--acc:#b9aaff;
- --card:#353c4a;--card2:#333a48;--up:#465062;--up2:#404959;--fill:#7860e4;--fill2:#6f57dc;--lit:#b9aaff;--wave:#6a5fb3;--bars:#7c859a;
- --well:#1d2129;--wellc:#2a303b;--win:#232833;--tray:#2b313d;--field:#20252f;--amb:#f2a33a;--hov:rgba(255,255,255,.04);--pop:#3b4352;
+   The Mashup's own rules are the last section. */
+body.sh2{--bg:#1e222a;--panel:#262a34;--line:rgba(255,255,255,.055);--ink:#f2f4f8;--ink2:#dadfe9;--mute:#b6becc;--faint:#6f788b;--sel:#4a5568;--acc:#bfb3fd;
+ --card:#2a303b;--card2:#292e3a;--up:#4a5568;--up2:#444d5e;--fill:#7958f3;--fill2:#704eeb;--lit:#bfb3fd;--wave:#7062c4;--bars:#7c859a;
+ --well:#171a21;--wellc:#22262f;--win:#1c2029;--tray:#222731;--field:#1a1e26;--amb:#f2a33a;--hov:rgba(255,255,255,.04);--pop:#2f3642;--off:#282e39;
  --hl:inset 0 1px 0 rgba(255,255,255,.06);--hlv:inset 0 1px 0 rgba(255,255,255,.16);--hlc:inset 0 1px 0 rgba(255,255,255,.05);
  --dr:0 1px 2px rgba(10,13,19,.3);--drv:0 1px 2px rgba(10,13,19,.36);--cdr:0 1px 2px rgba(10,13,19,.3),0 16px 36px -22px rgba(16,20,29,.6);
- --sink:inset 0 1px 3px rgba(17,21,30,.42),0 1px 0 rgba(255,255,255,.04);background:var(--bg)}
-body.sh2.mash main,body.sh2 .mxopen,body.sh2 .lyp,body.sh2 .lypop{--bg:#0e1013;--panel:#15181d;--line:#242932;--ink:#d9dde3;--mute:#7d8592;--acc:#e0a458}
-body.sh2.mash main{background:var(--bg)}
+ --sink:inset 0 1px 3px rgba(17,21,30,.42),0 1px 0 rgba(255,255,255,.04);--raise:linear-gradient(var(--up),var(--up2)) var(--up);background:var(--bg)}
+/* each kind's colour, a little stronger than the earlier layout's, wherever the page reads it */
+html:has(>body.sh2){--VOX:#eda84c;--VATM:#df877b;--PAD:#7eb7d4;--KEYS:#a1ca9c;--MEL:#cdabed;--TEX:#95958b;--BASS:#6e83e3;--PERC:#e96a6c;--STR:#d4a77e}
 body.sh2 :is(#head,#shrail,.detail,.dock,.sh-place,.sh-pane,.sh-menu),body.sh2:not(.mash) main{font-weight:500}
 
 /* ---- raised and sunk: the two kinds of edge ---- */
@@ -82,13 +82,13 @@ body.sh2 .sh-act{margin-top:18px}
 
 /* ---- buttons ---- */
 body.sh2 .sh-pri,body.sh2 .pill:not(:disabled):not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)){background:linear-gradient(var(--fill),var(--fill2)) var(--fill);color:#fff;font-weight:700;padding:7px 17px;border-radius:999px;box-shadow:var(--hlv),var(--drv)}
-body.sh2 .sh-pri:hover,body.sh2 .pill:hover:not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)){background:linear-gradient(#836cea,#7860e4) #836cea;color:#fff}
+body.sh2 .sh-pri:hover,body.sh2 .pill:hover:not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)){background:linear-gradient(#8465f9,var(--fill)) #8465f9;color:#fff}
 body.sh2 #quitbtn{padding:7px 17px!important;font-size:13px!important}
-body.sh2 .sh-pri:disabled{background:#323947;color:var(--faint);box-shadow:none}
+body.sh2 .sh-pri:disabled{background:var(--off);color:var(--faint);box-shadow:none}
 body.sh2 .sh-pri .sh-i{margin:0 7px 0 -3px}
 body.sh2 .sh-tray .sh-live.sh-pri{padding:7px 17px}
 body.sh2 .sh-tray .sh-live:not(.sh-pri){padding:7px 17px;border-radius:999px;background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr);color:var(--ink);font-weight:600}
-body.sh2 .sh-tray .sh-live:disabled{background:#323947;color:var(--faint);box-shadow:none}
+body.sh2 .sh-tray .sh-live:disabled{background:var(--off);color:var(--faint);box-shadow:none}
 
 /* ---- what goes with it ---- */
 body.sh2 .sh-gw{margin:10px 0 10px;padding:0 0 10px}
@@ -135,7 +135,7 @@ body.sh2 .sh-pat b{background:var(--wave);color:#fff;border-right-color:var(--wi
 body.sh2 .sh-chl b{background:var(--up2);border-right-color:var(--win);border-radius:4px}
 body.sh2 .chopt{border-radius:8px}body.sh2 .chopt:hover{background:var(--hov)}
 body.sh2 .chopt.sh-playing{background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr)}
-body.sh2 .kk{background:var(--win);border-radius:6px;overflow:hidden}body.sh2 .kk i.w{background:#4b5568;border-right-color:var(--win)}body.sh2 .kk i.b{background:var(--win)}
+body.sh2 .kk{background:var(--win);border-radius:6px;overflow:hidden}body.sh2 .kk i.w{background:#505a6e;border-right-color:var(--win)}body.sh2 .kk i.b{background:var(--win)}
 body.sh2 .kk i.on,body.sh2 .kk i.b.on{background:var(--lit)}body.sh2 .kk i.bs,body.sh2 .kk i.b.bs{background:var(--wave)}body.sh2 .kk em{color:var(--ink2)}
 body.sh2 #sglist .prow{border-radius:8px}body.sh2 #sglist .badge{background:var(--up2)!important;border-radius:999px;padding:1px 8px}
 body.sh2 .sh-type{background:var(--field);border-radius:4px}
@@ -169,9 +169,9 @@ body.sh2 .lane .lname b{font-weight:600}
 body.sh2 .sk .onoff input[type=checkbox]{width:28px;height:15px}
 body.sh2 .lane{grid-template-columns:30px minmax(170px,310px) minmax(120px,190px) auto minmax(160px,1fr) 92px 72px 56px}body.sh2 .dlane{grid-template-columns:30px 130px auto minmax(0,1fr) 92px 72px 56px}
 body.sh2 .lane canvas[data-skw]{background:var(--win);border-radius:6px}
-body.sh2 .secs .sec{border-radius:5px;background:var(--win);color:var(--mute)}body.sh2 .secs .sec.on{background:#59657b;color:#fff;font-weight:700}
-body.sh2 .drow .dstep{background:var(--win);border-radius:3px}body.sh2 .drow .dstep.beat{background:#2a303b}
-body.sh2 .drow .dstep.on{background:linear-gradient(to top,var(--ink2) var(--v,100%),#4b5568 var(--v,100%))}
+body.sh2 .secs .sec{border-radius:5px;background:var(--win);color:var(--mute)}body.sh2 .secs .sec.on{background:#5e6b82;color:#fff;font-weight:700}
+body.sh2 .drow .dstep{background:var(--win);border-radius:3px}body.sh2 .drow .dstep.beat{background:var(--wellc)}
+body.sh2 .drow .dstep.on{background:linear-gradient(to top,var(--ink2) var(--v,100%),#505a6e var(--v,100%))}
 body.sh2 .drow .dstep.now{box-shadow:inset 0 0 0 1px var(--amb)}
 body.sh2 .dped canvas{background:var(--win)}
 
@@ -189,3 +189,181 @@ body.sh2 .sh-prow.sh-playing .meta,body.sh2 .sh-prow .sh-pmore :is([data-savepai
 /* a field being typed in: a quiet ring, not the bright outline the keyboard's focus has elsewhere */
 body.sh2 input:focus-visible:not([type=checkbox]):not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)),body.sh2 .sh-search.sh-foc input{outline:0;box-shadow:var(--sink),0 0 0 1px var(--faint)}
 body.sh2 .sh-menu .sh-linkbox button{padding:4px 0;gap:7px;justify-content:flex-start}body.sh2 .sh-menu .sh-linkbox button::after{margin-left:0}body.sh2 .sh-menu .sh-linkbox button:hover{background:none}
+
+/* ================================================================ the Mashup ================================================================
+   The same surfaces as the rest of the page: a track is a card, its lane a sunk window, All the one filled button, the
+   read head the one amber line. Each kind keeps its colour in its lane. What studio.css gives the Mashup in the earlier
+   layout is not changed: every rule here is under body.sh2. */
+body.sh2.mash main,body.sh2 .mxopen,body.sh2 .lyp,body.sh2 .lypop{--acc2:#8f86c9;--fg:#f2f4f8;--sel1:#333a46;--sel2:#303643;--cellq:#272d38;--cellb:#2e3440;
+ --lane-loop:#262b36;--lane-wave:#5d687d;--lane-num:#b6becc;--lane-ground:#1c2029}
+body.sh2.mash main{background:var(--bg);font-weight:500;color:var(--ink2);font-variant-numeric:tabular-nums}
+body.sh2.mash main .mx{padding:6px 14px 30px}
+body.sh2.mash main .sub{color:var(--mute)}
+body.sh2.mash main button{border:0;border-radius:8px;font-weight:600;color:var(--ink2)}
+body.sh2.mash main button:hover{color:var(--ink)}
+body.sh2.mash main button:disabled{color:var(--faint);cursor:default}
+body.sh2.mash main input,body.sh2.mash main select{border:0}
+body.sh2.mash main select{background:none;padding:3px 2px;color:var(--ink);font-weight:700;cursor:pointer}
+body.sh2.mash main input[type=checkbox]{appearance:none;-webkit-appearance:none;width:28px;height:15px;border-radius:999px;border:0;padding:0;margin:0 7px 0 0;vertical-align:-3px;cursor:pointer;background:radial-gradient(circle at 7.5px 50%,#aab2c2 5px,transparent 5.6px) var(--field);box-shadow:inset 0 1px 2px rgba(10,13,19,.45)}
+body.sh2.mash main input[type=checkbox]:checked{background:radial-gradient(circle at 20.5px 50%,#f2f4f8 5px,transparent 5.6px) var(--fill)}
+body.sh2.mash main input[type=range]::-webkit-slider-runnable-track{height:4px;border-radius:2px;box-shadow:inset 0 1px 1px rgba(10,13,19,.5);background:linear-gradient(to right,var(--field) calc(6px + var(--a,0)*(100% - 12px)),var(--bars) calc(6px + var(--a,0)*(100% - 12px)),var(--bars) calc(6px + var(--b,0)*(100% - 12px)),var(--field) calc(6px + var(--b,0)*(100% - 12px)))}
+body.sh2.mash main input[type=range]::-webkit-slider-thumb{background:#c3c9d5;box-shadow:0 1px 2px rgba(10,13,19,.45)}
+/* ---- the bar: words on the ground, one filled button ---- */
+body.sh2.mash main .mxtop{gap:6px 18px;margin:0 4px 10px;min-height:40px}
+body.sh2.mash main .mxgrp{border-left:0;padding-left:0;gap:16px}
+body.sh2.mash main .mxgrp label{color:var(--mute);font-weight:500}
+body.sh2.mash main #mxlayersbtn{background:none;padding:4px 0;font-weight:600;color:var(--ink2)}
+body.sh2.mash main #mxlayersbtn.on{color:#fff;font-weight:700}
+body.sh2.mash main #mxplay{width:30px;height:30px;margin:4px;padding:0;border-radius:50%;font-size:0;position:relative;background:var(--raise);box-shadow:var(--hl),var(--dr),0 0 0 4px var(--field)}
+body.sh2.mash main #mxplay::before{content:"";position:absolute;left:50%;top:50%;transform:translate(-38%,-50%);border-left:9px solid var(--ink2);border-top:6px solid transparent;border-bottom:6px solid transparent}
+body.sh2.mash main #mxplay.on{background:var(--raise);box-shadow:var(--hl),var(--dr),0 0 0 4px var(--field)}
+body.sh2.mash main #mxplay.on::before{border:0;width:9px;height:9px;border-radius:2px;background:var(--lit);transform:translate(-50%,-50%)}
+body.sh2.mash main #mxbpm{width:58px!important;height:26px;padding:0 6px;margin:0 3px;border-radius:7px;background:var(--field);box-shadow:var(--sink);color:var(--ink);font-weight:700;text-align:center}
+body.sh2.mash main #mxall{padding:6px 16px 6px 11px;border-radius:999px;gap:7px;color:#fff;font-weight:700;background:linear-gradient(var(--fill),var(--fill2)) var(--fill);box-shadow:var(--hlv),var(--drv)}
+body.sh2.mash main #mxall:hover{background:linear-gradient(#8465f9,var(--fill)) #8465f9;color:#fff}
+body.sh2.mash main #mxall .die g{fill:var(--fill2)}
+body.sh2.mash main #mxfavonly{background:none;padding:4px 0;color:var(--mute);font-weight:600}
+body.sh2.mash main #mxfavonly.on{color:#fff;font-weight:700;background:none}
+body.sh2.mash main .mxrate{gap:6px}
+body.sh2.mash main .mxrate button{width:26px;height:26px;padding:0;border-radius:50%;display:inline-grid;place-items:center;background:var(--raise);box-shadow:var(--hl),var(--dr);color:var(--ink2)}
+body.sh2.mash main .mxrate svg{width:13px;height:13px}
+body.sh2.mash main .mxfit{color:var(--mute)}
+body.sh2.mash main .mxfit b{color:var(--ink)!important;font-weight:700}
+body.sh2.mash main .mxur{gap:0}
+body.sh2.mash main .mxur button{background:none;padding:4px 6px;font-size:15px}
+body.sh2.mash main .mxfilebtn{background:none;color:var(--ink);font-weight:700;padding:4px 2px}
+body.sh2.mash main .mxfilenm.none{color:var(--ink2);font-weight:600}
+body.sh2.mash main .mxfiledot{color:#fff}
+body.sh2.mash main .mxfilev{color:var(--mute)}
+body.sh2.mash main #mxexport{padding:6px 16px;border-radius:999px;color:#fff;font-weight:700;background:var(--raise);box-shadow:var(--hl),var(--dr)}
+/* ---- snapshots: a line on the ground ---- */
+body.sh2.mash main .snbar{border:0;background:none;padding:0 4px;margin:0 0 10px;min-height:28px;gap:12px}
+body.sh2.mash main .snlab{font-size:11.5px;font-weight:700;letter-spacing:.1em;color:var(--mute)}
+body.sh2.mash main .snbar .tbtn{padding:4px 11px;border-radius:999px;font-size:12px;background:var(--raise);box-shadow:var(--hl),var(--dr);color:var(--ink)}
+body.sh2.mash main .snbar .pill{padding:5px 14px;border-radius:999px;font-size:12px;font-weight:700;color:#fff;background:var(--raise);box-shadow:var(--hl),var(--dr)}
+body.sh2.mash main .snbar .pill:disabled{background:var(--off);box-shadow:none;color:var(--faint)}
+body.sh2.mash main .snchip{background:var(--raise);box-shadow:var(--hl),var(--dr);border-radius:999px}
+body.sh2.mash main .snchip b{border:0;background:var(--field);border-radius:50%}
+body.sh2.mash main .snchip.on b{background:var(--fill);color:#fff}
+/* ---- a choice of one is a well ---- */
+body.sh2.mash main .mxlisthead{margin:0 4px 8px}
+body.sh2.mash main #trview,body.sh2.mash main .tractions{display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:var(--well);box-shadow:var(--sink)}
+body.sh2.mash main #trview .tbtn,body.sh2.mash main .tractions>button{height:22px;min-height:22px;min-width:0;padding:0 12px;border-radius:999px;background:none;font-size:12px;font-weight:600;color:var(--ink2)}
+body.sh2.mash main #trview [aria-pressed=true],body.sh2.mash main .tractions>button.on{background:var(--raise);color:#fff;font-weight:700;box-shadow:var(--hl),var(--dr)}
+body.sh2.mash main .tractions{background:var(--wellc);height:auto;margin:8px 0 0}
+body.sh2.mash main .tractions>button:disabled{color:var(--faint)}
+body.sh2.mash main .tractions>.trcollapse{margin-left:6px}
+/* ---- a track is a card; its lane is a sunk window ---- */
+body.sh2.mash main .trk{border:0;border-radius:12px;margin:0 0 10px;padding:3px 12px 10px;background:linear-gradient(var(--card),var(--card2)) var(--card);box-shadow:var(--hlc),var(--cdr)}
+body.sh2.mash main .trk.selected{background:linear-gradient(var(--sel1),var(--sel2)) var(--sel1)}
+body.sh2.mash main .trh{height:38px;gap:10px}
+body.sh2.mash main .tkno{border:0;padding:0;min-width:10px;margin-right:0;font:600 11px/14px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;color:var(--mute)}
+body.sh2.mash main .trh>.tkno{margin-right:-2px}
+body.sh2.mash main .trname{font-weight:700;color:var(--ink);gap:8px}
+body.sh2.mash main .trname::before{width:9px;height:9px}
+body.sh2.mash main .trh .tbtn{min-width:24px;height:24px;border-radius:7px;font-size:11px;font-weight:700;background:var(--raise);box-shadow:var(--hl),var(--dr);color:var(--ink2)}
+body.sh2.mash main .trh .tbtn.on{background:var(--field);box-shadow:var(--sink);color:var(--lit)}
+body.sh2.mash main .trh .tbtn:disabled{opacity:1;color:var(--faint)}
+body.sh2.mash main .trh .trpick .tbtn:not(.trdie),body.sh2.mash main .trh .trrate .tbtn,body.sh2.mash main .trh [data-trmore],body.sh2.mash main .trh .tbtn.trx{background:none;box-shadow:none}
+body.sh2.mash main .trh .trrate .tbtn{opacity:1;color:var(--mute)}
+body.sh2.mash main .trh .trrate .tbtn.on{color:var(--lit);background:none;box-shadow:none}
+body.sh2.mash main .trh .tbtn.trdie{width:26px;min-width:26px;height:26px;padding:0;border-radius:50%;color:var(--lit);background:var(--raise);border:0}
+body.sh2.mash main .trh .tbtn.trdie:hover:enabled{background:linear-gradient(#535d74,var(--up)) #535d74}
+body.sh2.mash main .trdie .die g{fill:var(--up2)}
+body.sh2.mash main .trh .tbtn.trx{font-size:17px;font-weight:500;color:var(--mute)}
+body.sh2.mash main .trh .tbtn.trx:hover{background:none;color:#ee8f8f}
+body.sh2.mash main .trh [data-trmore]{color:var(--mute)}
+body.sh2.mash main .trk.open [data-trmore]{background:var(--field);box-shadow:var(--sink);color:var(--ink)}
+body.sh2.mash main .trsrc{color:var(--ink);font-weight:600}
+body.sh2.mash main .trsrc>.sub{color:var(--mute);font-weight:400;margin-left:8px}
+body.sh2.mash main .trbars{color:var(--mute);font-size:11.5px}
+body.sh2.mash main .trnum{border:0;border-radius:6px;padding:3px 7px;background:var(--wellc);box-shadow:var(--sink);color:var(--mute);font-size:11px}
+body.sh2.mash main .trnum output{font:600 11.5px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;color:var(--ink)}
+body.sh2.mash main .trnum::after{background:var(--bars);left:calc(var(--a,0) + 0px);border-radius:0 0 6px 6px}
+body.sh2.mash main .trk .mxwave,body.sh2.mash main .trk>.trwave,body.sh2.mash main .trk .mxsteps,body.sh2.mash main .mxrklane{background:var(--win);border-radius:8px;box-shadow:var(--sink)}
+body.sh2.mash main .trk>.trwave{height:58px}
+body.sh2.mash main .mxwave i{width:1px;background:var(--amb)}
+body.sh2.mash main .trzoom .tbtn{background:var(--raise);box-shadow:var(--hl),var(--dr);border-radius:999px;padding:2px 9px}
+body.sh2.mash main .trtip{background:var(--pop);border-radius:6px}
+/* ---- the editors: groups of sunk boxes ---- */
+body.sh2.mash main .trdock{border-top:1px solid var(--line);margin-top:10px;padding:10px 0 2px}
+body.sh2.mash main .trgrouplabel{height:22px;font-size:11.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--mute)}
+body.sh2.mash main .trfxrail{gap:18px}
+body.sh2.mash main .trcards{gap:8px}
+body.sh2.mash main .trdock .trdev{border:0;border-radius:10px;padding:9px 10px 10px;gap:5px;background:var(--panel);box-shadow:var(--sink)}
+body.sh2.mash main .trdock .trdev>.trtoggle,body.sh2.mash main .trdock .trdev>b,body.sh2.mash main .trdock .trfxlabel{font-size:11.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--ink)}
+body.sh2.mash main .trdock .trdev.mxoff{opacity:1}
+body.sh2.mash main .trdock .trdev.mxoff>.trtoggle{color:var(--mute)}
+body.sh2.mash main .trdock .trnum{background:var(--bg);border-radius:7px}
+body.sh2.mash main .trdock .trnum>span{color:var(--mute)}
+body.sh2.mash main .trtoggle{gap:7px;color:var(--ink2);font-weight:700;letter-spacing:.1em}
+body.sh2.mash main .trtoggle::before{width:22px;height:12px;border:0;border-radius:999px;background:radial-gradient(circle at 6px 50%,#aab2c2 4px,transparent 4.6px) var(--field);box-shadow:inset 0 1px 2px rgba(10,13,19,.45)}
+body.sh2.mash main .trtoggle[aria-pressed=true]::before{background:radial-gradient(circle at 16px 50%,#f2f4f8 4px,transparent 4.6px) var(--fill)}
+body.sh2.mash main .trdock button:not(.trtoggle,.fxgrip){background:var(--raise);box-shadow:var(--hl),var(--dr)}
+body.sh2.mash main .trdock .tbtn.on,body.sh2.mash main .trdock button.on{background:var(--field);box-shadow:var(--sink);color:var(--lit)}
+body.sh2.mash main .fxgrip{background:none;color:var(--faint)}
+body.sh2.mash main .trdock select{background:var(--bg);box-shadow:var(--sink);border-radius:7px;padding:4px 6px;font-weight:600}
+body.sh2.mash main .trdock canvas{border-radius:7px}
+/* ---- the Step Slicer and the drum rack ---- */
+body.sh2.mash main .mxrkr i{background:var(--tray)}
+body.sh2.mash main .mxrkr i.q{background:var(--cellq)}
+body.sh2.mash main .mxrkr i.b{background:var(--cellb)}
+body.sh2.mash main .mxst{background:var(--tray)}
+body.sh2.mash main .mxst.beat{background:var(--cellq)}
+body.sh2.mash main .mxst.bar{background:var(--cellb)}
+body.sh2.mash main .mxsax{background:none;color:var(--mute)}
+body.sh2.mash main .mxosw{background:var(--win)}
+/* ---- the mix bus, the add button, the foot ---- */
+body.sh2.mash main .trk.mxbus{background:var(--tray);box-shadow:var(--hlc);padding:2px 12px}
+body.sh2.mash main .mxbus .trh{height:38px}
+body.sh2.mash main .mxbus .trname::before{background:var(--mute)}
+body.sh2.mash main .mxbus #mxfx{background:var(--raise);box-shadow:var(--hl),var(--dr);color:var(--ink2);padding:0 10px}
+body.sh2.mash main .mxbus #mxfx.on{background:var(--field);box-shadow:var(--sink);color:var(--lit);border:0}
+body.sh2.mash main .mxbussum{color:var(--mute)}
+body.sh2.mash main .mxbussum b{color:var(--ink);font-weight:700}
+body.sh2.mash main .mxbus #mxbusfx{background:var(--wellc);box-shadow:var(--sink);border-radius:999px;padding:0 12px;color:var(--ink2)}
+body.sh2.mash main .mxadd{margin:14px 0 16px}
+body.sh2.mash main #mxadd{width:40px;height:40px;border:0;background:var(--raise);box-shadow:var(--hl),var(--dr);color:var(--ink2)}
+body.sh2.mash main .mxsongs summary{color:var(--mute)}
+body.sh2.mash main .trmenu,body.sh2.mash main .mxfilemenu{background:var(--pop);border:0;border-radius:10px;box-shadow:0 10px 28px rgba(10,13,19,.55)}
+/* ---- the EQ's graph, the slicer's rows, the read heads ---- */
+body.sh2.mash main .eq8graph{background:var(--win);border:0;border-radius:8px;box-shadow:var(--sink)}
+body.sh2.mash main .eq8graph text{fill:var(--mute)}
+body.sh2.mash main .eq8grid{stroke:rgba(255,255,255,.08)}
+body.sh2.mash main .eq8curve{stroke:var(--lit)}
+body.sh2.mash main .eq8point circle{fill:var(--tray);stroke:#7c859a}
+body.sh2.mash main .eq8point.enabled circle{fill:#c3c9d5;stroke:#f2f4f8}
+body.sh2.mash main .eq8point.enabled text{fill:var(--field)}
+body.sh2.mash main .eq8point.selected circle{fill:var(--lit);stroke:#fff;stroke-width:1.5}
+body.sh2.mash main .eq8bands button{border-radius:6px}
+body.sh2.mash main .eq8bands button.selected{outline:0;background:var(--field);box-shadow:var(--sink);color:var(--lit)}
+body.sh2.mash main .trdock .brcontrols>.trdev{background:none;box-shadow:none;padding:0;border-radius:0}
+body.sh2.mash main .trdock select{font-size:12.5px}
+body.sh2.mash main .mxsklane{background:var(--win);border-radius:8px;box-shadow:var(--sink);padding:5px 6px}
+body.sh2.mash main .mxsks{background:var(--tray);border-radius:3px}
+body.sh2.mash main .mxskl{color:var(--ink2);border-left:0;font-size:10.5px}
+body.sh2.mash main .mxskl .skdie{color:var(--mute)}
+body.sh2.mash main .skrh,body.sh2.mash main .mxrkph{width:1px;background:var(--amb);box-shadow:none}
+body.sh2.mash main .mxrate .lyico{width:13px;height:13px}body.sh2.mash main #mxup .lyico{transform:scaleY(-1)}
+/* ---- one track is open at a time: the one you are on has its tall lane, its editors' well at the right of its header
+   and every control; the others are slim, and keep only their name, solo, mute, the die, the song, any value that is
+   set, and the level. Nothing is removed: a click on a track opens it ---- */
+body.sh2.mash main .trk{position:relative}
+body.sh2.mash main .trk>.trh{padding-right:var(--wellw,196px)}
+body.sh2.mash main .trk:has([data-tredit$=":vary"])>.trh{--wellw:292px}
+body.sh2.mash main .trk>.tractions{position:absolute;top:8px;right:12px;margin:0}
+body.sh2.mash main .trk.mxbus>.trh{padding-right:0}
+body.sh2.mash main .trk.selected>.trwave{height:76px}
+body.sh2.mash main .trk:not(.selected,.mxbus){padding:0 12px 7px;margin-bottom:7px}
+body.sh2.mash main .trk:not(.selected,.mxbus)>.trh{height:32px;padding-right:12px}
+body.sh2.mash main .trk:not(.selected,.mxbus)>.trwave{height:36px}
+body.sh2.mash main .trk:not(.selected,.mxbus) .mxsteps,body.sh2.mash main .trk:not(.selected,.mxbus) .mxrklane{max-height:44px;overflow:hidden}
+body.sh2.mash main .trk:not(.selected,.mxbus)>.tractions,body.sh2.mash main .trk:not(.selected,.mxbus) .trh :is([data-mxhist],.trrate:not(:has([aria-pressed=true])),.trbars,.trnum:is([data-v$=":tenv"],[data-v$=":st"],[data-v$=":ct"]):not(.set),.tbtn.trx){visibility:hidden}
+body.sh2.mash main .mxlisthead{float:right;margin:-38px 112px 0 0;position:relative;z-index:1}
+body.sh2.mash main .mxadd{margin:10px 0 12px}
+body.sh2.mash main .snbar>.pill{margin-left:172px}
+/* ---- the Mashup's windows: a kind is its dot in the add window; Layers is a card at the side ---- */
+body.sh2 .mxaddpick{border:0;background:none}body.sh2 .mxaddpick:hover{background:var(--hov)}
+body.sh2 .mxaddpick[aria-selected=true]{background:var(--raise);box-shadow:var(--hl),var(--dr)}
+body.sh2 .mxadddot{display:block;width:9px;height:9px;margin:0 auto;border-radius:50%}
+body.sh2 .lyp{background:var(--card);border-left:0;box-shadow:-10px 0 30px rgba(10,13,19,.5)}

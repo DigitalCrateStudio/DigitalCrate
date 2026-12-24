@@ -61,7 +61,7 @@ models.
    **Sketches**. They play in one key and tempo. **Open in Live** sends the sketch to Ableton.
 5. **Take one to Live.** Drag a row into Live by the grip at its left edge.
 6. **Try Mashup.** It needs songs prepared as stems. Tick **Also prepare them for Mashup** in **Import**,
-   *Your music folder*, or run `digitalcrate stems`. Then open **Mashup**, deal parts with the die, keep a mix with **📸 snapshot**,
+   *Your music folder*, or run `digitalcrate stems`. Then open **Mashup**, deal parts with the die, keep a mix with **+ Snapshot**,
    and write it out with **⇩ Ableton**.
 
 **How it works**, where the app shows it, explains a feature in place.
@@ -114,7 +114,7 @@ part that fits what's playing, and learns from what you keep and throw out.
   to the key. **Play it as a one-shot** turns any stem part into a one-shot track.
 - **Splice pieces…** builds a part from pieces of its song: reorder, reverse, stretch, repeat, rests and crossfades.
 - **Shape** fades a loop in and out and plays it backwards. **Pitch areas** move part of a track to another chord.
-- **📸 snapshots** keep a mix, and the **▶ play strip** blends from one to the next.
+- **Snapshots** keep a mix, and the **▶ Play strip** blends from one to the next.
 - The heart on a track keeps its part in **Layers**, a panel of your favorite parts with tags and search, to put
   into any mashup.
 - **⇩ Ableton** writes a Live set with a scene per snapshot and Live's own devices set to match your effects.

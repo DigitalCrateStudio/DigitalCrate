@@ -145,7 +145,7 @@ STUDIO_TAG = '<script src="studio/studio.js"></script>'
 SHELL_TAG = '<script src="studio/shell.js"></script>'  # the page's other frame (static/shell.js), last: it arranges what the rest made
 # first in the body: nothing of the page shows until that frame has it in order (or, without it, at once; and if its script
 # never comes, when the page has loaded)
-SHELL_WAIT = ('<style>.sh-wait{background:#252a34}.sh-wait #app{visibility:hidden}</style><script>(function(){let w;'
+SHELL_WAIT = ('<style>.sh-wait{background:#1e222a}.sh-wait #app{visibility:hidden}</style><script>(function(){let w;'
               "try{w=new URLSearchParams(location.search).get('shell')||localStorage.getItem('dcShell')}catch(e){}if(w==='1')return;"
               "const c=document.documentElement.classList;c.add('sh-wait');addEventListener('load',()=>{if(!window.SHELL)c.remove('sh-wait')})})()</script>")
 

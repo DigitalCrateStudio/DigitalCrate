@@ -873,31 +873,50 @@ def test_the_page_without_the_switch_is_as_it_was(lib, browser):  # noqa: F811
     pg.context.close()
 
 
-LOOKS = """()=>{const P='color backgroundColor backgroundImage paddingTop paddingLeft paddingRight paddingBottom marginTop marginLeft marginRight marginBottom borderTopWidth borderTopColor borderLeftWidth borderTopLeftRadius fontSize fontWeight fontFamily lineHeight fontVariantNumeric textAlign textTransform letterSpacing display flexDirection justifyContent alignItems opacity visibility cursor boxShadow outlineWidth whiteSpace position zIndex pointerEvents appearance'.split(' ');
- const all=[...document.querySelectorAll('#list *,.mxopen,.mxopen *,.lyp,.lyp *')].filter(e=>!e.matches('canvas'));
- const read=()=>all.map(e=>{const c=getComputedStyle(e);return P.map(k=>c[k])});
- const st=document.createElement('style');st.textContent='*{transition:none!important;animation:none!important}';document.head.append(st);
- const a=read();document.body.classList.remove('sh2');const b=read();document.body.classList.add('sh2');st.remove();
- const out={};a.forEach((x,i)=>x.forEach((v,k)=>{if(v!==b[i][k]){const e=all[i],n=P[k]+': '+b[i][k]+' -> '+v;(out[n]=out[n]||[]).push(e.tagName.toLowerCase()+(e.id?'#'+e.id:'.'+e.getAttribute('class')))}}));
- return {n:all.length,out:Object.entries(out).map(([k,v])=>`${v.length} ${k} | ${[...new Set(v)].slice(0,4).join(', ')}`),
-  mine:[...document.querySelectorAll('#list [class*="sh-"],#list [data-sh]')].map(e=>e.outerHTML.slice(0,90)).slice(0,5)}}"""
+MASH_LOOK = """()=>{const cs=e=>getComputedStyle(e),seen=e=>!!e&&cs(e).visibility==='visible'&&e.getClientRects().length>0;
+ const rgb=h=>'rgb('+[1,3,5].map(k=>parseInt(h.slice(k,k+2),16)).join(', ')+')',own=n=>cs(document.body).getPropertyValue(n).trim();
+ const T=[...document.querySelectorAll('#list .trk:not(.mxbus)')],open=T.filter(t=>t.classList.contains('selected')),rest=T.filter(t=>!t.classList.contains('selected'));
+ const lane=t=>t.querySelector('.trwave'),laned=T.filter(lane),colours=c=>{const d=c.getContext('2d').getImageData(0,0,c.width,c.height).data,s=new Set();
+  for(let k=0;k<d.length;k+=4)if(d[k+3]===255)s.add('rgb('+d[k]+', '+d[k+1]+', '+d[k+2]+')');return s};
+ const drawn=colours(lane(open[0]).querySelector('canvas')),at=n=>cs(lane(open[0])).getPropertyValue(n).trim();
+ return {tracks:T.length,open:open.map(t=>t.dataset.mxrow),
+  cards:T.every(t=>cs(t).backgroundImage.includes('gradient')&&cs(t).borderTopWidth==='0px'&&cs(t).borderTopLeftRadius==='12px'),
+  lanes:laned.length,windows:laned.every(t=>cs(lane(t)).boxShadow.includes('inset')&&cs(lane(t)).backgroundColor===rgb(own('--win'))),
+  filled:[...document.querySelectorAll('#list button')].filter(b=>cs(b).backgroundImage.includes(rgb(own('--fill')))).map(b=>b.id),
+  words:[...document.querySelectorAll('.mxtop label')].map(l=>l.textContent.trim().split(/\\s/)[0]).concat(document.getElementById('sncap').textContent,document.getElementById('mxall').textContent.trim()),
+  emoji:/[\\u{1F300}-\\u{1FAFF}]/u.test(document.querySelector('.mxtop').textContent+document.querySelector('.snbar').textContent),
+  editors:[open.every(t=>seen(t.querySelector('.tractions'))),rest.some(t=>seen(t.querySelector('.tractions')))],
+  away:[open.every(t=>seen(t.querySelector('.tbtn.trx'))&&seen(t.querySelector('.trbars'))),rest.some(t=>seen(t.querySelector('.tbtn.trx'))||seen(t.querySelector('.trbars')))],
+  kept:rest.filter(lane).every(t=>['.trname','.trsm .tbtn','.trdie','.trsrc','input[type=range]','[data-trmore]'].every(s=>seen(t.querySelector(s)))),
+  tall:Math.min(...open.filter(lane).map(t=>lane(t).offsetHeight))>Math.max(...rest.filter(lane).map(t=>lane(t).offsetHeight)),
+  lane:[drawn.has(rgb(at('--lane-loop'))),drawn.has(rgb(at('--lane-wave'))),drawn.has(rgb(cs(open[0]).getPropertyValue('--trcol').trim()))]}}"""
 
 
-def test_the_mashup_looks_exactly_as_it_does_without_the_switch(lib, page):
-    """The Mashup is a place in the new frame and nothing else: no rule and no mark of the frame reaches into it."""
+def test_the_mashup_is_in_the_look_with_one_track_open_at_a_time(lib, page):
+    """The Mashup wears the frame's look: a track is a card and its lane a sunk window, All is the one filled button,
+    its words start with a capital and its marks are drawn. One track is open at a time: the one you are on has the
+    tall lane, its editors and every control; the others keep their name, solo, mute, the die, the song and the level (a track with no part has no lane to keep).
+    The lane is drawn in the page's colours: the loop's ground, the wave outside it, and the kind's colour inside."""
     # (the helper opens the Mashup by the button it has without the switch: put where it can be clicked)
     page.evaluate("const b=document.getElementById('tabM');b.style.cssText='position:fixed;left:50%;top:50%;z-index:99;display:block!important';document.body.append(b)")
     _mixer(lib, page)
     page.evaluate("document.getElementById('tabM').style.display='none'")
     page.wait_for_timeout(500)
-    got = page.evaluate(LOOKS)
-    assert got["n"] > 200 and not got["mine"] and not got["out"], "\n".join([str(got["n"]), *got["mine"], *got["out"]])
-    page.click("#mxlayersbtn")
-    page.wait_for_selector("#mxlayers")
-    page.evaluate("document.getElementById('mxload').click()")
-    page.wait_for_timeout(400)
-    got = page.evaluate(LOOKS)
-    assert not got["out"], "\n".join(got["out"])
+    got = page.evaluate(MASH_LOOK)
+    assert got["tracks"] >= 4 and got["lanes"] >= 4 and len(got["open"]) == 1, got
+    assert got["cards"] and got["windows"] and got["filled"] == ["mxall"], got
+    assert got["words"] == ["Tempo", "Key", "Groove", "Shots", "+ Snapshot", "All"] and not got["emoji"], got
+    assert got["editors"] == [True, False] and got["away"] == [True, False] and got["kept"] and got["tall"], got
+    assert got["lane"] == [True, True, True], got
+    other = "bass"
+    page.click(f'#list .trk[data-mxrow="{other}"] .trsrc .sub')      # a click on a track opens it, and puts the last one away
+    page.wait_for_function("id=>document.querySelector('#list .trk.selected').dataset.mxrow===id", arg=other)
+    got = page.evaluate(MASH_LOOK)
+    assert got["open"] == [other] and got["editors"] == [True, False] and got["away"] == [True, False] and got["tall"], got
+    page.click(f'[data-tredit="{other}:fx"]')                          # its effects open under it: sunk boxes, and no arrow in the name
+    page.wait_for_selector("#list .trk.selected .trdock .trdev")
+    assert page.inner_text(f'[data-tredit="{other}:fx"]') == "FX"
+    assert page.evaluate("getComputedStyle(document.querySelector('#list .trk.selected .trdock .trdev')).boxShadow").count("inset")
 
 
 # ---------------------------------------------------------------------------------------------------- nothing lost, nothing done twice
