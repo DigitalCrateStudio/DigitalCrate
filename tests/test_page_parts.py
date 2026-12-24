@@ -113,7 +113,7 @@ def test_the_drag_number_shows_its_value_and_range(pp):
     el = page.locator(f'[data-v="{sid}:st"]')
     got = {a: el.get_attribute(a) for a in ("class", "tabindex", "role", "aria-label", "aria-valuemin", "aria-valuemax",
                                              "aria-valuenow", "aria-valuetext", "title")}
-    assert got == {"class": "trnum", "tabindex": "0", "role": "spinbutton", "aria-label": "semitones", "aria-valuemin": "-24",
+    assert got == {"class": "trnum set", "tabindex": "0", "role": "spinbutton", "aria-label": "semitones", "aria-valuemin": "-24",
                    "aria-valuemax": "24", "aria-valuenow": "3", "aria-valuetext": "+3 st",
                    "title": "semitones · drag up or right for more (hold ⇧ for fine) · click to type a value · ↑ ↓ step · double-click to reset"}
     assert el.inner_html() == "<output>+3 st</output>"

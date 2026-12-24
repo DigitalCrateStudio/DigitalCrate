@@ -150,6 +150,69 @@ def test_harmony_theory():
     assert _fit(clash, w) < _fit(best, w)
 
 
+def test_borrowed_chords_mind_the_held_note():
+    """A note a semitone from a chord note outside the key counts against that chord (G over an Fm in C: its A flat), as a
+    colour of the chord too (Fm9); the same semitone inside the key is free (B over an Am)."""
+    from digitalcrate.harmony import _vocab, _fit, _rubs
+    v = {c["name"]: c for c in _vocab(0, "major", "dark") + _vocab(0, "major", "soulful")}
+    g = np.zeros(12); g[[7, 0]] = .6, .4                                  # G held, C under it
+    assert v["Fm7"]["out"] == {8, 3} and 7 in _rubs(v["Fm7"])
+    assert _fit(v["Fm7"], g) < _fit(v["Fmaj7"], g) - .3
+    assert not v["Am9"]["out"] and not _rubs(v["Am9"])
+    b = np.zeros(12); b[[11, 0]] = .5, .5
+    assert _fit(v["Am9"], b) >= 1                                         # B and C both count for it
+    ab = np.zeros(12); ab[[8, 0, 5]] = .4, .3, .3                         # the sample itself sings the A flat
+    assert _fit(v["Fm7"], ab) > _fit(v["Fmaj7"], ab)
+
+
+def test_a_passing_note_grates_on_nothing():
+    from digitalcrate.harmony import _vocab, _fit
+    fm = next(c for c in _vocab(0, "major", "dark") if c["name"] == "Fm7")
+    w = np.zeros(12); w[[5, 0, 8, 7]] = .4, .3, .2, .1                    # F, C and A flat, a little G in passing
+    still = dict(fm, out=set())
+    assert _fit(fm, w) == _fit(still, w)
+    w[[5, 7]] = .2, .3                                                    # the G held
+    assert _fit(fm, w) < _fit(still, w)
+
+
+def test_chords_follow_the_key_that_is_heard():
+    """A key on file that the sound contradicts gives way; one it only half supports stays."""
+    from digitalcrate.harmony import _heard_key
+    def P(*steps):
+        out = np.zeros((len(steps), 12))
+        for k, s in enumerate(steps):
+            out[k, list(s)] = 1 / len(s)
+        return out
+    minor = P((9, 0, 4), (2, 5, 9), (4, 7, 11), (9, 0, 4))                # Am Dm Em Am
+    assert _heard_key(minor, 9, "major", "plain") == (9, "minor")         # filed as A major: the same tonic, minor
+    assert _heard_key(minor, 9, "minor", "plain") == (9, "minor")
+    assert _heard_key(minor, 0, "major", "plain") == (0, "major")         # its relative has the same notes: left alone
+    far = _heard_key(minor, 6, "major", "plain")                          # filed as F# major: far off, so one of its own
+    assert far in ((9, "minor"), (0, "major"), (2, "minor"), (5, "major"), (4, "minor"), (7, "major"))
+    assert _heard_key(P((0, 7), (0, 7)), 0, "major", "plain") == (0, "major")   # a bare fifth: nothing to say against it
+    haze = np.full((3, 12), 1 / 12); haze[:, [1, 4, 8]] += .1; haze /= haze.sum(1, keepdims=True)              # a breathy voice over
+    assert _heard_key(haze, 7, "major", "plain") == (7, "major")               # everything: no key fits well, so the one on file
+
+
+def test_a_surprise_is_one_chord_that_holds_the_note():
+    from digitalcrate import harmony as H
+    V, lent = H._vocab(0, "major", "dark"), H._lent(0, "major", "dark")
+    assert [c["name"] for c in lent] == ["Ebmaj7", "Abmaj7"] and [c["roman"] for c in lent] == ["bIIImaj7", "bVImaj7"]
+    assert [c["name"] for c in H._lent(9, "minor", "dark")] == ["Bbmaj7", "Ebmaj7"]
+    def found(*held):   # the surprise over steps that each mostly hold one note
+        P = np.full((len(held), 12), .01)
+        for k, p in enumerate(held):
+            P[k, p] = .8
+        E = np.array([[H._fit(c, w) for c in V] for w in P])
+        got = H._surprise(V, lent, P, E, lambda a, b: 0.0, [0.25 * (c["deg"] == 0) for c in V], [0.2 * (c["deg"] in (0, 4, 6)) for c in V])
+        return got and [(V + lent)[j] for j in got[1]]
+    path = found(4, 9, 7, 11)                                             # E, A, G, B: only G is in one of them
+    assert [bool(c.get("lent")) for c in path] == [False, False, True, False] and path[2]["name"] == "Ebmaj7"
+    assert all(not c["out"] for c in path if not c.get("lent"))           # everything round it is in the key
+    assert found(4, 9, 11, 9) is None                                     # nothing suits: no surprise
+    assert found(7) is None and found(7, 4) is None                       # never the first chord, nor a lone one
+
+
 def test_voicings_use_only_chord_tones():
     """Every voiced note belongs to its chord (a 5-note voicing once fell back to wrong notes), root in the bass."""
     from digitalcrate.harmony import _vocab, _voicing, QUAL

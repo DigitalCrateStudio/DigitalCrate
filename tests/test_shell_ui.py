@@ -59,6 +59,8 @@ def lib(site):  # noqa: F811
 
 def open_page(browser, base, shell, size=(1440, 810)):  # noqa: F811
     ctx = browser.new_context(viewport={"width": size[0], "height": size[1]})
+    # (the editor's plugin menu shows on a Mac with audio plugins only: one here, so its place is checked on any machine)
+    ctx.route("**/api/plugins", lambda r: r.fulfill(json=[{"path": "/none/Echo.vst3", "name": "Echo", "format": "VST3"}]))
     pg = ctx.new_page()
     pg.errors = []
     pg.on("pageerror", lambda e: pg.errors.append(f"{e} | {' < '.join((e.stack or '').splitlines()[1:4])}"))
@@ -943,7 +945,8 @@ def test_the_mashup_is_in_the_look_with_one_track_open_at_a_time(lib, page):
 
 # ---------------------------------------------------------------------------------------------------- nothing lost, nothing done twice
 
-def test_undo_takes_back_whichever_came_last_and_save_works_with_the_sketch_closed(page):
+@pytest.mark.parametrize("pause", [0, 900])            # at once, and once the lane and the save are each on record
+def test_undo_takes_back_whichever_came_last_and_save_works_with_the_sketch_closed(page, pause):
     a, b = page.evaluate("[...document.querySelectorAll('#list .row[data-i]')].map(r=>+r.dataset.i).filter(i=>S[i][F.cat]!=='Percussion').slice(0,2)")
     page.wait_for_timeout(700)                         # (the history starts watching a moment after the page is there)
     page.evaluate("i=>{actPush('hid one',async()=>{window.undid=true});CRATE.skAdd(i)}", b)
@@ -951,9 +954,11 @@ def test_undo_takes_back_whichever_came_last_and_save_works_with_the_sketch_clos
     assert not page.evaluate("SK.open")
     saved = []
     page.route("**/api/sketch/save", lambda r: (saved.append(r.request.post_data_json), r.fulfill(json={"ok": True})))
+    page.wait_for_timeout(pause)
     page.keyboard.press("Meta+s")
     page.wait_for_function("/saved/.test(document.getElementById('toast').textContent)")
     assert len(saved) == 1 and len(saved[0]["state"]["lanes"]) == 1 and not page.evaluate("SK.open")
+    page.wait_for_timeout(pause)
     page.keyboard.press("Meta+z")                      # the lane came last: it goes first, quickly pressed or not
     page.wait_for_function("SK.lanes.length===0")
     assert not page.evaluate("!!window.undid")

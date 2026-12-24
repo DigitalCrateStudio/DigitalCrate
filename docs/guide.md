@@ -1032,6 +1032,11 @@ your last choices are kept. **⇩ save the Live set…** then asks where to save
 - Chords are scored on how much of the sample's notes they contain; progressions favor good movement and smooth voice
   leading, flavored by mood (soulful → 7ths and 9ths, dark → minor 9ths, ethereal → sus and add9).
 - If the sample has its own changes: *follows* enriches them, *reharmonized* substitutes.
+- **A surprise**, last in the list when there is one, has a single chord from outside the key, where that chord contains
+  the note the sample is mostly holding. Elsewhere, a chord from outside the key counts for less when a held note sits
+  a semitone from one of its outside notes.
+- **The key** is the one on file, unless the sample clearly sounds in another (filed as major and played in minor, or the
+  whole song's key on a clip that has moved elsewhere). The suggestions then follow what is heard; the file keeps its key.
 - **Bass:** held roots, root–fifth, 8ths, syncopated, or walking.
 - Save one as a **MIDI clip** (chords and bass on separate tracks), or **Add to sketch**: the pad and the bass become new
   samples beside this one.
@@ -1196,6 +1201,10 @@ In **Import**. Finds new music to sample on YouTube. Nothing enters the library 
 - **Long songs:** a song over 60 minutes is skipped as *too long*.
 - **Mining again** (`--reprocess`) keeps a song's old samples until its new ones are written; a run that stops halfway
   leaves them as they were.
+- **Keys:** a sample is filed in the key of the chords its song plays around it, or the song's key when those aren't clear.
+  Samples mined before December 2026 took their key from their own sound, overtones and all, which was often a fifth too
+  high. `digitalcrate keycheck` lists those that both the song's chords and the sample's own notes say are wrong, `--apply` makes a backup and corrects them, `--undo` puts them back.
+  It leaves your edits and file names alone, and any sample a saved sketch, mashup, layer or beat uses, so those sound as saved.
 - **Backups:** `digitalcrate backup --install` saves ratings, favorites, sketches, edits and config nightly (14 kept);
   `--restore FILE` puts one back. A night that was missed (the Mac off, the drive away) is made up for while the app is
   open, and the page says so when the last backup is more than 3 days old. A damaged database is never backed up over
@@ -1344,6 +1353,7 @@ loops [--redo]                     find sustain loops in pads, drones and held c
 pads [--redo] [--no-move]          label chords of sustained samples; move non-pads to Strings & Orchestral
 drumcheck [--out F] [--apply] [--undo]   check drum one-shots against their sound (dry run by default)
 filecheck [--out F] [--apply] [--undo]   find misfiled genres and voices (dry run by default)
+keycheck [--apply] [--undo]         samples filed in a key their song isn't playing; a dry run unless --apply
 pads --mine [--limit N]            look at mined songs again for pads only (adds, removes nothing)
 grain [--recut]                    score stem samples for separation grain; --recut: cut grainy ones again
 stems [--random N] [--limit N]     prepare songs for Mashup (favorites' sources + N random, 40 by default)

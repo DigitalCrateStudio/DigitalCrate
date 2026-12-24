@@ -1157,6 +1157,8 @@ function undoTick(){if(document.hidden||UNDO.hold)return;const s=skSnap();
  if(UNDO.cur===null){UNDO.cur=s;UNDO.seen=s;return}
  if(s!==UNDO.seen){UNDO.seen=s;UNDO.still=0;UNDO.at=Date.now()}else if(s!==UNDO.cur&&++UNDO.still>=1){UNDO.past.push({s:UNDO.cur,t:UNDO.at});if(UNDO.past.length>100)UNDO.past.shift();UNDO.future=[];UNDO.cur=s;skDraft()}
  skMarkSave(s)}
+// a save names the sketch: no step of its own (the first ⌘Z after it takes back the last change, not the name)
+function undoNamed(name){undoTick();if(UNDO.cur!==null&&UNDO.seen!==UNDO.cur){UNDO.past.push({s:UNDO.cur,t:UNDO.at});UNDO.future=[]}SK.name=name;UNDO.cur=UNDO.seen=skSnap();UNDO.still=0}
 async function skUndo(dir){undoTick();
  if(UNDO.seen!==UNDO.cur){UNDO.past.push({s:UNDO.cur,t:UNDO.at});UNDO.future=[];UNDO.cur=UNDO.seen}  // an unrecorded change in flight counts as a step
  const from=dir<0?UNDO.past:UNDO.future,to=dir<0?UNDO.future:UNDO.past;
@@ -1330,7 +1332,7 @@ $('sk').addEventListener('click',async e=>{const t=e.target;
  if(t.dataset.sknat!=null){const l=SK.lanes[+t.dataset.sknat];l.nat=!l.nat;drawSK();await skLoad(l);drawSK();return}
  if(t.dataset.skx!=null){SK.lanes.splice(+t.dataset.skx,1);if(!SK.lanes.length)skStop();drawSK();drawProj();return}
  if(t.dataset.go!=null){select(+t.dataset.go,'list');return}
- if(t.id==='sksave'){const name=($('skname').value||'').trim()||`Sketch ${new Date().toLocaleString()}`;SK.name=name;
+ if(t.id==='sksave'){const name=($('skname').value||'').trim()||`Sketch ${new Date().toLocaleString()}`;undoNamed(name);
   await api('api/sketch/save',{name,state:{key:PROJ.key,bpm:PROJ.bpm,arr:SK.arr||'',sec:SK.sec||4,lanes:skLanesState()}}).then(()=>{SK.saved=skSnap();skDraft();skMarkSave();toast(`“${name}” saved · find it in the Kits tab`)}).catch(err=>toast('error: '+err.message));return}
  if(t.id==='skexp'){const name=($('skname').value||'').trim()||'Sketch '+new Date().toISOString().slice(0,10);toast('exporting conformed copies + Drum Rack…');
   api('api/export',{scope:'paths',paths:SK.lanes.flatMap(l=>l.type==='drums'?l.pads.map(p=>p.path):[l.path]),name,

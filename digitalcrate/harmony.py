@@ -5,7 +5,8 @@
 2. Which chords fit a step: every chord in the key (plus a few borrowed ones) is scored by how much of the step's
    sound falls on its chord tones, what lands a semitone against them (clashes), and which tensions are fine.
 3. Which sequences are good: a beam search over steps adds functional-harmony moves (ii-V-I, i-VI-VII...), smooth
-   voice leading and a home-key start/finish; distinct options are kept, not near-copies of each other.
+   voice leading and a home-key start/finish; distinct options are kept, not near-copies of each other. One more has a
+   surprise: a single chord from outside the key, where it holds what the sample is mostly sounding (_surprise).
 4. Flavour from mood: soulful -> 7ths, 9ths and 13ths; dark / melancholic -> minor 9ths and modal colour;
    ethereal / dreamy -> sus2, add9, maj7; otherwise plainer triads and add9.
 5. Voicing: smooth voice leading, placed in a register away from the sample's own so they don't mask each other.
@@ -137,14 +138,37 @@ def _vocab(tonic, mode, style):
     else:
         out += [(4, (tonic + 7) % 12, "7"), (3, (tonic + 5) % 12, "" if style == "plain" else "9")]
     res = []
+    key = {(tonic + iv) % 12 for iv in scale}
     for d, root, q in out:
         minorish = (q.startswith("m") and not q.startswith("maj")) or q == "dim"
         roman = ROMAN[d].lower() if minorish else ROMAN[d]
         # degrees that sit a semitone below the major-scale degree get a flat (bIII, bVI, bVII in minor; bVII in major)
         if (root - tonic) % 12 != MAJOR[d]:
             roman = "b" + roman
-        res.append(dict(deg=d, root=root, q=q, name=_spell(root, tonic, mode) + q, roman=roman + SUFFIX[q]))
+        res.append(dict(deg=d, root=root, q=q, name=_spell(root, tonic, mode) + q, roman=roman + SUFFIX[q],
+                        out={(root + i) % 12 for i in QUAL[q]} - key))
     return res
+
+
+def _lent(tonic, mode, style):
+    """Major chords from further outside the key than _vocab's, for a surprise: bIII and bVI in a major key; bII and bV in
+    a minor one (its relative major's bVII and bIII). As _vocab's entries, without a degree: no usual move leads to them."""
+    key = {(tonic + iv) % 12 for iv in (MAJOR if mode == "major" else MINOR)}
+    q = STYLE_QUALS[style]["maj"][0]
+    return [dict(deg=None, root=(tonic + iv) % 12, q=q, name=FLATS[(tonic + iv) % 12] + q, roman=_roman((tonic + iv) % 12, q, tonic),
+                 out={(tonic + iv + i) % 12 for i in QUAL[q]} - key, lent=True)
+            for iv in ((3, 8) if mode == "major" else (1, 6))]
+
+
+RUB = 0.7    # half of what a clash costs
+HELD = 0.15  # a note with this share of a step's sound is held there; less is passing, and grates on nothing
+
+
+def _rubs(ch):
+    """The notes a semitone from the chord's notes outside the key, either side: against those a held note grates (blind
+    listening, 2026-12: G held over an Fm in C), while the same semitone inside the key (B over an Am) is a colour."""
+    out = ch.get("out") or ()
+    return {(p + d) % 12 for p in out for d in (-1, 1)} - set(out)
 
 
 def _fit(ch, w):
@@ -153,11 +177,64 @@ def _fit(ch, w):
         return 0.0
     tones = {(ch["root"] + i) % 12 for i in QUAL[ch["q"]]}
     core = {(ch["root"] + i) % 12 for i in QUAL[ch["q"]][:3]}
-    on = sum(w[p] for p in tones)
+    rubs = {p for p in _rubs(ch) if w[p] >= HELD * w.sum()}
+    on = sum(w[p] for p in tones - rubs)
     # a note a semitone above a chord tone (b9 against the root, 4 against a major 3rd...) clashes; others are tensions
-    clash = sum(w[p] for p in range(12) if p not in tones and ((p - 1) % 12) in core)
+    clash = {p for p in range(12) if p not in tones and ((p - 1) % 12) in core}
     root_hit = w[ch["root"]]
-    return on - 1.4 * clash + 0.3 * root_hit
+    return on - 1.4 * sum(w[p] for p in clash) - RUB * sum(w[p] for p in rubs - clash) + 0.3 * root_hit
+
+
+def _holds(ch, w):
+    """Whether a surprising chord suits a step: what sounds most there is one of its notes, and it fits as a whole."""
+    return int(np.argmax(w)) in {(ch["root"] + i) % 12 for i in QUAL[ch["q"]]} and _fit(ch, w) >= 0.25
+
+
+def _heard_key(P, tonic, mode, style):
+    """The key to build on: the sample's own, unless its sound says otherwise. A key on file can be the whole song's, or
+    major for minor; then every chord grates. Another key is taken when its chords fit well and clearly better, and
+    clearly more of the sound is in it (where no key fits well, the one on file is as good a guess). The same tonic in
+    the other mode goes before a stranger that fits no better."""
+    def score(k):
+        V = [c for c in _vocab(*k, style) if not c["out"]]
+        inside = {(k[0] + iv) % 12 for iv in (MAJOR if k[1] == "major" else MINOR)}
+        return float(np.mean([max(_fit(c, w) for c in V) for w in P])), float(P[:, sorted(inside)].sum() / (P.sum() + 1e-9))
+    fit, share = score((tonic, mode))
+    all_ = {(t, m): score((t, m)) for t in range(12) for m in ("major", "minor")}
+    best = max(all_, key=lambda k: all_[k][0])
+    other = (tonic, "minor" if mode == "major" else "major")
+    if all_[other][0] >= all_[best][0] - 0.05:
+        best = other
+    return best if all_[best][0] > max(0.65, fit + 0.15) and all_[best][1] > share + 0.12 else (tonic, mode)
+
+
+def _surprise(V, lent, P, E, trans, start, end):
+    """The best progression with one chord of `lent`, after the first step and only where it suits the sample (_holds),
+    and every other chord in the key. -> (score, path) with the lent chords numbered on from V's, or None."""
+    n, best, home = len(P), None, [j for j, c in enumerate(V) if not c["out"]]
+    if n < 2:
+        return None
+    def run(steps, first=None):  # the best way through steps, ending on each chord: [(score, path)]
+        cur = None
+        for k in steps:
+            if cur is None:
+                cur = [(E[k, j] + (start[j] if first is None else trans(first, j)), [j]) for j in home]
+            else:
+                cur = [max(((sc + E[k, j] + trans(p[-1], j), p + [j]) for sc, p in cur), key=lambda x: x[0]) for j in home]
+        return cur
+    for k in range(1, n):
+        for c, ch in enumerate(lent):
+            if not _holds(ch, P[k]):
+                continue
+            x = len(V) + c
+            sc, path = max(((sc + trans(p[-1], x), p) for sc, p in run(range(k))), key=lambda y: y[0])
+            sc, path = sc + _fit(ch, P[k]), path + [x]
+            if k + 1 < n:
+                more, rest = max(((s2 + end[p2[-1]], p2) for s2, p2 in run(range(k + 1, n), x)), key=lambda y: y[0])
+                sc, path = sc + more, path + rest
+            if best is None or sc > best[0]:
+                best = (sc, path)
+    return best
 
 
 def _voicing(ch, prev, low, high):
@@ -405,12 +482,16 @@ def suggest(rel, bpm=None, bars_per_chord=1, n_options=4):
                             moods=top_moods, timbre=_timbre(row, style), pads=PADS, tempo=round(tempo, 2), step=0,
                             steps=len(segs), bars_per_chord=bars_per_chord, loop=bool(loop), register=list(reg),
                             follows=True, own=own, total=round(total, 3), options=options)
+    tonic, mode = _heard_key(P, tonic, mode, style)
     V = _vocab(tonic, mode, style)
     moves = MOVES_MAJOR if mode == "major" else MOVES_MINOR
     E = np.array([[_fit(ch, P[k]) for ch in V] for k in range(n_steps)])
 
+    lent = _lent(tonic, mode, style)
+    W = V + lent
+
     def trans(a, b):
-        A, B = V[a], V[b]
+        A, B = W[a], W[b]
         s = moves.get((A["deg"], B["deg"]), 0.0) * 0.35
         if A["root"] == B["root"]:
             s -= 0.25 if A["q"] == B["q"] else 0.05  # hold the same chord sparingly
@@ -440,13 +521,14 @@ def suggest(rel, bpm=None, bars_per_chord=1, n_options=4):
     low, high = (48, 67) if mid >= 62 else (57, 76)
     best = picked[0][0] if picked else 1
     options = []
-    for sc, path in picked:
+    odd = _surprise(V, lent, P, E, trans, [0.25 * (c["deg"] == 0) for c in V], [0.2 * (c["deg"] in (0, 4, 6)) for c in V])
+    for label, (sc, path) in [(None, p) for p in picked] + ([("a surprise", odd)] if odd else []):
         prev, chords = None, []
         for k, j in enumerate(path):
-            v = _voicing(V[j], prev, low, high)
+            v = _voicing(W[j], prev, low, high)
             prev = v[1:]
-            chords.append(dict(name=V[j]["name"], roman=V[j]["roman"], notes=v, fit=round(float(E[k, j]), 2)))
-        options.append(dict(chords=chords, score=round(float(sc / (best + 1e-9)), 3),
+            chords.append(dict(name=W[j]["name"], roman=W[j]["roman"], notes=v, fit=round(float(_fit(W[j], P[k])), 2)))
+        options.append(dict(**(dict(label=label) if label else {}), chords=chords, score=round(float(sc / (best + 1e-9)), 3),
                             fit=round(float(np.mean([c["fit"] for c in chords])), 2)))
     return dict(key=_spell(tonic, tonic, mode) + ("m" if mode == "minor" else ""), mode=mode, style=style, moods=top_moods,
                 timbre=_timbre(row, style), pads=PADS, tempo=round(tempo, 2), step=round(step, 4), steps=n_steps,

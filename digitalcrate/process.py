@@ -9,6 +9,7 @@ from tqdm import tqdm
 
 from . import config as C
 from .audio import decode, write_wav, to_mono48, camelot, key_label, PITCHES, envelope64, clap_clip, sample_id
+from .keycheck import mined
 from .analyze import track_tempo_key, SourceFeat, bars, segment_stats, sample_key, sec_to_frames
 from .extract import find_candidates, measure
 from .db import connect
@@ -323,7 +324,9 @@ def process_track(con, row, separate_mode="auto", verbose=False, vocals="demucs"
     user_overrides = overrides()
     n = 0
     try:
-        n = _store(con, row, cands, ops, tk, feat_by, policy, audio_of, user_overrides, ours, taken, written)
+        from .keycheck import song_chords
+        chs = song_chords(row["id"], row["path"], y)  # what the song plays around each sample says its key
+        n = _store(con, row, cands, ops, tk, feat_by, policy, audio_of, user_overrides, ours, taken, written, chs)
         _finish(con, row, ops, pads_only, tk, do_sep, clean_frac, masks)
     except BaseException:
         try:
@@ -356,13 +359,14 @@ def _key(row, c):
     return f"{row['path']}|{c['source']}|{c['start']:.2f}|{c['kind']}"
 
 
-def _store(con, row, cands, ops, tk, feat_by, policy, audio_of, user_overrides, ours, taken, written):
+def _store(con, row, cands, ops, tk, feat_by, policy, audio_of, user_overrides, ours, taken, written, chs=None):
     """Render each sample's file and queue its row in ops; returns how many."""
     n = 0
     for c in cands:
         f0, f1 = sec_to_frames(c["start"]), max(sec_to_frames(c["end"]), sec_to_frames(c["start"]) + 2)
         st = segment_stats(feat_by[c["feat_src"]], f0, f1)
-        pc, scale, kstr, kfrom = sample_key(st["chroma"], tk["pc"], tk["scale"])
+        kstr = sample_key(st["chroma"], tk["pc"], tk["scale"])[2]  # (how much of a key its own notes make, not which: overtones)
+        pc, scale, kfrom = mined(chs, c["start"], c["end"], (tk["pc"], tk["scale"]))
         if c["category"] == "Textures & Field" and kstr < 0.6:
             kfrom = "none"
         note = PITCHES[int(np.argmax(st["chroma"]))] if c["kind"] == "oneshot" else None
