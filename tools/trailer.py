@@ -79,8 +79,8 @@ PRIVATE = [n for n in [*C._cfg.get("reference_artists", []), *C._cfg.get("refere
                        *os.environ.get("DIGITALCRATE_SCRUB", "").split(","), *HIDE] if n.strip()]
 HIDE_REAL = PRIVATE  # your own songs: never on screen
 
-# the sketchpad full width (the app's own wide layout, as on the Scout and Mashup tabs) and taller (normally 46vh)
-WIDE_SK = ".app{grid-template-columns:1fr!important}aside,.detail,#dsplit{display:none!important}.sk{max-height:64vh}"
+# the sketchpad taller (normally a third of the window)
+WIDE_SK = "body.sh2 .sk{max-height:64vh}"
 M5 = "Trailer M5 · Soul Syrup keys on Dawn Faded"
 S1 = "Trailer S1 · Soul Syrup guitar + Enthusiast melody"
 S2 = "Trailer S2 · Brazilian Sunsets guitar + brass"
@@ -213,9 +213,9 @@ class Take:
 
     # --- loading
     async def open(self, path="", ready="typeof S!=='undefined' && document.querySelectorAll('#list .row').length>3"):
-        await self.page.goto(self.base + path)
+        await self.page.goto(self.base + path + "?shell=2")  # (the page's new frame, as tools/frame.py)
         if ready:
-            await self.page.wait_for_function(ready, timeout=180000)
+            await self.page.wait_for_function(ready + " && window.SHELL && SHELL.ready", timeout=180000)
         if self.hide:  # hidden like deleted samples, so they never come up (as gifs.py's DIGITALCRATE_HIDE)
             n = await self.page.evaluate("""h=>{const H=new Set(h.map(x=>x.toLowerCase()));let n=0;
                 const hit=x=>{x=String(x||'').toLowerCase();for(const h of H)if(x.includes(h))return true;return false};
@@ -369,6 +369,19 @@ class Take:
         await asyncio.sleep(settle)
         await self.page.mouse.down(); await asyncio.sleep(0.06); await self.page.mouse.up()
 
+    async def place(self, name, line=None):
+        """a place of the top bar, before the shot starts; and a line of its pane"""
+        await self.page.click(f"#shtop [data-sh={name}]")
+        if line:
+            await self.page.click(f".sh-pane [data-shsub={line}]")
+
+    async def tool(self, button):
+        """a tool of the open sample, under Make"""
+        if await self.page.locator("[data-shgr=make]").get_attribute("aria-expanded") != "true":
+            await self.click("[data-shgr=make]", dur=0.4)
+            await asyncio.sleep(0.3)
+        await self.click(button)
+
     async def drag(self, x1, y1, dur=0.8):
         await self.page.mouse.down()
         await self.move(x1, y1, dur)
@@ -395,14 +408,12 @@ async def shot_cold(b):
         await pg.evaluate(f"document.querySelector('#list .row[data-i=\"{i}\"]').scrollIntoView({{block:'center'}})")
         await t.wait(0.6)
         await t.box("row", f"#list .row[data-i='{i}']")
-        x, y = await t.at(f"#list .row[data-i='{i}'] [data-play]")
+        x, y = await t.at(f"#list .row[data-i='{i}'] .name", dx=0.3)
         await t.move(x + 300, y + 120, 0.01)
         await t.begin()
         await t.wait(0.5)
-        await t.click(f"#list .row[data-i='{i}'] [data-play]", dur=0.6)
+        await t.click(f"#list .row[data-i='{i}'] .name", dx=0.3, dur=0.6)  # it plays, and opens with its waveform
         await t.mark("play")
-        await t.wait(1.2)
-        await t.click(f"#list .row[data-i='{i}'] .name", dx=0.3, dur=0.5)  # select it: the panel shows its waveform
         await t.wait(0.4)
         await t.box("detail", "#detail")
         await t.wait(9.5)
@@ -419,7 +430,7 @@ async def shot_browse(b):
         await t.click('#cats [data-v="Chords & Keys"]')
         await t.mark("keys")
         await t.wait(0.7)
-        await t.click("#list .row:nth-of-type(1) [data-play]")
+        await t.click("#list .row .name", dx=0.3, nth=0)
         await t.mark("p0")
         for k in range(3):  # a bar of 100 bpm each
             await t.wait(2.4)
@@ -428,19 +439,19 @@ async def shot_browse(b):
         await t.wait(2.0)
         await t.click('#cats [data-v="Strings & Orchestral"]')
         await t.wait(0.6)
-        await t.click("#list .row:nth-of-type(2) [data-play]")
+        await t.click("#list .row .name", dx=0.3, nth=1)
         await t.mark("p4")
         await t.wait(2.6)
         await t.click('#cats [data-v="Pads & Atmospheres"]')
         await t.wait(0.6)
-        await t.click("#list .row:nth-of-type(1) [data-play]")
+        await t.click("#list .row .name", dx=0.3, nth=0)
         await t.mark("p5")
         await t.wait(3.0)
         return await t.end()
 
 
 async def shot_goeswell(b):
-    """A pad, what goes well with it, ⧉ plays the pair."""
+    """A pad, what goes well with it, and the two together."""
     async with Take(b, "goeswell", DEMO, zoom=1.2) as t:
         await t.open()
         pg = t.page
@@ -449,8 +460,6 @@ async def shot_goeswell(b):
         await t.wait(0.3)
         await t.click('#cats [data-v="Pads & Atmospheres"]')
         await t.wait(0.8)
-        await t.click(f"#list .row[data-i='{i}'] [data-play]")
-        await t.wait(0.3)
         await t.click(f"#list .row[data-i='{i}'] .name", dx=0.3)
         await t.mark("sel")
         await t.wait(3.0)
@@ -458,7 +467,7 @@ async def shot_goeswell(b):
         if await pg.locator('#detail [data-gcat="Chords & Keys"]').count():
             await t.click('#detail [data-gcat="Chords & Keys"]')
             await t.wait(1.2)
-        pair = "#detail [data-pair]"
+        pair = "#gowith .sh-prow .name"
         if await pg.locator(pair).count():
             await t.click(pair, nth=0)
             await t.mark("pair")
@@ -472,18 +481,18 @@ async def shot_search(b):
         await t.open()
         await t.begin()
         await t.wait(0.3)
-        await t.click("#sndbtn")
-        await t.wait(0.4)
         await t.click("#search", dx=0.3)
+        await t.wait(0.4)
+        await t.click("#sndbtn")
         await t.page.keyboard.type("warm piano chords, melancholy, -drums", delay=55)
         await t.wait(0.3)
         await t.key("Enter")
         await t.mark("enter")
-        await t.until("document.body.innerText.includes('sounds like “')", 120)
+        await t.until("!$('sbanner').hidden&&/sounds like/i.test($('sbanner').textContent)", 120)
         await t.wait(0.8)
         await t.mark("results")
         await t.box("list", "#list")
-        await t.click("#list .row:nth-of-type(4) [data-play]")  # Ketsa, Night Jazz: keys
+        await t.click("#list .row .name", dx=0.3, nth=3)  # Ketsa, Night Jazz: keys
         await t.mark("play")
         await t.wait(4.0)
         return await t.end()
@@ -494,7 +503,8 @@ async def shot_galaxy(b):
     async with Take(b, "galaxy", REAL, zoom=1.0) as t:
         await t.open()
         pg = t.page
-        await pg.click("#tabG")
+        await pg.click("[data-sh=view]")
+        await pg.click(".sh-menu button:has-text('Map')")
         await t.wait(4)
         cv = pg.locator("#list canvas").first
         bb = await cv.bounding_box()
@@ -521,7 +531,7 @@ async def shot_galaxy(b):
 
 
 async def shot_taste(b):
-    """★ and ✕ teach the taste model; 💡 why this? (your library: nothing is written, muted in the cut)."""
+    """Keep and hide teach the taste model; Why this (your library: nothing is written, muted in the cut)."""
     async with Take(b, "taste", REAL) as t:
         await t.open()
         pg = t.page
@@ -530,18 +540,20 @@ async def shot_taste(b):
         await t.wait(1.0)
         await t.begin()
         await t.wait(0.4)
-        await t.click("#list .row:nth-of-type(1) .name", dx=0.3)
+        await t.click("#list .row .name", dx=0.3, nth=0)
         await t.wait(0.9)
-        await t.click("#list .row:nth-of-type(1) .star", dur=0.5) if await pg.locator("#list .row:nth-of-type(1) .star").count() else await t.key("f")
+        await t.key("f")
         await t.mark("star")
         await t.wait(0.9)
-        await t.click("#list .row:nth-of-type(2) .name", dx=0.3)
+        await t.click("#list .row .name", dx=0.3, nth=1)
         await t.wait(0.8)
         await t.key("x")
         await t.mark("nope")
         await t.wait(0.9)
-        await t.click("#list .row:nth-of-type(3) .name", dx=0.3)
+        await t.click("#list .row .name", dx=0.3, nth=2)
         await t.wait(0.8)
+        await t.click("[data-shgr=details]", dur=0.4)
+        await t.wait(0.4)
         await t.click("#whybtn")
         await pg.wait_for_selector("#whybox b", timeout=60000)
         await t.mark("why")
@@ -551,17 +563,20 @@ async def shot_taste(b):
 
 
 async def shot_mining(b):
-    """Processing: what the next mining run would take (your library, muted in the cut; nothing is started)."""
+    """Import, your music folder: what the next mining run would take (your library, muted in the cut; nothing is started)."""
     async with Take(b, "mining", REAL) as t:
         await t.open()
         pg = t.page
-        await pg.click("#tabP")
+        await t.place("import", "music")
         await t.wait(3.5)
         await t.begin()
         await t.wait(0.5)
-        await t.click("text=Most promising")
-        await t.wait(0.6)
-        await t.click("text=Preview")
+        fl = pg.frame_locator("iframe >> visible=true")  # the page that is hosted there
+        for name in ("Pick", "Most promising", "Preview"):
+            bb = await fl.locator(f"button:has-text('{name}') >> visible=true").first.bounding_box()
+            await t.move(bb["x"] + bb["width"] / 2, bb["y"] + bb["height"] / 2)
+            await pg.mouse.down(); await pg.mouse.up()
+            await t.wait(0.6)
         await t.mark("preview")
         await t.wait(4.0)
         await pg.mouse.wheel(0, 500)
@@ -574,12 +589,12 @@ async def shot_sketch(b):
     async with Take(b, "sketch", DEMO, css=WIDE_SK) as t:
         await t.open()
         pg = t.page
-        await pg.click("#tabK")
-        await pg.wait_for_selector("[data-skopen]", timeout=30000)
+        await t.place("sketches")
+        await pg.wait_for_selector(".sh-saved", timeout=30000)
         await t.wait(0.8)
         await t.begin()
         await t.wait(0.3)
-        await t.click(f"[data-skopen='{S2}']")
+        await t.click(f".sh-saved .prow:has-text('{S2}') button:has-text('Open in sketch')")
         await t.until("SK.lanes.length&&SK.lanes.every(l=>l.state==='ok')&&SK.playing")
         await t.mark("play")
         await t.wait(0.6)
@@ -594,25 +609,25 @@ async def shot_drumlane(b):
     async with Take(b, "drumlane", DEMO, css=WIDE_SK) as t:
         await t.open()
         pg = t.page
-        await pg.click("#tabK")
-        await pg.wait_for_selector("[data-skopen]", timeout=30000)
+        await t.place("sketches")
+        await pg.wait_for_selector(".sh-saved", timeout=30000)
         await t.wait(0.8)
         await t.begin()
-        await t.click(f"[data-skopen='{S1}']")
+        await t.click(f".sh-saved .prow:has-text('{S1}') button:has-text('Open in sketch')")
         await t.until("SK.lanes.length&&SK.lanes.every(l=>l.state==='ok')&&SK.playing")
         await t.mark("play")
         await pg.evaluate("(()=>{const e=document.querySelector('[data-dswing]');e&&e.scrollIntoView({block:'center'})})()")
         await t.wait(0.5)
         await t.box("sk", "#sk")
-        sw = await pg.locator("[data-dswing]").first.bounding_box()
+        sw = await pg.locator("#sk .dlane label:has([data-dswing]) .sh-num").first.bounding_box()
         await t.wait(5.0)
-        x0 = sw["x"] + sw["width"] * 0.12 / 0.6
-        await t.move(x0, sw["y"] + sw["height"] / 2, 0.8)
+        x0, y0 = sw["x"] + sw["width"] - 5, sw["y"] + sw["height"] / 2  # a number: up is more, back down is as it was
+        await t.move(x0, y0, 0.8)
         await t.mark("swing")
         await pg.mouse.down()
-        await t.move(sw["x"] + sw["width"] * 0.3 / 0.6, sw["y"] + sw["height"] / 2, 1.2)
+        await t.move(x0, y0 - 54, 1.2)
         await t.wait(2.2)
-        await t.move(x0, sw["y"] + sw["height"] / 2, 1.0)
+        await t.move(x0, y0, 1.0)
         await pg.mouse.up()
         await t.wait(1.0)
         if await pg.locator("[data-dfind]").count():
@@ -632,22 +647,22 @@ async def shot_chords(b):
         await t.wait(1.0)
         await t.begin()
         await t.wait(0.3)
-        await t.click("#chordsopen")
-        await pg.wait_for_selector(".chopt", timeout=60000)
+        await t.tool("#chordsopen")
+        await pg.wait_for_selector(".sh-opts .chopt", timeout=60000)
         await pg.locator("#chordbox").scroll_into_view_if_needed()
         await t.wait(0.5)
         await t.box("chords", "#chordbox")
-        await t.click("[data-chplay='0']")
+        await t.click(".sh-opts .chopt")
         await t.mark("chords")
         await t.wait(8.0)
-        await t.click("[data-chplay='0']")  # stop
+        await t.click(".sh-opts .chopt")  # stop
         await t.wait(0.3)
         # pads from the Night Jazz organ (D minor): its hits sit on the 8th grid, a Gm bar then a D bar (picked by ear;
         # the guitar loop above has a chromatic slide that rubs when chopped)
         i = await pg.evaluate("S.findIndex(s=>s[F.id]==='38df4f')")
         await pg.evaluate(f"select({i},'list')")
         await t.wait(0.4)
-        await t.click("#padsopen")
+        await t.tool("#padsopen")
         await pg.wait_for_selector("#pads .pad", timeout=60000)
         await pg.locator("#pads").scroll_into_view_if_needed()
         await t.wait(0.5)
@@ -670,7 +685,7 @@ def _mix_state(name):
 
 async def _open_mix(t, name):
     pg = t.page
-    await pg.click("#tabM")
+    await t.place("mashup")
     await pg.wait_for_selector("#mxload", timeout=60000)
     await t.wait(0.5)
     await pg.select_option("#mxload", label=name)
@@ -786,7 +801,7 @@ async def shot_export(b):
 async def shot_scout(b):
     async with Take(b, "scout", REAL, zoom=1.15) as t:
         await t.open()
-        await t.page.click("#tabY")
+        await t.place("import", "Y")
         await t.wait(4)
         await t.begin()
         await t.wait(0.5)
@@ -801,6 +816,8 @@ async def shot_fits(b):
         await t.open()
         await t.begin()
         await t.wait(0.4)
+        await t.click("#search")
+        await t.wait(0.4)
         await t.click("#mybtn")
         await t.wait(3.0)
         return await t.end(mute=True)
@@ -814,9 +831,13 @@ async def shot_edits(b):
         await t.page.click('#cats [data-v="Vocals"]')
         await t.wait(1)
         await t.begin()
-        await t.click("#list .row:nth-of-type(2) .name", dx=0.3)
+        await t.click("#list .row .name", dx=0.3, nth=1)
         await t.wait(1.0)
-        if await t.page.locator("#sgbtn").count():
+        await t.tool("#edopen")
+        await t.wait(1.0)
+        if await t.page.locator("[data-shfold=suggest]").count():
+            await t.click("[data-shfold=suggest]")
+            await t.wait(0.4)
             await t.box("detail", "#detail")
             x, y = await t.at("#sgbtn")
             await t.move(x, y, 0.8)
@@ -827,7 +848,7 @@ async def shot_edits(b):
 async def shot_tastepage(b):
     async with Take(b, "tastepage", REAL, zoom=1.25) as t:
         await t.open()
-        await t.page.click("#tabT")
+        await t.place("settings", "taste")
         await t.wait(4)
         await t.begin()
         await t.wait(0.5)

@@ -129,13 +129,19 @@ def test_a_page_built_before_the_mashup_parts_gets_them_as_served(server, monkey
     code, h, body = server("GET", "/")
     h = dict(h)
     parts = "".join(f'<script src="studio/{f}"></script>' for f in browser.STUDIO_PARTS)
-    assert code == 200 and body.decode().endswith(parts + browser.STUDIO_TAG + "</body></html>")
+    assert code == 200 and body.decode().endswith(parts + browser.STUDIO_TAG + browser.SHELL_TAG + "</body></html>")
     assert h["Cache-Control"] == "no-cache" and server("GET", "/Browser.html", **{"If-None-Match": h["ETag"]})[0] == 304
     new = browser.studio_scripts(old)
     assert new == body.decode() and browser.studio_scripts(new) == new
     (tmp_path / "Browser.html").write_text(new)
     code, h, body = server("GET", "/Browser.html")
     assert code == 200 and body.decode() == new and dict(h)["Last-Modified"]
+    (tmp_path / "Browser.html").write_text(new.replace(browser.SHELL_TAG, ""))   # built with the parts, before the frame's script
+    assert server("GET", "/Browser.html")[2].decode() == new
+    (tmp_path / "Browser.html").write_text(new.replace(browser.SHELL_WAIT, ""))  # and before its wait
+    assert server("GET", "/Browser.html")[2].decode() == new
+    for address in ("/?shell=2", "/Browser.html?shell=2"):                      # the switch in the address: the same page
+        assert server("GET", address)[2].decode() == new
 
 
 def test_a_failing_get_answers_with_its_error(server, monkeypatch):

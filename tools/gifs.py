@@ -24,13 +24,14 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from digitalcrate import config as C  # noqa: E402
+import frame as fr  # noqa: E402  (this folder's)
 
-URL = "http://localhost:8765/"
+URL = os.environ.get("DIGITALCRATE_URL", "http://localhost:8765/")
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 and not sys.argv[1].isidentifier() else Path(__file__).resolve().parent.parent / "docs" / "img"
 ONLY = [a for a in sys.argv[1:] if a.isidentifier()]
 OUT.mkdir(parents=True, exist_ok=True)
 W, H = 1440, 900
-VERSION = "2"  # in each file name: bump it (and the README / guide links) so nobody sees a cached older GIF
+VERSION = "3"  # in each file name: bump it (and the README / guide links) so nobody sees a cached older GIF
 HIDE = [n.strip() for n in os.environ.get("DIGITALCRATE_HIDE", "").split(",") if n.strip()]
 # your own names (the config's personal reference entries) and DIGITALCRATE_SCRUB; other artists show as they are
 PRIVATE = [n for n in [*C._cfg.get("reference_artists", []), *C._cfg.get("reference_exact", []),
@@ -97,8 +98,8 @@ class Clip:
         self.start = None
 
     def go(self):
-        self.page.goto(URL)
-        self.page.wait_for_function("typeof S!=='undefined' && document.querySelectorAll('#list .row').length>10")
+        self.page.goto(fr.url(URL))
+        fr.settle(self.page)
         if HIDE:  # hidden like deleted samples, so they never come up
             n = self.page.evaluate("""h=>{const H=new Set(h.map(x=>x.toLowerCase()));let n=0;
                 S.forEach((s,i)=>{if(H.has(String(s[F.artist]).toLowerCase())){GONE.add(i);n++}});
@@ -173,30 +174,36 @@ def browse(b):
     c.click('#cats [data-v="Vocals"]'); pg.wait_for_timeout(900)
     for _ in range(3):  # ↓ moves through the list, previewing each
         pg.keyboard.press("ArrowDown"); pg.wait_for_timeout(1100)
+    c.click("#shback button"); pg.wait_for_timeout(500)  # the open sample is put away: the categories are there again
     c.click('#cats [data-v="Pads & Atmospheres"]'); pg.wait_for_timeout(900)
-    c.click("#list .row:nth-of-type(2)", dx=-200); pg.wait_for_timeout(1200)
+    c.click("#list .row >> nth=1 >> .name"); pg.wait_for_timeout(1600)
+    c.click("[data-shgr=details]"); pg.wait_for_timeout(500)
     c.click("#whybtn"); pg.wait_for_selector("#whybox b", timeout=30000); pg.wait_for_timeout(2600)
-    pg.locator("#detail [data-gcat]").nth(3).scroll_into_view_if_needed(); pg.wait_for_timeout(300)
-    c.click("#detail [data-gcat]:nth-of-type(3)"); pg.wait_for_timeout(1400)
-    c.click("#tabA"); pg.wait_for_timeout(700)
-    c.click("#aq"); pg.keyboard.type("brubeck", delay=90); pg.wait_for_timeout(900)
+    c.click("[data-shgr=details]"); pg.wait_for_timeout(400)
+    c.click("#gowith .sh-prow >> nth=1 >> .name"); pg.wait_for_timeout(2600)
+    c.click("#shback button"); pg.wait_for_timeout(500)
+    c.click("[data-sh=view]"); pg.wait_for_timeout(500)
+    c.click(".sh-menu button:has-text('Songs')"); pg.wait_for_timeout(700)
+    c.click("#search"); pg.keyboard.type("brubeck", delay=90); pg.wait_for_timeout(900)
     c.click(".art .tw"); pg.wait_for_timeout(1200)
-    c.click(".alb > a"); pg.wait_for_timeout(1800)
-    c.save(crop=(262, 0, W - 262, H), width=840, fps=9)  # without the filter sidebar, so the text stays readable
+    c.click(".alb a"); pg.wait_for_timeout(1800)
+    c.save(width=960, fps=9)
 
 
 def sketch(b):
     c = Clip(b, "sketch"); c.go(); pg = c.page
     pg.wait_for_function("P_READY&&TASTE.loaded", timeout=60000)
-    pg.click("#tabK"); pg.wait_for_function("D.kits[0]&&D.kits[0].yours", timeout=30000); pg.wait_for_timeout(800)
+    fr.place(pg, "sketches"); pg.wait_for_function("D.kits[0]&&D.kits[0].yours", timeout=30000); pg.wait_for_timeout(800)
     k = pg.evaluate("D.kits.findIndex(k=>kitMembers(k).length>=5)")
     pg.locator(f"[data-kitsk='{k}']").click()
-    pg.wait_for_function("SK.lanes.length&&SK.lanes.every(l=>l.state==='ok')", timeout=60000); pg.wait_for_timeout(1500)
+    pg.wait_for_function("SK.lanes.length&&SK.lanes.every(l=>l.state==='ok')", timeout=60000); fr.sketch(pg); pg.wait_for_timeout(1500)
+    if not pg.evaluate("SK.playing"):
+        pg.click("#skplay")
     c.action(); pg.wait_for_timeout(2500)
     box = pg.locator("[data-skw='2']").bounding_box(); y = box["y"] + box["height"] / 2
     c.drag(box["x"] + box["width"] * 0.12, y, box["x"] + box["width"] * 0.7, y); pg.wait_for_timeout(1500)
-    fb = pg.locator("[data-skv='0']").bounding_box()
-    c.drag(fb["x"] + fb["width"] * 0.8, fb["y"] + fb["height"] / 2, fb["x"] + fb["width"] * 0.55, fb["y"] + fb["height"] / 2); pg.wait_for_timeout(900)
+    fb = pg.locator("#sk .lane .sh-lev .sh-num").first.bounding_box(); y = fb["y"] + fb["height"] / 2
+    c.drag(fb["x"] + fb["width"] * 0.7, y, fb["x"] + fb["width"] * 0.7, y + 34); pg.wait_for_timeout(900)
     if pg.locator("[data-skfit]").count():
         c.click("[data-skfit]"); pg.wait_for_timeout(5000)
     pg.wait_for_timeout(2500)
@@ -207,20 +214,20 @@ def chords(b):
     c = Clip(b, "chords"); c.go(); pg = c.page
     sid, = c.pick(("Chords & Keys", 4, 30))
     pg.evaluate("id=>select(BYID.get(id),'list')", sid); pg.wait_for_timeout(800)
-    pg.click("#chordsopen"); pg.wait_for_selector(".chopt", timeout=60000); pg.wait_for_timeout(600)
+    fr.tool(pg, "#chordsopen"); pg.wait_for_selector(".chopt", timeout=60000); pg.wait_for_timeout(600)
     pg.locator("#chordbox").scroll_into_view_if_needed(); pg.wait_for_timeout(500)
     c.action()
-    c.click("[data-chplay='0']"); pg.wait_for_timeout(9000)
-    c.click("[data-chplay='1']"); pg.wait_for_timeout(5000)
+    c.click(".sh-opts .chopt >> nth=0"); pg.wait_for_timeout(9000)
+    c.click(".sh-opts .chopt >> nth=1"); pg.wait_for_timeout(5000)
     c.click('[data-chone="2:2"]'); pg.wait_for_timeout(1800)
-    c.save(crop="#chordbox")
+    c.save(crop="#detail")
 
 
 def pads(b):
     c = Clip(b, "pads"); c.go(); pg = c.page
     sid, = c.pick(("Vocals", 2, 12))
     pg.evaluate("id=>select(BYID.get(id),'list')", sid); pg.wait_for_timeout(800)
-    pg.click("#padsopen"); pg.wait_for_selector("#pads .pad", timeout=60000); pg.wait_for_timeout(500)
+    fr.tool(pg, "#padsopen"); pg.wait_for_selector("#pads .pad", timeout=60000); pg.wait_for_timeout(500)
     pg.locator("#pads").scroll_into_view_if_needed(); pg.wait_for_timeout(400)
     c.action()
     for key in "1234qwer":
@@ -233,12 +240,12 @@ def pads(b):
         pg.wait_for_timeout(int(beat / 2 * 1000))
     c.click("#pdrec"); pg.wait_for_timeout(300)
     c.click("#pdplay"); pg.wait_for_timeout(4500)
-    c.save(crop="#pads")
+    c.save(crop="#detail")
 
 
 def drums(b):
     c = Clip(b, "drums"); c.go(); pg = c.page
-    pg.click("#tabA"); pg.fill("#aq", "brubeck quartet"); pg.wait_for_timeout(800)
+    fr.view(pg, "Songs"); pg.fill("#search", "brubeck quartet"); pg.wait_for_timeout(800)
     c.action()
     c.click(".art [data-rack]"); pg.wait_for_timeout(1500)
     for key in "1234qwerasdf":
@@ -257,8 +264,9 @@ def drumlane(b):
     i = pg.evaluate("""S.map((s,i)=>i).filter(i=>S[i][F.cat]==='Percussion'&&S[i][F.sub]==='Kick'&&S[i][F.kind]==='oneshot'&&!GONE.has(i)&&S[i][F.dur]<1.5)
         .sort((a,b)=>(TASTE.score[S[b][F.path]]||0)-(TASTE.score[S[a][F.path]]||0))[0]""")
     pg.evaluate(f"select({i},'list')"); pg.wait_for_timeout(700)
+    fr.group(pg, "make")
     c.action()
-    c.click("#kitaround"); pg.wait_for_selector(".dfrow [data-dfadd]", timeout=60000); pg.wait_for_timeout(1500)
+    c.click("#kitaround"); fr.sketch(pg); pg.wait_for_selector(".dfrow [data-dfadd]", timeout=60000); pg.wait_for_timeout(1500)
     for kind in ("Snare", "Hats", "Rim"):
         row = pg.locator(".dfrow").filter(has_text=kind)
         if row.count():
@@ -276,8 +284,8 @@ def drumlane(b):
         for _ in range(4):
             pg.mouse.wheel(0, 120); pg.wait_for_timeout(110)
     c.click("[data-dstep='0:1:15']", mods=["Alt"]); pg.wait_for_timeout(600)  # a flam into the next bar
-    hb = pg.locator("[data-dhuman='0']").bounding_box()
-    c.drag(hb["x"] + 2, hb["y"] + hb["height"] / 2, hb["x"] + hb["width"] * 0.5, hb["y"] + hb["height"] / 2); pg.wait_for_timeout(4000)
+    hb = pg.locator("#sk .dlane .sh-num:has-text('Humanize'), #sk .dlane label:has-text('Humanize') .sh-num").first.bounding_box(); y = hb["y"] + hb["height"] / 2
+    c.drag(hb["x"] + hb["width"] - 6, y, hb["x"] + hb["width"] - 6, y - 60); pg.wait_for_timeout(4000)
     c.click("#skplay"); pg.wait_for_timeout(300)
     c.save(crop="#sk")
 

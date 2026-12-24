@@ -53,18 +53,18 @@ models.
 1. **Point it at your music.** The first time you open it, DigitalCrate asks for your music folder and how big a
    first batch to mine (10, 25 or 60 songs, about 10 minutes to an hour). It listens to a few hundred of your songs,
    mines the most promising, and opens the library.
-2. **Listen.** In **Samples**, pick a tab such as Vocals or Pads. **↓** and **↑** preview as you move. **★** (F) keeps
-   a sample, **✕** (X) hides it. A dozen of these give the taste model something to rank by.
-3. **Follow a lead.** Select a sample: **Goes well with** lists what fits it, **⧉** plays a pair, and **💡 why this?**
-   says why it was recommended.
-4. **Sketch.** Press **A** to add samples to the **Sketchpad**, or open a ready-made kit from **Kits & sketches**.
-   They play in one key and tempo. **⇩ Live set** sends the sketch to Ableton.
+2. **Listen.** In **Library**, pick a category such as Vocals or Pads and click a row. **↓** and **↑** preview as you
+   move. **F** keeps a sample, **X** hides it. A dozen of these give the taste model something to rank by.
+3. **Follow a lead.** An open sample lists what **Goes well with** it: click one to hear the pair. **Details**, **Why
+   this** says why it was recommended.
+4. **Sketch.** Press **A** to add samples to the **Sketch** at the foot of the window, or open a ready-made kit from
+   **Sketches**. They play in one key and tempo. **Open in Live** sends the sketch to Ableton.
 5. **Take one to Live.** Drag a row into Live by the grip at its left edge.
-6. **Try Mashup.** It needs songs prepared as stems. Tick **also prepare them for Mashup** on the **⚙ Processing**
-   tab, or run `digitalcrate stems`. Then open **🎛 Mashup**, deal parts with the die, keep a mix with **📸 snapshot**,
+6. **Try Mashup.** It needs songs prepared as stems. Tick **Also prepare them for Mashup** in **Import**,
+   *Your music folder*, or run `digitalcrate stems`. Then open **Mashup**, deal parts with the die, keep a mix with **+ Snapshot**,
    and write it out with **⇩ Ableton**.
 
-The **?** buttons in the app explain each feature in place.
+**How it works**, where the app shows it, explains a feature in place.
 
 ## Features
 
@@ -72,14 +72,14 @@ The **?** buttons in the app explain each feature in place.
 
 ![Browsing: category tabs, ↓ to preview, why the taste model picked a sample, "goes well with", the Artists view](docs/img/browse-2.gif)
 
-- Tabs for vocals, pads, strings & orchestral, chords, melodies, textures, bass and drums, plus an **Artists** view
-  (artist → album → song) and a daily **🎲 Crate**.
-- **★** keeps a sample, **✕** hides it; both teach the taste model.
-- **Pads** hold one or two chords and loop seamlessly; **🎹 playable** turns one into a Simpler instrument tuned to
+- Categories for vocals, pads, strings & orchestral, chords, melodies, textures, bass and drums, and three more ways to
+  view the library: **Songs** (artist → album → song), a daily **Crate** and a **Map** of every sample by sound.
+- **Keep** and **Hide** both teach the taste model.
+- **Pads** hold one or two chords and loop seamlessly; **Playable** turns one into a Simpler instrument tuned to
   its chord, with its chords as MIDI.
-- **Goes well with** lists samples that fit by key, tempo and sound; **⧉** plays a pair together.
-- **🔁 takes** groups a sound that comes round again in its song (the same hit, the same sung words, the same chord).
-- **🕘 Recent actions** undoes anything.
+- **Goes well with** lists samples that fit by key, tempo and sound; a click plays the pair together.
+- **Takes** groups a sound that comes round again in its song (the same hit, the same sung words, the same chord).
+- **Recent actions** (in **Settings**) undoes anything.
 - Arrow keys preview as you move; drag a row into Live by the grip at its left edge (⌥-drag for Finder).
 
 ### Sketchpad
@@ -96,15 +96,15 @@ The **?** buttons in the app explain each feature in place.
 ![Building a kit around one kick, then velocity, a flam and humanize while it plays](docs/img/drumlane-2.gif)
 
 - A 16-step sequencer for mined drum hits: velocity, flams, swing, humanize, choke groups and round-robin takes.
-- **🔎 complete the kit** finds hits that sound recorded together. It compares how hits were recorded, not what drum
-  they are, so a kick, snare and hat from different songs sit together. **🥁 build a kit around this** starts from
+- **Complete the kit** finds hits that sound recorded together. It compares how hits were recorded, not what drum
+  they are, so a kick, snare and hat from different songs sit together. **Build a kit around this** starts from
   any one hit.
-- **🥁 slice into pads** cuts a drum loop into hits you can re-sequence.
+- **Slice into pads** cuts a drum loop into hits you can re-sequence.
 - Export a Drum Rack plus a MIDI clip of the pattern.
 
 ### Mashup
 
-**🎛 Mashup** (a prototype) builds a track out of stems from different songs. Each track plays one part (drums, tops,
+**Mashup** (a prototype) builds a track out of stems from different songs. Each track plays one part (drums, tops,
 bass, vocals or other) from a song of yours, all on one tempo and key, up to 48 tracks. The die on each track deals a
 part that fits what's playing, and learns from what you keep and throw out.
 
@@ -114,7 +114,7 @@ part that fits what's playing, and learns from what you keep and throw out.
   to the key. **Play it as a one-shot** turns any stem part into a one-shot track.
 - **Splice pieces…** builds a part from pieces of its song: reorder, reverse, stretch, repeat, rests and crossfades.
 - **Shape** fades a loop in and out and plays it backwards. **Pitch areas** move part of a track to another chord.
-- **📸 snapshots** keep a mix, and the **▶ play strip** blends from one to the next.
+- **Snapshots** keep a mix, and the **▶ Play strip** blends from one to the next.
 - The heart on a track keeps its part in **Layers**, a panel of your favorite parts with tags and search, to put
   into any mashup.
 - **⇩ Ableton** writes a Live set with a scene per snapshot and Live's own devices set to match your effects.
@@ -133,7 +133,7 @@ The [guide](docs/guide.md#mashup) has the detail.
 
 ![Slicing a vocal into pads and recording a pattern](docs/img/pads-2.gif)
 
-- **🎹 pads** slices a sample onto keys like an MPC; play it and record a quantized pattern.
+- **Chop** slices a sample onto keys like an MPC; play it and record a quantized pattern.
 - **🥁** next to any song, album or artist opens its drums as a playable rack, exportable to Ableton.
 
 ![Opening a song's Drum Rack and playing its pads](docs/img/drums-2.gif)
@@ -141,10 +141,10 @@ The [guide](docs/guide.md#mashup) has the detail.
 ### Search
 
 - **By sound:** "dusty piano chords, melancholy, -drums".
-- **🎧 feels like…** a YouTube link or a song; finds samples with the same feel (nothing is sampled from it).
-- **🎚 fits my track:** drop in a bounce of your own song. Samples come back ranked by how far they'd need to be
+- **Feels like…** a YouTube link or a song; finds samples with the same feel (nothing is sampled from it).
+- **Fits my track:** drop in a bounce of your own song. Samples come back ranked by how far they'd need to be
   shifted and stretched and how well they match its sound, each saying why. Your file is analyzed and deleted.
-- **🌌 Galaxy** map of every sample, and search through transcribed lyrics.
+- **Lyrics:** search through the transcribed words.
 
 ### Editing
 
@@ -155,22 +155,22 @@ The [guide](docs/guide.md#mashup) has the detail.
 
 ### Taste
 
-- ★, ✕, replays, skips, listening time and the parts you keep in Mashup train one shared model. It ranks samples,
+- Keep, Hide, replays, skips, listening time and the parts you keep in Mashup train one shared model. It ranks samples,
   kits and edits, and has a say in the Mashup dice.
-- **💡 why this?** shows what pushed a sample up or down and which of your favorites it's closest to.
-- The **🧠 Taste** page reports its held-out accuracy and lists the samples that would teach it the most.
+- **Why this** shows what pushed a sample up or down and which of your kept samples it's closest to.
+- The **Taste** page (in **Settings**) reports its held-out accuracy and lists the samples that would teach it the most.
   `digitalcrate reco eval` measures how well each recommender predicts you ([plan](docs/plans/recommend.md)).
 
 ### Scout
 
-- **🔭 Scout** searches YouTube for new music to sample and listens to each result. It scores each one for raw
+- **Scout** (in **Import**) searches YouTube for new music to sample and listens to each result. It scores each one for raw
   singing, sustained pads, or your styles (400 Discogs styles, learned from the songs you like).
 - **🔭 more** digs through a good find's channel. ✕ and **add source** teach the ranking.
 - Once a day it brings you a few new finds by itself.
 
 ### Mining and organizing
 
-- **⚙ Processing** starts and watches mining runs, with a preview: new artists, most promising tracks, or more like
+- **Import** starts and watches mining runs, with a preview: new artists, most promising tracks, or more like
   your favorites.
 - **Clean sources:** songs that MusicBrainz lists as sample-based are skipped, so you're never re-sampling a sample.
 - **Collections**, and **sets** of favorites that fit together.

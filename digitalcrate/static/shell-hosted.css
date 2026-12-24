@@ -1,0 +1,61 @@
+/* The app's other pages (activity, taste, setup) as they look inside the other frame (shell-places.js adds this and the
+   class sh-hosted when it shows one). Opened on their own, they are as they always were. */
+html.sh-hosted{--ink2:#a9b0bb;--faint:#49505c;--sel:#1f252e}
+.sh-hosted body{padding:20px 28px 60px;font-size:13px;color:var(--ink2);font-variant-numeric:tabular-nums}
+.sh-hosted main{max-width:none;margin:0;display:flex;flex-direction:column}
+.sh-hosted h1,.sh-hosted .lead,.sh-hosted header>a,.sh-hosted #upd,.sh-hosted .num:is(span),.sh-hosted[data-page=setup] #app>.row>a,.sh-real{display:none!important}
+.sh-hosted .sub,.sh-hosted .legend{font-size:13px;color:var(--mute)}.sh-hosted a{color:var(--ink);text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:3px}
+.sh-hosted .grid{display:flex;flex-direction:column;gap:0}.sh-hosted .grid>div{display:contents}
+.sh-hosted .card{background:none;border:0;border-radius:0;padding:0;margin:0 0 22px;max-width:980px}
+.sh-hosted h2{text-transform:none;letter-spacing:0;font-size:14px;color:var(--ink);margin:0 0 8px;display:flex;align-items:center}
+.sh-hosted h2[data-shf]{font-size:13px;font-weight:400;cursor:pointer;margin:0;padding:3px 0;border-radius:2px}.sh-hosted .card:has(>h2[data-shf]){margin-bottom:6px}.sh-hosted .card:has(>h2[data-shf]):not(.sh-shut){margin-bottom:20px}.sh-hosted h2[data-shf]+*{margin-top:6px}
+.sh-hosted h2[data-shf]:hover{text-decoration:underline;text-decoration-color:var(--faint);text-underline-offset:3px}
+.sh-hosted .sh-shut>*:not(h2){display:none!important}.sh-tri{margin-right:10px;color:var(--mute);transform:rotate(90deg)}.sh-shut .sh-tri{transform:none}.sh-i,.sh-dn{flex:none;vertical-align:-2px}
+.sh-hosted h3{font-size:13px!important;color:var(--ink);font-weight:600}
+.sh-hosted button{border:0;background:none;border-radius:3px;padding:3px 0;color:var(--ink2)}.sh-hosted button:hover{color:var(--ink)}.sh-hosted button.on{background:none;color:var(--ink);font-weight:600}.sh-hosted button:disabled{color:var(--faint);opacity:1}
+.sh-hosted button:focus-visible,.sh-hosted h2:focus-visible,.sh-hosted summary:focus-visible{outline:1px solid var(--ink2);outline-offset:2px}
+.sh-hosted button.go{background:var(--ink);color:var(--bg);font-weight:600;padding:5px 14px;order:1}.sh-hosted #preview{order:2}.sh-hosted button.go:hover{background:#fff}.sh-hosted button.go:disabled{background:var(--line);color:var(--mute)}
+.sh-hosted button.warn{color:var(--bad)}
+.sh-hosted input[type=text],.sh-hosted input[type=number]{border:0;background:var(--panel);border-radius:3px;padding:5px 10px}
+.sh-hosted input[type=checkbox]{appearance:none;-webkit-appearance:none;width:9px;height:9px;border-radius:50%;border:1px solid var(--mute);background:none;padding:0;margin:0 0 0 7px;cursor:pointer}.sh-hosted input[type=checkbox]:checked{background:var(--ink);border-color:var(--ink)}
+.sh-hosted label:has(>input[type=checkbox]){display:inline-flex;flex-direction:row-reverse;align-items:center;color:var(--ink2);cursor:pointer}
+.sh-hosted .row{gap:8px 20px;margin:8px 0}
+.sh-hosted pre,.sh-hosted .plan,.sh-hosted .help{border:0;background:var(--panel);border-radius:4px}.sh-hosted summary{color:var(--ink2)!important;cursor:pointer}
+.sh-hosted .bar,.sh-hosted .gb,.sh-hosted .hb,.sh-hosted .wb{height:4px;border-radius:2px}.sh-hosted .bar i,.sh-hosted .hb i,.sh-hosted .gb i,.sh-hosted .wb i{background:var(--ink2)!important}.sh-hosted .gb i.p,.sh-hosted .now{color:var(--acc)}.sh-hosted .gb i.p{background:var(--acc)!important}
+.sh-pick b{font-weight:400;color:var(--ink)}.sh-lb{color:var(--mute);margin-right:6px}.sh-dn{margin-left:5px;color:var(--mute);vertical-align:0}
+/* which of the activity page's sections: the pane at the left picks one */
+.sh-hosted[data-page=activity] .card,.sh-hosted[data-page=activity] header{display:none}
+.sh-hosted[data-sec=running] [data-shs=running-now],.sh-hosted[data-sec=running] header,.sh-hosted[data-sec=analysis] [data-shs=library-analysis],.sh-hosted[data-sec=past] [data-shs=past-runs],.sh-hosted[data-sec=music] :is([data-shs=library],[data-shs=start-a-mining-run],[data-shs=mined-by-genre],[data-shs=most-mined-artists],[data-shs=recently-mined],[data-shs=errors]:not([hidden])){display:block!important}
+.sh-hosted[data-sec=running] header{display:flex!important;order:9;margin:0 0 12px}.sh-hosted #pausebtn{margin:0!important}
+.sh-hosted[data-sec=music] [data-shs=library]{order:-1;margin-bottom:12px}.sh-hosted[data-sec=music] [data-shs=library] h2{display:none}
+.sh-hosted[data-page=activity] .stats{display:flex;flex-wrap:wrap;gap:4px 26px}.sh-hosted[data-page=activity] .stat b{display:inline;font-size:13px;color:var(--ink);margin-right:5px}
+.sh-hosted .modes{display:block;margin:4px 0 12px}.sh-hosted .mode{display:none;padding:0}.sh-hosted .mode.on{display:block;background:none;pointer-events:none}.sh-hosted .mode b{display:none}.sh-hosted .mode small{margin:0;color:var(--mute);font-weight:400;font-size:13px}
+.sh-hosted .chips{gap:4px 20px}.sh-hosted .chip{font-size:13px;padding:0;border:0}.sh-hosted .chip em{font-style:normal;color:var(--mute);margin-left:6px}.sh-hosted .chip.off{text-decoration:none;color:var(--mute)}
+.sh-hosted .chip::after{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;border:1px solid var(--ink);background:var(--ink);margin-left:7px}.sh-hosted .chip.off::after{background:none;border-color:var(--mute)}
+.sh-hosted .hq{width:auto;height:auto;border-radius:0;font-size:12px;margin:0;color:var(--mute)}
+.sh-hosted #tasks .row{margin:0!important;padding:5px 0}.sh-hosted #tasks .row br{display:none}.sh-hosted #tasks .row .sub{margin-left:10px}.sh-hosted #tasks .row>span{color:var(--ink)}
+.sh-hosted .job{border:0;background:var(--panel);border-radius:4px;padding:10px 14px;margin:0 0 8px}.sh-hosted .job:first-of-type{padding-top:10px}.sh-hosted .job b{color:var(--ink)}.sh-hosted .dot{display:none}.sh-hosted .job pre{background:var(--bg)}
+.sh-hosted .list{max-height:none}.sh-hosted .list div{border:0;max-width:620px}.sh-hosted table{max-width:620px}
+/* taste */
+.sh-hosted [data-shs=how-well-it-knows-you]{order:-3}.sh-hosted [data-shs=teach-it-the-most]{order:-2}.sh-hosted [data-shs=its-top-picks-you-haven-t-heard]{order:-1}
+.sh-hosted .big{font-size:22px}.sh-hosted[data-page=taste] .stats{display:flex;flex-wrap:wrap;gap:4px 26px}.sh-hosted[data-page=taste] .stat b{display:inline;font-size:13px;color:var(--ink);margin-right:5px}.sh-hosted[data-page=taste] .stat span{font-size:13px}
+.sh-hosted .ex{border:0;border-radius:3px;padding:3px 0}.sh-hosted .ex:hover{background:var(--panel)}.sh-hosted .ex b{font-weight:400;color:var(--ink)}.sh-hosted .play{width:24px;height:24px;display:grid;place-items:center;color:var(--ink);padding:0}
+.sh-hosted .play .sh-i+.sh-i{display:none}.sh-hosted .ex .sh-ic{width:22px;height:22px;padding:0;color:var(--mute)}.sh-hosted .ex .sh-ic:hover,.sh-hosted .ex .on{color:var(--ink)}.sh-hosted .ex [data-fav].on .sh-st{fill:currentColor}.sh-hosted button.no.on{background:none}
+/* folders */
+.sh-hosted[data-page=setup] #app{display:grid;gap:4px;max-width:760px}.sh-hosted .found{color:var(--mute)}.sh-hosted .found.bad{color:var(--bad)}.sh-hosted[data-page=setup] input[type=text]{flex:1;font:inherit}.sh-hosted .size{text-align:left}
+.sh-num{white-space:nowrap;cursor:ns-resize;touch-action:none;user-select:none;-webkit-user-select:none;color:var(--ink);margin-left:6px}.sh-num b{font-weight:400}.sh-type{width:56px;border:0;background:var(--line)!important;color:var(--ink);font:inherit;padding:0 4px!important}
+
+/* ---- the look, as shell-look.css has it for the frame around them ---- */
+html.sh-hosted{--bg:#2a303b;--panel:#262a34;--line:rgba(255,255,255,.055);--ink:#f2f4f8;--ink2:#dadfe9;--mute:#b6becc;--faint:#6f788b;--sel:#4a5568;--acc:#bfb3fd;--field:#1a1e26;--fill:#7466c7;
+ --sink:inset 0 1px 3px rgba(17,21,30,.42),0 1px 0 rgba(255,255,255,.04);background:linear-gradient(#2a303b,#292e3a) fixed}
+.sh-hosted body{background:none;font-weight:500}.sh-hosted h2,.sh-hosted h3{font-weight:700}.sh-hosted h2[data-shf]{font-weight:600}
+.sh-hosted button.go{background:linear-gradient(#7466c7,#6c5ebe) #7466c7;color:#fff;font-weight:700;padding:7px 17px;border-radius:999px;box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 1px 2px rgba(10,13,19,.36)}
+.sh-hosted button.go:hover{background:linear-gradient(#7e71d3,#7466c7) #7e71d3;color:#fff}.sh-hosted button.go:disabled{background:#282e39;color:var(--faint);box-shadow:none}
+.sh-hosted input[type=text],.sh-hosted input[type=number]{background:var(--field);border-radius:8px;box-shadow:var(--sink)}.sh-type{background:var(--field)!important}
+.sh-hosted input[type=checkbox]{width:28px;height:15px;border:0;border-radius:999px;background:radial-gradient(circle at 7.5px 50%,#aab2c2 5px,transparent 5.6px) var(--field);box-shadow:inset 0 1px 2px rgba(10,13,19,.45)}
+.sh-hosted input[type=checkbox]:checked{background:radial-gradient(circle at 20.5px 50%,#f2f4f8 5px,transparent 5.6px) var(--fill)}
+.sh-hosted .chip::after,.sh-hosted .chip.off::after{width:28px;height:15px;border:0;border-radius:999px;vertical-align:-3px;background:radial-gradient(circle at 20.5px 50%,#f2f4f8 5px,transparent 5.6px) var(--fill)}
+.sh-hosted .chip.off::after{background:radial-gradient(circle at 7.5px 50%,#aab2c2 5px,transparent 5.6px) var(--field);box-shadow:inset 0 1px 2px rgba(10,13,19,.45)}
+.sh-hosted pre,.sh-hosted .plan,.sh-hosted .help,.sh-hosted .job{border-radius:10px;box-shadow:var(--sink)}.sh-hosted .job pre{background:#22262f}
+.sh-hosted .bar,.sh-hosted .gb,.sh-hosted .hb,.sh-hosted .wb{background:var(--field)}.sh-hosted .ex{border-radius:8px}.sh-hosted .ex:hover{background:rgba(255,255,255,.04)}
+.sh-hosted[data-page=setup] button.go{order:0}
