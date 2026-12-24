@@ -2,16 +2,17 @@
 // ?shell=2 (?shell=1 turns it off again; the choice is remembered per browser), and with it off nothing here runs.
 //
 // It builds no feature of its own. Browser.html and studio.js draw every control as they always did; this file, loaded
-// last, moves those elements (by id, or by their data- attribute) into named places, and its style sheet (shell.css) is
-// the only one it uses. Clicks keep working because they are handled on the page, not on the place an element is in.
+// last, moves those elements (by id, or by their data- attribute) into named places, and its style sheets (shell.css, shell-look.css) are
+// the only ones it uses. Clicks keep working because they are handled on the page, not on the place an element is in.
 // What it does not recognise in the sample's panel is put under Details, where it shows.
 (function(){
 let want=null;try{const q=new URLSearchParams(location.search).get('shell');if(q)localStorage.setItem('dcShell',q);want=localStorage.getItem('dcShell')}catch(e){}
 if(want!=='2'||typeof S==='undefined'||!window.CRATE||!$('head'))return;
 const C=window.CRATE,B=document.body,app=$('app'),SH=window.SHELL={};
 B.classList.add('sh2');
-{const css=document.createElement('link');css.rel='stylesheet';css.href='studio/shell.css';const show=()=>app.style.visibility='';
- app.style.visibility='hidden';css.onload=css.onerror=show;setTimeout(show,3000);document.head.append(css)}
+// (shell.css lays the frame out; shell-look.css, after it, is its colours, type and edges)
+{let left=2;const show=()=>app.style.visibility='';app.style.visibility='hidden';setTimeout(show,3000);
+ ['shell.css','shell-look.css'].forEach(f=>{const css=document.createElement('link');css.rel='stylesheet';css.href='studio/'+f;css.onload=css.onerror=()=>{if(!--left)show()};document.head.append(css)})}
 
 // ================= small parts =================
 const svg=(d,s=14)=>`<svg class="sh-i" viewBox="0 0 14 14" width="${s}" height="${s}" aria-hidden="true">${d}</svg>`;
@@ -112,7 +113,7 @@ const open=(o,on)=>{o.classList.toggle('sh-open',on);const b=o.querySelector('[a
 // ================= the frame =================
 // ---------- the top bar: six words
 const topBar=mk(`<nav id="shtop" class="sh-top" aria-label="places"><b class="sh-mark">DigitalCrate</b>
- <button data-sh="library">Library</button><button data-sh="sketches">Sketches</button><button data-sh="mashup">Mashup</button><span class="sh-sp"></span>
+ <span class="sh-well"><button data-sh="library">Library</button><button data-sh="sketches">Sketches</button><button data-sh="mashup">Mashup</button></span><span class="sh-sp"></span>
  <button data-sh="import" class="sh-far">Import</button><button data-sh="check" class="sh-far">Check a mix</button><button data-sh="settings" class="sh-far">Settings</button></nav>`);
 const head=$('head'),oldTop=head.querySelector('.top'),attic=mk('<div id="shattic" hidden></div>');  // attic: what has no place of its own while it has nothing to say
 head.prepend(topBar);head.append(attic);B.append($('toast'),$('helppop'),$('modal'));
@@ -288,12 +289,12 @@ SH.tool=tool;
 function arrange(){const d=$('detail'),i=st.sel;if(i==null||!d.querySelector(':scope>.big'))return;const s=S[i];
  if(AT!==i){GROUP='';PAIR=null;if(GWF!=='song')GWF='';AT=i}
  const q=x=>d.querySelector(x),kids=[...d.children],used=new Set(),take=e=>{if(e)used.add(e);return e};
- const sv=mk(`<article class="sh-sv"><header class="sh-hdr"><div class="sh-id"><div class="sh-crumb">${dot(s[F.cat])}${esc(s[F.cat])} / ${esc(s[F.sub])}</div><h3 class="sh-h"></h3><div class="sh-facts"></div></div>
+ const sv=mk(`<article class="sh-sv"><div class="sh-one"><header class="sh-hdr"><div class="sh-id"><div class="sh-crumb">${dot(s[F.cat])}<b>${esc(s[F.cat])}</b> <span>${esc(s[F.sub])}</span></div><h3 class="sh-h"></h3><div class="sh-facts"></div></div>
   <div class="sh-tools">${[['make','Make'],['send','Send'],['details','Details']].map(([k,t])=>`<button data-shgr="${k}" aria-expanded="false">${I.tri}<span>${t}</span><em></em></button>`).join('')}</div></header>
   <div class="sh-strip" data-shs="make" hidden></div><div class="sh-strip" data-shs="send" hidden></div><div class="sh-det" data-shs="details" hidden><div class="sh-facts2"></div><div class="sh-do"></div><div class="sh-more"></div></div>
   <div class="sh-hear"><div class="sh-hearb" title="play or stop">${playBtn(i,'sh-big')}<div class="sh-wave">${wv(i,984,104,'sh-main')}<div class="sh-over"></div></div></div><span class="sh-grip" title="drag into Live (Send, then Drag window, for a window to drag from)">${I.grip}</span></div>
   <div class="sh-lane" hidden></div><div class="sh-set sh-sendset" hidden><span class="sh-lb">Export folder</span></div><div class="sh-set sh-pj"></div><div class="sh-box"></div>
-  <div class="sh-act"></div><section class="sh-gw"></section></article>`);
+  <div class="sh-act"></div></div><section class="sh-gw"></section></article>`);
  const $s=x=>sv.querySelector(x);
  // the name, with its star
  const big=take(q('.big'));if(!s[F.artist]&&/^\s*—/.test(big.textContent))big.textContent=from(i);$s('.sh-h').append(big);const row=q(':scope>div:has(#edopen)');take(row);
@@ -366,7 +367,7 @@ goHTML=function(i){if(!P_READY)return '<div class="sh-m" id="goload">loading wha
  setTimeout(paintGWHead,0);return l.map(([j,sc,h,v])=>prowHTML(j,sc,h,v)).join('')||'<div class="sh-m">Nothing in the library fits it yet.</div>'};
 function paintGWHead(){const i=st.sel,h=document.querySelector('.sh-gh2');if(!h||i==null)return;const pool=P_READY?goPool(i):[],cnt={};pool.forEach(([j])=>{const c=S[j][F.cat];cnt[c]=(cnt[c]||0)+1});
  const vs=(D.variants[i]||[]).length,tk=takes(i),b=(k,t,n,a)=>`<button ${a} class="${GWF===k?'sh-on':''}">${t}<em>${n}</em></button>`;
- const x=`<b>Goes well with</b>${b('','All',pool.length,'data-gcat="" data-rel="go"')}${CATS.filter(c=>cnt[c]).map(c=>b(c,dot(c)+esc(short(c)),cnt[c],`data-gcat="${esc(c)}"`)).join('')}${b('song','Same song',song(i).length,'data-rel="song"')}${vs?b('vars','Variations',vs,'data-shgw="vars"'):''}${tk>1?b('takes','Takes',tk,'data-shgw="takes"'):''}<span class="sh-sp"></span>${GWF==='song'||GWF==='vars'||GWF==='takes'?'':'<span class="sh-fit">Fit</span>'}`;
+ const x=`<b>Goes well with</b><span class="sh-well">${b('','All',pool.length,'data-gcat="" data-rel="go"')}${CATS.filter(c=>cnt[c]).map(c=>b(c,dot(c)+esc(short(c)),cnt[c],`data-gcat="${esc(c)}"`)).join('')}${b('song','Same song',song(i).length,'data-rel="song"')}${vs?b('vars','Variations',vs,'data-shgw="vars"'):''}${tk>1?b('takes','Takes',tk,'data-shgw="takes"'):''}</span><span class="sh-sp"></span>${GWF==='song'||GWF==='vars'||GWF==='takes'?'':'<span class="sh-fit">Fit</span>'}`;
  if(h.shH!==x){h.shH=x;rewrite(h,x)}}
 function fillGW(){const i=st.sel,g=$('gowith');if(i==null||!g)return;if(GWF==='vars'&&!$('vars')||GWF==='takes'&&!$('tkbox'))GWF='';
  g.hidden=GWF==='vars'||GWF==='takes';if($('vars'))$('vars').hidden=GWF!=='vars';if($('tkbox'))$('tkbox').hidden=GWF!=='takes';
@@ -428,7 +429,7 @@ B.addEventListener('keydown',e=>{if((VIEW||st.tab==='Y')&&['ArrowDown','ArrowUp'
 // ================= what is sounding: the played part of each waveform is lit =================
 let lit=new Map(),raf=0,gid=0;
 function litGo(){if(!raf&&players.size)raf=requestAnimationFrame(litTick)}
-function litTick(){raf=0;const seen=new Set();players.forEach((a,i)=>{if(typeof i!=='number'||!a||!(a.duration>0)||!isFinite(a.duration))return;const p=Math.min(1,a.currentTime/a.duration)*100;
+function litTick(){raf=0;const seen=new Set();players.forEach((a,i)=>{if(typeof i!=='number'||!a||!(a.duration>0)||!isFinite(a.duration))return;const p=Math.min(1,a.currentTime/a.duration)*100;if(i===st.sel)$('detail').style.setProperty('--shp',p.toFixed(2));  // (how far the open sample has got: Play's ring, and the line on its waveform)
   document.querySelectorAll(`svg[data-shw="${i}"]`).forEach(v=>{let g=lit.get(v);if(!g){const id='shg'+(++gid);v.insertAdjacentHTML('afterbegin',`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="0" x2="${v.viewBox.baseVal.width}" y1="0" y2="0"><stop class="sh-lit"/><stop class="sh-dim"/></linearGradient>`);g=v.querySelectorAll('stop');v.style.setProperty('--shg',`url(#${id})`);v.classList.add('sh-sound');lit.set(v,g)}
    g[0].setAttribute('offset',p+'%');g[1].setAttribute('offset',p+'%');seen.add(v)})});
  lit.forEach((g,v)=>{if(!seen.has(v)){v.classList.remove('sh-sound');v.querySelector('linearGradient')?.remove();lit.delete(v)}});

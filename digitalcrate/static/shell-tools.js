@@ -12,12 +12,13 @@ const how=box=>{const h=box.querySelector('.hq');if(h){h.textContent='How it wor
 const label=(l,t)=>{l.childNodes.forEach(n=>{if(n.nodeType===3&&n.nodeValue.trim())n.nodeValue=t});return l};
 
 // ================= the waveform, finer than a row's =================
-// a row's envelope has 64 values; over the width of an open sample they are slabs, so its audio is read once
-const N=210,FINE=new Map();let want=0;
-const shape=(pk,w,h)=>{const b=w/N,t=(b*.6).toFixed(2);return pk.map((v,k)=>{const y=Math.max(1,v*h);return `M${(k*b).toFixed(1)} ${((h-y)/2).toFixed(1)}h${t}v${y.toFixed(1)}h-${t}z`}).join('')};
-async function peaks(i){if(FINE.has(i))return FINE.get(i);const ab=await(await fetch(url(S[i][F.path]))).arrayBuffer(),b=await AC.decodeAudioData(ab),n=b.length/N,out=new Array(N).fill(0);
- for(let c=0;c<b.numberOfChannels;c++){const d=b.getChannelData(c);for(let k=0;k<N;k++)for(let j=Math.floor(k*n),e=Math.min(d.length,Math.floor((k+1)*n));j<e;j+=2){const v=Math.abs(d[j]);if(v>out[k])out[k]=v}}
- const m=Math.max(...out,1e-6),r=out.map(v=>v/m);if(FINE.size>80)FINE.delete(FINE.keys().next().value);FINE.set(i,r);return r}
+// a row's envelope has 64 values; over the width of an open sample they are slabs, so its audio is read once:
+// the lowest and the highest value of each column, drawn as one shape
+const N=492,FINE=new Map();let want=0;
+const shape=(pk,w,h)=>{const b=w/N,y=v=>(h/2-v*h/2).toFixed(1),x=k=>((k+.5)*b).toFixed(1);return `M0 ${y(pk[0][1])}`+pk.map((v,k)=>`L${x(k)} ${y(Math.max(v[1],.008))}`).join('')+pk.map((v,k)=>`L${x(k)} ${y(Math.min(v[0],-.008))}`).reverse().join('')+'z'};
+async function peaks(i){if(FINE.has(i))return FINE.get(i);const ab=await(await fetch(url(S[i][F.path]))).arrayBuffer(),b=await AC.decodeAudioData(ab),n=b.length/N,out=Array.from({length:N},()=>[0,0]);
+ for(let c=0;c<b.numberOfChannels;c++){const d=b.getChannelData(c);for(let k=0;k<N;k++)for(let j=Math.floor(k*n),e=Math.min(d.length,Math.floor((k+1)*n));j<e;j+=2){const v=d[j],o=out[k];if(v<o[0])o[0]=v;else if(v>o[1])o[1]=v}}
+ const m=Math.max(...out.map(([a,z])=>Math.max(-a,z)),1e-6),r=out.map(([a,z])=>[a/m,z/m]);if(FINE.size>80)FINE.delete(FINE.keys().next().value);FINE.set(i,r);return r}
 function fine(sv){sv.querySelectorAll('.sh-main,.sh-second').forEach(v=>{const i=+v.dataset.shw;if(v.shFine===i||!Number.isFinite(i))return;v.shFine=i;const my=++want;
   const put=pk=>{if(!v.isConnected||+v.dataset.shw!==i)return;const b=v.viewBox.baseVal;v.querySelector('path').setAttribute('d',shape(pk,b.width,b.height));v.parentNode.querySelector('.sh-bright')?.remove()};
   if(FINE.has(i))put(FINE.get(i));else setTimeout(()=>{if(v.isConnected)peaks(i).then(put,()=>{})},my>1?140:0)})}
@@ -79,19 +80,19 @@ function paintEdit(sv){const box=$('editor');if(!box||box.hidden||!box.querySele
  const big=sv.querySelector('.sh-big');big.shReal=$('edplay')}  // (the play target stands for the editor's own "selection" button)
 document.addEventListener('click',e=>{const b=e.target.closest('[data-shfold]');if(!b)return;FOLD=FOLD===b.dataset.shfold?'':b.dataset.shfold;
  if(FOLD==='suggest'&&$('sgbtn')&&!$('sgbtn').disabled&&!$('sglist').childElementCount)$('sgbtn').click();SH.paintSample()});
-// the editor's waveform: bars like the sample's own, what is selected on a plate and bright, its fades as they will sound
+// the editor's waveform: one shape like the sample's own, what is selected on a plate and bright, its fades as they will sound
 const ink=k=>getComputedStyle(document.body).getPropertyValue('--'+k).trim();
 const _edDraw=edDraw;edDraw=function(){const c=$('edc');if(c&&!c.clientWidth)return;if(!c||!ED||!ED.buf||!c.closest('.sh-wave'))return _edDraw();
  const dpr=devicePixelRatio||1,W=Math.round(c.clientWidth*dpr),H=Math.round(104*dpr);if(!W)return;if(c.width!==W||c.height!==H){c.width=W;c.height=H;ED.peaks=null}
- const base=ED.base||(ED.base=document.createElement('canvas'));base.width=W;base.height=H;const g=base.getContext('2d'),sr=ED.buf.sampleRate,[v0,v1]=edView(),n=Math.max(40,Math.round(W/dpr/4.7));
+ const base=ED.base||(ED.base=document.createElement('canvas'));base.width=W;base.height=H;const g=base.getContext('2d'),sr=ED.buf.sampleRate,[v0,v1]=edView(),n=Math.max(40,Math.round(W/dpr/2));
  if(!ED.peaks||ED.peaks.length!==n){const d=[...Array(ED.buf.numberOfChannels)].map((_,k)=>ED.buf.getChannelData(k)),st2=(v1-v0)*sr/n;ED.peaks=[...Array(n)].map((_,k)=>{let m=0;const a=Math.floor(v0*sr+k*st2),b=Math.max(a+1,Math.floor(v0*sr+(k+1)*st2)),j2=Math.max(1,Math.floor((b-a)/4000));d.forEach(x=>{for(let j=a;j<b&&j<x.length;j+=j2){const v=Math.abs(x[j]);if(v>m)m=v}});return m});
   if(!ED.top){let m=1e-6;d.forEach(x=>{for(let j=0;j<x.length;j+=3){const v=Math.abs(x[j]);if(v>m)m=v}});ED.top=m}}
  const [a,b]=ED.sel,X=t=>edX(t,W),e=edEnv(),mid=H/2,amp=H/2-1,gain=t=>{const gi=!e.loop&&e.fin>0?Math.min(1,(t-a)/e.fin):1,tail=e.loop?e.xf:e.fout,go=tail>0?Math.min(1,(b-t)/tail):1;return Math.min(gi,go)};
- const col={sel:ink('line'),ink:ink('ink'),mute:ink('mute'),faint:ink('faint')};
+ const col={sel:ink('line'),ink:ink('ink'),mute:ink('mute'),faint:ink('faint'),on:ink('lit'),off:ink('wave')};
  g.clearRect(0,0,W,H);g.fillStyle=col.sel;g.fillRect(X(a),0,X(b)-X(a),H);if(e.loop&&e.xf>.001){g.globalAlpha=.5;g.fillRect(X(a-e.xf),0,X(a)-X(a-e.xf),H);g.globalAlpha=1}  // the lead-in the loop's end blends into
- const bw=W/n;ED.peaks.forEach((v,k)=>{const t=v0+(k+.5)/n*(v1-v0),x=k*bw,h=Math.max(dpr,v/ED.top*amp*2),inS=t>=a&&t<=b,q=inS?gain(t):1;if(inS&&q<.98){g.fillStyle=col.faint;g.fillRect(x,mid-h/2,bw*.6,h)}g.fillStyle=inS?col.ink:col.mute;const y=Math.max(dpr,h*q);g.fillRect(x,mid-y/2,bw*.6,y)});
+ const bw=W/n;ED.peaks.forEach((v,k)=>{const t=v0+(k+.5)/n*(v1-v0),x=k*bw,h=Math.max(dpr,v/ED.top*amp*2),inS=t>=a&&t<=b,q=inS?gain(t):1;if(inS&&q<.98){g.fillStyle=col.off;g.fillRect(x,mid-h/2,bw+.5,h)}g.fillStyle=inS?col.on:col.off;const y=Math.max(dpr,h*q);g.fillRect(x,mid-y/2,bw+.5,y)});
  const bar=edBar();if(bar&&$('edbars').checked){const o=ED.anchor!=null?ED.anchor:a,px=bar/(v1-v0)*W;if(px>=5*dpr){const every=Math.max(1,Math.ceil(26*dpr/px));g.font=`${11*dpr}px ${getComputedStyle(document.body).fontFamily}`;g.textBaseline='top';
-   for(let m=Math.ceil((v0-o)/bar);o+m*bar<=v1+1e-6;m++){if(!m||m%every)continue;const x=X(o+m*bar);g.fillStyle=col.faint;g.fillRect(x,0,dpr,H);if(x<W-34*dpr){const tx=Math.abs(m)===1?'1 bar':String(Math.abs(m)),tw=g.measureText(tx).width;g.fillStyle=ink('bg');g.fillRect(x+dpr,0,tw+7*dpr,15*dpr);g.fillStyle=col.mute;g.fillText(tx,x+5*dpr,2*dpr)}}}}
+   for(let m=Math.ceil((v0-o)/bar);o+m*bar<=v1+1e-6;m++){if(!m||m%every)continue;const x=X(o+m*bar);g.fillStyle=col.faint;g.fillRect(x,0,dpr,H);if(x<W-34*dpr){const tx=Math.abs(m)===1?'1 bar':String(Math.abs(m)),tw=g.measureText(tx).width;g.fillStyle=ink('win');g.fillRect(x+dpr,0,tw+7*dpr,15*dpr);g.fillStyle=col.mute;g.fillText(tx,x+5*dpr,2*dpr)}}}}
  g.fillStyle=col.faint;ED.onsets.forEach(t=>g.fillRect(X(t),H-4*dpr,dpr,4*dpr));
  g.fillStyle=ink('ink2');[a,b].forEach(t=>g.fillRect(Math.min(W-dpr,X(t)),0,dpr,H));
  g.fillStyle=col.ink;edKnobs().forEach(k=>{const z=(k.small?5:7)*dpr;g.fillRect(Math.max(0,Math.min(W-z,X(k.t)-z/2)),0,z,z)});

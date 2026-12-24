@@ -1,0 +1,191 @@
+/* The look of the page's other frame (shell.js, ?shell=2): its colours, its type, the little depth of its raised and sunk
+   things. Loaded after shell.css, which lays the frame out and is not changed by this; every rule is under body.sh2.
+   The Mashup is left as it is without the frame: the values this sets are put back inside it. */
+body.sh2{--bg:#252a34;--panel:#2f3541;--line:rgba(255,255,255,.055);--ink:#f2f4f8;--ink2:#d0d5df;--mute:#adb4c2;--faint:#6f788b;--sel:#465062;--acc:#b9aaff;
+ --card:#353c4a;--card2:#333a48;--up:#465062;--up2:#404959;--fill:#7860e4;--fill2:#6f57dc;--lit:#b9aaff;--wave:#6a5fb3;--bars:#7c859a;
+ --well:#1d2129;--wellc:#2a303b;--win:#232833;--tray:#2b313d;--field:#20252f;--amb:#f2a33a;--hov:rgba(255,255,255,.04);--pop:#3b4352;
+ --hl:inset 0 1px 0 rgba(255,255,255,.06);--hlv:inset 0 1px 0 rgba(255,255,255,.16);--hlc:inset 0 1px 0 rgba(255,255,255,.05);
+ --dr:0 1px 2px rgba(10,13,19,.3);--drv:0 1px 2px rgba(10,13,19,.36);--cdr:0 1px 2px rgba(10,13,19,.3),0 16px 36px -22px rgba(16,20,29,.6);
+ --sink:inset 0 1px 3px rgba(17,21,30,.42),0 1px 0 rgba(255,255,255,.04);background:var(--bg)}
+body.sh2.mash main,body.sh2 .mxopen,body.sh2 .lyp,body.sh2 .lypop{--bg:#0e1013;--panel:#15181d;--line:#242932;--ink:#d9dde3;--mute:#7d8592;--acc:#e0a458}
+body.sh2.mash main{background:var(--bg)}
+body.sh2 :is(#head,#shrail,.detail,.dock,.sh-place,.sh-pane,.sh-menu),body.sh2:not(.mash) main{font-weight:500}
+
+/* ---- raised and sunk: the two kinds of edge ---- */
+body.sh2 .sh-well{display:inline-flex;align-items:center;gap:2px;padding:3px;border-radius:999px;background:var(--well);box-shadow:var(--sink);flex:none}
+body.sh2 .sh-well button:not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)){height:26px;padding:0 13px;border-radius:999px;font-weight:600;color:var(--ink2);box-shadow:none}
+body.sh2 .sh-well button.sh-on:not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)){background:linear-gradient(var(--up),var(--up2)) var(--up);color:#fff;font-weight:700;box-shadow:var(--hl),var(--dr)}
+
+/* ---- the top bar ---- */
+body.sh2 .sh-top{height:48px;padding:0 18px;border-bottom:0}
+body.sh2 .sh-bar,body.sh2 .sh-sub{border-bottom:0}
+body.sh2 .sh-mark{font-size:13.5px;font-weight:800;letter-spacing:.16em;text-transform:uppercase;margin-right:4px}
+body.sh2 .sh-top .sh-well button{height:26px;padding:0 13px;border-radius:999px}
+body.sh2 .sh-top .sh-well .sh-on{background:linear-gradient(var(--fill),var(--fill2)) var(--fill);color:#fff;font-weight:700;box-shadow:var(--hlv),var(--drv)}
+body.sh2 .sh-top .sh-far{font-weight:600}body.sh2 .sh-top .sh-far.sh-on{font-weight:700}
+
+/* ---- cards ---- */
+body.sh2:not(.mash) main,body.sh2.sh-rail.sh-lib:not(.sh-openn,.sh-norail) #shrail,body.sh2 .sh-one,body.sh2 .sh-gw{background:linear-gradient(var(--card),var(--card2)) var(--card);border-radius:12px;box-shadow:var(--hlc),var(--cdr);border:0}
+body.sh2:not(.mash) main{margin:10px}
+body.sh2.sh-openn main{margin:10px 0 10px 10px;border-right:0}
+body.sh2.sh-rail.sh-lib:not(.sh-openn,.sh-norail) #shrail{margin:10px 0 10px 10px;border-right:0}
+body.sh2 .sh-cols,body.sh2 .sh-back{background:var(--card)}
+body.sh2 .sh-cols,body.sh2 .sh-cols button{font-size:10.5px;font-weight:700;letter-spacing:.08em;text-transform:uppercase}body.sh2 .sh-cols{height:30px}
+body.sh2 .sh-back{height:44px}body.sh2 .sh-back button{height:43px;padding:0 14px 0 13px}
+body.sh2 .sh-back span,body.sh2 .sh-gh2>b,body.sh2 .sh-crumb,body.sh2 .sh-rh b,body.sh2 .sh-pane>b,body.sh2 #skbtn{font-size:11.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--ink)}
+body.sh2 .sh-back em,body.sh2 #skbtn em{font-weight:600;letter-spacing:.06em;color:var(--mute)}
+body.sh2:not(.mash) #list{padding-top:6px}
+
+/* ---- the list ---- */
+body.sh2 #list .sh-row{margin:0 8px;padding:0 8px 0 12px;border-radius:8px}
+body.sh2.sh-openn #list .sh-row{padding:0 6px 0 4px}
+body.sh2 .sh-row .name{font-weight:600}body.sh2 .sh-row .meta{font-weight:400}body.sh2 .sh-cat{font-weight:500;color:var(--ink2)}
+body.sh2 .sh-row:hover{background:var(--hov)}
+body.sh2 .sh-row.sel{background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr)}
+body.sh2 .sh-row.sel .name{font-weight:700}
+body.sh2 .sh-wv path{fill:var(--bars)}
+body.sh2 .sh-row:hover .sh-wv path{fill:#959db0}body.sh2 .sh-row.sel .sh-wv path{fill:#8f86c9}
+body.sh2 .sh-lit{stop-color:var(--lit)}body.sh2 .sh-dim{stop-color:var(--bars)}
+body.sh2 .sh-row .sh-wv.sh-sound path,body.sh2 .sh-row.sel .sh-wv.sh-sound path{fill:var(--shg)}
+body.sh2 .sh-acts button:hover,body.sh2 .sh-prow button.sh-ic:hover,body.sh2 .star:hover:not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)){background:var(--hov)}
+
+/* ---- an open sample ---- */
+body.sh2 .sh-sv{padding:10px 10px 0}
+body.sh2 .sh-one{padding:0 28px 20px}
+body.sh2 .sh-hdr{grid-template-rows:auto auto 1fr}
+body.sh2 .sh-id{display:contents}
+body.sh2 .sh-crumb{grid-column:1/-1;display:flex;align-items:center;gap:10px;height:44px;margin:0 -28px 18px;padding:0 20px;border-bottom:1px solid var(--line)}
+body.sh2 .sh-crumb .sh-dot{width:9px;height:9px;margin:0}body.sh2 .sh-crumb span{color:var(--mute)}
+body.sh2 .sh-h{grid-column:1;margin:0 0 4px;gap:10px}
+body.sh2 .sh-h .big{font-size:21px;line-height:28px;font-weight:700}
+body.sh2 .sh-facts{grid-column:1;font-weight:600;color:var(--ink2)}
+body.sh2 .sh-h .star:not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)){width:26px;height:26px;border-radius:50%;background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr);color:var(--ink2)}
+body.sh2 .sh-tools{grid-column:2;grid-row:2/span 2;background:var(--panel);border-radius:10px;box-shadow:var(--sink)}
+body.sh2 .sh-tools button{padding:6px 14px 6px 12px;border-radius:0}
+body.sh2 .sh-tools button+button{border-top:1px solid var(--line)}
+body.sh2 .sh-tools button span{font-weight:700;color:var(--ink)}body.sh2 .sh-tools em{font-weight:400}
+body.sh2 .sh-strip,body.sh2 .sh-det,body.sh2 .sh-fold{border-radius:10px;box-shadow:var(--sink)}
+body.sh2 .sh-tile{border-radius:8px}body.sh2 .sh-tile b{font-weight:600}
+body.sh2 .sh-tile:hover{background:var(--hov)}
+body.sh2 .sh-tile.sh-cur{background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr)}body.sh2 .sh-tile.sh-cur b{font-weight:700}
+/* play: a ring that fills as it plays, round a raised centre; the waveform in a sunk window */
+body.sh2 .sh-big,body.sh2 .sh-hearb:hover .sh-big{position:relative;border-radius:50%;background:var(--field);box-shadow:inset 0 1px 2px rgba(10,13,19,.45)}
+body.sh2 .sh-hearb.sh-playing .sh-big{background:conic-gradient(var(--lit) calc(var(--shp,0)*1%),var(--field) 0)}
+body.sh2 .sh-big::before{content:'';position:absolute;inset:4px;border-radius:50%;background:linear-gradient(var(--up),var(--up2));box-shadow:var(--hl),var(--dr)}
+body.sh2 .sh-big .sh-i{position:relative;width:14px;height:14px}
+body.sh2 .sh-hearb .play.playing,body.sh2 .sh-hearb:hover .play.playing{color:var(--lit)}
+body.sh2 .sh-wave{background:var(--win);border-radius:8px;box-shadow:var(--sink);padding:6px 0}
+body.sh2 .sh-main path{fill:var(--wave)}body.sh2 .sh-main .sh-dim{stop-color:var(--wave)}body.sh2 .sh-bright path{fill:var(--lit)}
+body.sh2 .sh-hearb.sh-playing .sh-wave:not(.sh-ed0)::after{content:'';position:absolute;z-index:1;top:0;bottom:0;left:calc(var(--shp,0)*1%);width:1px;background:var(--amb);pointer-events:none}
+body.sh2 .sh-second path{fill:var(--bars)}
+body.sh2 .sh-act{margin-top:18px}
+
+/* ---- buttons ---- */
+body.sh2 .sh-pri,body.sh2 .pill:not(:disabled):not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)){background:linear-gradient(var(--fill),var(--fill2)) var(--fill);color:#fff;font-weight:700;padding:7px 17px;border-radius:999px;box-shadow:var(--hlv),var(--drv)}
+body.sh2 .sh-pri:hover,body.sh2 .pill:hover:not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)){background:linear-gradient(#836cea,#7860e4) #836cea;color:#fff}
+body.sh2 #quitbtn{padding:7px 17px!important;font-size:13px!important}
+body.sh2 .sh-pri:disabled{background:#323947;color:var(--faint);box-shadow:none}
+body.sh2 .sh-pri .sh-i{margin:0 7px 0 -3px}
+body.sh2 .sh-tray .sh-live.sh-pri{padding:7px 17px}
+body.sh2 .sh-tray .sh-live:not(.sh-pri){padding:7px 17px;border-radius:999px;background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr);color:var(--ink);font-weight:600}
+body.sh2 .sh-tray .sh-live:disabled{background:#323947;color:var(--faint);box-shadow:none}
+
+/* ---- what goes with it ---- */
+body.sh2 .sh-gw{margin:10px 0 10px;padding:0 0 10px}
+body.sh2 .sh-gh2{height:50px;padding:0 20px;gap:14px;border-bottom:1px solid var(--line);margin-bottom:6px}
+body.sh2 .sh-gh2 .sh-well{background:var(--wellc);min-width:0;overflow-x:auto;scrollbar-width:none}
+body.sh2 .sh-gh2 .sh-well button{font-size:12.5px;padding:0 11px;flex:none}
+body.sh2 .sh-gh2 em{font-weight:500;color:var(--mute)}body.sh2 .sh-gh2 .sh-on em{color:var(--ink2)}
+body.sh2 .sh-gh2 .sh-dot{margin-right:7px}
+body.sh2 .sh-fit{font-size:11px;font-weight:700;letter-spacing:.1em;text-transform:uppercase;margin-right:30px}
+body.sh2 .sh-prow{margin:0 8px;padding:0 20px;border-radius:8px}
+body.sh2 .sh-prow .name{font-weight:600}body.sh2 .sh-prow .meta{font-weight:400}
+body.sh2 .sh-prow:hover{background:var(--hov)}
+body.sh2 .sh-prow.sh-playing{background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr)}
+body.sh2 .sh-prow:hover .sh-wv path{fill:#959db0}
+body.sh2 .sh-prow .xp{width:22px;height:22px;border-radius:50%;background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr);color:var(--ink2)}
+body.sh2 #gowith>.sh-m{padding:8px 28px}
+
+/* ---- the foot ---- */
+body.sh2 .dock{background:var(--tray);border-top:0;box-shadow:var(--hlc)}
+body.sh2 .sh-tray .sh-ln{background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr);border-radius:8px}
+
+/* ---- on and off: a pill with a knob ---- */
+body.sh2 input[type=checkbox]:not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)){width:28px;height:15px;border-radius:999px;border:0;background:radial-gradient(circle at 7.5px 50%,#aab2c2 5px,transparent 5.6px) var(--field);box-shadow:inset 0 1px 2px rgba(10,13,19,.45)}
+body.sh2 input[type=checkbox]:checked:not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)){background:radial-gradient(circle at 20.5px 50%,#f2f4f8 5px,transparent 5.6px) var(--fill)}
+body.sh2 .sh-dotb::after,body.sh2 #nbr::after{width:28px;height:15px;border:0;border-radius:999px;vertical-align:-3px;background:radial-gradient(circle at 7.5px 50%,#aab2c2 5px,transparent 5.6px) var(--field);box-shadow:inset 0 1px 2px rgba(10,13,19,.45)}
+body.sh2 .sh-dotb.on::after,body.sh2 #nbr.on::after{background:radial-gradient(circle at 20.5px 50%,#f2f4f8 5px,transparent 5.6px) var(--fill)}
+body.sh2 .sh-lit .sh-lamp{background:var(--lit);border-color:var(--lit)}
+
+/* ---- fields, menus, chips ---- */
+body.sh2 input[type=text]:not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)),body.sh2 input:not([type]):not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)),body.sh2 input[type=search]:not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)){background:var(--field);border-radius:8px;box-shadow:var(--sink)}
+body.sh2 .sh-menu,body.sh2 .sh-ways,body.sh2 .toast,body.sh2 .colpop,body.sh2 #helppop{background:var(--pop);border-radius:10px;box-shadow:var(--hl),0 10px 30px rgba(10,13,19,.5)}
+body.sh2 .sh-menu button{border-radius:6px}
+body.sh2 .sh-menu button:hover,body.sh2 .sh-menu button:focus-visible{background:rgba(255,255,255,.07)}
+body.sh2 .sh-menu hr{border-top-color:var(--line)}
+body.sh2 .sh-chip{background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr);border-radius:999px}
+
+/* ---- the tools under the waveform ---- */
+body.sh2 .sh-hearb:hover .sh-big{color:var(--ink)}
+body.sh2 .sh-sl+.sh-sl{border-left-color:rgba(242,244,248,.5)}body.sh2 .sh-lp{border-color:var(--ink2)}
+body.sh2 .sh-cells .pad{border-radius:6px}body.sh2 .sh-cells .pad:hover{background:var(--hov)}
+body.sh2 .sh-cells .pad.sh-snd,body.sh2 .sh-cells .pad.hit{background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr)}
+body.sh2 .sh-pat,body.sh2 .sh-chl,body.sh2 #roll{background:var(--win);border-radius:6px;box-shadow:var(--sink)}
+body.sh2 .sh-pat b{background:var(--wave);color:#fff;border-right-color:var(--win);border-radius:4px}body.sh2 .sh-ph{border-left-color:var(--amb)}
+body.sh2 .sh-chl b{background:var(--up2);border-right-color:var(--win);border-radius:4px}
+body.sh2 .chopt{border-radius:8px}body.sh2 .chopt:hover{background:var(--hov)}
+body.sh2 .chopt.sh-playing{background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr)}
+body.sh2 .kk{background:var(--win);border-radius:6px;overflow:hidden}body.sh2 .kk i.w{background:#4b5568;border-right-color:var(--win)}body.sh2 .kk i.b{background:var(--win)}
+body.sh2 .kk i.on,body.sh2 .kk i.b.on{background:var(--lit)}body.sh2 .kk i.bs,body.sh2 .kk i.b.bs{background:var(--wave)}body.sh2 .kk em{color:var(--ink2)}
+body.sh2 #sglist .prow{border-radius:8px}body.sh2 #sglist .badge{background:var(--up2)!important;border-radius:999px;padding:1px 8px}
+body.sh2 .sh-type{background:var(--field);border-radius:4px}
+
+/* ---- the views and places ---- */
+body.sh2 :is(.song,.sh-nr,.sh-gw .vrow,.sh-sec .kit .sh-row,.sh-saved .prow,.ygrp .yt,.mccard.sh-shut):hover{background:var(--hov)}
+body.sh2 :is(.song,.arow,.sh-alb,.sh-nr,.vrow,.sh-saved .prow,.ygrp .yt){border-radius:8px}
+body.sh2 .sh-sec .kit,body.sh2 .sh-under,body.sh2 .mccard,body.sh2 #shhost .prov{border-radius:10px}
+body.sh2 .sh-sec .kit,body.sh2 .sh-under{box-shadow:var(--sink)}
+body.sh2 .sh-sub button{height:36px}body.sh2 .sh-sub .sh-on,body.sh2 .cattabs button.on,body.sh2 #tabF.sh-on{font-weight:700}
+body.sh2 .sh-bar{height:44px}body.sh2 .cattabs button,body.sh2 #tabF{font-weight:600}
+body.sh2 .sh-hd>b,body.sh2 .kit h3>span:first-child{font-weight:700}
+body.sh2:not(.sh-openn)[data-sht=G] #list{grid-template-columns:min(58%,calc(100vh - 178px)) minmax(0,1fr)}
+body.sh2 .galaxy{border-radius:10px;background:var(--win);box-shadow:var(--sink)}
+body.sh2 .sh-place,body.sh2 .sh-pane{background:linear-gradient(var(--card),var(--card2)) var(--card);border:0;border-radius:12px;box-shadow:var(--hlc),var(--cdr);margin:10px}
+body.sh2 .sh-pane{margin-right:0;width:310px}
+body.sh2 .sh-frame{background:none}
+body.sh2 .sh-pane>b{padding:14px 16px 13px;margin-bottom:8px}
+body.sh2 .sh-pane button{margin:0 8px;padding:7px 12px;border-radius:8px}body.sh2 .sh-pane button:hover{background:var(--hov)}
+body.sh2 .sh-pane .sh-on,body.sh2 .sh-pane .sh-on:hover{background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr);font-weight:700}
+body.sh2 .mydrop,body.sh2 .sh-mcl .mydrop{background:var(--panel);border-radius:10px;box-shadow:var(--sink)}body.sh2 .mydrop.on{box-shadow:0 0 0 1px var(--ink2)}
+body.sh2 .mcref,body.sh2 .ythead [data-ytp]{background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr);border-radius:999px}
+
+/* ---- the sketchpad ---- */
+body.sh2 .sk,body.sh2 .sk .skhead,body.sh2 .sk h3{background:var(--card2)}
+body.sh2 .sh-skf,body.sh2 .lmore,body.sh2 .dtk,body.sh2 .dped,body.sh2 .dfind{background:var(--wellc)}body.sh2 .dtk,body.sh2 .dped,body.sh2 .dfind{border-radius:8px}
+body.sh2 .skhead #skname,body.sh2 .sh-skf #skarr{background:var(--field)}
+body.sh2 .sh-skf .sh-tile{background:none}body.sh2 .sh-skf .sh-tile:hover{background:var(--hov)}
+body.sh2 .sh-amb{background:var(--ink)}
+body.sh2 .lane .lname b{font-weight:600}
+body.sh2 .sk .onoff input[type=checkbox]{width:28px;height:15px}
+body.sh2 .lane{grid-template-columns:30px minmax(170px,310px) minmax(120px,190px) auto minmax(160px,1fr) 92px 72px 56px}body.sh2 .dlane{grid-template-columns:30px 130px auto minmax(0,1fr) 92px 72px 56px}
+body.sh2 .lane canvas[data-skw]{background:var(--win);border-radius:6px}
+body.sh2 .secs .sec{border-radius:5px;background:var(--win);color:var(--mute)}body.sh2 .secs .sec.on{background:#59657b;color:#fff;font-weight:700}
+body.sh2 .drow .dstep{background:var(--win);border-radius:3px}body.sh2 .drow .dstep.beat{background:#2a303b}
+body.sh2 .drow .dstep.on{background:linear-gradient(to top,var(--ink2) var(--v,100%),#4b5568 var(--v,100%))}
+body.sh2 .drow .dstep.now{box-shadow:inset 0 0 0 1px var(--amb)}
+body.sh2 .dped canvas{background:var(--win)}
+
+/* ---- dialogs ---- */
+body.sh2 .modal>#modalBody,body.sh2 .sh-keysbox{background:linear-gradient(var(--card),var(--card2)) var(--card);border-radius:12px!important;box-shadow:var(--hlc),0 20px 60px rgba(10,13,19,.6)}
+body.sh2 .modal #modalBody input:not([type=checkbox]){background:var(--field)}
+body.sh2 .rpad{background:var(--win);border-radius:8px;box-shadow:var(--sink)}body.sh2 .rpad:hover{background:var(--wellc)}
+body.sh2 .rpad.hit{background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr)}
+@media (max-width:1300px){body.sh2 .sh-pane{width:250px}
+ body.sh2 .lane{grid-template-columns:30px minmax(140px,230px) minmax(100px,150px) auto minmax(140px,1fr) 84px 70px 52px}body.sh2 .dlane{grid-template-columns:30px 110px auto minmax(0,1fr) 84px 70px 52px}}
+
+/* ---- quiet words that must be read, where they sit on a raised piece ---- */
+body.sh2 .sh-at,body.sh2 .sh-none{color:var(--mute)}
+body.sh2 .sh-prow.sh-playing .meta,body.sh2 .sh-prow .sh-pmore :is([data-savepair],.sh-alone,.sh-ic,.star),body.sh2 .sh-prow.sh-playing .sh-cat,body.sh2 .sh-row.sel .sh-at,body.sh2 .sh-row.sel .sh-tk,body.sh2 .sh-tile.sh-cur em,body.sh2 .chopt.sh-playing .chlab,body.sh2 .chopt.sh-playing i{color:var(--ink2)}
+/* a field being typed in: a quiet ring, not the bright outline the keyboard's focus has elsewhere */
+body.sh2 input:focus-visible:not([type=checkbox]):not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)),body.sh2 .sh-search.sh-foc input{outline:0;box-shadow:var(--sink),0 0 0 1px var(--faint)}
+body.sh2 .sh-menu .sh-linkbox button{padding:4px 0;gap:7px;justify-content:flex-start}body.sh2 .sh-menu .sh-linkbox button::after{margin-left:0}body.sh2 .sh-menu .sh-linkbox button:hover{background:none}

@@ -497,7 +497,7 @@ function galPaint(){
  const dpr=devicePixelRatio||1,W=c.clientWidth,H=c.clientHeight,w=Math.floor(W*dpr),h=Math.floor(H*dpr),g=c.getContext('2d');
  if(c.width!==w||c.height!==h){c.width=w;c.height=h}else g.setTransform(1,0,0,1,0,0);
  g.scale(dpr,dpr);
- g.fillStyle='#0b0d10';g.fillRect(0,0,W,H);
+ g.fillStyle=window.CRATE&&window.CRATE.mapBg||'#0b0d10';g.fillRect(0,0,W,H);
  if(!GCOL){GCOL={};for(const cat of CATS)GCOL[cat]=catColor(cat)}
  const src=TASTE.score;
  if(galTaste.src!==src){
@@ -678,7 +678,7 @@ dock.insertAdjacentHTML('beforeend','<div id="sksize" role="separator" aria-orie
 // its height: a share of the window until its top edge is dragged (or moved with ↑ ↓), then what was set, kept per browser.
 // The list keeps at least 160 px, however small the window
 (function(){const h=$('sksize'),sk=$('sk'),KEY='dcSketchH',MIN=110;let want=0;
- const room=()=>{const hd=$('head'),bar=document.body.classList.contains('sh2')&&$('shtray');return Math.max(MIN,innerHeight-(hd?hd.getBoundingClientRect().height:0)-(bar?bar.getBoundingClientRect().height:0)-160)};
+ const room=()=>{const hd=$('head'),bar=document.body.classList.contains('sh2')&&$('shtray');return Math.max(MIN,innerHeight-(hd?hd.getBoundingClientRect().height:0)-(bar?bar.getBoundingClientRect().height+20:0)-160)};
  const paint=()=>{const on=want>0,m=room();sk.classList.toggle('sized',on);if(on)sk.style.setProperty('--skh',Math.max(MIN,Math.min(m,want))+'px');else sk.style.removeProperty('--skh');
   if(!h.hidden){h.setAttribute('aria-valuemin',MIN);h.setAttribute('aria-valuemax',Math.round(m));h.setAttribute('aria-valuenow',Math.round(sk.getBoundingClientRect().height))}};
  const keep=()=>{try{want?localStorage.setItem(KEY,want):localStorage.removeItem(KEY)}catch(e){}};

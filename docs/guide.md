@@ -111,7 +111,7 @@ Up to 8 lanes, in the project's key and tempo. It opens in place, up from the tr
   It goes round the sample's seamless loop when the library found one inside the part you use, else round a
   crossfaded loop of that part: the attack plays once and the body after it loops.
 - **Arrange:** type sections (`AABA`) and their length, then pick the letters each lane plays in.
-- **Undo, Redo** (⌘Z / ⌘⇧Z). **Save** has an amber dot with unsaved changes (⌘S). The sketch survives a refresh.
+- **Undo, Redo** (⌘Z / ⌘⇧Z). **Save** has a dot with unsaved changes (⌘S). The sketch survives a refresh.
 - **Size:** it sits below the list and takes about a third of the window at most, its lanes scrolling inside. Drag its
   top edge to change that (or focus the edge and press ↑ / ↓); double-click the edge to reset. The height is
   remembered.

@@ -82,5 +82,5 @@ SH.dress.push(()=>{const on=!!SK.open;tap.hidden=!on;mini.hidden=on||!SK.playing
  if(w.length)requestAnimationFrame(()=>{if(SK.open){C.skWaves();C.padWaves()}});
  const h=sk.querySelector(':scope>.hint'),e=sk.querySelector(':scope>.sub');if(h)set(h,'Drag on a waveform to use part of it; the length sticks at whole bars. Option-drag slides it in time. Double-click brings back the whole clip. The amber lines are the sketch’s bars and beats.');
  if(e&&/^Empty/.test(e.textContent))set(e,'Empty. Add to sketch on an open sample, or the plus on a row, puts it here.')});
-C.skBars='#aab1bc';SH.ready=true;SH.soon();
+C.skBars='#aab1bc';C.mapBg='#232833';SH.ready=true;SH.soon();
 })();

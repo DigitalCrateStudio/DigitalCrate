@@ -287,7 +287,7 @@ def hover_row(pg, i):
 
 
 def open_sample(pg, i):
-    pg.click(f'#list .sh-row[data-i="{i}"] .name')
+    pg.click(f'#list .sh-row[data-i="{i}"] .name', position={"x": 24, "y": 8})  # (on its words: "3 takes", further along, is a button)
     pg.wait_for_selector("#detail .sh-sv")
     pg.wait_for_function("players.size>0")  # a click on a row plays it, and opens it
     heard = seen_new(pg)
@@ -365,8 +365,8 @@ def walk_new(pg):
             if b != "#whybtn" and pg.locator(b).count():
                 pg.click(b)
                 at |= in_tool(pg, b)
-        for f in pg.eval_on_selector_all(".sh-gh2 button", "l=>l.map((e,k)=>k+2)"):
-            pg.click(f".sh-gh2 button:nth-child({f})")
+        for f in range(pg.locator(".sh-gh2 button").count()):
+            pg.click(f".sh-gh2 button >> nth={f}")
             if pg.locator(".sh-prow:visible").count():
                 pg.hover(".sh-prow:visible >> nth=0")
             at |= seen_new(pg)
@@ -441,8 +441,9 @@ def row(pg, i):
     return f'#list .sh-row[data-i="{i}"]'
 
 
-FILLED = """()=>{const lum=c=>{const m=c.match(/[\\d.]+/g).map(Number);return m[3]===0?0:(m[0]+m[1]+m[2])/3};
- return [...document.querySelectorAll('button')].filter(b=>{const r=b.getBoundingClientRect(),c=getComputedStyle(b);return r.width>40&&r.height>18&&c.visibility!=='hidden'&&lum(c.backgroundColor)>150}).map(b=>b.textContent.trim())}"""
+# (a filled button: a light one, or one in a strong colour. The top bar's own filled piece says where you are, not what is next)
+FILLED = """()=>{const full=c=>{const m=c.match(/[\\d.]+/g).map(Number),v=m.slice(0,3);return m[3]!==0&&((v[0]+v[1]+v[2])/3>150||Math.max(...v)-Math.min(...v)>90)};
+ return [...document.querySelectorAll('button')].filter(b=>{const r=b.getBoundingClientRect(),c=getComputedStyle(b);return r.width>40&&r.height>18&&c.visibility!=='hidden'&&!b.closest('#shtop')&&full(c.backgroundColor)}).map(b=>b.textContent.trim())}"""
 
 
 def filled(pg):
@@ -483,6 +484,50 @@ def test_an_open_tool_has_the_one_filled_button(page, tool, go):
     page.evaluate("stopAll()")
     got = filled(page)
     assert len(got) == 1 and got[0].startswith(go), got
+
+
+
+# every word in sight against what it stands on; what cannot be pressed is left out, and so is a picture's own lettering
+FAINT = r"""()=>{const P=c=>{const m=c.match(/[\d.]+/g).map(Number);return [m[0],m[1],m[2],m[3]===undefined?1:m[3]]},f=v=>{v/=255;return v<=.03928?v/12.92:((v+.055)/1.055)**2.4},L=c=>.2126*f(c[0])+.7152*f(c[1])+.0722*f(c[2]);
+ const over=(a,b)=>[0,1,2].map(k=>a[k]*a[3]+b[k]*(1-a[3])).concat(1),under=e=>{const st=[];for(let x=e;x;x=x.parentElement){const c=P(getComputedStyle(x).backgroundColor);if(c[3])st.push(c);if(c[3]===1)break}let b=[0,0,0,1];while(st.length)b=over(st.pop(),b);return b};
+ const out=[];document.querySelectorAll('body *').forEach(e=>{const r=e.getBoundingClientRect(),c=getComputedStyle(e);if(!r.width||!r.height||c.visibility==='hidden'||+c.opacity<1||e.closest('svg,:disabled'))return;
+  if(![...e.childNodes].some(n=>n.nodeType===3&&n.nodeValue.trim()))return;const b=under(e),x=L(over(P(c.color),b)),y=L(b),k=(Math.max(x,y)+.05)/(Math.min(x,y)+.05);if(k<4.5)out.push(`${k.toFixed(2)} ${e.className||e.tagName}: ${e.textContent.trim().slice(0,30)}`)});return out}"""
+
+
+def test_every_word_can_be_read_on_what_it_stands_on(page):
+    page.wait_for_timeout(300)
+    assert page.evaluate(FAINT) == []
+    page.click(row(page, index_of(page, KINDS["loop"])) + " .name")
+    page.wait_for_selector("#gowith .sh-prow")
+    page.click("#gowith .sh-prow >> nth=1 >> .name")
+    page.wait_for_function("players.size>=2")
+    assert page.evaluate(FAINT) == []
+    page.evaluate("stopAll()")
+    page.click("[data-shgr=make]")
+    page.click("#edopen")
+    page.wait_for_selector(READY["#edopen"], timeout=15000)
+    assert page.evaluate(FAINT) == []
+
+
+def test_escape_closes_the_list_of_keys_and_leaves_the_sample_open(page):
+    page.click(row(page, index_of(page, KINDS["loop"])) + " .name")
+    page.wait_for_selector("#detail .sh-sv")
+    page.keyboard.press("?")
+    page.wait_for_selector("#khelp")
+    page.keyboard.press("Escape")
+    page.wait_for_selector("#khelp", state="hidden")
+    assert page.is_visible("#detail .sh-sv")
+
+
+def test_an_open_sample_is_drawn_from_its_audio_and_marks_where_it_has_got_to(page):
+    i = index_of(page, KINDS["loop"])
+    page.click(row(page, i) + " .name")
+    page.wait_for_function("document.querySelector('.sh-main path').getAttribute('d').split('L').length>900")  # (a row's envelope has 64 values)
+    page.wait_for_function("+document.getElementById('detail').style.getPropertyValue('--shp')>2")
+    mark = "getComputedStyle(document.querySelector('.sh-wave'),'::after').content"
+    assert page.evaluate(mark) != "none"
+    page.evaluate("stopAll()")
+    page.wait_for_function(mark + "==='none'")
 
 
 # ---------------------------------------------------------------------------------------------------- rows
