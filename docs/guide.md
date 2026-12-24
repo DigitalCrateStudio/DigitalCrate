@@ -12,6 +12,7 @@ New to it? The [3-minute video](../README.md) at the top of the README shows the
 - [First session](#first-session)
 - [Browse](#browse) · [Sketchpad](#sketchpad) · [Drum lane](#drum-lane) · [Chords](#chords) · [Chop](#chop) ·
   [Drum Racks from songs](#drum-racks-from-songs) · [Drum check](#drum-check)
+- [Mixtape](#mixtape): whole songs in the best order, one running into the next
 - [Mashup](#mashup): [getting started](#getting-started) · [tracks and parts](#tracks-and-parts) ·
   [mixing and effects](#mixing-and-effects) · [Spatial FX](#spatial-fx) · [the dice and fits](#the-dice-and-fits) ·
   [one-shots and pads](#one-shots-and-pads) · [drum rack tracks](#drum-rack-tracks) · [Step Slicer tracks](#step-slicer-tracks) ·
@@ -44,7 +45,7 @@ New to it? The [3-minute video](../README.md) at the top of the README shows the
 
 ## Browse
 
-- **The top bar** has the places: **Library**, **Sketches** and **Mashup**, and at the right **Import**, **Check a mix**
+- **The top bar** has the places: **Library**, **Sketches**, **Mashup** and **Mixtape**, and at the right **Import**, **Check a mix**
   and **Settings**. Each opens inside the same window; what plays goes on playing.
 - **The bar over the list** has **Filters**, the categories (with counts), **Kept**, the search, **Sort** and **View**.
   - **Filters** opens at the left, a line for each with its value: key, tempo, genre, kind, mood, when it was added,
@@ -1024,6 +1025,25 @@ your last choices are kept. **⇩ save the Live set…** then asks where to save
 - **It learns:** the two thumbs in the bar rate the whole combination; a part you throw out within seconds counts a little against
   it, one you keep or lock a little for it. These feed the taste model (refitted in the background).
 - The model switch for the dice is in **Settings**, **Taste** (see [Taste](#taste)).
+
+## Mixtape
+
+**Mixtape**, in the top bar, puts whole songs you own in an order where each runs into the next, and plays you every join. It is
+for making a mix at a desk, not for playing one live.
+
+- **Add songs** searches your whole music folder, mined or not. A new song is read once in the background, a few seconds each: its
+  tempo, bars, keys and loudness.
+- **Suggest an order** finds the smoothest one. A song that can't fit without being sped up or slowed down more than 4% goes to
+  **Not placed**, with the reason; drag it up to use it anyway. Drag any song to move it. Nothing else moves.
+- **Between two songs** is one word: **Easy**, **Works**, **Rough**, or **Off the beat** when their tempos can't be matched. A join
+  you select is drawn large, the old song above and the new one below on the same bar lines, lows, mids and highs in three
+  shades. What the blend turns down is faint. **Closer** shows four bars, to compare single hits. A click plays from there.
+- **Tempo:** each song keeps its own. Around a join both move to a tempo between the two over 8 bars, and back. A song may also be
+  shifted a semitone where that undoes a clash, shown as *+1*.
+- **Keys:** Up and Down walk the joins, Space plays or stops, ⌘Z and ⇧⌘Z undo and redo, ⌘S saves.
+- **Copy as text** copies the running order. What isn't saved survives a reload, marked *Unsaved*.
+
+What comes next is in the [plan](plans/mixtape.md) and its [transition styles](plans/mixtape-transitions.md).
 
 ## Chords
 

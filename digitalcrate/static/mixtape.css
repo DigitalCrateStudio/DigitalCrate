@@ -1,0 +1,115 @@
+/* The Mixtape (mixtape.js, its pictures mixtape-view.js), in the look of the new layout (shell-look.css: its colors, its raised
+   and sunk edges). Three cards: the whole of it, its songs, the selected join. Every class starts with mt-, every rule is under body.sh2. */
+/* the two songs of a join, each a hue in three steps (low, mid, high), and a voice */
+body.sh2{--mta1:#2a818c;--mta2:#6bb9bd;--mta3:#cfebea;--mtb1:#6350cf;--mtb2:#9f94ee;--mtb3:#e0dbfd;--mtvox:#eda84c}
+body.sh2 .sh-place:has(>.mt:not([hidden])){overflow:hidden;background:none;box-shadow:none;border-radius:0}
+body.sh2 .mt{height:100%;display:flex;flex-direction:column;gap:10px;color:var(--ink2)}
+body.sh2 .mt[hidden],body.sh2 .mt [hidden]{display:none!important}
+body.sh2 .mt-card{background:linear-gradient(var(--card),var(--card2)) var(--card);border-radius:12px;box-shadow:var(--hlc),var(--cdr)}
+body.sh2 .mt b{color:var(--ink);font-weight:600}
+body.sh2 .mt .mt-btn:not(.sh-pri){padding:6px 15px;border-radius:999px;background:var(--raise);box-shadow:var(--hl),var(--dr);color:var(--ink);font-weight:600;white-space:nowrap}
+body.sh2 .mt .mt-btn:not(.sh-pri):hover{color:#fff}
+body.sh2 .mt .mt-btn.sh-pri{padding:6px 16px}
+body.sh2 .mt .mt-btn:disabled,body.sh2 .mt .sh-pri:disabled{background:var(--off);box-shadow:none;color:#8791a3}
+body.sh2 .mt .mt-ic{width:24px;height:24px;padding:0;display:grid;place-items:center;border-radius:50%;color:var(--mute);flex:none}
+body.sh2 .mt .mt-ic:hover{background:var(--hov);color:var(--ink)}body.sh2 .mt .mt-ic .sh-dn{margin:0}
+
+/* the name, what is done with the whole of it, and all of it as one strip */
+body.sh2 .mt-top{flex:none;padding:10px 16px 10px 12px}
+body.sh2 .mt-head{display:flex;align-items:center;gap:20px;white-space:nowrap}
+body.sh2 .mt input.mt-name[type=text]{field-sizing:content;min-width:96px;max-width:min(40vw,520px);padding:3px 8px;font-size:21px;line-height:28px;font-weight:700;background:none;box-shadow:none;text-overflow:ellipsis}
+body.sh2 .mt input.mt-name[type=text]:hover{background:var(--hov)}body.sh2 .mt input.mt-name[type=text]:focus{background:var(--field);box-shadow:var(--sink),0 0 0 1px var(--faint);outline:0}
+body.sh2 .mt-name+.mt-ic{margin-left:-16px}
+body.sh2 .mt-sum{font-weight:500}body.sh2 .mt-un{color:var(--mute)}
+body.sh2 .mt-note{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 0 8px;padding:8px 8px 8px 16px;border-radius:10px;background:var(--wellc);box-shadow:var(--sink);color:var(--ink)}
+body.sh2 .mt-note span{margin-right:auto}body.sh2 .mt-bad span::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--amb);margin-right:9px;vertical-align:1px}
+body.sh2 .mt-tape{position:relative;height:76px;margin:7px 0 0 8px;overflow:hidden;cursor:pointer}body.sh2 .mt-tape canvas{position:absolute;inset:0;width:100%;height:100%}
+body.sh2 .mt-now{position:absolute;left:0;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--amb);pointer-events:none;will-change:transform}body.sh2 .mt-tape .mt-now{top:15px;bottom:20px}
+
+/* the songs at the left, the join at the right; one over the other where there is no room */
+body.sh2 .mt-body{flex:1;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,2fr) minmax(0,3fr);gap:10px}
+body.sh2 .mt-blank .mt-body:not(:has(.mt-add:not([hidden]))){grid-template-columns:minmax(0,1fr)}
+body.sh2 .mt-side{display:flex;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
+body.sh2 .mt-tools{display:flex;align-items:center;gap:10px;padding:12px 16px;flex:none;border-bottom:1px solid var(--line)}
+body.sh2 .mt-stat{color:var(--mute);margin-left:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.sh2 .mt-scroll{flex:1;overflow:auto;min-height:0;scroll-padding:48px}
+body.sh2 .mt-list{position:relative;padding:8px 8px 24px;user-select:none;-webkit-user-select:none}
+/* a song: its name, its shape, its figures */
+body.sh2 .mt-song{display:grid;grid-template-columns:12px 18px minmax(0,1fr) minmax(56px,.62fr) 34px 40px 62px 20px;column-gap:10px;align-items:center;min-height:42px;padding:0 6px 0 8px;border-radius:8px;white-space:nowrap;cursor:grab}
+body.sh2 .mt-song:hover{background:var(--hov)}
+body.sh2 .mt .mt-grip{color:var(--mute);opacity:0;cursor:grab;padding:4px;margin:-4px;width:16px}body.sh2 .mt-song:hover .mt-grip,body.sh2 .mt .mt-grip:focus-visible{opacity:1}
+body.sh2 .mt-n,body.sh2 .mt-c{text-align:right}body.sh2 :is(.mt-n,.mt-c,.mt-k,.mt-w8){color:var(--mute);font-size:12px;font-weight:500}body.sh2 .mt-w8{grid-column:span 2;padding-left:8px}
+body.sh2 .mt-nm{display:grid;min-width:0}body.sh2 .mt-nm>*{overflow:hidden;text-overflow:ellipsis}body.sh2 .mt .mt-nm b{font-weight:650}body.sh2 .mt-nm>span{font-size:12px;color:var(--mute);font-weight:400;line-height:15px}body.sh2 .mt-nm em{font-style:normal}
+body.sh2 .mt-k{overflow:hidden;text-overflow:ellipsis}
+body.sh2 .mt-wv{height:24px;color:#a3abbc}body.sh2 .mt-sm{display:block;width:100%;height:24px}body.sh2 .mt-sm path{fill:currentColor}body.sh2 .mt-sm .mt-skip{opacity:.3}
+body.sh2 .mt-sa .mt-wv{color:var(--mta2)}body.sh2 .mt-sb .mt-wv{color:var(--mtb2)}
+body.sh2 .mt .mt-x{visibility:hidden;width:20px;height:20px}body.sh2 .mt-song:hover .mt-x,body.sh2 .mt .mt-x:focus-visible,body.sh2 .mt-failed .mt-x{visibility:visible}
+body.sh2 .mt-cant{grid-column:3/-1;color:var(--ink2);font-size:12px;white-space:normal;padding:0 0 8px}body.sh2 .mt .mt-failed .mt-nm b{color:var(--mute)}
+/* a join: a short line, quiet when it is easy */
+body.sh2 .mt-join,body.sh2 .mt-gap{height:24px;margin-left:22px;border-radius:7px}
+body.sh2 .mt-gap{height:16px;padding-left:36px;line-height:16px;font-size:12px;color:var(--mute)}
+body.sh2 .mt-join{display:flex;align-items:center;gap:4px;padding:0 6px 0 2px;font-size:12px}
+body.sh2 .mt-join:hover{background:var(--hov)}
+body.sh2 .mt-join.mt-cur{height:28px;background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr)}
+body.sh2 .mt-line{display:flex;align-items:center;gap:12px;flex:1;min-width:0;height:100%;white-space:nowrap;cursor:pointer;border-radius:6px}
+body.sh2 .mt-line:focus{outline:0}body.sh2 .mt-line:focus-visible{outline:1px solid var(--ink2);outline-offset:-1px}
+body.sh2 .mt-mk{margin-right:8px;vertical-align:-1px;flex:none}
+body.sh2 .mt b.mt-word{flex:none;font-weight:600;color:var(--ink2);white-space:nowrap}
+body.sh2 .mt b.mt-easy{color:var(--mute);font-weight:500}body.sh2 .mt b.mt-works .mt-mk{color:var(--lit)}body.sh2 .mt b.mt-rough{color:var(--amb);font-weight:700}body.sh2 .mt b.mt-off{color:var(--ink);font-weight:700}
+body.sh2 .mt-what{color:var(--ink2);overflow:hidden;text-overflow:ellipsis;min-width:0}body.sh2 .mt-jeasy .mt-what{color:var(--mute)}
+body.sh2 .mt-cur :is(.mt-what,b.mt-easy,b.mt-works){color:var(--ink)!important}
+/* play, stop, and being prepared */
+body.sh2 .mt .mt-play{width:24px;height:22px;padding:0;display:grid;place-items:center;flex:none;border-radius:50%;color:var(--mute)}body.sh2 .mt .mt-play:hover,body.sh2 .mt-cur .mt-play{color:#fff}
+body.sh2 .mt-join .mt-play .sh-i{width:12px;height:12px}
+body.sh2 .mt-play>*{grid-area:1/1}body.sh2 .mt-play .sh-i+.sh-i,body.sh2 .mt-spin{display:none}
+body.sh2 .mt-on .mt-play .sh-i:first-child,body.sh2 .mt-wait .mt-play .sh-i{display:none}body.sh2 .mt-on .mt-play .sh-i+.sh-i{display:block;color:var(--lit)}
+body.sh2 .mt-wait .mt-spin{display:block;width:13px;height:13px;border-radius:50%;border:2px solid var(--faint);border-top-color:var(--lit);animation:mt-turn .8s linear infinite}
+@keyframes mt-turn{to{transform:rotate(1turn)}}
+body.sh2 .mt .mt-err .mt-play{color:var(--amb)}
+/* left out */
+body.sh2 .mt-aside{margin-top:18px;border-top:1px solid var(--line);padding-top:10px}body.sh2 .mt-noaside{display:none}body.sh2 .mt-dragging .mt-noaside{display:block}
+body.sh2 .mt-sh{display:flex;gap:10px;align-items:baseline;padding:4px 10px 6px}body.sh2 .mt-sh b{font-size:11.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}body.sh2 .mt-sh span,body.sh2 .mt-sh em{color:var(--mute);font-style:normal}body.sh2 .mt-sh em{margin-left:auto;font-weight:400;font-size:12px}
+body.sh2 .mt-none{color:var(--mute);margin:14px}
+/* a song being moved */
+body.sh2 .mt-dragging,body.sh2 .mt-dragging *{cursor:grabbing!important}body.sh2 .mt-lift{opacity:.35}
+body.sh2 .mt-mark{position:absolute;left:8px;right:8px;height:2px;margin-top:-1px;border-radius:2px;background:var(--lit);pointer-events:none}
+body.sh2 .mt-ghost{position:fixed;left:0;top:0;z-index:50;padding:5px 13px;border-radius:999px;background:var(--raise);box-shadow:var(--hl),0 8px 22px rgba(10,13,19,.5);color:var(--ink);font-weight:600;pointer-events:none;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* nothing yet */
+body.sh2 .mt-empty{max-width:460px;margin:min(14vh,120px) auto 0;padding:0 16px;display:grid;gap:10px;justify-items:center;text-align:center}body.sh2 .mt-empty b{font-size:17px;font-weight:700}body.sh2 .mt-empty p{margin:0 0 8px;line-height:1.55}
+
+/* ---- the join: what it is, the two songs back to back, and why ---- */
+body.sh2 .mt-pane{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:auto;padding:0 20px 14px}
+body.sh2 .mt-hd{display:flex;align-items:center;gap:14px;padding:11px 0;margin-bottom:8px;border-bottom:1px solid var(--line);flex:none}
+body.sh2 .mt .mt-big,body.sh2 .mt .mt-big:hover{width:38px;height:38px;background:var(--raise);box-shadow:var(--hl),var(--dr);color:var(--ink)}
+body.sh2 .mt-ht{display:grid;gap:1px;min-width:0;flex:1;white-space:nowrap}body.sh2 .mt-ht>*{overflow:hidden;text-overflow:ellipsis}body.sh2 .mt-ht>b .mt-word{font-size:15px;color:var(--ink)}body.sh2 .mt-ht>b .mt-word.mt-rough{color:var(--amb)}body.sh2 .mt-ht>span{font-size:12.5px;font-weight:500;color:var(--ink2)}
+body.sh2 .mt-pane.mt-err .mt-ht>span{color:var(--amb);white-space:normal}
+body.sh2 .mt-t{color:var(--mute);white-space:nowrap}
+body.sh2 .mt-cap{display:flex;align-items:baseline;gap:10px;height:22px;line-height:22px;white-space:nowrap;font-size:12px;color:var(--mute);flex:none}body.sh2 .mt-cap b{font-size:14px;font-weight:700}body.sh2 .mt-cap>*{flex:none}body.sh2 .mt-cap :is(b,b+span){flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
+body.sh2 .mt-cap i{width:9px;height:9px;border-radius:3px;background:var(--mta2);align-self:center}body.sh2 .mt-cb i{background:var(--mtb2)}
+body.sh2 .mt-pic{position:relative;flex:1 0 252px;max-height:560px;margin:6px 0;border-radius:8px;background:var(--win);box-shadow:var(--sink);overflow:hidden;cursor:pointer;touch-action:pan-y;user-select:none;-webkit-user-select:none}body.sh2 .mt-pic.mt-pan{cursor:grabbing}
+body.sh2 .mt-layer{position:absolute;inset:0;will-change:transform}body.sh2 .mt-layer canvas{position:absolute;top:0}
+body.sh2 .mt-late::after{content:'';position:absolute;left:0;right:0;top:calc(50% + 1px);height:1px;background:rgba(255,255,255,.22)}
+body.sh2 .mt-foot{display:flex;align-items:baseline;gap:20px;flex:none;margin-bottom:12px}body.sh2 .mt-foot .mt-cap{flex:1 1 0;min-width:0}body.sh2 .mt-key{display:flex;gap:16px;font-size:11.5px;color:var(--mute);flex:none;white-space:nowrap}body.sh2 .mt-key span{display:flex;align-items:center}body.sh2 .mt-key i{width:9px;height:9px;border-radius:2px}body.sh2 .mt-key i+i{margin-left:2px}body.sh2 .mt-key i:last-of-type{margin-right:7px}
+body.sh2 .mt-k1{background:var(--mtb1)}body.sh2 .mt-k2{background:var(--mtb2)}body.sh2 .mt-k3{background:var(--mtb3)}body.sh2 .mt-kf{background:var(--mtb2);opacity:.28}body.sh2 .mt .mt-kv i{height:2px;width:14px;background:var(--mtvox)}
+body.sh2 .mt-why{display:grid;grid-template-columns:112px minmax(0,1fr);gap:4px 14px;margin:0;padding:11px 0 0;border-top:1px solid var(--line);flex:none}
+body.sh2 .mt-why dt{color:var(--mute)}body.sh2 .mt-why dd{margin:0;color:var(--ink)}
+/* one that is not there yet says only that */
+body.sh2 .mt-nojoin>:not(.mt-hd),body.sh2 .mt-nojoin .mt-hd>:not(.mt-ht){display:none}body.sh2 .mt-nojoin .mt-hd{border:0;margin:auto;text-align:center}body.sh2 .mt-nojoin .mt-ht b{font-weight:500;color:var(--mute);white-space:normal}
+
+/* every song there is, at the right */
+body.sh2 .mt-add{grid-area:auto;padding:0;gap:0;overflow:hidden;display:flex;flex-direction:column;min-width:0;min-height:0}
+body.sh2 .mt-ah{display:flex;align-items:center;padding:10px 12px 8px 18px}body.sh2 .mt-ah b{font-size:11.5px;font-weight:700;letter-spacing:.1em;text-transform:uppercase}
+body.sh2 .mt-add input[type=search]{margin:0 18px 10px;padding:7px 12px}
+body.sh2 .mt-al{flex:1;overflow:auto;min-height:0;padding:0 8px 8px;user-select:none;-webkit-user-select:none}body.sh2 .mt-al .mt-btn{margin:0 14px}
+body.sh2 .mt-pick{display:grid;grid-template-columns:18px minmax(0,1fr) auto 44px;column-gap:10px;align-items:center;height:42px;padding:0 10px;border-radius:8px;white-space:nowrap;cursor:pointer;content-visibility:auto;contain-intrinsic-size:auto 42px}
+body.sh2 .mt-pick:hover{background:var(--hov)}body.sh2 .mt-pick:focus{outline:0}body.sh2 .mt-pick:focus-visible{outline:1px solid var(--ink2);outline-offset:-1px}
+
+body.sh2 .mt-pick>em{font-style:normal;font-size:12px;color:var(--mute);max-width:170px;overflow:hidden;text-overflow:ellipsis}body.sh2 .mt-pick .mt-c{color:var(--mute)}
+body.sh2 .mt-tick{width:16px;height:16px;border-radius:5px;background:var(--field);box-shadow:var(--sink);display:grid;place-items:center}body.sh2 .mt-tick .sh-i{visibility:hidden;width:12px;height:12px}
+body.sh2 .mt-sel .mt-tick{background:linear-gradient(var(--fill),var(--fill2)) var(--fill);box-shadow:var(--hlv);color:#fff}body.sh2 :is(.mt-sel,.mt-in) .mt-tick .sh-i{visibility:visible}
+body.sh2 .mt-in,body.sh2 .mt-no{cursor:default}body.sh2 .mt-in .mt-tick{background:none;box-shadow:none;color:var(--mute)}body.sh2 .mt-no .mt-tick{visibility:hidden}body.sh2 :is(.mt-in,.mt-no) .mt-nm b{color:var(--mute);font-weight:500}
+body.sh2 .mt-af{display:flex;align-items:center;gap:16px;padding:10px 14px 11px 18px;border-top:1px solid var(--line)}body.sh2 .mt-an{color:var(--mute)}
+body.sh2 .mt-files{min-width:260px}
+@media (min-width:1500px){body.sh2 .mt-song{grid-template-columns:12px 18px minmax(0,1fr) minmax(56px,.8fr) 40px 48px 72px 20px;column-gap:12px}}
+@media (max-width:1099px){body.sh2 .mt-body,body.sh2 .mt-blank .mt-body{grid-template:max-content minmax(340px,1fr)/minmax(0,1fr);overflow:auto}body.sh2 .mt-pane,body.sh2 .mt-add{order:-1}body.sh2 .mt-pane{overflow:visible}body.sh2 .mt-add{height:400px}body.sh2 .mt-pic{flex:0 0 280px}body.sh2 .mt-blank .mt-body:not(:has(.mt-add:not([hidden]))){grid-template-rows:minmax(0,1fr)}}
+@media (min-width:1600px){body.sh2 .mt-why{grid-template-columns:auto minmax(0,1fr) auto minmax(0,1fr);column-gap:18px}}

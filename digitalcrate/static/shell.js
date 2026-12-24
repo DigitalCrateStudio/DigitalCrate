@@ -112,9 +112,9 @@ SH.num=num;Object.assign(SH,{mk,at,secs,short,what,from,dot,wv,clean,upper,openM
 const open=(o,on)=>{o.classList.toggle('sh-open',on);const b=o.querySelector('[aria-expanded]');if(b)b.setAttribute('aria-expanded',on)};
 
 // ================= the frame =================
-// ---------- the top bar: six words
+// ---------- the top bar: seven words
 const topBar=mk(`<nav id="shtop" class="sh-top" aria-label="places"><b class="sh-mark">DigitalCrate</b>
- <span class="sh-well"><button data-sh="library">Library</button><button data-sh="sketches">Sketches</button><button data-sh="mashup">Mashup</button></span><span class="sh-sp"></span>
+ <span class="sh-well"><button data-sh="library">Library</button><button data-sh="sketches">Sketches</button><button data-sh="mashup">Mashup</button><button data-sh="mixtape">Mixtape</button></span><span class="sh-sp"></span>
  <button data-sh="import" class="sh-far">Import</button><button data-sh="check" class="sh-far">Check a mix</button><button data-sh="settings" class="sh-far">Settings</button></nav>`);
 const head=$('head'),oldTop=head.querySelector('.top'),attic=mk('<div id="shattic" hidden></div>');  // attic: what has no place of its own while it has nothing to say
 head.prepend(topBar);head.append(attic);B.append($('toast'),$('helppop'),$('modal'));
@@ -179,7 +179,7 @@ if($('subsBox'))listBar.after($('subsBox'));
 let VIEW=null,lastTab=st.tab;  // VIEW: one of the frame's own places (add, processing, check, midi, taste…); none: the page's tab
 const favView=()=>{try{return JSON.parse(localStorage.getItem('atlasFavView')||'"list"')}catch(e){return 'list'}};
 const IMPORTS=['add','music','running','analysis','past'];
-const placeOf=()=>VIEW?(IMPORTS.includes(VIEW)?'import':VIEW==='check'?'check':'settings'):st.tab==='M'?'mashup':st.tab==='Y'?'import':st.tab==='K'?'sketches':'library';
+const placeOf=()=>VIEW?(IMPORTS.includes(VIEW)?'import':VIEW==='check'||VIEW==='mixtape'?VIEW:'settings'):st.tab==='M'?'mashup':st.tab==='Y'?'import':st.tab==='K'?'sketches':'library';
 const isOpen=()=>st.sel!=null&&!VIEW&&st.tab!=='M'&&st.tab!=='Y';
 const VIEWS=[['S','List'],['A','Songs'],['C','Crate'],['G','Map']];
 // a tab's own button is what opens it, so everything the page does on that click still happens
@@ -189,7 +189,8 @@ let libTab='S';
 function goTo(p,sub){closeMenu();if(p==='library'){if(placeOf()==='library'){if(st.sel!=null)deselect();else if(st.tab!=='S')tabGo('S');return}if(st.sel!=null)deselect();tabGo(libTab);return}
  if(st.sel!=null&&p!=='mashup')deselect();
  if(p==='sketches')return tabGo(sub||'K');if(p==='mashup')return tabGo('M');
- const v=sub||{import:'add',check:'check',settings:'midi'}[p];if(v==='Y')return tabGo('Y');SH.show(v)}
+ if(p==='mixtape'&&st.tab==='M')C.setTab(libTab);  // (or the Mashup's keys would go on working under it)
+ const v=sub||{import:'add',check:'check',settings:'midi',mixtape:'mixtape'}[p];if(v==='Y')return tabGo('Y');SH.show(v)}
 SH.go=goTo;
 function paintFrame(){const p=placeOf(),o=isOpen();if(p==='library'&&!VIEW)libTab=st.tab;
  B.dataset.shp=p;B.classList.toggle('sh-openn',o);B.classList.toggle('sh-lib',p==='library'&&!VIEW);
@@ -429,7 +430,7 @@ tray.addEventListener('click',e=>{const b=e.target.closest('[data-shlane]');if(b
 function inSketchpad(id){if(!SK.lanes.length)return;const was=SK.open;if(!was){SH.letOpen();SK.open=true;C.drawSK();if(SH.keepBars)SH.keepBars()}const b=$(id);if(b)b.click();if(!was){SK.open=false;C.drawSK()}paintFrame()}
 const openLive=()=>inSketchpad('skals');
 // ⌘S with the sketch closed saves it too
-window.addEventListener('keydown',e=>{if(!(e.metaKey||e.ctrlKey)||e.shiftKey||e.altKey||e.key.toLowerCase()!=='s'||SK.open||!SK.lanes.length||st.tab==='M')return;e.preventDefault();e.stopImmediatePropagation();inSketchpad('sksave')},true);
+window.addEventListener('keydown',e=>{if(!(e.metaKey||e.ctrlKey)||e.shiftKey||e.altKey||e.key.toLowerCase()!=='s'||SK.open||!SK.lanes.length||st.tab==='M'||VIEW==='mixtape')return;e.preventDefault();e.stopImmediatePropagation();inSketchpad('sksave')},true);
 // Enter on a button reached by keyboard presses it (elsewhere it edits the open sample)
 B.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.target.matches('button:focus-visible,a:focus-visible,summary:focus-visible'))e.stopPropagation()});
 // in Import, Check a mix and Settings the arrows scroll: they do not walk a list that is not there
@@ -449,7 +450,7 @@ SH.lit=litTick;
 
 // ================= the frame's own clicks =================
 document.addEventListener('click',e=>{const b=e.target.closest('[data-sh]');if(b){const k=b.dataset.sh;
-  if(['library','sketches','mashup','import','check','settings'].includes(k))goTo(k);
+  if(['library','sketches','mashup','mixtape','import','check','settings'].includes(k))goTo(k);
   else if(k==='filters')RAIL.on=!RAIL.on;else if(k==='close')deselect();else if(k==='prev')goBack();
   else if(k==='clearall'){filters().forEach(f=>{if(f[0]!=='genre')f[2]();else $('genres').querySelectorAll('.on').forEach(b=>b.click())});  // (what is left out of every visit stays left out)
    $('excl').querySelectorAll('input').forEach(b=>{if(b.checked!==EXS.has(b.dataset.ex))b.click()})}
@@ -480,6 +481,6 @@ document.addEventListener('change',()=>setTimeout(syncAll,0));document.addEventL
 Object.assign(SH,{named,soon,tidy,paintSample,inSketch,litGo,openAt,pair:()=>PAIR,tab:tabGo,fire,words,place,placeOf,isOpen,listBar,subBar,searchBox,ways,sortP,sortWrap,viewBtn,attic,tray,cols,SHOWN:()=>FN});
 Object.defineProperty(SH,'VIEW',{get:()=>VIEW,set:v=>{VIEW=v}});
 fresh.add(B);if(st.sel!=null)arrange();if(st.tab==='F'&&favView()!=='list')tabGo('F');render();tidy();
-// the tools of an open sample, laid out along its waveform; then the views and places, and the sketchpad
-['shell-tools.js','shell-places.js','shell-sketch.js'].forEach(f=>{const t=document.createElement('script');t.async=false;t.src='studio/'+f;document.head.append(t)});
+// the tools of an open sample, laid out along its waveform; then the views and places, the Mixtape, and the sketchpad
+['shell-tools.js','shell-places.js','mixtape-view.js','mixtape.js','shell-sketch.js'].forEach(f=>{const t=document.createElement('script');t.async=false;t.src='studio/'+f;document.head.append(t)});
 })();

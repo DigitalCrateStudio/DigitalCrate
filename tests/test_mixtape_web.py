@@ -1,0 +1,477 @@
+"""What the Mixtape page asks the server (mixtape/web.py, work.py, saved.py), on made-up songs in a scratch library."""
+import json
+import sys
+import threading
+import time
+
+import numpy as np
+import pytest
+import soundfile as sf
+
+from digitalcrate import cachecap, config as C, db
+from digitalcrate.mixtape import web as W, work
+from tests.test_fix_srv import server  # noqa: F401
+from tests.test_mixtape import song
+
+FE = sys.modules["digitalcrate.mixtape.features"]
+SECS = 128.0
+SONGS = {1: ("Bára", "First", "Alpha", 120, 0), 2: ("Bára", "First", "Beta", 122, 7), 3: ("Coil Sisters", "Second", "Gamma", 121, 0),
+         4: ("Coil Sisters", "Second", "Delta", 123, 7), 5: ("Dune", "", "Epsilon", 124, 2), 6: ("", "", "", 120, 0)}
+
+
+def until(ok, secs=10):
+    t = time.time()
+    while not ok():
+        assert time.time() - t < secs, "waited too long"
+        time.sleep(0.01)
+
+
+@pytest.fixture(scope="module")
+def sounds(tmp_path_factory):
+    """A click on every beat over a soft chord, per song."""
+    d, sr = tmp_path_factory.mktemp("songs"), 22050
+    t = np.arange(int(SECS * sr)) / sr
+    for n, (*_, bpm, key) in SONGS.items():
+        y = 0.08 * sum(np.sin(2 * np.pi * 220 * 2 ** ((key + k) / 12) * t) for k in (0, 4, 7))
+        beat = t % (60 / bpm)
+        sf.write(d / f"{n}.wav", y + 0.5 * np.sin(2 * np.pi * 1500 * beat) * np.exp(-beat * 200), sr)
+    return d
+
+
+@pytest.fixture
+def lib(tmp_path, monkeypatch, sounds):
+    """A library of the six songs: nothing read yet. lib.read(ids): as if they had been. lib.made: the songs read by the reader."""
+    root, music = tmp_path / "lib", tmp_path / "music"
+    music.mkdir()
+    for k, v in dict(LIB_ROOT=root, DATA_DIR=root / "_data", DB_PATH=root / "_data" / "samples.sqlite", MUSIC_ROOT=music).items():
+        monkeypatch.setattr(C, k, v)
+    monkeypatch.setattr(db, "DATA_DIR", C.DATA_DIR)
+    monkeypatch.setattr(db, "DB_PATH", C.DB_PATH)
+    con = db.connect()
+    for n, (artist, album, title, *_) in SONGS.items():
+        (music / f"{n}.wav").hardlink_to(sounds / f"{n}.wav")
+        con.execute("INSERT INTO tracks(id, path, artist, album, title, duration, policy) VALUES (?,?,?,?,?,?,?)",
+                    (n, f"{n}.wav", artist or None, album, title or None, SECS, "reference" if n == 3 else "source"))
+    con.commit()
+    con.close()
+
+    class Lib:
+        made, slow = [], threading.Event()
+
+        def read(self, *ids):
+            FE.features(ids)
+            self.made.clear()
+
+        def file(self, n):
+            return music / f"{n}.wav"
+    here = Lib()
+    here.made = []
+    here.slow.set()
+
+    def make(row, secs):
+        here.slow.wait(10)
+        here.made.append(row["id"])
+        *_, bpm, key = SONGS[row["id"]]
+        try:
+            mtime = here.file(row["id"]).stat().st_mtime
+        except OSError:
+            raise FE.Unreadable("its file can't be read") from None
+        d = dict(song(bpm=None if row["id"] == 5 else bpm, key=key, secs=SECS)[0], v=FE.VERSION, id=row["id"], mtime=mtime)
+        d["curve"]["bands"] = [[-20.0] * int(SECS), [-14.0] * int(SECS), [-26.0] * int(SECS)]
+        if row["id"] == 4:                                  # (where it sings, and its parts)
+            d.update(secs=[[0, 20, "intro"], [20, 60, "verse"], [60, 90, "verse"], [90, SECS, "inst"]])
+            d["beat"]["voice"] = [float(10 <= b < 40) for b in range(len(d["beat"]["alike"]))]
+        f = FE._file(row["id"])
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(d))
+        return d
+    monkeypatch.setattr(FE, "_make", make)
+    monkeypatch.setattr(W, "RENDERS", work.Renders())
+    monkeypatch.setattr(W, "READER", work.Reader(W._read, W.RENDERS.idle))
+    monkeypatch.setattr(work, "AWAY", 0.02)
+    monkeypatch.setattr(cachecap, "soon", lambda folder, cap: None)
+    return here
+
+
+def state(*songs, **k):
+    return dict(dict(v=1, name="", songs=list(songs), aside=[], joins=[], semis={}, limits=dict(tempo=4, key=1, mode="meet", bpm=None)), **k)
+
+
+# ------------------------------------------------------------------ songs and reading
+
+def test_every_cataloged_song_is_listed(lib):
+    lib.read(1)
+    r = W.songs({})
+    assert [s["id"] for s in r["songs"]] == [1, 2, 4, 3, 5, 6] and r["total"] == 6
+    assert r["songs"][0] == dict(id=1, artist="Bára", title="Alpha", album="First", secs=SECS, read=True, why=None, ref=False)
+    assert [s["id"] for s in r["songs"] if s["ref"]] == [3] and not r["songs"][1]["read"]
+    assert r["songs"][-1]["title"] == "6"                                         # (no title: the file's name)
+    assert [s["id"] for s in W.songs(dict(q="bara BET"))["songs"]] == [2]          # every word, any case, accents or not
+    r = W.songs(dict(offset="1", n="2"))
+    assert [s["id"] for s in r["songs"]] == [2, 4] and r["total"] == 6
+    assert [s["id"] for s in W.songs(dict(ids="5,1,99"))["songs"]] == [5, 1]
+    with db.connect() as con:
+        con.execute("UPDATE tracks SET title='Zeta' WHERE id=6")
+    assert W.songs(dict(q="zeta"))["total"] == 1
+
+
+def test_songs_are_read_in_the_order_asked_for_and_first_goes_ahead(lib):
+    lib.read(1)
+    lib.slow.clear()
+    assert W.read(dict(ids=[1, 2, 3, 4])) == dict(left=3)                          # (1 is read)
+    until(lambda: W.reading()["doing"] == 2)
+    assert W.read(dict(ids=[6, 4], first=True)) == dict(left=4)
+    lib.slow.set()
+    until(lambda: not W.reading()["left"])
+    r = W.reading()
+    assert lib.made == [2, 6, 4, 3] and r["done"] == [2, 6, 4, 3] and r["doing"] is None and not r["failed"]
+    assert W.read(dict(ids=[1, 2, 3, 4, 6])) == dict(left=0)
+
+
+def test_reading_goes_on_past_a_file_that_is_gone_and_takes_it_when_it_is_back(lib):
+    away = lib.file(2).rename(lib.file(2).with_suffix(".away"))
+    W.read(dict(ids=[2, 77, 3]))
+    until(lambda: not W.reading()["left"])
+    r = W.reading()
+    assert r["done"] == [3] and r["failed"] == {"2": W.GONE, "77": "it isn't in the library any more"}
+    assert W.songs(dict(ids="2"))["songs"][0]["why"] == W.GONE
+    assert W.plan(dict(state=state(2, 3)))["plan"]["failed"] == {"2": W.GONE}
+    away.rename(lib.file(2))
+    assert W.plan(dict(state=state(2, 3)))["plan"]["waiting"] == [2]
+    W.read(dict(ids=[2]))
+    until(lambda: 2 in W.reading()["done"])
+    assert W.reading()["failed"].keys() == {"77"}
+
+
+def test_a_song_that_breaks_the_reader_is_only_that_song(lib, monkeypatch):
+    make = FE._make
+    monkeypatch.setattr(FE, "_make", lambda row, secs: 1 / 0 if row["id"] == 1 else make(row, secs))
+    W.read(dict(ids=[1, 2]))
+    until(lambda: not W.reading()["left"])
+    assert W.reading()["failed"] == {"1": "it could not be read"} and W.reading()["done"] == [2]
+
+
+def test_reading_waits_while_the_jobs_are_paused(lib):
+    from digitalcrate import memguard
+    memguard.pause()
+    W.read(dict(ids=[1]))
+    time.sleep(0.1)
+    assert W.reading() == dict(doing=None, left=1, done=[], failed={}, paused=True)
+    memguard.resume()
+    until(lambda: W.reading()["done"] == [1])
+
+
+# ------------------------------------------------------------------ the order
+
+def test_a_plan_leaves_the_order_and_unknown_fields_alone(lib):
+    lib.read(1, 2, 3, 4)
+    s = state(4, 1, 3, aside=[2], later=dict(x=[1]), joins=[dict(a=4, b=1, bars=8, by="you")])
+    r = W.plan(dict(state=s))
+    assert r["state"] == s and r["plan"]["order"] == [4, 1, 3]
+    assert [(j["a"], j["b"]) for j in r["plan"]["joins"]] == [(4, 1), (1, 3)] and r["plan"]["joins"][0]["bars"] == 8
+    assert not r["plan"]["waiting"] and not r["plan"]["failed"] and 200 < r["plan"]["length"] < 3 * SECS
+    json.dumps(r)
+    assert W.plan(dict(state=dict(s, joins=[dict(a=4, b=1, bars=4)])))["plan"]["joins"][0]["bars"] == 4      # (the shortest the slow blend can be)
+    up = W.plan(dict(state=dict(s, semis={"1": 1})))["plan"]
+    assert {g["track"]: g["semis"] for g in up["songs"]}[1] == 1
+
+
+def test_no_join_either_side_of_a_song_that_is_not_read(lib):
+    lib.read(1, 2, 3, 4)
+    lib.file(6).unlink()
+    p = W.plan(dict(state=state(1, 2, 5, 3, 6, 4)))["plan"]
+    assert p["waiting"] == [5] and p["failed"] == {"6": W.GONE} and p["order"] == [1, 2, 3, 4]
+    assert [(j["a"], j["b"]) for j in p["joins"]] == [(1, 2)] and sum(p["words"].values()) == 1
+    assert p["length"] == pytest.approx(W.plan(dict(state=state(1, 2)))["plan"]["length"] + 3 * SECS, abs=0.1)
+    one = W.plan(dict(state=state(1, 5, 4, limits=dict(mode="steady"))))["plan"]    # (one tempo, though they are two runs)
+    assert one["bpm"] and {round(s["tempo"]["played"], 1) for s in one["songs"]} == {round(one["bpm"], 1)}
+    assert W.plan(dict(state=state(5)))["plan"]["order"] == [] and W.plan(dict(state=state()))["plan"]["length"] == 0
+
+
+def test_suggest_orders_what_is_read_and_puts_the_rest_aside(lib):
+    lib.read(1, 2, 3, 4, 5)
+    r = W.suggest(dict(state=state(4, 6, 1, aside=[2, 3, 5], keep="me")))
+    s, p = r["state"], r["plan"]
+    assert s["songs"][-1] == 6 and set(s["songs"]) == {1, 2, 3, 4, 6} and s["aside"] == [5] and s["keep"] == "me"      # 6 isn't read: after the rest
+    assert [x["track"] for x in p["not_placed"]] == [5] and p["waiting"] == [6]
+    again = W.plan(dict(state=s))["plan"]
+    assert again["joins"] == p["joins"] and again["songs"] == p["songs"]
+    held = W.suggest(dict(state=state(1, 2, 3, 4, semis={"2": 2})))["plan"]
+    assert {g["track"]: g["semis"] for g in held["songs"]}[2] == 2
+    none = W.suggest(dict(state=state(6, aside=[])))
+    assert none["state"]["songs"] == [6] and none["plan"]["order"] == []
+
+
+@pytest.mark.parametrize("bad, say", [
+    (None, "no Mixtape"), (state(1, 1), "“Alpha” is in the Mixtape twice"), (state(1, aside=[1]), "twice"), (state("x"), "not a song"), (state(1.5), "not a song"),
+    (state(*range(1000, 1201)), "up to 200 songs, and this one has 201"), (state(1, 2, limits=dict(mode="fast")), "no tempo mode"),
+    (state(1, 2, limits=dict(tempo="much")), "tempo limit should be a number from 0 to 8"), (state(1, 2, joins=[dict(a=1)]), "a join has"),
+    (state(1, 2, joins=[dict(a=1, b=2, blend="spin")]), "no blend called spin"), (state(1, 2, joins=[dict(a=1, b=2, bars=0)]), "from 1 to 128"),
+    (state(1, 2, semis={"1": 9}), "key shift should be a number from -3 to 3"), (state(1, 2, joins=[dict(a=1, b=2, loop=dict(side="c"))]), "repeats")])
+def test_what_makes_no_sense_is_said_plainly(lib, bad, say):
+    for call in (W.plan, W.suggest):
+        with pytest.raises(ValueError, match=say):
+            call(dict(state=bad))
+
+
+# ------------------------------------------------------------------ previews
+
+def test_a_preview_is_the_join_and_is_made_once(lib, monkeypatch):
+    lib.read(1, 2, 3, 4)
+    s, made, sides = state(1, 2, 3), [], W.P.sides
+    monkeypatch.setattr(W.P, "sides", lambda *a, **k: (made.append(a[2:4]), time.sleep(0.2), sides(*a, **k))[2])
+    got = []
+    ts = [threading.Thread(target=lambda: got.append(W.preview(dict(state=s, a=1, b=2, ahead=early)))) for early in (True, False, False)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    r = got[0]
+    assert got == [r] * 3 and made == [(1, 2)]                                      # three asks, one render
+    y, sr = sf.read(C.LIB_ROOT / r["url"])
+    assert sr == 44100 and abs(len(y) / sr - r["secs"]) < 0.01
+    j = W.plan(dict(state=s))["plan"]["joins"][0]
+    assert r["over"][1] - r["over"][0] == pytest.approx(j["bars"] * 240 / j["tempo"]["meet"], abs=0.05)
+    glide = 8 * 240 / 120.5                                                         # (8 bars), and as much before it as leaves 75 s
+    assert r["secs"] == pytest.approx(75, abs=0.1) and r["over"][0] - glide == pytest.approx((75 - (r["over"][1] - r["over"][0]) - 2 * glide) / 2, abs=0.2)
+    assert 20 * np.log10(np.abs(y).max()) <= W.PEAK + 0.1
+    assert W.preview(dict(state=s, a=1, b=2)) == r and made == [(1, 2)]              # kept
+
+
+def test_the_key_changes_with_the_sound_and_only_then(lib, monkeypatch):
+    lib.read(1, 2, 3, 4)
+    monkeypatch.setattr(W, "_render", lambda f, *a: (f.parent.mkdir(exist_ok=True, parents=True), f.write_bytes(b"x")))
+    key = lambda s, a=1, b=2: W.preview(dict(state=s, a=a, b=b))["key"]
+    k = key(state(1, 2))
+    assert k == key(state(1, 2, aside=[3], name="other")) and k == key(state(3, 1, 2, 4))      # (long songs: the joins around are far off)
+    assert k == key(state(1, 2, joins=[dict(a=3, b=4, bars=8)]))
+    others = [key(state(1, 2, joins=[dict(a=1, b=2, **x)])) for x in (dict(bars=8), dict(blend="cut"), dict(blend="filter"), dict(bass=False))]
+    others += [key(state(1, 2, semis={"2": 1})), key(state(1, 2, limits=dict(mode="steady", bpm=118)))]
+    assert len({k, *others}) == 7
+    lib.file(2).write_bytes(lib.file(2).read_bytes() + b"00")                         # (another file: read again first)
+    lib.read(2)
+    assert key(state(1, 2)) != k
+
+
+def test_the_picture_comes_without_the_sound_and_is_the_same(lib, monkeypatch):
+    lib.read(1, 2, 4)
+    ask = dict(state=state(1, 4), a=1, b=4)
+    monkeypatch.setattr(W.RENDERS, "get", lambda *a, **k: pytest.fail("rendered"))
+    seen = W.preview(dict(ask, view=True))
+    v = seen["view"]
+    assert set(seen) == {"view", "secs", "from", "over", "key"} and json.loads(json.dumps(v)) == v
+    assert len(v["a"]["peaks"]) == len(v["b"]["peaks"]) == int(np.ceil(round(seen["secs"] * v["rate"], 2)))
+    assert (v["a"]["from"], v["b"]["from"], v["b"]["to"]) == (0, pytest.approx(seen["over"][0], abs=0.001), pytest.approx(seen["secs"], abs=0.001))
+    assert all(p == [0, 0, 0] for p in v["b"]["peaks"][:int(seen["over"][0] * v["rate"]) - 1])
+    assert v["a"]["voice"] is None and v["a"]["parts"] == []                          # not known
+    first = v["b"]["bars"][0]
+    at = {n: t for t, n in v["b"]["bars"]}
+    assert first[1] == 1 and v["b"]["voice"][0][0] == pytest.approx(at[11], abs=0.03) and v["b"]["parts"][0]["name"] == "Intro"
+    assert [x["name"] for x in v["b"]["parts"]][:2] == ["Intro", "Verse"] and v["b"]["parts"][1]["from"] == v["b"]["parts"][0]["to"]
+    assert v["tempo"][0][1] == pytest.approx(120, abs=0.1) and v["tempo"][-1] == [seen["secs"], pytest.approx(123, abs=0.1)]
+
+
+@pytest.mark.parametrize("blend", ["slow", "xfade", "filter", "fade", "cut"])
+@pytest.mark.parametrize("who", ["a", "b"])
+def test_the_picture_is_of_the_sound(lib, blend, who):
+    """One song silent, the other two steady tones (80 Hz and 1 kHz) and a tick on every bar line, every third louder: the levels,
+    the bass and the bar lines drawn are those measured in the file."""
+    from scipy.signal import butter, sosfiltfilt
+    lib.read(1, 4)
+    n, sr = (1, 4)["ab".index(who)], 44100
+    bar, t = 240 / SONGS[n][3], np.arange(int(SECS * sr)) / sr
+    tick = np.sin(2 * np.pi * 7000 * (t % bar)) * np.exp(-(t % bar) * 300) * np.where((t // bar).astype(int) % 3 == 0, 0.24, 0.12)
+    for k in (1, 4):
+        lib.file(k).unlink()
+        sf.write(lib.file(k), 0.08 * np.sin(2 * np.pi * 80 * t) + 0.08 * np.sin(2 * np.pi * 1000 * t) + tick if k == n else 0 * t, sr)
+    lib.read(1, 4)
+    r = W.preview(dict(state=state(1, 4, joins=[dict(a=1, b=4, blend=blend, bass=True)]), a=1, b=4))
+    y, v = sf.read(C.LIB_ROOT / r["url"])[0][:, 0], r["view"][who]
+    clock = np.arange(len(y)) / sr
+
+    def heard(f):                                                                    # (a tone's level, against where it plays alone)
+        x = np.abs(sosfiltfilt(butter(2, f, btype="band", fs=sr, output="sos"), y))
+        x = np.sqrt(np.convolve(x ** 2, np.ones(sr // 20) / (sr // 20), "same"))
+        return x / np.median(x[sr:3 * sr] if who == "a" else x[-3 * sr:-sr])
+    draw = lambda what: np.interp(clock, *np.array(v[what]).T)
+    s, e = r["over"]
+    look = (clock > 0.2) & (clock < r["secs"] - 0.2) & (np.abs(clock - s) > 0.1)
+    assert np.abs(heard((60, 100)) - draw("level") * draw("bass"))[look].max() < 0.09
+    if blend != "filter":                                                            # (there the filter takes the tone as well)
+        assert np.abs(heard((900, 1100)) - draw("level"))[look].max() < 0.09
+    if blend in ("slow", "xfade", "fade"):
+        z, (p, q) = draw("bass"), r["view"]["swap"]
+        moves = clock[(z > 0.1) & (z < 0.9)]
+        assert p - 0.01 <= moves.min() and moves.max() <= q + 0.01
+    else:
+        assert r["view"]["swap"] is None
+    high = np.abs(sosfiltfilt(butter(4, 5000, btype="high", fs=sr, output="sos"), y))
+    col = np.array(v["peaks"])[:, 2]
+    size = {}
+    for at, k in v["bars"]:
+        i = int(at * sr)
+        if np.interp(at, clock, draw("level")) < 0.3 or not 0.1 < at < r["secs"] - 0.1 or min(abs(at - s), abs(at - e)) < 0.1 or blend == "filter" and s < at < e:
+            continue
+        near = high[i - sr // 20:i + sr // 20]
+        assert abs(int(np.argmax(near > 0.3 * near.max())) - sr // 20) < 0.006 * sr
+        size[k] = near.max() / np.interp(at, clock, draw("level"))
+        c = int(at * 50)
+        assert col[c - 1:c + 2].max() > 3 * np.median(col[c - 20:c + 20]) + 5
+    third = [x for k, x in size.items() if k % 3 == 1]                                # (the numbers drawn start at 1)
+    assert len(size) > 2 and third and min(third) > 1.25 * max(x for k, x in size.items() if k % 3 != 1)
+
+
+def test_songs_have_small_pictures_of_their_own(lib):
+    lib.read(1, 4, 5)
+    r = W.shapes(dict(ids="1,4,5,6,99"))["shapes"]
+    assert set(r) == {"1", "4", "5"}                                                  # (6 is not read)
+    one, four, free = r["1"], r["4"], r["5"]
+    assert one["bars"] == len(one["bands"]) == len(one["at"]) and one["at"][:2] == [0, 2] and one["voice"] is None and one["parts"] == []
+    assert all(0 <= v <= 255 for b in one["bands"] for v in b) and one["bands"][0][1] > one["bands"][0][2] > 0
+    assert [(p["name"], p["from"]) for p in four["parts"]] == [("Intro", 0), ("Verse", 20), ("Instrumental break", 90)]
+    assert four["voice"] == [[pytest.approx(four["at"][10], abs=0.06), pytest.approx(four["at"][40], abs=0.06)]]
+    assert free["bars"] == 0 and free["at"][:3] == [0, 2, 4] and len(free["bands"]) == len(free["at"]) == SECS / 2 and free["bands"][0][1] > 0
+
+
+def test_songs_aside_are_told_what_keeps_them_out(lib):
+    lib.read(1, 2, 3, 4, 5)
+    p = W.plan(dict(state=state(1, 2, 3, aside=[5, 4, 6])))["plan"]
+    assert [(s["track"], s["duration"]) for s in p["songs_aside"]] == [(5, SECS), (4, SECS)] and p["songs_aside"][1]["tempo"]["bpm"] == pytest.approx(123, abs=0.1)
+    assert [(x["track"], x["fact"]) for x in p["not_placed"]] == [(5, "beat")] and p["waiting"] == [6]      # (4 would go in)
+    tight = W.plan(dict(state=state(1, aside=[4], limits=dict(tempo=0.5, key=1))))["plan"]["not_placed"]
+    assert tight[0]["fact"] == "tempo" and tight[0]["limit"] == 0.5
+    first = W.suggest(dict(state=state(1, 2, 3, 4, 5)))
+    assert W.plan(dict(state=first["state"]))["plan"]["not_placed"] == first["plan"]["not_placed"]
+
+
+def test_a_join_is_heard_the_same_after_one_at_half_time(lib, monkeypatch):
+    """(what counts a song's beats by two for the sake of another before it must not make its glides twice as long)"""
+    slow = FE._make
+
+    def make(row, secs):
+        d = slow(row, secs)
+        if row["id"] == 5:
+            d = dict(song(bpm=61, secs=SECS)[0], v=FE.VERSION, id=5, mtime=d["mtime"])
+            FE._file(5).write_text(json.dumps(d))
+        return d
+    monkeypatch.setattr(FE, "_make", make)
+    lib.read(1, 2, 5)
+    whole = state(5, 1, 2)
+    assert W.plan(dict(state=whole))["plan"]["joins"][0]["count"] == 0.5
+    one, two = (W.preview(dict(state=s, a=1, b=2, view=True)) for s in (state(1, 2), whole))
+    assert two["secs"] == pytest.approx(one["secs"], abs=0.01) and two["over"] == pytest.approx(one["over"], abs=0.01) and one["secs"] <= 75.01
+    assert np.array(two["view"]["tempo"]) == pytest.approx(np.array(one["view"]["tempo"]), abs=0.02)
+
+
+def test_joins_off_the_beat_have_a_preview_too(lib):
+    lib.read(1, 2, 5)
+    for s in (state(1, 5), state(1, 2, joins=[dict(a=1, b=2, blend="echo")]), state(1, 2, joins=[dict(a=1, b=2, blend="cut")])):
+        r = W.preview(dict(state=s, a=s["songs"][0], b=s["songs"][1]))
+        assert r["over"][0] == pytest.approx(8, abs=0.01) and r["secs"] == pytest.approx(16 + r["over"][1] - r["over"][0], abs=0.1)
+        assert np.abs(sf.read(C.LIB_ROOT / r["url"])[0]).max() > 0.01
+
+
+def test_a_preview_that_cannot_be_made_says_why(lib):
+    lib.read(1, 2, 3)
+    for ab, say in (((1, 3), "not next to each other"), ((2, 1), "not next to each other"), ((3, 4), "“Delta” can't be played: it is not read yet"), ((1, None), "a join has")):
+        with pytest.raises(ValueError, match=say):
+            W.preview(dict(state=state(1, 2, 3, 4), a=ab[0], b=ab[1]))
+    W.preview(dict(state=state(1, 2), a=1, b=2))
+    keep = lib.file(2).rename(lib.file(2).with_suffix(".away"))
+    with pytest.raises(ValueError, match="“Beta” can't be played: its file can't be found"):
+        W.preview(dict(state=state(1, 2), a=1, b=2))
+    keep.rename(lib.file(2))
+    lib.file(3).unlink()
+    lib.file(3).write_bytes(b"not a sound")
+    lib.read(3)
+    with pytest.raises(ValueError, match="“Beta” and “Gamma” could not be made: a file can't be read"):
+        W.preview(dict(state=state(2, 3), a=2, b=3))
+    assert not W.RENDERS._jobs                                                        # (and it can be asked for again)
+
+
+def test_what_is_wanted_now_goes_before_what_is_prepared_ahead():
+    R, ran, gate = work.Renders(), [], {k: threading.Event() for k in "abcdef"}
+    make = lambda k: lambda: (ran.append(k), gate[k].wait(5))
+    ask = lambda k, now: threading.Thread(target=R.get, args=(k, make(k), now), daemon=True).start()
+    ask("a", False)
+    until(lambda: ran == ["a"])
+    ask("b", False)
+    ask("c", False)
+    time.sleep(0.05)
+    assert ran == ["a"]                                                              # one at a time ahead ...
+    ask("d", True)
+    until(lambda: ran == ["a", "d"])                                                 # ... so there is room for one wanted now
+    ask("e", True)
+    until(lambda: len(R._jobs) == 5)
+    ask("c", True)                                                                   # (prepared ahead, and now wanted)
+    until(lambda: R._jobs["c"]["now"])
+    assert ran == ["a", "d"]                                                         # never more than two
+    gate["d"].set()
+    until(lambda: ran == ["a", "d", "c"])                                            # the last one asked for is the one waited for
+    gate["c"].set()
+    until(lambda: ran == ["a", "d", "c", "e"])
+    [g.set() for g in gate.values()]
+    until(lambda: not R._jobs)
+    assert ran[-1] == "b" and len(ran) == 5
+
+
+def test_reading_waits_for_a_preview_someone_wants():
+    R, gate, read = work.Renders(), threading.Event(), []
+    threading.Thread(target=R.get, args=("k", gate.wait), daemon=True).start()
+    until(lambda: R._jobs)
+    r = work.Reader(lambda t: read.append(t), R.idle)
+    r.ask([1])
+    time.sleep(0.1)
+    assert not read
+    gate.set()
+    until(lambda: read == [1])
+
+
+# ------------------------------------------------------------------ saved ones, and the whole way through the server
+
+def test_saved_mixtapes_through_the_server(lib, server):  # noqa: F811
+    def ask(path, body=None):
+        code, _, data = server("GET" if body is None else "POST", "/api/mixtape/" + path, body)
+        return code, json.loads(data)
+    s = state(1, 2, name="Late", future=dict(deep=[1, None, "é"]))
+    s["joins"] = [dict(a=1, b=2, blend="cut", mystery=3)]
+    code, r = ask("save", dict(name="Late", state=s, expected=None))
+    at = r["updated_at"]
+    assert code == 200 and ask("open", dict(name="Late")) == (200, dict(state=s, updated_at=at))
+    code, r = ask("save", dict(name="Late", state=s, expected=None))
+    assert code == 409 and r["changed"] is True and "already" in r["error"] and r["updated_at"] == at
+    code, r = ask("save", dict(name="Late", state=dict(s, songs=[2]), expected=at))
+    assert code == 200 and r["updated_at"] > at
+    code, r = ask("save", dict(name="Late", state=s, expected=at))                    # (another window has saved since)
+    assert code == 409 and r["changed"] and ask("open", dict(name="Late"))[1]["state"]["songs"] == [2]
+    ask("save", dict(name="Early", state=state(4, 777)))                              # (a song that has left the library is no reason not to save)
+    assert [(m["name"], m["songs"]) for m in ask("list")[1]["mixtapes"]] == [("Early", 2), ("Late", 1)]
+    assert ask("delete", dict(name="Late")) == (200, dict(ok=True)) and ask("open", dict(name="Late"))[0] == 400
+    assert ask("save", dict(name="Late", state=s, expected=None))[0] == 200            # undone
+    assert ask("save", dict(name=" ", state=s)) == (400, dict(error="a Mixtape needs a name"))
+    assert ask("save", dict(name="x", state=state(1, 1)))[0] == 400
+
+
+def test_from_picking_songs_to_hearing_a_join_through_the_server(lib, server):  # noqa: F811
+    def ask(path, body=None):
+        code, _, data = server("GET" if body is None else "POST", "/api/mixtape/" + path, body)
+        return code, json.loads(data)
+    assert ask("songs?q=coil%20sisters&n=1")[1]["total"] == 2
+    assert ask("songs?n=many") == (400, dict(error="offset and n should be whole numbers"))
+    assert ask("read", dict(ids=[1, 2, 3], first=False))[0] == 200
+    until(lambda: ask("read")[1]["left"] == 0)
+    assert sorted(ask("read")[1]["done"]) == [1, 2, 3]
+    code, r = ask("suggest", dict(state=state(aside=[1, 2, 3])))
+    assert code == 200 and sorted(r["state"]["songs"]) == [1, 2, 3]
+    assert ask("plan", dict(state=r["state"]))[1]["plan"]["joins"] == r["plan"]["joins"]
+    a, b = r["state"]["songs"][:2]
+    code, p = ask("preview", dict(state=r["state"], a=a, b=b))
+    assert code == 200 and set(p) == {"url", "secs", "from", "over", "key", "view"} and p["url"] == f"_data/mixtape/previews/{p['key']}.wav"
+    assert ask("preview", dict(state=r["state"], a=b, b=a)) == (400, dict(error="those two songs are not next to each other in this Mixtape"))
+    assert ask("read", dict(ids=[900])) == (400, dict(error="none of these songs are in the library"))
+    assert ask("read", dict(ids="all"))[0] == 400 and ask("nothing")[0] == 404 and ask("nothing", {})[0] == 404
+    assert server("POST", "/api/mixtape/list", {}, Origin="https://evil.example")[0] == 403
+
+
+def test_the_page_is_told_plainly_when_the_app_itself_fails(lib, server, monkeypatch):  # noqa: F811
+    monkeypatch.setitem(W.CALLS, ("POST", "plan"), lambda req: {}["x"])
+    code, _, body = server("POST", "/api/mixtape/plan", dict(state=state()))
+    assert code == 400 and json.loads(body)["error"] == "something went wrong in the app (KeyError)"

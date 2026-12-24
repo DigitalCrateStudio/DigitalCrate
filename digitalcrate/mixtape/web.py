@@ -1,0 +1,548 @@
+"""What the Mixtape page asks the server, one function per call: each takes the request (a dict) and gives an answer ready for
+JSON. No HTTP here (serve.py has the route: CALLS). What can't be done is a ValueError in the user's words.
+
+A state (what is saved, and what the page holds): v, name, songs [ids in order], aside [ids not placed], joins [{a, b, what you
+set by hand}], semis {id: n}, limits {tempo, key, mode, bpm}. Whatever else is in it is handed back untouched.
+
+A song that isn't read yet, or can't be, keeps its place: the songs before it and after it are judged as two runs, with no join
+between them.
+"""
+import hashlib
+import json
+import os
+import subprocess
+import threading
+import unicodedata
+from collections import OrderedDict
+from contextlib import closing
+from pathlib import Path
+
+import numpy as np
+
+from .. import cachecap, config as C, keycheck
+from . import numbers as N, pictures, preview as P, saved
+from .features import DIR, _file, cached, features
+from .plan import even_out, evaluate, left_out, suggest as order_of
+from .preview import SR
+from .score import MODES
+from .timeline import Tempo, timeline
+from .work import Failed, Reader, Renders
+
+MOST = 200             # songs in a Mixtape
+PAGE = 1000            # songs in one answer of the song list
+AROUND_S = (3.0, 8.0)  # seconds heard before the tempo starts to move, and after it rests: at least, at most ...
+LONG_S = 75.0          # ... and as many of those as keep a preview to this
+LEVEL = -20.0          # the loudness every preview plays at (as features measures it): low enough that few need turning down
+PEAK = -1.0            # dBTP no preview goes over
+CACHE_GB = 2.0         # previews kept (17 MB each)
+GONE = "its file can't be found"
+BLENDS = (*N.BLENDS, "xfade", "filter", "echo", "cut", "fade")
+
+
+# ------------------------------------------------------------------ what comes in
+
+def _whole(x):
+    if isinstance(x, bool) or not isinstance(x, (int, float, str)):
+        raise ValueError
+    n = int(x)
+    if n != float(x):
+        raise ValueError
+    return n
+
+
+def _ids(x, what="songs"):
+    if not isinstance(x, (list, tuple)):
+        raise ValueError(f"{what} should be a list of songs")
+    try:
+        return [_whole(t) for t in x]
+    except (ValueError, OverflowError):
+        raise ValueError(f"{what} has something in it that is not a song") from None
+
+
+def _number(d, key, what, lo, hi):
+    """d[key] when it is a number in range or not there; else the error."""
+    v = d.get(key)
+    if v is not None and (isinstance(v, bool) or not isinstance(v, (int, float)) or not lo <= v <= hi):      # (nan is in no range)
+        raise ValueError(f"{what} should be a number from {lo:g} to {hi:g}")
+    return v
+
+
+def _state(req):
+    """The request's state, checked, with every field there."""
+    s = req.get("state")
+    if not isinstance(s, dict):
+        raise ValueError("no Mixtape came with the request")
+    songs, aside = _ids(s.get("songs") or []), _ids(s.get("aside") or [], "the songs not placed")
+    every = songs + aside
+    if len(every) > MOST:
+        raise ValueError(f"a Mixtape holds up to {MOST} songs, and this one has {len(every)}")
+    twice = [t for t in dict.fromkeys(every) if every.count(t) > 1]
+    if twice:
+        raise ValueError(f"{_name(twice[0])} is in the Mixtape twice")
+    joins, semis, limits = s.get("joins") or [], s.get("semis") or {}, s.get("limits") or {}
+    if not isinstance(joins, list) or not all(isinstance(j, dict) for j in joins) or not isinstance(semis, dict) or not isinstance(limits, dict):
+        raise ValueError("this Mixtape can't be read: its joins, key shifts or limits are not in the form they should be")
+    for j in joins:
+        _ids([j.get("a"), j.get("b")], "a join")
+        for k, what, lo, hi in (("out", "where a join starts", 0, 1e5), ("into", "where a join comes in", 0, 1e5), ("bars", "the length of a join, in bars,", 1, 128),
+                                ("swap", "the bar the bass changes on", 0, 128), ("bpm", "the tempo two songs meet at", 20, 400)):
+            _number(j, k, what, lo, hi)
+        if j.get("blend") not in (None, *BLENDS):
+            raise ValueError(f"there is no blend called {j['blend']}")
+        if j.get("loop"):
+            _loop(j["loop"])
+    _ids(list(semis), "the key shifts")
+    for t in semis:
+        _number(semis, t, "a key shift", -N.KEY_MOST, N.KEY_MOST)
+    _number(limits, "tempo", "the tempo limit", 0, N.TEMPO_MOST)
+    _number(limits, "key", "the key limit", 0, N.KEY_MOST)
+    _number(limits, "bpm", "the tempo of the whole Mixtape", 20, 400)
+    if limits.get("mode") not in (None, *MODES):
+        raise ValueError(f"there is no tempo mode called {limits['mode']}")
+    return dict(s, v=s.get("v", 1), name=s.get("name") or "", songs=songs, aside=aside, joins=joins, semis=semis, limits=limits)
+
+
+def _loop(x):
+    try:
+        ok = x["side"] in ("a", "b") and 0 <= _whole(x["from"]) and 1 <= _whole(x["bars"]) <= 32 and 1 <= _whole(x["times"]) <= 16
+    except (TypeError, KeyError, ValueError, OverflowError):
+        ok = False
+    if not ok:
+        raise ValueError("the bars a join repeats are not in the form they should be")
+
+
+# ------------------------------------------------------------------ songs
+
+COLS = "id, path, artist, album, title, duration, policy"
+
+
+def _ro():
+    from ..drumcheck import _ro as ro
+    return closing(ro())
+
+
+def _rows(ids):
+    ids, out = list(ids), {}
+    with _ro() as con:
+        for k in range(0, len(ids), 500):
+            some = ids[k:k + 500]
+            out.update((r["id"], dict(r)) for r in con.execute(f"SELECT {COLS} FROM tracks WHERE id IN ({','.join('?' * len(some))})", some))
+    return out
+
+
+def _title(r):
+    return r["title"] or Path(r["path"]).stem
+
+
+def _name(t):
+    r = _rows([t]).get(t)
+    return f"“{_title(r)}”" if r else f"song {t}"
+
+
+def _stamp(t, path):
+    """What the features on file of a song hang on; None: none on file, or the song's own file is gone."""
+    try:
+        a, b = _file(t).stat(), keycheck.song_file(path).stat()
+    except OSError:
+        return None
+    try:
+        m = (C.DATA_DIR / "stems" / f"t{t}" / "meta.json").stat().st_mtime_ns
+    except OSError:
+        m = None
+    return str(C.DATA_DIR), a.st_mtime_ns, b.st_mtime_ns, b.st_size, m
+
+
+class _Memo:
+    """The last few answers, each good for as long as what it hangs on is the same."""
+
+    def __init__(self, most):
+        self.most, self.d, self.lock = most, OrderedDict(), threading.Lock()
+
+    def get(self, key, on):
+        with self.lock:
+            got = self.d.get(key)
+            if got is None or got[0] != on:
+                return None
+            self.d.move_to_end(key)
+            return got[1]
+
+    def put(self, key, on, v):
+        with self.lock:
+            self.d[key] = on, v
+            self.d.move_to_end(key)
+            while len(self.d) > self.most:
+                self.d.popitem(last=False)
+        return v
+
+
+_FEATS, _READ, _PLANS, _LIST, _VIEWS = _Memo(2 * MOST), _Memo(20000), _Memo(8), _Memo(1), _Memo(40)
+
+
+def _is_read(t, path):
+    on = _stamp(t, path)
+    if on is None:
+        return False
+    got = _READ.get(t, on)
+    return _READ.put(t, on, cached(t, path) is not None) if got is None else got
+
+
+def _know(ids):
+    """What is on file of these songs, nothing is read -> (rows, features, waiting: [ids], failed: {id: why}, stamps)."""
+    rows, feats, stamps, new = _rows(ids), {}, {}, []
+    for t in ids:
+        on = rows.get(t) and _stamp(t, rows[t]["path"])
+        if on:
+            stamps[t] = on = (*on, rows[t]["artist"], rows[t]["title"])
+            got = _FEATS.get(t, on)
+            if got is None:
+                new.append(t)
+            else:
+                feats[t] = got
+    if new:
+        got, _ = features(new, only_cached=True)
+        for t, f in got.items():
+            feats[t] = _FEATS.put(t, stamps[t], f)
+    waiting, failed = [], {}
+    for t in ids:
+        if t in feats:
+            continue
+        why = _why(t, rows.get(t))
+        if why:
+            failed[t] = why
+        else:
+            waiting.append(t)
+    return rows, {t: feats[t] for t in ids if t in feats}, waiting, failed, stamps
+
+
+def _why(t, row):
+    """Why a song that isn't read can't be, as far as is known."""
+    if row is None:
+        return "it isn't in the library any more"
+    if not keycheck.song_file(row["path"]).is_file():
+        return GONE
+    why = READER.why(t)
+    return None if why == GONE else why                                # (it is back)
+
+
+def _read(t):
+    row = _rows([t]).get(t)
+    if row is None or not keycheck.song_file(row["path"]).is_file():
+        return _why(t, row)
+    why = features([t])[1].get(t)
+    if why is None:
+        try:
+            pictures.peaks(t, row["path"])                             # (ready for the first picture it is in)
+        except Exception as e:
+            print(f"mixtape: no picture of song {t}: {e}", flush=True)
+    return why
+
+
+RENDERS = Renders()
+READER = Reader(_read, RENDERS.idle)
+
+
+def _fold(s):
+    return "".join(c for c in unicodedata.normalize("NFKD", s or "") if not unicodedata.combining(c)).casefold()
+
+
+def _catalog():
+    """Every cataloged song by artist, album and title: [(row, the text a search looks in)]. Kept until the database is written to."""
+    on = [str(C.DB_PATH)]
+    for f in (C.DB_PATH, C.DB_PATH.with_name(C.DB_PATH.name + "-wal")):
+        try:
+            on.append((f.stat().st_mtime_ns, f.stat().st_size))
+        except OSError:
+            on.append(None)
+    got = _LIST.get("all", on)
+    if got is None:
+        with _ro() as con:
+            rows = [dict(r) for r in con.execute(f"SELECT {COLS} FROM tracks")]
+        keyed = []
+        for r in rows:
+            a, b, c = _fold(r["artist"]), _fold(r["album"]), _fold(_title(r))
+            keyed.append(((not a, a, not b, b, c, r["id"]), r, f"{a}\n{b}\n{c}"))
+        got = _LIST.put("all", on, [(r, text) for _, r, text in sorted(keyed, key=lambda x: x[0])])
+    return got
+
+
+def songs(req):
+    """Every cataloged song, or those with every word of q in the artist, album or title; or just ids (1,2,3), in that order."""
+    if req.get("ids") is not None:
+        ids = list(dict.fromkeys(_ids([x for x in str(req["ids"]).split(",") if x.strip()])))
+        rows = _rows(ids)
+        some = [rows[t] for t in ids if t in rows]
+        total = len(some)
+    else:
+        try:
+            offset, n = max(0, int(req.get("offset") or 0)), min(PAGE, max(1, int(req.get("n") or 200)))
+        except ValueError:
+            raise ValueError("offset and n should be whole numbers") from None
+        words = _fold(req.get("q")).split()
+        some = [r for r, text in _catalog() if all(w in text for w in words)]
+        total, some = len(some), some[offset:offset + n]
+    failed = READER.status()["failed"]
+    out = []
+    for r in some:
+        read = _is_read(r["id"], r["path"])
+        out.append(dict(id=r["id"], artist=r["artist"] or "", title=_title(r), album=r["album"] or "", secs=r["duration"], read=read,
+                        why=_why(r["id"], r) if not read and str(r["id"]) in failed else None, ref=r["policy"] == "reference"))
+    return dict(songs=out, total=total)
+
+
+def read(req):
+    """Queue songs to be read (first: ahead of the rest); those read already are left out."""
+    ids = list(dict.fromkeys(_ids(req.get("ids"))))
+    rows = _rows(ids)
+    if ids and not rows:
+        raise ValueError("none of these songs are in the library")
+    for t in ids:
+        if t not in rows:
+            READER.fail(t, _why(t, None))
+    return dict(left=READER.ask([t for t in ids if t in rows and not _is_read(t, rows[t]["path"])], bool(req.get("first"))))
+
+
+def shapes(req):
+    """Small pictures of whole songs, for those of ids that are read."""
+    ids = list(dict.fromkeys(_ids([x for x in str(req.get("ids") or "").split(",") if x.strip()])))
+    rows, feats, *_ = _know(ids)
+
+    def bands(t):
+        d = feats[t]["rows"] is None and cached(t, rows[t]["path"])
+        return d["curve"].get("bands") if d else None
+    return dict(shapes={str(t): pictures.shape(f, bands(t)) for t, f in feats.items()})
+
+
+def reading(req=None):
+    from .. import memguard
+    return dict(READER.status(), paused=memguard.paused())
+
+
+# ------------------------------------------------------------------ the order
+
+def _limits(state):
+    return {k: v for k, v in state["limits"].items() if v is not None}
+
+
+def _between(joins, songs):
+    return [j for j in joins if int(j["a"]) in songs and int(j["b"]) in songs]
+
+
+class _Judged:
+    """A state as it is: the runs of songs that are read, each judged and laid out, and the plan they make together."""
+
+    def __init__(self, state, known):
+        self.rows, self.feats, waiting, failed, self.stamps = known
+        songs, limits, joins, semis = state["songs"], _limits(state), state["joins"], state["semis"]
+        runs, at = [[]], 0.0
+        for t in songs:
+            if t in self.feats:
+                runs[-1].append(t)
+            else:
+                runs += [t], []                                        # (a run of its own, with nothing to judge)
+        ids = [t for t in songs if t in self.feats]
+        whole = limits
+        if limits.get("mode") == "steady" and not limits.get("bpm") and len(ids) < len(songs) and ids:     # (one tempo for all the runs)
+            whole = dict(limits, bpm=evaluate(self.feats, ids, limits)["bpm"])
+        p = evaluate(self.feats, [], limits)
+        self.runs = []                                                 # [(the run judged, its timeline, the second it starts at)]
+        for r in runs:
+            if r and r[0] not in self.feats:
+                at += (self.rows[r[0]]["duration"] or 0.0) if r[0] in waiting else 0.0
+            elif r:
+                x = evaluate(self.feats, r, whole, _between(joins, r), semis)
+                for k in ("order", "songs", "joins", "notes"):
+                    p[k] += x[k]
+                p["words"] = {w: n + x["words"][w] for w, n in p["words"].items()}
+                p["cost"], p["bpm"] = round(p["cost"] + x["cost"], 3), x["bpm"] or p["bpm"]
+                line = timeline(x, self.feats)
+                self.runs.append((x, line, at))
+                p["notes"] += [y["say"] for y in line["problems"]]
+                at += line["length"]
+        aside = [t for t in state["aside"] if t in self.feats]
+        whole = dict(whole, bpm=p["bpm"]) if p["bpm"] else whole
+        p["songs_aside"] = [evaluate(self.feats, [t], whole, (), semis)["songs"][0] for t in aside]
+        p["not_placed"] = left_out(self.feats, ids, aside, whole, _between(joins, self.feats), semis)
+        even_out(p["songs"])                                           # (the runs' own songs: one level for all of them)
+        self.plan = dict(p, waiting=waiting, failed={str(t): w for t, w in failed.items()}, length=round(at, 2))
+
+
+def _judge(state, known=None):
+    known = known or _know(state["songs"] + state["aside"])
+    on = known[4], known[2], known[3]
+    key = json.dumps([state[k] for k in ("songs", "aside", "joins", "semis", "limits")], sort_keys=True)
+    return _PLANS.get(key, on) or _PLANS.put(key, on, _Judged(state, known))
+
+
+def plan(req):
+    """The order as it is: nothing is moved or dropped."""
+    state = _state(req)
+    return dict(state=state, plan=_judge(state).plan)
+
+
+def suggest(req):
+    """A new order for the songs, those aside included. Those that aren't read come after it, as they were."""
+    state = _state(req)
+    known = _know(state["songs"] + state["aside"])
+    feats = known[1]
+    if not feats:
+        return dict(state=state, plan=_judge(state, known).plan)
+    got = order_of(feats, _limits(state), joins=_between(state["joins"], feats), semis=state["semis"])
+    left = {x["track"] for x in got["not_placed"]}
+    order = got["order"] + [t for t in state["songs"] if t not in feats]
+    state = dict(state, songs=order, aside=[t for t in state["aside"] + state["songs"] if t in left or t not in feats and t not in order])
+    p = _judge(state, _know(state["songs"] + state["aside"])).plan
+    told = {x["track"] for x in p["not_placed"]}
+    return dict(state=state, plan=dict(p, not_placed=p["not_placed"] + [x for x in got["not_placed"] if x["track"] not in told], asked=got["asked"], notes=got["notes"] + p["notes"]))
+
+
+# ------------------------------------------------------------------ one join as sound
+
+_SOUNDS = ("on", "blend", "bass", "swap", "out", "into", "bars", "bars_b", "loop", "secs", "out_s", "into_s", "count")
+
+
+def _made_by():
+    """What makes the sound, as text: another version of it makes another preview."""
+    here = Path(__file__).parent
+    files = [here / f for f in ("numbers.py", "blends.py", "timeline.py", "preview.py", "web.py")] + [here.parent / "mix" / "ssmap.py"]
+    return hashlib.sha1(b"".join(f.read_bytes() for f in files)).hexdigest()
+
+
+_MADE_BY = _made_by()
+
+
+def _digest(x):
+    return hashlib.sha1(json.dumps(x, sort_keys=True).encode()).hexdigest()[:20]
+
+
+def _clip(J, run, n):
+    """Where the preview of a run's join n lies on its timeline, and what decides how it sounds: dict(start, end, over, key, trim: the dB
+    that bring it to LEVEL)."""
+    x, T, _ = run
+    j, jt, feats = x["joins"][n], T["joins"][n], J.feats
+    sa, sb = x["songs"][n], x["songs"][n + 1]
+    fa, fb = feats[sa["track"]], feats[sb["track"]]
+    line = Tempo([(k, v) for k, _, v in T["tempo"]])
+    zero = T["tempo"][0][1]
+    k0, k1, t0, t1 = jt["start"]["beat"], jt["end"]["beat"], jt["start"]["sec"], jt["end"]["sec"]
+    at = lambda k: line.sec(k) + zero
+    came, goes = (T["joins"][n - 1] if n else None), (T["joins"][n + 1] if n + 1 < len(T["joins"]) else None)
+    lo = came["end" if came["on"] else "start"]["beat"] if came else 0.0
+    hi = goes["start"]["beat"] if goes else T["songs"][n + 1]["end"]["beat"]
+    start, end = t0, t1
+    if jt["on"]:                                                       # (from before the tempo moves, where it does: timeline.py's glides)
+        meets = j["tempo"]["meet"]
+        moves = lambda own: 100 * abs(meets / own - 1) > N.AS_IS
+        if moves(j["tempo"]["a"]):
+            start = at(k0 - jt["glide"]["a"])
+        if moves(j["tempo"]["b"] * j["count"]):
+            end = at(k1 + jt["glide"]["b"])
+    more = float(np.clip((LONG_S - (end - start)) / 2, *AROUND_S))
+    A, B = T["songs"][n], T["songs"][n + 1]
+    start, end = max(start - more, A["start"]["sec"]), min(end + more, B["end"]["sec"])
+    # what else can be heard here: the join on the other side of either song, where the tempo moves for it too, or the song drifts
+    drifts = lambda f: (f["tempo"]["wander"] or 0) > N.EVEN
+    clear = (k0 - lo >= 2 * N.GLIDE * A["bar"] and (not came or start >= at(lo + came["glide"]["b"])),
+             hi - k1 >= 2 * N.GLIDE * B["bar"] and (not goes or end <= at(hi - goes["glide"]["a"])))
+    near = [None if ok and not drifts(f) else [round(room / y["bar"], 1), i and [i[k] for k in _SOUNDS], i and i["tempo"]["meet"]]
+            for ok, room, y, f, i in ((clear[0], k0 - lo, A, fa, x["joins"][n - 1] if came else None), (clear[1], hi - k1, B, fb, x["joins"][n + 1] if goes else None))]
+    loud = [round(s["loudness"] + s["gain"], 1) for s in (sa, sb)]
+    side = lambda s, f: [s["track"], s["semis"], s["change"], str(keycheck.song_file(J.rows[s["track"]]["path"])), J.stamps[s["track"]][2:4], _digest([f["bars"], f["beats"]])]
+    key = _digest([_MADE_BY, side(sa, fa), side(sb, fb), [j[k] for k in _SOUNDS], j["tempo"], x["bpm"], near,
+                   round(loud[0] - loud[1], 1), round(jt["bpm"], 1) if j["blend"] == "echo" else None])
+    return dict(start=start, end=end, over=(t0, t1), key=key, trim=LEVEL - max(loud))
+
+
+def _folder():
+    return C.DATA_DIR / DIR / "previews"
+
+
+def preview(req):
+    """One join as a sound file, and as a picture. ahead: no hurry. view: the picture alone, without waiting for the sound."""
+    state = _state(req)
+    a, b = _ids([req.get("a"), req.get("b")], "a join")
+    if (a, b) not in zip(state["songs"][:-1], state["songs"][1:]):
+        raise ValueError("those two songs are not next to each other in this Mixtape")
+    known = _know(state["songs"] + state["aside"])
+    J = _judge(state, known)
+    for t in (a, b):
+        if t not in J.feats:
+            raise ValueError(f"{_name(t)} can't be played: {known[3].get(t) or 'it is not read yet'}")
+    run, n = next((r, i) for r in J.runs for i, j in enumerate(r[0]["joins"]) if (j["a"], j["b"]) == (a, b))
+    c = _clip(J, run, n)
+    f = _folder() / f"{c['key']}.wav"
+    s, (t0, t1), e = c["start"], c["over"], c["end"]
+    span = t0 - s, e - t1
+    out = dict(secs=round(e - s, 3), over=[round(t - s, 3) for t in c["over"]], key=c["key"], **{"from": round(run[2] + s, 2)})
+    try:
+        if not req.get("view"):
+            out["url"] = f.relative_to(C.LIB_ROOT).as_posix()
+            try:
+                os.utime(f)                                            # (used now: not the next to go)
+            except OSError:
+                RENDERS.get(c["key"], lambda: _render(f, run, J.feats, a, b, span, c["trim"]), now=not req.get("ahead"))
+        on = J.stamps[a], J.stamps[b]
+        out["view"] = _VIEWS.get(c["key"], on) or _VIEWS.put(c["key"], on, pictures.view(
+            P.place(run[0], J.feats, a, b, span=span), J.feats, {t: J.rows[t]["path"] for t in (a, b)}, c["trim"]))
+    except (Failed, subprocess.CalledProcessError, OSError) as x:
+        why = x.args[0] if isinstance(x, Failed) else x
+        raise ValueError(f"the join of {_name(a)} and {_name(b)} could not be made: " + (
+            "a file can't be read" if isinstance(why, (subprocess.CalledProcessError, OSError)) else "something went wrong")) from x
+    return out
+
+
+def _render(f, run, feats, a, b, span, trim):
+    """The join blended as the engine says, at LEVEL and under PEAK, into f."""
+    import soundfile as sf
+    from ..master import _true_peak
+    from ..mix.core import _cache_output
+    if f.exists():
+        return
+    y = P.mix(P.sides(run[0], feats, a, b, span=span)) * 10 ** (trim / 20)
+    n = int(0.02 * SR)
+    y[:, :n] *= np.linspace(0, 1, n, dtype=np.float32)                 # (it starts and stops in the middle of a song)
+    y[:, -n:] *= np.linspace(1, 0, n, dtype=np.float32)
+    if np.abs(y).max() > 10 ** ((PEAK - 4) / 20):                      # (between samples it is a few dB more at the most)
+        y = y * 10 ** (min(0.0, PEAK - _true_peak(y, 10 * SR)) / 20)
+    f.parent.mkdir(parents=True, exist_ok=True)
+    with _cache_output(f) as tmp:
+        sf.write(tmp, y.T, SR, subtype="PCM_16")
+    cachecap.soon(f.parent, CACHE_GB * 2 ** 30)
+
+
+# ------------------------------------------------------------------ saved ones
+
+def _called(req):
+    name = req.get("name")
+    if not isinstance(name, str) or not name.strip():
+        raise ValueError("a Mixtape needs a name")
+    if len(name) > 200:
+        raise ValueError("that name is too long: 200 letters at the most")
+    return name
+
+
+def saved_list(req=None):
+    return dict(mixtapes=saved.saved())
+
+
+def open_(req):
+    name = _called(req)
+    got = saved.load(name)
+    if got is None:
+        raise ValueError(f"there is no Mixtape called “{name}”")
+    return got
+
+
+def save(req):
+    """Kept as it came. saved.Changed: another one is there under that name."""
+    name = _called(req)
+    _state(req)
+    return dict(updated_at=saved.save(name, req["state"], req.get("expected") or None))
+
+
+def delete(req):
+    saved.delete(_called(req))
+    return dict(ok=True)
+
+
+CALLS = {("GET", "songs"): songs, ("GET", "read"): reading, ("GET", "shapes"): shapes, ("GET", "list"): saved_list, ("POST", "read"): read, ("POST", "suggest"): suggest,
+         ("POST", "plan"): plan, ("POST", "preview"): preview, ("POST", "open"): open_, ("POST", "save"): save, ("POST", "delete"): delete}

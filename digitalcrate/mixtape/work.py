@@ -1,0 +1,141 @@
+"""What the Mixtape does behind the page: READER reads songs one after the other, RENDERS makes the previews."""
+import ctypes
+import threading
+import traceback
+
+from .. import memguard
+
+AWAY = 5.0         # seconds between two looks at whether the jobs are still paused
+
+
+def _quietly():
+    """This thread gives way to the page's (macOS "utility"). Not the background band: reading takes five times as long there."""
+    try:
+        ctypes.CDLL(None).pthread_set_qos_class_self_np(0x11, 0)
+    except (OSError, AttributeError):
+        pass
+
+
+class Reader:
+    """One thread, started by the first song asked for. read(track id) -> why it can't be used, or None."""
+
+    def __init__(self, read, wait=lambda: None):
+        """wait: called before each song; comes back when nobody is waiting for something else."""
+        self._read, self._wait, self._c = read, wait, threading.Condition()
+        self._queue, self._doing, self._done, self._bad, self._thread = [], None, [], {}, None
+
+    def ask(self, ids, first=False):
+        """-> how many are left. One that failed is tried again."""
+        with self._c:
+            ids = [t for t in dict.fromkeys(ids) if t != self._doing]
+            for t in ids:
+                self._bad.pop(t, None)
+            if first:
+                self._queue = ids + [t for t in self._queue if t not in set(ids)]
+            else:
+                self._queue += [t for t in ids if t not in set(self._queue)]
+            if self._queue and self._thread is None:
+                self._thread = threading.Thread(target=self._run, daemon=True, name="mixtape-reader")
+                self._thread.start()
+            self._c.notify_all()
+            return self._left()
+
+    def _left(self):
+        return len(self._queue) + (self._doing is not None)
+
+    def fail(self, t, why):
+        with self._c:
+            self._bad[t] = why
+
+    def why(self, t):
+        return self._bad.get(t)
+
+    def status(self):
+        with self._c:
+            return dict(doing=self._doing, left=self._left(), done=list(self._done), failed={str(t): w for t, w in self._bad.items()})
+
+    def _run(self):
+        _quietly()
+        while True:
+            with self._c:
+                while not self._queue or memguard.paused():
+                    self._c.wait(AWAY if self._queue else None)
+            self._wait()
+            with self._c:
+                if not self._queue:
+                    continue
+                t = self._doing = self._queue.pop(0)
+            try:
+                why = self._read(t)
+            except Exception:
+                traceback.print_exc()
+                why = "it could not be read"
+            with self._c:
+                self._doing = None
+                if why:
+                    self._bad[t] = why
+                else:
+                    self._bad.pop(t, None)
+                    self._done = [x for x in self._done if x != t] + [t]
+
+
+class Failed(Exception):
+    pass
+
+
+class Renders:
+    """At most MOST at once, each key once however many ask. What is wanted now goes before what is prepared ahead, the last
+    asked for first; and only one is prepared ahead at a time, so there is always room for one that is wanted now."""
+    MOST = 2
+
+    def __init__(self):
+        self._c, self._jobs, self._n, self._threads = threading.Condition(), {}, 0, 0
+
+    def get(self, key, make, now=True):
+        """make() is run once for everyone who asks for key meanwhile; back when it is done. Failed: make() went wrong."""
+        with self._c:
+            job = self._jobs.get(key)
+            if job is None:
+                job = self._jobs[key] = dict(make=make, now=False, runs=False, at=self._next(), done=threading.Event(), wrong=None)
+            if now and not job["now"]:
+                job.update(now=True, at=self._next())
+            if self._threads < self.MOST:
+                self._threads += 1
+                threading.Thread(target=self._run, daemon=True, name="mixtape-render").start()
+            self._c.notify_all()
+        job["done"].wait()
+        if job["wrong"]:
+            raise Failed(job["wrong"]) from job["wrong"]
+
+    def _next(self):
+        self._n += 1
+        return self._n
+
+    def idle(self, most=60):
+        """Back when nobody waits for a render (or after so many seconds)."""
+        with self._c:
+            self._c.wait_for(lambda: not any(j["now"] for j in self._jobs.values()), most)
+
+    def _pick(self):
+        todo = [(k, j) for k, j in self._jobs.items() if not j["runs"]]
+        now = [x for x in todo if x[1]["now"]]
+        if now:
+            return max(now, key=lambda x: x[1]["at"])
+        return min(todo, key=lambda x: x[1]["at"]) if len(todo) == len(self._jobs) and todo else None
+
+    def _run(self):
+        while True:
+            with self._c:
+                while (got := self._pick()) is None:
+                    self._c.wait()
+                key, job = got
+                job["runs"] = True
+            try:
+                job["make"]()
+            except Exception as e:
+                traceback.print_exc()
+                job["wrong"] = e
+            with self._c:
+                del self._jobs[key]
+                self._c.notify_all()
+            job["done"].set()

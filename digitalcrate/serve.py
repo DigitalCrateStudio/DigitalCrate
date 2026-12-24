@@ -578,6 +578,23 @@ class Handler(SimpleHTTPRequestHandler):
             return
         return self._json({"error": "unknown"}, 404)
 
+    def _mixtape(self, req):
+        """The Mixtape page's calls (mixtape/web.py)."""
+        from .mixtape import web
+        call = web.CALLS.get((self.command, self.path.partition("?")[0].rsplit("/", 1)[1]))
+        if call is None:
+            return self._json({"error": "unknown"}, 404)
+        try:
+            return self._json(call(req))
+        except web.saved.Changed as e:  # (updated_at: what is there now)
+            return self._json({"error": str(e), "changed": True, "updated_at": e.at}, 409)
+        except ValueError as e:
+            return self._json({"error": str(e)}, 400)
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            return self._json({"error": f"something went wrong in the app ({type(e).__name__})"}, 400)
+
     def do_GET(self):
         if not self._ours():
             return
@@ -817,6 +834,8 @@ class Handler(SimpleHTTPRequestHandler):
                 dc = None
             return self._json(dict(jobs=activity(), coverage=st["coverage"], backup=last_backup(),
                                    analysis=st["analysis"], paused=paused_jobs(), drumcheck=dc))
+        if u.path.startswith("/api/mixtape/"):
+            return self._mixtape(q)
         if u.path == "/api/jobs":
             return self._json(job_status(q.get("kind")))
         if self.path == "/api/favs":
@@ -1106,6 +1125,8 @@ class Handler(SimpleHTTPRequestHandler):
                         return self._json({"error": "unknown"}, 404)
                     return self._json(dict(layer=x, layers=LY.layers(), tags=LY.all_tags()))
                 return self._json({"error": "unknown"}, 404)
+            elif self.path.startswith("/api/mixtape/"):
+                return self._mixtape(req)
             elif self.path.startswith("/api/beats/"):  # saved drum-rack beats (beats.py)
                 from . import beats as BT
                 what = self.path.rsplit("/", 1)[1]
