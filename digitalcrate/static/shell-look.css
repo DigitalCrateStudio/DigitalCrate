@@ -1,9 +1,9 @@
 /* The look of the page's other frame (shell.js): its colours, its type, the little depth of its raised and sunk
    things. Loaded after shell.css, which lays the frame out and is not changed by this; every rule is under body.sh2.
    The Mashup's own rules are the last section. */
-body.sh2{--bg:#1e222a;--panel:#262a34;--line:rgba(255,255,255,.055);--ink:#f2f4f8;--ink2:#dadfe9;--mute:#b6becc;--faint:#6f788b;--sel:#4a5568;--acc:#bfb3fd;
- --card:#2a303b;--card2:#292e3a;--up:#4a5568;--up2:#444d5e;--fill:#7466c7;--fill2:#6c5ebe;--lit:#bfb3fd;--wave:#7062c4;--bars:#7c859a;
- --well:#171a21;--wellc:#22262f;--win:#1c2029;--tray:#222731;--field:#1a1e26;--amb:#f2a33a;--hov:rgba(255,255,255,.04);--pop:#2f3642;--off:#282e39;
+body.sh2{--bg:#191c23;--panel:#20242c;--line:rgba(255,255,255,.055);--ink:#f2f4f8;--ink2:#dadfe9;--mute:#b6becc;--faint:#6f788b;--sel:#4a5568;--acc:#bfb3fd;
+ --card:#242932;--card2:#232731;--up:#4a5568;--up2:#444d5e;--fill:#7466c7;--fill2:#6c5ebe;--lit:#bfb3fd;--wave:#7062c4;--bars:#677085;
+ --well:#13161b;--wellc:#1c2027;--win:#15181f;--tray:#1c2028;--field:#15181f;--amb:#f2a33a;--hov:rgba(255,255,255,.04);--pop:#2a303b;--off:#22272f;
  --hl:inset 0 1px 0 rgba(255,255,255,.06);--hlv:inset 0 1px 0 rgba(255,255,255,.16);--hlc:inset 0 1px 0 rgba(255,255,255,.05);
  --dr:0 1px 2px rgba(10,13,19,.3);--drv:0 1px 2px rgba(10,13,19,.36);--cdr:0 1px 2px rgba(10,13,19,.3),0 16px 36px -22px rgba(16,20,29,.6);
  --sink:inset 0 1px 3px rgba(17,21,30,.42),0 1px 0 rgba(255,255,255,.04);--raise:linear-gradient(var(--up),var(--up2)) var(--up);background:var(--bg)}
@@ -44,7 +44,7 @@ body.sh2 .sh-row:hover{background:var(--hov)}
 body.sh2 .sh-row.sel{background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr)}
 body.sh2 .sh-row.sel .name{font-weight:700}
 body.sh2 .sh-wv path{fill:var(--bars)}
-body.sh2 .sh-row:hover .sh-wv path{fill:#959db0}body.sh2 .sh-row.sel .sh-wv path{fill:#8f86c9}
+body.sh2 .sh-row:hover .sh-wv path{fill:#838ca0}body.sh2 .sh-row.sel .sh-wv path{fill:#8f86c9}
 body.sh2 .sh-lit{stop-color:var(--lit)}body.sh2 .sh-dim{stop-color:var(--bars)}
 body.sh2 .sh-row .sh-wv.sh-sound path,body.sh2 .sh-row.sel .sh-wv.sh-sound path{fill:var(--shg)}
 body.sh2 .sh-acts button:hover,body.sh2 .sh-prow button.sh-ic:hover,body.sh2 .star:hover:not(:where(.mash #list *,.mxopen *,.lyp *,.lypop *)){background:var(--hov)}
@@ -107,7 +107,7 @@ body.sh2 .sh-prow{margin:0 8px;padding:0 20px;border-radius:8px}
 body.sh2 .sh-prow .name{font-weight:600}body.sh2 .sh-prow .meta{font-weight:400}
 body.sh2 .sh-prow:hover{background:var(--hov)}
 body.sh2 .sh-prow.sh-playing{background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr)}
-body.sh2 .sh-prow:hover .sh-wv path{fill:#959db0}
+body.sh2 .sh-prow:hover .sh-wv path{fill:#838ca0}
 body.sh2 .sh-prow .xp{width:22px;height:22px;border-radius:50%;background:linear-gradient(var(--up),var(--up2)) var(--up);box-shadow:var(--hl),var(--dr);color:var(--ink2)}
 body.sh2 #gowith>.sh-m{padding:8px 28px}
 
@@ -199,8 +199,8 @@ body.sh2 .sh-menu .sh-linkbox button{padding:4px 0;gap:7px;justify-content:flex-
    The same surfaces as the rest of the page: a track is a card, its lane a sunk window, All the one filled button, the
    read head the one amber line. Each kind keeps its colour in its lane. What studio.css gives the Mashup in the earlier
    layout is not changed: every rule here is under body.sh2. */
-body.sh2.mash main,body.sh2 .mxopen,body.sh2 .lyp,body.sh2 .lypop{--acc2:#8f86c9;--fg:#f2f4f8;--sel1:#333a46;--sel2:#303643;--cellq:#272d38;--cellb:#2e3440;
- --lane-loop:#262b36;--lane-wave:#5d687d;--lane-num:#b6becc;--lane-ground:#1c2029}
+body.sh2.mash main,body.sh2 .mxopen,body.sh2 .lyp,body.sh2 .lypop{--acc2:#8f86c9;--fg:#f2f4f8;--sel1:#2d333e;--sel2:#2a2f3b;--cellq:#20252e;--cellb:#272c37;
+ --lane-loop:#242933;--lane-wave:#414a5a;--lane-num:#b6becc;--lane-ground:#15181f}
 body.sh2.mash main{background:var(--bg);font-weight:500;color:var(--ink2);font-variant-numeric:tabular-nums}
 body.sh2.mash main .mx{padding:6px 14px 30px}
 body.sh2.mash main .sub{color:var(--mute)}
@@ -336,7 +336,7 @@ body.sh2.mash main .eq8graph{background:var(--win);border:0;border-radius:8px;bo
 body.sh2.mash main .eq8graph text{fill:var(--mute)}
 body.sh2.mash main .eq8grid{stroke:rgba(255,255,255,.08)}
 body.sh2.mash main .eq8curve{stroke:var(--lit)}
-body.sh2.mash main .eq8point circle{fill:var(--tray);stroke:#7c859a}
+body.sh2.mash main .eq8point circle{fill:var(--tray);stroke:#677085}
 body.sh2.mash main .eq8point.enabled circle{fill:#c3c9d5;stroke:#f2f4f8}
 body.sh2.mash main .eq8point.enabled text{fill:var(--field)}
 body.sh2.mash main .eq8point.selected circle{fill:var(--lit);stroke:#fff;stroke-width:1.5}
