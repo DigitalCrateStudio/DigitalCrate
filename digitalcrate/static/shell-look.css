@@ -310,12 +310,12 @@ body.sh2.mash main .fxgrip{background:none;color:var(--faint)}
 body.sh2.mash main .trdock select{background:var(--bg);box-shadow:var(--sink);border-radius:7px;padding:4px 6px;font-weight:600}
 body.sh2.mash main .trdock canvas{border-radius:7px}
 /* ---- the Step Slicer and the drum rack ---- */
-body.sh2.mash main .mxrkr i{background:var(--tray)}
-body.sh2.mash main .mxrkr i.q{background:var(--cellq)}
-body.sh2.mash main .mxrkr i.b{background:var(--cellb)}
-body.sh2.mash main .mxst{background:var(--tray)}
-body.sh2.mash main .mxst.beat{background:var(--cellq)}
-body.sh2.mash main .mxst.bar{background:var(--cellb)}
+body.sh2.mash main .mxrkr i:not(.on,.ghost){background:var(--tray)}
+body.sh2.mash main .mxrkr i:not(.on,.ghost).q{background:var(--cellq)}
+body.sh2.mash main .mxrkr i:not(.on,.ghost).b{background:var(--cellb)}
+body.sh2.mash main .mxst:not(.on,.ghost){background:var(--tray)}
+body.sh2.mash main .mxst:not(.on,.ghost).beat{background:var(--cellq)}
+body.sh2.mash main .mxst:not(.on,.ghost).bar{background:var(--cellb)}
 body.sh2.mash main .mxsax{background:none;color:var(--mute)}
 body.sh2.mash main .mxosw{background:var(--win)}
 /* ---- the mix bus, the add button, the foot ---- */
@@ -356,6 +356,8 @@ body.sh2.mash main .mxrate .lyico{width:13px;height:13px}body.sh2.mash main #mxu
 body.sh2.mash main .trk{position:relative}
 body.sh2.mash main .trk>.trh{padding-right:var(--wellw,196px)}
 body.sh2.mash main .trk:has([data-tredit$=":vary"])>.trh{--wellw:292px}
+body.sh2.mash main .trk:has([data-xopen])>.trh{--wellw:362px}
+@media (max-width:1400px){body.sh2.mash main .trk .tractions>button{padding:0 8px}body.sh2.mash main .trk:has([data-tredit$=":vary"])>.trh{--wellw:260px}body.sh2.mash main .trk:has([data-xopen])>.trh{--wellw:322px}}
 body.sh2.mash main .trk>.tractions{position:absolute;top:8px;right:12px;margin:0}
 body.sh2.mash main .trk.mxbus>.trh{padding-right:0}
 body.sh2.mash main .trk.selected>.trwave{height:76px}

@@ -4897,7 +4897,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
   };
   TR.actions = id => {
     const p=H.part(id),shape=H.isOS(id)||p.track!=null;
-    return `<div class="tractions" aria-label="Track editor">${[['shape','Shape',shape],['pitch','Pitch',true],['fx','FX',true],...(H.role(id)==='skip'&&p.loops||H.role(id)==='rack'&&p.pads||H.isOS(id)&&p.sample?[['vary','Variations',true]]:[])].map(([mode,label,ok])=>`<button type="button" class="tbtn${TR.selected===id&&TR.mode===mode&&TR.editorOpen?' on':''}" data-tredit="${id}:${mode}" aria-expanded="${TR.selected===id&&TR.mode===mode&&TR.editorOpen}" aria-controls="treditor" ${ok?'':'disabled'} title="${mode==='pitch'?'Shift notes higher or lower without changing tempo':mode==='vary'&&H.isOS(id)?'Choose which loops play each hit':mode==='vary'?'how the loop changes from pass to pass: a chance, the passes and an effect for the selected steps; fill, vary and drift for the track':ok?label+' editor':label+' is not available for this track'}">${inNewFrame()?'':TR.selected===id&&TR.mode===mode&&TR.editorOpen?'▾ ':'▸ '}${label}</button>`).join('')}</div>`;
+    return `<div class="tractions" aria-label="Track editor">${[['shape','Shape',shape],['pitch','Pitch',true],['fx','FX',true],...(H.role(id)==='skip'&&p.loops||H.role(id)==='rack'&&p.pads||H.isOS(id)&&p.sample?[['vary','Variations',true]]:[])].map(([mode,label,ok])=>`<button type="button" class="tbtn${TR.selected===id&&TR.mode===mode&&TR.editorOpen?' on':''}" data-tredit="${id}:${mode}" aria-expanded="${TR.selected===id&&TR.mode===mode&&TR.editorOpen}" aria-controls="treditor" ${ok?'':'disabled'} title="${mode==='pitch'?'Shift notes higher or lower without changing tempo':mode==='vary'&&H.isOS(id)?'Choose which loops play each hit':mode==='vary'?'how the loop changes from pass to pass: a chance, the passes and an effect for the selected steps; fill, vary and drift for the track':ok?label+' editor':label+' is not available for this track'}">${inNewFrame()?'':TR.selected===id&&TR.mode===mode&&TR.editorOpen?'▾ ':'▸ '}${label}</button>`).join('')}${H.explore(id)}</div>`;
   };
   TR.collapse = () => {const id=TR.selected,mode=TR.mode;TR.editorOpen=false;TR.views.set(id,{mode,open:false});H.MX.pr=null;H.MX.trimOpen=null;H.draw();document.querySelector(`[data-tredit="${CSS.escape(id+':'+mode)}"]`)?.focus({preventScroll:true})};
   TR.dock = id => TR.selected===id&&TR.editorOpen?`<section class="trdock trdock-${TR.mode}" id="treditor" aria-label="${TR.label(id)} ${TR.mode} editor">${H.editorHTML(id,TR.mode)}</section>`:'';
@@ -5041,7 +5041,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
   };
   TR.retainFocus = list => {
     const el = document.activeElement;
-    const attr = ['data-v', 'data-mxwave', 'data-trmore', 'data-tredit', 'data-mxtrdrag', 'data-eqband', 'data-eqpoint', 'data-fxgrip', 'data-sklane', 'data-pgrid', 'data-mxrenin', 'data-skvab', 'data-skvtgt'].find(name => el?.hasAttribute(name));
+    const attr = ['data-v', 'data-mxwave', 'data-trmore', 'data-tredit', 'data-mxtrdrag', 'data-eqband', 'data-eqpoint', 'data-fxgrip', 'data-sklane', 'data-pgrid', 'data-mxrenin', 'data-skvab', 'data-skvtgt', 'data-xk'].find(name => el?.hasAttribute(name));
     if (!attr || !list.contains(el)) return () => {};
     const value = CSS.escape(el.getAttribute(attr));
     return () => list.querySelector(`[${attr}="${value}"]`)?.focus({ preventScroll: true });
@@ -6007,12 +6007,13 @@ window.MASHUP.main=function(){
   partShot=(p,h)=>({sample:p.sample,sid:p.sid,sub:p.sub,cat:p.cat,dur:p.dur,key:p.key,...(h?{}:{semis:p.semis}),steps:h?(p.steps||[]).slice():p.steps,every:p.every,trim:h?(p.trim?p.trim.slice():null):p.trim||null,warp:p.warp||0,fin:p.fin||0,fout:p.fout||0,back:p.back||undefined,hold:p.hold||undefined,gate:p.gate&&Object.keys(p.gate).length?{...p.gate}:undefined,pr:p.pr&&p.pr.length?p.pr.map(x=>x.slice()):undefined,...(p.sample?osGenOut(p):{})});
  // a one-shot's Generate fields as written (each left out when unset, so a one-shot from before them is written as it was)
  const osGenOut=p=>({...BLEND.shotPhrase(p),...BLEND.shotFeel(p),vel:BLEND.shotVel(p),handVel:p.handVel?{...p.handVel}:undefined,density:p.density!=null?skDens(p.density):undefined,run:p.run?skRun(p.run):undefined,rseed:p.rseed||undefined,accAmt:p.accAmt!=null?vcAccAmt(p):undefined});
+ // a track as save() writes it
+ const slotNow=(s,p)=>({...partHead(s,p),bars:p.bars,why:p.why,artist:p.artist,title:p.title,bounce:p.bounce||undefined,...partInst(p),...partShot(p),fit:p.fit,db:p.db||0,mute:!!p.mute,lock:!!p.lock,...BLEND.fxFields(p),eq:p.eq||[0,0,0],dly:p.dly||0,dt:p.dt||'1/8',fb:p.fb??0.35,eqOn:p.eqOn!==false,dlyOn:p.dlyOn!==false,rev:p.rev||0,revOn:p.revOn!==false,harm:p.harm==null?null:BLEND.harmAmt(p),hup:p.hup||undefined,legacyLoop:p.legacyLoop||undefined,kit:p.kit||undefined,hk:p.hk==='oct'?'oct':undefined,cond:p.cond||undefined,tune:p.tune?{...p.tune}:undefined,fadein:p.fadein||undefined,fadeout:p.fadeout||undefined,half:p.half||undefined,speed:p.speed||undefined,imp:p.imp||undefined,alignOff:p.alignOff||undefined,align:BLEND.alignOn(p)?{ms:+p.align.ms||0,pol:p.align.pol<0?-1:1}:undefined});
  // the mixer as save() writes it (fields left unset are undefined, so JSON drops them)
- const mixNow=()=>(renum(),{v:5,num:MX.num,numNext:MX.numNext,sel:MX.snapSel??undefined,loose:MX.loose||undefined,bpm:MX.bpm,key:MX.key,groove:MX.groove||'',grooveHits:MX.grooveHits||undefined,names:MX.names&&Object.keys(MX.names).length?MX.names:undefined,name:MX.name||'',savedSig:MX.savedSig||null,snapsOf:MX.snapsOf||null,fx:MX.fx!==false,reverb:MX.reverb,master:{on:MX.mast.on},glue:{on:MX.glue.on},duck:MX.duck||{},snaps:MX.snaps||[],trans:MX.trans||[],autoHold:MX.autoHold||8,breath:BREATH.saved(MX),order:MX.order,roles:MX.roles,slots:Object.fromEntries(MX.order.filter(s=>MX.slots[s]).map(s=>{const p=MX.slots[s];
-   return [s,{...partHead(s,p),bars:p.bars,why:p.why,artist:p.artist,title:p.title,bounce:p.bounce||undefined,...partInst(p),...partShot(p),fit:p.fit,db:p.db||0,mute:!!p.mute,lock:!!p.lock,...BLEND.fxFields(p),eq:p.eq||[0,0,0],dly:p.dly||0,dt:p.dt||'1/8',fb:p.fb??0.35,eqOn:p.eqOn!==false,dlyOn:p.dlyOn!==false,rev:p.rev||0,revOn:p.revOn!==false,harm:p.harm==null?null:BLEND.harmAmt(p),hup:p.hup||undefined,legacyLoop:p.legacyLoop||undefined,kit:p.kit||undefined,hk:p.hk==='oct'?'oct':undefined,cond:p.cond||undefined,tune:p.tune?{...p.tune}:undefined,fadein:p.fadein||undefined,fadeout:p.fadeout||undefined,half:p.half||undefined,speed:p.speed||undefined,imp:p.imp||undefined,alignOff:p.alignOff||undefined,align:BLEND.alignOn(p)?{ms:+p.align.ms||0,pol:p.align.pol<0?-1:1}:undefined}]}))});
+ const mixNow=()=>(renum(),{v:5,num:MX.num,numNext:MX.numNext,sel:MX.snapSel??undefined,loose:MX.loose||undefined,bpm:MX.bpm,key:MX.key,groove:MX.groove||'',grooveHits:MX.grooveHits||undefined,names:MX.names&&Object.keys(MX.names).length?MX.names:undefined,name:MX.name||'',savedSig:MX.savedSig||null,snapsOf:MX.snapsOf||null,fx:MX.fx!==false,reverb:MX.reverb,master:{on:MX.mast.on},glue:{on:MX.glue.on},duck:MX.duck||{},snaps:MX.snaps||[],trans:MX.trans||[],autoHold:MX.autoHold||8,breath:BREATH.saved(MX),order:MX.order,roles:MX.roles,slots:Object.fromEntries(MX.order.filter(s=>MX.slots[s]).map(s=>[s,slotNow(s,MX.slots[s])]))});
  // persist + record an undo step; returns the JSON (callers that send the mix use it, not a re-read of localStorage)
  let saveWarned=false;
- const save=()=>{if(rhythmTrial)checkRhythm();let J;try{J=JSON.stringify(mixNow())}catch(e){console.warn('mixer save',e);return null}
+ const save=()=>{explore?.check();let J;try{J=JSON.stringify(mixNow())}catch(e){console.warn('mixer save',e);return null}
   try{localStorage.setItem('dcStems',J)}catch(e){console.warn('mixer save',e);if(!saveWarned){saveWarned=true;toast("the browser wouldn't store the mixer (storage full?): Save in the name menu (⌘S) still works")}}
   undoNote(J);return J};
  // (derived: with TK's D fields, as sig() was before they were left out; only to tell a mix stored then: dirty())
@@ -6047,7 +6048,7 @@ window.MASHUP.main=function(){
  // a saved mix (or an undo step) into the mixer: the Mix bus's fields (TK.bus), then the tracks. live: the mixer is
  // playing it (a reverb set rebuilds the room), not a page opening
  function restore(sv,live){
-  rhythmTrial=null;
+  explore?.drop();
   MX.bpm=sv.bpm||MX.bpm;MX.key=sv.key||'';MX.groove=sv.groove||'';MX.grooveHits=sv.grooveHits===true;MX.fx=sv.fx!==false;
   if(sv.reverb){if(live)BLEND.setReverb(MX,sv.reverb.type,sv.reverb.decay);else MX.reverb=sv.reverb}
   const {order,roles,slots,snaps,trans,duck}=sv;
@@ -6157,16 +6158,18 @@ window.MASHUP.main=function(){
   skFixOrder:(...a)=>skFixOrder(...a),skPutCond:(...a)=>skPutCond(...a),skPutChop:(...a)=>skPutChop(...a)});
  // one Generate for every pattern kind: static/mx-generate.js (phase 4 step 3); each kind gives its options (GEN.kind)
  const {GEN}=MASHUP.generate({MX,PAT,skDens:(...a)=>skDens(...a)});
+ // Explore's ideas for a pattern: static/mx-ideas.js
+ const {IDEAS}=MASHUP.ideas();
  // the Step Slicer: static/mx-slicer.js; the pattern grid: static/mx-grid.js; the Vocal Chopper: static/mx-chopper.js
  const layerVoices=MASHUP.voice();
  const {SK_PLENS,skChanged,skCond,skCondTidy,skContour,skCutOf,skDens,skDensify,skDensPut,skdHas,skdLoad,skdSave,skEmpty,
   skFixOrder,skFrom,skFromName,skipLoops,skipReq,skipRoll,skipRow,skipStop,skipTick,skipWaves,skIsOrder,skKey,
-  skLaneBars,skLayerAt,skListen,skMelody,skOk,skOnChops,skOrder,skPassOf,skPlen,skPsteps,skPutChop,skPutCond,
+  skLaneBars,skLayerAt,skListen,skMelody,skOk,skOnChops,skOrder,skPassOf,skPerPass,skPlen,skPsteps,skPutChop,skPutCond,
   skPutStart,skRun,skStem,SKT,skTip,skTrack,skVarNow,skVarOut,skVarSig,skVoiceStop,skWave,slBounce,syncSkip,VC_SLOW,
   VC_SLOW_MS,vcNst,vcStartsOf}=MASHUP.slicer({voices:layerVoices,api,apply,barLenM:(...a)=>barLenM(...a),chain,decode,draw,
   favMiss:(...a)=>favMiss(...a),GEN,gProf:(...a)=>gProf(...a),gSig:(...a)=>gSig(...a),has,hint:(...a)=>hint(...a),
   hpush,ICON,isRk,isSk,kindOf,L,LY_GROUPS,lyDraw,lyIn,lyOpen,lyS,markSave,mdCount:(...a)=>mdCount(...a),
-  mdKey:(...a)=>mdKey(...a),mdName:(...a)=>mdName(...a),mdRecTick:(...a)=>mdRecTick(...a),MX,PITCHED,kdFor,kdMap,rateHTML,role,
+  mdKey:(...a)=>mdKey(...a),mdName:(...a)=>mdName(...a),mdRecTick:(...a)=>mdRecTick(...a),MX,heard:(...a)=>explore.heard(...a),exploreHTML:id=>explore.html(id),PITCHED,kdFor,kdMap,rateHTML,role,
   save,skFeelOut:(...a)=>skFeelOut(...a),skIsVC:(...a)=>skIsVC(...a),skNum,skSel:(...a)=>skSel(...a),skTenvBuf,
   state:(...a)=>state(...a),stopSrc,sync,tkF,tkKept,TR,trHist,trSM,trVol,UN,vcAll:(...a)=>vcAll(...a),
   vcBars:(...a)=>vcBars(...a),vcChops:(...a)=>vcChops(...a),vcConds:(...a)=>vcConds(...a),
@@ -6181,7 +6184,7 @@ window.MASHUP.main=function(){
   vcPickPaint,vcPickPart,vcPickSet,vcReadHeads,vcRelease,vcRetune,vcRow,vcSpring,vcSung,vcSync,vcTarget,vcTick,
   vcTuneOn,vcTuneToggle,vcView,vcWauto,vcWheelSet}=MASHUP.chopper({voices:layerVoices,api,apply,barLenM:(...a)=>barLenM(...a),chain,
   decode,draw,F_,fq,GEN,gProf:(...a)=>gProf(...a),hint:(...a)=>hint(...a),hpush,isSk,L,lyS,
-  mdKnobOf:(...a)=>mdKnobOf(...a),mdRecTick:(...a)=>mdRecTick(...a),MX,PG_CELL,pgGrid,rateHTML,role,save,skChanged,
+  mdKnobOf:(...a)=>mdKnobOf(...a),mdRecTick:(...a)=>mdRecTick(...a),MX,heard:(...a)=>explore.heard(...a),exploreHTML:id=>explore.html(id),PG_CELL,pgGrid,rateHTML,role,save,skChanged,
   skCond,skDens,skDensPut,skDockPaint:(...a)=>skDockPaint(...a),skFrom,skGrid,skKey,skLaneBars,skNum,skPaintSel,
   skPsteps,skPutStart,skRun,skSel,skSetSel,SKT,skTip,skTrack,skVoiceStop,skWave,sync,TR,trHist,trSM,trVol,UN,VC_SLOW,
   VC_SLOW_MS,vcStartsOf});
@@ -6229,7 +6232,7 @@ window.MASHUP.main=function(){
  // audio: source -> low shelf -> mid -> high shelf (and its low-pass past -6 dB) -> harmonics -> volume -> out, and volume -> send -> delay (with feedback) -> out
  function chain(stem){const p=MX.slots[stem];if(p._c)return p._c;BLEND.out(MX,AC);p._c=BLEND.mkChain(AC,MX.master,MX.bus);if(window.BREATH)queueMicrotask(BREATH.kick);return p._c}  // (breath: its stage in before the part starts)
  function apply(stem){const p=MX.slots[stem];if(!p||!p._c)return;const solo=MX.order.some(s=>MX.slots[s]&&MX.slots[s].solo);
-  BLEND.applyChain(p._c,BLEND.mixOf(p,role(stem),{on:!p.mute&&(!solo||p.solo),fx:MX.fx!==false,bar:barLenM(),DT,hc:p._hc,duck:(MX.duck||{})[stem]}),AC.currentTime);wobSync(stem);if(isSk(p))skTenvAll(p)}
+  BLEND.applyChain(p._c,BLEND.mixOf(explore.lift(stem,p),role(stem),{on:!p.mute&&(!solo||p.solo),fx:MX.fx!==false,bar:barLenM(),DT,hc:p._hc,duck:(MX.duck||{})[stem]}),AC.currentTime);wobSync(stem);if(isSk(p))skTenvAll(p)}
  function initHarm(id){
   const p=MX.slots[id];
   if(!p.buf||isOS(id))return;
@@ -6315,9 +6318,12 @@ window.MASHUP.main=function(){
  function dropLater(c,ms=4000){setTimeout(()=>{if(Object.values(MX.slots).some(q=>q&&q._c===c))return;try{c.drop()}catch(e){}},ms)}
  // one-shots: hits scheduled a little ahead on the mixer's bar clock (16 steps a bar), each through its slot's chain
  let osT=null;const osLive=new Set(),voices=MASHUP.voice(osLive);
+ // Explore: other ideas for a pattern, heard in the mix and in nothing that is saved: static/mx-explore.js
+ // (var: the last mix is read back, and a save made, before this line has run)
+ var explore=MASHUP.explore({MX,AC,role,isRk,isSk,has,barLen:()=>barLenM(),slotNow,ideas:IDEAS.ideas,hpush,save,markSave,draw,refits,
+  play,apply,rkChanged:(...a)=>rkChanged(...a),skChanged,skSel,skOrder,skEmpty,perPass:p=>skPerPass(p,skVarNow(p)),checkpoint:()=>{UN.t=-1e4},shut:id=>{if(TR.selected===id&&TR.editorOpen)TR.collapse()},label});
  // one hit of a one-shot: the piece you trimmed it to (the whole sample otherwise), 3 ms in and out so a cut never clicks
  const osTrim=p=>{const t=p.trim;return t&&t[1]-t[0]>0.005?t:[0,1]};
- var rhythmTrial;
  // what a hit plays: {buf, from, len (s of buffer), rate, out (s it sounds)}. Warped: the server stretched your piece to
  // the length you chose, pitch kept, so it plays whole at normal speed. Else your trimmed piece, at your pitch offset.
  const REVERSED=new WeakMap();  // a buffer played backwards, made once
@@ -6346,8 +6352,8 @@ window.MASHUP.main=function(){
    else{const left=q.len-o.adv;if(left<=0.005)return null;q.from+=o.adv;q.len=left;q.out=Math.min(left/q.rate,hold>0?hold:Infinity)}}
   if(o.cap)q.out=Math.min(q.out,o.cap);  // (a sound ringing into an area: this piece stops where the pitch changes)
   const fi=Math.min(q.out/2,Math.max(0.003,o.fi??(p.fin||0)/1000)),fo=Math.min(q.out/2,Math.max(0.003,o.fo??(p.fout||0)/1000));
-  return voices.start(AC,p._c.in,q.buf,when,{offset:q.from,span:q.len,rate:q.rate,gain:o.v??1,
-   duration:q.out,loop:q.loop,fadeIn:fi,fade:fo});
+  const v=voices.start(AC,p._c.in,q.buf,when,{offset:q.from,span:q.len,rate:q.rate,gain:o.v??1,
+   duration:q.out,loop:q.loop,fadeIn:fi,fade:fo});return hold>0?explore.held(p,v):v;
  }
  // a hit at step k starts at the pitch of the area it starts in, and is split wherever an area begins or ends while it
  // sounds (held or just ringing), so an area shifts the part of the sound that lies under it (on the
@@ -6422,30 +6428,26 @@ window.MASHUP.main=function(){
  }
  // The feel repeats every pattern, independent of the pass used to resolve chance.
  // The transport starts 50 ms ahead plus any early groove, covering the 12 ms local push.
- function osTick(){if(!MX.on)return;const now=AC.currentTime,st=barLenM()/16;rackTick(now,st);skipTick(now);
+ function osTick(){if(!MX.on)return;const now=AC.currentTime,st=barLenM()/16;explore.tick();rackTick(now,st);skipTick(now);
   MX.order.forEach(id=>{const p=MX.slots[id];if(!isOS(id)||!p||!p.buf||!(p.steps||[]).length)return;
-   if(!p._c){chain(id);apply(id)}const cyc=(p.n||1)*16;let k=p._next!=null?p._next:Math.ceil((now-MX.t0)/st-1e-6);
-   const trial=rhythmTrial?.id===id&&rhythmTrial.owner===p?rhythmTrial:null;
-   if(trial?.queued&&now>=MX.t0+trial.queued.at*st){
-    trial.heard=trial.queued.part;trial.queued=null;
-    const status=document.querySelector('[data-rhythm-status]');
-    if(status)status.textContent=trial.heard?'Playing B':'Playing A';
-   }
-   for(;MX.t0+k*st<now+0.25;k++){
-    const pattern=(trial?.queued&&k>=trial.queued.at?trial.queued.part:trial?.heard)||p;
-    const pass=Math.floor(k/cyc),s0=k%cyc;
-    if(k<0||!osPassOn(p,pass)||!pattern.steps.includes(s0)||!osStepOn(p,pass,s0))continue;
-    const {offset,gain}=voices.feel(p,s0,st,voices.grooveShift(MX,k,st));
-    const strength=Math.min(1,Math.max(0,(pattern.vel?.[s0]??1)*gain));
+   if(!p._c){chain(id);apply(id)}let k=p._next!=null?p._next:Math.ceil((now-MX.t0)/st-1e-6);
+   for(;MX.t0+k*st<now+0.25;k++){if(k<0)continue;
+    const q=explore.heard(id,p,k),cyc=(q.n||1)*16,s0=k%cyc,plays=(q,pass,s)=>osPassOn(q,pass)&&osStepOn(q,pass,s);  // (q: the track, or an idea for it being heard)
+    const held=q.hold&&explore.turn(id,p,k,MX.t0+k*st,plays,osHoldEnd);
+    if(held)try{osHits(q,k,Math.max(now,MX.t0+k*st),1,held.left*st,st,cyc,Math.min(1,Math.max(0,q.vel?.[held.s]??1)),0,held.left)}catch(e){console.error('one-shot',id,e)}
+    const pass=Math.floor(k/cyc);
+    if(!q.steps.includes(s0)||!plays(q,pass,s0))continue;
+    const {offset,gain}=voices.feel(q,s0,st,voices.grooveShift(MX,k,st));
+    const strength=Math.min(1,Math.max(0,(q.vel?.[s0]??1)*gain));
     let hold=0,holdSteps=0;
-    if(p.hold){
-     const end=osHoldEnd(pattern,pass,s0,cyc);
+    if(q.hold){
+     const end=osHoldEnd(q,pass,s0,cyc);
      holdSteps=(end??cyc)-s0;
-     hold=holdSteps*st+(end==null?0:voices.feel(p,(k+holdSteps)%cyc,st,voices.grooveShift(MX,k+holdSteps,st)).offset)-offset;
+     hold=holdSteps*st+(end==null?0:voices.feel(q,(k+holdSteps)%cyc,st,voices.grooveShift(MX,k+holdSteps,st)).offset)-offset;
     }
-    try{osHits(p,k,Math.max(now,MX.t0+k*st+offset),(p.gate||{})[s0]||1,hold,st,cyc,strength,offset,holdSteps)}catch(e){console.error('one-shot',id,e)}}  // one track's failed hit must not stop the others (or be retried forever)
+    try{osHits(q,k,Math.max(now,MX.t0+k*st+offset),(q.gate||{})[s0]||1,hold,st,cyc,strength,offset,holdSteps)}catch(e){console.error('one-shot',id,e)}}  // one track's failed hit must not stop the others (or be retried forever)
    p._next=k})}
- function play(on){if(!on&&rhythmTrial){rhythmTrial.queued=null;rhythmTrial.heard=null}if(!on&&MX.mdRec)mdRecEnd(false);heard();MX.on=on;stopBtn();clearInterval(osT);osLive.forEach(x=>{try{x.stop()}catch(e){}});osLive.clear();
+ function play(on){if(!on&&MX.mdRec)mdRecEnd(false);heard();MX.on=on;stopBtn();clearInterval(osT);osLive.forEach(x=>{try{x.stop()}catch(e){}});osLive.clear();
   if(on){AC.resume();MX.t0=AC.currentTime+0.05-Math.min(0,voices.grooveShift(MX,0,barLenM()/16));MX.order.forEach(id=>{if(MX.slots[id])MX.slots[id]._next=null});MX.order.forEach(startSrc);osT=setInterval(osTick,50);osTick()}else MX.order.forEach(s=>stopSrc(s));draw()}  // (draw starts the play lines)
  // the audio buffer setting (stable or low); audioNow, what the page's context was made with (AUDIO_LOW)
  const audioNow=()=>{try{return AUDIO_LOW?'low':'stable'}catch(e){return 'low'}};  // (a page from before the setting: made low)
@@ -7022,7 +7024,7 @@ window.MASHUP.main=function(){
    FQ.obs.observe(document.body,{childList:true,subtree:true})}
   FQ.on=true;try{f()}finally{FQ.on=false}}
  let phRaf=0;function playheads(){phRaf=0;inFrame(playheadsNow);if(MX.on&&st.tab==='M')phRaf=requestAnimationFrame(playheads)}
- function playheadsNow(){if(MX.mast.on||MX.glue.on)mxMeter();if(!MX.on||st.tab!=='M')return;MX.order.forEach(id=>{
+ function playheadsNow(){if(MX.mast.on||MX.glue.on)mxMeter();if(st.tab==='M')explore.frame();if(!MX.on||st.tab!=='M')return;MX.order.forEach(id=>{
   if(role(id)==='rack'||role(id)==='skip'){rackPlayhead(id);return}
   const p=MX.slots[id],el=fq(`[data-mxwave="${id}"] i`)[0];if(!p?.buf||!el)return;
   // a one-shot's grid is one pass of its cycle: the playhead crosses it every pass, faint on the passes "every 2nd / 4th" sits out
@@ -7047,7 +7049,7 @@ window.MASHUP.main=function(){
  // the Variations vary it: skCutOf, else the layer's), moving through it during the step. Rows not sounding: none
  function skReadHeads(id,p){if(skIsVC(p)){vcReadHeads(id,p);return}const at=`[data-sklane="${CSS.escape(id)}"]`,ln=fq(at)[0];if(!ln||!(p.seq||[]).length)return;
   const res=p.res||16,cyc=(p.n||1)*res,Ls=skLaneBars(p)*res,sl=barLenM()/res,t=AC.currentTime-MX.t0,kf=t/sl,k=Math.floor(kf),f=kf-k,s=((k%cyc)+cyc)%cyc,kk=((k%Ls)+Ls)%Ls;
-  const VV=t<0?null:skVarNow(p),j=t<0?-1:skLayerAt(p,VV,k,cyc),l=j>=0?p.loops[j]:null,o=l?skCutOf(p,VV,l,j,Math.floor(k/cyc)).o:null,c=l?(o?o[s]:s):-1;
+  if(t>=0)p=explore.heard(id,p,k,res);const VV=t<0?null:skVarNow(p),j=t<0?-1:skLayerAt(p,VV,k,cyc),l=j>=0?p.loops[j]:null,o=l?skCutOf(p,VV,l,j,Math.floor(k/cyc)).o:null,c=l?(o?o[s]:s):-1;
   const now=j>=0?fq(`${at} [data-skcell="${CSS.escape(id)}:${j}:${kk}"]`)[0]||null:null;ln.querySelectorAll('.mxskc.now').forEach(e=>{if(e!==now)e.classList.remove('now')});if(now)now.classList.add('now');
   p.loops.forEach((_,jj)=>{const cv=fq(`${at} [data-skwave="${CSS.escape(id)}:${jj}"]`)[0],box=cv&&cv.parentElement;if(!box)return;let m=box.querySelector(':scope>.skrh');
    if(jj!==j||!(c>=0)){if(m)m.style.display='none';return}
@@ -7087,7 +7089,7 @@ window.MASHUP.main=function(){
   return MX.order.filter(id=>{const p=MX.slots[id];return p&&!isRk(p)&&!isOS(id)&&has(p)}).map(id=>{const p=MX.slots[id];return o(isSk(p)?id+'~0':id,`${MX.num&&MX.num[id]?MX.num[id]+' ':''}${BLEND.tname(id,BLEND.called(id).short)}`,`${p.artist||''} — ${p.title||''}`)}).join('')+o('none','none')+o('straight','straight')}
  // a Master Groove naming a track that is gone goes back to the default
  function grooveFix(){const m=MX.groove;if(m&&m!=='none'&&m!=='straight'){const id=m.split('~')[0],p=MX.slots[id];if(!p||!MX.order.includes(id)||!has(p))MX.groove=''}}
- function drawNow(){if(rhythmTrial)checkRhythm();const L=$('list');if(st.tab!=='M'||!L)return;grooveFix();renum();lyLoad();lyVis();if(BLEND.pbDraw(L))return;const I=MX.info||{},fit=I.fit,restoreFocus=TR.retainFocus(L),keepPr=prKeep(L),ren=document.activeElement?.id==='mxname'?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;
+ function drawNow(){explore.check();const L=$('list');if(st.tab!=='M'||!L)return;grooveFix();renum();lyLoad();lyVis();if(BLEND.pbDraw(L))return;const I=MX.info||{},fit=I.fit,restoreFocus=TR.retainFocus(L),keepPr=prKeep(L),ren=document.activeElement?.id==='mxname'?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;
   if(MX.n===0){L.innerHTML=`<div class="empty">No songs are prepared for Mashup yet.<br>Run <code>digitalcrate stems</code> (about 2 minutes a song): it separates the sources of your favorites plus some random songs.</div>`;return}
   if(!MX.order.includes(TR.selected)||!MX.slots[TR.selected]){TR.selected=MX.order.find(id=>has(MX.slots[id]))||MX.order[0]||null;const view=TR.views.get(TR.selected)||{mode:'fx',open:false};TR.mode=view.mode;TR.editorOpen=view.open;}
   if(TR.mode==='pitch'&&!MX.pr||TR.mode==='shape'&&MX.trimOpen!==TR.selected)TR.editorOpen=false;
@@ -7127,10 +7129,10 @@ window.MASHUP.main=function(){
     <canvas class="mxosw"></canvas>${osPeriod(p)>1?`<span class="ospass">Loop <b data-shotpass="${osPeriod(p)}">1</b>/${osPeriod(p)}</span>`:''}<div class="mxsax">${Array.from({length:n},(_,j)=>`<span style="--f:${fit[j]!=null?Math.max(0,Math.min(1,(fit[j]-0.5)*2)).toFixed(2):0}" title="${fit[j]!=null?`fits this bar's harmony ${Math.round(fit[j]*100)}%`:''}">${j+1}</span>`).join('')}</div><i></i>${prBands(id,p,live)}</div>`
     :`<div class="mxwave trwave" data-mxwave="${id}" tabindex="0" aria-label="${esc(label(id))} waveform" title="Cmd/Ctrl-drag to add a loop section${p.cut?.length?' · drag a section by its numbered tab to move it in the song (⌥← ⌥→ nudge the picked one)':''}"><canvas></canvas><i></i><span class="trtip" hidden></span>${TR.zoomButtons}</div>`;
    const tch=!os&&p.track!=null&&(R==='drums'||R==='tops')?TR.num(id,'tenv','transients'):'';
-   const gen=os?`<span class="trgroup">${TR.num(id,'osdens','density')}<span class="trgroup skrun" title="a run: how many steps from one hit to the next, at least and at most"><span class="mxlab">run</span>${TR.num(id,'osrun0','')}–${TR.num(id,'osrun1','')}</span>${TR.num(id,'osacc','Accent')}<button type="button" class="tbtn trfine" data-osgen="${id}" title="a new pattern: hits ${osRun(p)[0]===osRun(p)[1]?osRun(p)[0]:osRun(p)[0]+' to '+osRun(p)[1]} step${osRun(p)[1]===1?'':'s'} apart in a motif, phrases ending in a fill, ${Math.round(osDens(p)*100)}% of the cycle at most, about one hit in three accented">Generate</button><button type="button" class="tbtn" data-rhythm-open="${id}" title="Develop or simplify this rhythm without replacing it">Explore</button></span>`:'';   // (a drum loop's Transients: the header's drag number, as a Step Slicer's)
+   const gen=os?`<span class="trgroup">${TR.num(id,'osdens','density')}<span class="trgroup skrun" title="a run: how many steps from one hit to the next, at least and at most"><span class="mxlab">run</span>${TR.num(id,'osrun0','')}–${TR.num(id,'osrun1','')}</span>${TR.num(id,'osacc','Accent')}<button type="button" class="tbtn trfine" data-osgen="${id}" title="a new pattern: hits ${osRun(p)[0]===osRun(p)[1]?osRun(p)[0]:osRun(p)[0]+' to '+osRun(p)[1]} step${osRun(p)[1]===1?'':'s'} apart in a motif, phrases ending in a fill, ${Math.round(osDens(p)*100)}% of the cycle at most, about one hit in three accented">Generate</button></span>`:'';   // (a drum loop's Transients: the header's drag number, as a Step Slicer's)
    return `${open}<div class="trh">${name}${sm}<span class="trgroup trpick">${die}${audition}${history}</span>${src}${rate}<div class="trbars">${os?cycle:TR.barsText(p)}</div>${tch}${gen}
     <span class="trgroup">${TR.num(id,'st')}${TR.num(id,'ct')}</span><span class="trgroup">${mix}</span>${more}${shut}</div>
-    ${!os?sectionsHTML(id,p):''}${part}${os?rhythmHTML(id):''}${TR.actions(id)}${TR.dock(id)}</div>${spliceHTML(id)}${BLEND.cpHTML(id)}${bestHTML(id)}${find}`;
+    ${!os?sectionsHTML(id,p):''}${part}${explore.html(id)}${TR.actions(id)}${TR.dock(id)}</div>${spliceHTML(id)}${BLEND.cpHTML(id)}${bestHTML(id)}${find}`;
   };
   // the bar, one row: Layers · what the parts are fitted to · dealing and judging · the mix's name menu · export. The mix's
   // effects are the Mix bus row at the foot of the tracks; the export's options open with ⇩ Ableton…
@@ -7466,13 +7468,6 @@ window.MASHUP.main=function(){
   if(ds.mxharm){const p=MX.slots[ds.mxharm];p.harm=!BLEND.harmAmt(p);apply(ds.mxharm);save();draw();return}
   if(ds.mxnudge){const [id,w,d]=ds.mxnudge.split(':'),p=MX.slots[id],D=p.buf?p.buf.duration:1,t=osTrim(p).slice(),stp=(e.shiftKey?0.001:0.005)/D;
    t[+w]=Math.max(0,Math.min(1,t[+w]+(+d)*stp));if(t[1]-t[0]<0.004/D)return;p.trim=t;save();refreshShot(id);osTrimDraw(id,p);const box=document.querySelector(`[data-mxwave="${id}"]`);if(box)osWave(id,p,box);return}
-  if(ds.rhythmOpen){rhythmOpen(ds.rhythmOpen);return}
-  if(ds.rhythmAction){rhythmAction(ds.rhythmAction);return}
-  if(ds.rhythmPin!=null&&rhythmTrial){
-   const pins=rhythmTrial.pins,s=+ds.rhythmPin;
-   if(pins.has(s))pins.delete(s);else pins.add(s);
-   rhythmBuild();return
-  }
   if(ds.osgen){if(isOS(ds.osgen))GEN.press(ds.osgen);return}   // (a one-shot's Generate: GEN, its options at PG_OPT)
   if(ds.mxstep){const [id,k]=ds.mxstep.split(':'),p=MX.slots[id],st2=new Set(p.steps||[]);
    if(e.shiftKey){const g=p.gate||(p.gate={}),cur=g[+k]||1;st2.add(+k);if(cur===1)g[+k]=0.5;else if(cur===0.5)g[+k]=0.25;else delete g[+k]}
@@ -7539,7 +7534,6 @@ window.MASHUP.main=function(){
   if(!S.some(s=>String(s[F_.tid])===String(tid))){toast('no samples were cut from this song · ⌥-click shows its file in Finder');return}
   showTracks([tid],{label:`${p.artist||''} — ${p.title||''}`})});
  L.addEventListener('input',e=>{if(st.tab!=='M')return;const t=e.target,ds=t.dataset;
-  if(ds.rhythmOption==='amount'){t.nextElementSibling.textContent=t.value+'%';return}
   if(ds.mxprn!=null){if(MX.pr)MX.pr.free=t.value;return}if(ds.mxprc!=null){if(MX.pr)MX.pr.freeCt=t.value;return}  // (kept: the menu is redrawn under you while other tracks load)
   if(t.id==='mxq'){MX.find.q=t.value;draw();return}if(t.id==='mxname'){MX.name=t.value;return}
   if(ds.mxdb){MX.slots[ds.mxdb].db=+t.value;apply(ds.mxdb);t.title=dbv(+t.value)+' · double-click for 0 dB'}
@@ -7602,12 +7596,6 @@ window.MASHUP.main=function(){
    if(values.length===2)p.loopA=values[0];else delete p.loopA;
    osPhraseEdit(ds.mxevery);return
   }
-  if(ds.rhythmOption&&rhythmTrial){
-   if(ds.rhythmOption==='intent')rhythmTrial.intent=t.value;
-   if(ds.rhythmOption==='bar')rhythmTrial.bar=+t.value;
-   if(ds.rhythmOption==='amount')rhythmTrial.amount=+t.value;
-   rhythmBuild();return
-  }
   if(ds.mxlen&&isOS(ds.mxlen)){const p=MX.slots[ds.mxlen];p.n=+t.value;p.steps=(p.steps||[]).filter(k=>k<p.n*16);
    if(p.handVel){for(const k in p.handVel)if(+k>=p.n*16)delete p.handVel[k];if(!Object.keys(p.handVel).length)delete p.handVel}
    if(p.shotCond){p.shotCond=p.shotCond.slice(0,p.n*16);if(!p.shotCond.some(Boolean))delete p.shotCond}p.fit=null;p._next=null;
@@ -7632,117 +7620,6 @@ window.MASHUP.main=function(){
   L.addEventListener('dblclick',e=>{const c=e.target.closest&&e.target.closest('canvas[data-mxtrim]');if(!c||st.tab!=='M')return;const p=MX.slots[c.dataset.mxtrim];if(p){p.trim=null;save();draw();refreshShot(c.dataset.mxtrim)}})}
  L.addEventListener('dblclick',e=>{if(st.tab!=='M')return;const t=e.target,ds=t.dataset||{};if(ds.mxdb){MX.slots[ds.mxdb].db=0;t.value=0;t.title=dbv(0)+' · double-click for 0 dB';apply(ds.mxdb)}
   save();markSave()});
-
- // Explore owns only serialized rhythm data. The live slot supplies the sound and mixer chain.
- function rhythmBase(id){
-  const p=MX.slots[id];
-  if(!p?.sample||!isOS(id))return null;
-  return {...partShot(p,true),n:p.n||1,lock:!!p.lock,off:p.off||0,ct:p.ct||0};
- }
- function rhythmKey(id){
-  return JSON.stringify([MX.bpm,MX.key,MX.snapSel,role(id),rhythmBase(id)]);
- }
- function checkRhythm(){
-  const t=rhythmTrial;
-  if(!t||(MX.slots[t.id]===t.owner&&t.key===rhythmKey(t.id)))return true;
-  rhythmTrial=null;toast('The pattern changed. Open Explore for a fresh comparison.');return false
- }
- L.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&rhythmTrial&&e.target.closest('.rhythmtrial')){
-   e.preventDefault();e.stopPropagation();rhythmAction('discard')
-  }
- },true);
- function rhythmOpen(id){
-  const base=rhythmBase(id);
-  if(!base||base.lock||!base.steps?.length){toast(base?.lock?'Unlock the track to explore its rhythm.':'Choose a sample and place a hit first.');return}
-  if(rhythmTrial&&rhythmTrial.id!==id){toast('Keep or discard the open rhythm first.');return}
-  if(rhythmTrial)return;
-  rhythmTrial={id,owner:MX.slots[id],key:rhythmKey(id),base,intent:'develop',seed:1,amount:100,
-   bar:-1,previous:[],pins:new Set(skSel(id)),heard:null,queued:null,started:false};
-  rhythmBuild()
- }
- function rhythmBuild(another=false){
-  const t=rhythmTrial;
-  if(!t||!checkRhythm())return;
-  const range=t.bar<0?undefined:[16*t.bar,16*t.bar+16];
-  const proposal=seed=>GEN.propose(t.base,{intent:t.intent,seed,amount:t.amount/100,range,pins:[...t.pins],version:1});
-  if(another){
-   const previous=t.result.part.steps.join();
-   let next=t.seed+1;
-   while(next<=t.seed+32&&proposal(next).part.steps.join()===previous)next++;
-   if(next>t.seed+32){toast('No different rhythm found. Try changing the amount or pins.');return}
-   t.previous.push(t.seed);t.seed=next
-  }
-  t.result=proposal(t.seed);
-  if(t.queued?t.queued.part:t.heard)rhythmListen(t.result.added.length||t.result.removed.length?t.result.part:null,false);
-  draw()
- }
- function rhythmListen(part,start){
-  const t=rhythmTrial;
-  if(!t||!checkRhythm())return;
-  if(!t.owner.buf){toast('Wait for the sample to load before comparing.');return}
-  if(MX.on&&!t.base.hold){
-   // Never replace a hit already sent to Web Audio. Start at the first unscheduled bar.
-   const k=Math.max(t.owner._next||0,Math.ceil((AC.currentTime+.04-MX.t0)/barLenM()*16));
-   const at=Math.ceil(k/16)*16;
-   t.queued=part===t.heard?null:{at,part};
-  }else{
-   // Held voices may extend beyond a bar. Restart both versions at the same downbeat.
-   const restart=MX.on;
-   if(restart)play(false);
-   t.queued=null;t.heard=part;
-   if(start||restart){if(!restart)t.started=true;play(true)}
-  }
- }
- function rhythmAction(action){
-  const t=rhythmTrial;
-  if(!t||!checkRhythm()){draw();return}
-  if(action==='previous'&&t.previous.length){t.seed=t.previous.pop();rhythmBuild();return}
-  if(action==='next'){rhythmBuild(true);return}
-  if(action==='a'||action==='b'){rhythmListen(action==='b'?t.result.part:null,true);draw();return}
-  const p=t.owner;
-  if(action==='keep'){
-   if(!t.result.added.length&&!t.result.removed.length)return;
-   const candidate=t.result.part;
-   rhythmTrial=null;
-   hpush(t.id);
-   p.steps=candidate.steps.slice();
-   if(candidate.vel&&Object.keys(candidate.vel).length)p.vel={...candidate.vel};else delete p.vel;
-   hpush(t.id);UN.t=0;save();UN.t=0;markSave();refits();
-  }else{
-   rhythmTrial=null;
-   if(MX.on&&t.started)play(false);
-   else if(MX.on&&t.heard&&p.hold){play(false);play(true)}
-  }
-  draw()
- }
- function rhythmHTML(id){
-  const t=rhythmTrial;if(!t||t.id!==id)return '';
-  const {added,removed,reason}=t.result,changed=added.length+removed.length;
-  const status=t.queued?'Queued '+(t.queued.part?'B':'A')+' for the next bar':MX.on?'Playing '+(t.heard?'B':'A'):'Stopped';
-  const button=(action,label,disabled=false)=>`<button type="button" class="tbtn" data-rhythm-action="${action}" ${disabled?'disabled':''}>${label}</button>`;
-  const rows=Array.from({length:t.base.n},(_,bar)=>{
-   if(t.bar!==-1&&t.bar!==bar)return '';
-   const cells=Array.from({length:16},(_,i)=>{
-    const s=bar*16+i,pin=t.pins.has(s),kind=added.includes(s)?'add':removed.includes(s)?'remove':t.base.steps.includes(s)?'hit':'rest';
-    const name={add:'added',remove:'removed',hit:'hit',rest:'rest'}[kind];
-    return `<button type="button" class="${kind}" data-rhythm-pin="${s}" aria-pressed="${pin}" title="Bar ${bar+1}, step ${i+1} · ${name} · ${pin?'unpin':'pin'}" aria-label="Pin bar ${bar+1} step ${i+1}, ${name}">${pin?'◆':kind==='add'?'+':kind==='remove'?'−':kind==='hit'?'●':'·'}</button>`;
-   }).join('');
-   return `<div class="rhythmbar"><span>${bar+1}</span>${cells}</div>`;
-  }).join('');
-  return `<section class="rhythmtrial" aria-label="Explore rhythm">
-   <div><strong>Explore rhythm</strong>
-    <select data-rhythm-option="intent" aria-label="Rhythm intention"><option value="develop" ${t.intent==='develop'?'selected':''}>Develop</option><option value="simplify" ${t.intent==='simplify'?'selected':''}>Simplify</option></select>
-    <select data-rhythm-option="bar" aria-label="Change bars"><option value="-1">All bars</option>${Array.from({length:t.base.n},(_,i)=>`<option value="${i}" ${t.bar===i?'selected':''}>Bar ${i+1}</option>`).join('')}</select>
-    <label>Amount <input type="range" min="0" max="100" step="5" value="${t.amount}" data-rhythm-option="amount"><output>${t.amount}%</output></label>
-    ${button('previous','Previous',!t.previous.length)}${button('next','New idea')}<span class="sub">Idea ${t.seed} · ${added.length} added · ${removed.length} removed</span></div>
-   <div class="rhythmbars">${rows}</div>
-   <div class="sub">${esc(reason)} Click a step to pin a hit or rest. ◆ pinned</div>
-   <div>${button('a','▶ A · Original')}${button('b','▶ B · Alternative',!changed)}
-    <span data-rhythm-status role="status">${status}</span>
-    ${button('keep','Keep B',!changed)}${button('discard','Discard')}
-    <span class="sub">Saves and exports use A until you keep B.${t.base.hold?' Held sounds restart from the top for comparison.':''}</span></div></section>`
- }
 
  // A one-shot's Generate (one-shot, vox and pad: the one Generate, GEN, with these options; its numbers and button in the
  // row's header, as a chopper's). It has one sound, so a run is how far apart its hits are: the generator's pattern on
@@ -7813,7 +7690,7 @@ window.MASHUP.main=function(){
   rkBeatsLoad,rkRefocus,rkSlice,rkWaves}=MASHUP.rack({api,TR,F_,isRk,has,tkKept,MX,role,save,markSave,chain,apply,
   voices,play,decode,sync,hpush,hgo,favMiss,dbv,draw,L,rackPads,trSM,trVol,trHist,kindList,kindOf,skFrom,kdMap,
   skFromName:(...a)=>skFromName(...a),skdHas,skDens,skRun,skTrack,skNum,skIsVC,vcChops,rkSetCond:(...a)=>rkSetCond(...a),lyS,
-  rateHTML,PAT,skSel,GEN});
+  rateHTML,PAT,skSel,GEN,explore});
  function rackPads(p){return isRk(p)?p.pads.map(x=>{const o={sample:x.sample,name:x.name||'',kind:x.kind||'perc',steps:(x.steps||[]).slice(),vel:x.vel&&Object.keys(x.vel).length?{...x.vel}:undefined,db:x.db||0,mute:!!x.mute};
    rkSet(o,'label',x.label);rkSet(o,'flam',x.flam&&x.flam.slice());rkSet(o,'cond',rkCondOf(x,16*(p.n||1)));rkSet(o,'tune',x.tune);rkSet(o,'start',x.start);rkSet(o,'end',x.end);rkSet(o,'decay',x.decay);rkSet(o,'choke',x.choke);
    if(rkSet(o,'takes',x.takes&&x.takes.slice()).takes){rkSet(o,'pins',x.pins&&Object.fromEntries(Object.entries(x.pins).filter(([,v])=>v)));if(x.order==='shuffle')o.order='shuffle';rkSet(o,'seed',x.seed)}return o}):undefined}
@@ -7877,7 +7754,7 @@ window.MASHUP.main=function(){
  function resolveSel(){const w=MX._selWant;MX._selWant=null;try{MX.snapSel=w!=null&&MX.snaps[w]?w:BLEND.findSel()}catch(e){}}
  resolveSel();
  const beat1=MASHUP.beat1({MX,TR,api,role,has,isSk,skIsVC,VC_ALL,hpush,prFit,skChanged,save,markSave,sync,draw,play,checkpoint:()=>{UN.t=-1e4}});
- TR.init({one:t=>beat1.one(t),kind:id=>kindOf(id),kdHas:id=>!!kdMap()[kindOf(id)],MX,AC,role:id=>vcPickPart(id)?'vocals':role(id),isOS,refreshShot,checkpoint:()=>{UN.t=0},openPitch:id=>{const range=TR.pitchRanges.get(id)||[0,prLen(id,MX.slots[id])];prOpen(id,...range,true)},editorHTML:(id,mode)=>mode==='fx'?TR.fxHTML(id):mode==='shape'?trimHTML(id):mode==='vary'?skVaryHTML(id):prHTML(id),part:id=>vcPickPart(id)||MX.slots[id],apply,sync,save,mark:markSave,draw,loop:(id,b,n)=>vcPickPart(id)?vcPickSet(id,b,n):setLoop(id,b,n),selectSection:repeatSection,moveSection:setCut,prOK,
+ TR.init({one:t=>beat1.one(t),explore:id=>explore.button(id),kind:id=>kindOf(id),kdHas:id=>!!kdMap()[kindOf(id)],MX,AC,role:id=>vcPickPart(id)?'vocals':role(id),isOS,refreshShot,checkpoint:()=>{UN.t=0},openPitch:id=>{const range=TR.pitchRanges.get(id)||[0,prLen(id,MX.slots[id])];prOpen(id,...range,true)},editorHTML:(id,mode)=>mode==='fx'?TR.fxHTML(id):mode==='shape'?trimHTML(id):mode==='vary'?skVaryHTML(id):prHTML(id),part:id=>vcPickPart(id)||MX.slots[id],apply,sync,save,mark:markSave,draw,loop:(id,b,n)=>vcPickPart(id)?vcPickSet(id,b,n):setLoop(id,b,n),selectSection:repeatSection,moveSection:setCut,prOK,
   fadeLive:id=>{const q=MX.slots[id];if(!q)return;if(isSk(q)){if(!skIsVC(q))skTenvAll(q)}if(MX.on&&q._s)startSrc(id)},   /* (dragged: heard at once; its history step on release) */
   fade:id=>{hpush(id);save();markSave();if(isSk(MX.slots[id])){if(skIsVC(MX.slots[id]))sync();else skTenvAll(MX.slots[id])}   /* (a Vocal Chopper: its waveform made again, shaped on the server) */if(MX.on&&MX.slots[id]?._s)startSrc(id);draw()},  /* a fade changed: the loop again, faded so, from where it is */barTxt,area:prOpen,prLabels:id=>MX.info?.slots?.[id]?.pr,pitch:id=>{
   const p=MX.slots[id];
@@ -7924,7 +7801,7 @@ window.MASHUP.main=function(){
  // one's end landed after the second's, its note said undone over a redo, and its sync could be cut short)
  let UNQ=Promise.resolve();
  const undoGo=d=>UNQ=UNQ.catch(()=>{}).then(()=>undoStep(d));
- async function undoStep(d){rhythmTrial=null;save();const from=d<0?UN.u:UN.r,to=d<0?UN.r:UN.u;if(!from.length){toast(d<0?'nothing to undo':'nothing to redo');return}
+ async function undoStep(d){explore.drop();save();const from=d<0?UN.u:UN.r,to=d<0?UN.r:UN.u;if(!from.length){toast(d<0?'nothing to undo':'nothing to redo');return}
   to.push(UN.cur);UN.cur=from.pop();UN.busy=true;beat1.close();
   try{const sv=JSON.parse(UN.cur);await beat1.undoTo(sv.beat1);const old=MX.slots,keep={};
    // a slot whose part is the same keeps playing (only its settings change); the others stop and come back in
@@ -8128,7 +8005,7 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
  window.CRATE.PAT=PAT;window.CRATE.skGridEdit={move:(id,st,dr,ds,cp)=>skMove(id,new Set(st),dr,ds,cp),remove:(id,st)=>skRemove(id,new Set(st)),duplicate:(id,st)=>{skSetSel(id,new Set(st));skDuplicate(id)},
   resize:(id,st,k0,d)=>vcResize(id,new Set(st),k0,d),add:skAddAt,dbl:skToggleAt,
   copy:(id,st)=>{const g=skGrid(id);MX.skClip=PAT.copy(g.pat,new Set(st))},paste:(id,at)=>{if(MX.skClip&&MX.skClip.hits.length)skPaste(id,at)}};
- window.CRATE.TR=TRACKS;window.CRATE.skTune=SKT;window.CRATE.mxSig=sig;window.CRATE.MX=MX;window.CRATE.mxState=state;window.CRATE.mxSave=save;window.CRATE.mxRoll=roll;window.CRATE.mxRollAll=rollAll;window.CRATE.mxPlay=play;window.CRATE.mxSync=sync;window.CRATE.lyPut=lyPut;window.CRATE.lyKey=lyKey;window.CRATE.mxRefreshSongs=refreshSongs;Object.assign(window.CRATE,{rkPlan,rkPasses,rackPads,rkComplete,rkSlice,rkStarter,skVarOut,skVarSig,skSetCond,skSetTrackVar,skLoops:vyLoops,acNow:()=>AC.currentTime,skPass:(id,k)=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?skPassOf(V,k):null},skPassInput:id=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?JSON.parse(JSON.stringify(V.V)):null},skSkipReq:id=>MX.slots[id]?skipReq(MX.slots[id]):null,mdAuto,mdSetPlen:(id,b)=>{const p=MX.slots[id];if(p&&mdSetPlen(p,b)){mdEdited(id);return true}return false},VC_RECORD:()=>VC_RECORD,vcStart:o=>{if(o!==undefined)VC_START=o||{};return JSON.parse(JSON.stringify(VC_START))},kdCapture,TK,tkF,kindOf,mxSnap:snap,lyPart,skipLoops,skFrom,skRun,skDens,skMelody,skDockPaint,vcKey,vcRelease,vcTuneToggle,vcWheelSet,vcPassOf,vcNote,vcSung,vcDebug,vcRetune,vcBake,vcChopBuf,vcAddAt,vcHit,vcCommit,vcMidi,vcChops,vcGen:(p,seed)=>GEN.fresh(p,seed),vcOwnStep,vcTarget,skIsVC,mdKnobMidi:v=>{const id=vcTarget();if(id){cancelAnimationFrame(vcSpring.r||0);vcWheelSet(id,Math.round(Math.max(0,Math.min(1,v))*7),true)}},skEmpty:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skEmpty(p,l):null},skOnChops:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skOnChops(p,l):null},skGen:(id,seed)=>{const p=MX.slots[id];return isSk(p)?GEN.fresh(p,seed):null},skOk,skDensify,GEN})}
+ window.CRATE.TR=TRACKS;window.CRATE.explore=explore;window.CRATE.skTune=SKT;window.CRATE.mxSig=sig;window.CRATE.MX=MX;window.CRATE.mxState=state;window.CRATE.mxSave=save;window.CRATE.mxRoll=roll;window.CRATE.mxRollAll=rollAll;window.CRATE.mxPlay=play;window.CRATE.mxSync=sync;window.CRATE.lyPut=lyPut;window.CRATE.lyKey=lyKey;window.CRATE.mxRefreshSongs=refreshSongs;Object.assign(window.CRATE,{rkPlan,rkPasses,rackPads,rkComplete,rkSlice,rkStarter,skVarOut,skVarSig,skSetCond,skSetTrackVar,skLoops:vyLoops,acNow:()=>AC.currentTime,skPass:(id,k)=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?skPassOf(V,k):null},skPassInput:id=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?JSON.parse(JSON.stringify(V.V)):null},skSkipReq:id=>MX.slots[id]?skipReq(MX.slots[id]):null,mdAuto,mdSetPlen:(id,b)=>{const p=MX.slots[id];if(p&&mdSetPlen(p,b)){mdEdited(id);return true}return false},VC_RECORD:()=>VC_RECORD,vcStart:o=>{if(o!==undefined)VC_START=o||{};return JSON.parse(JSON.stringify(VC_START))},kdCapture,TK,tkF,kindOf,mxSnap:snap,lyPart,skipLoops,skFrom,skRun,skDens,skMelody,skDockPaint,vcKey,vcRelease,vcTuneToggle,vcWheelSet,vcPassOf,vcNote,vcSung,vcDebug,vcRetune,vcBake,vcChopBuf,vcAddAt,vcHit,vcCommit,vcMidi,vcChops,vcGen:(p,seed)=>GEN.fresh(p,seed),vcOwnStep,vcTarget,skIsVC,mdKnobMidi:v=>{const id=vcTarget();if(id){cancelAnimationFrame(vcSpring.r||0);vcWheelSet(id,Math.round(Math.max(0,Math.min(1,v))*7),true)}},skEmpty:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skEmpty(p,l):null},skOnChops:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skOnChops(p,l):null},skGen:(id,seed)=>{const p=MX.slots[id];return isSk(p)?GEN.fresh(p,seed):null},skOk,skDensify,GEN})}
 // ---------- sliders: keep each one's fill (--a .. --b, see studio.css) in step with its value. The fill runs from the
 // minimum, or from zero when the range spans it (EQ, tune, dB), so "all the way down" and "0" both look off.
 {const paint=el=>{const mn=+el.min||0,mx=el.max===''?100:+el.max,v=+el.value,span=mx-mn||1,p=Math.max(0,Math.min(1,(v-mn)/span)),z=mn<0&&mx>0?(0-mn)/span:0;
@@ -8258,8 +8135,8 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
 // server that was not restarted) this file asks for them, in this order, and the Mashup starts once they are in (on the
 // tab it was on: a redraw while they load stores the tab it shows, which has no Mashup yet).
 {const base=((document.currentScript&&document.currentScript.src)||'').replace(/studio\.js(\?.*)?$/,'')||'studio/',
-  parts=['mx-open.js','mx-layers.js','mx-voice.js','mx-rack.js','mx-pattern.js','mx-generate.js','mx-slicer.js','mx-grid.js','mx-chopper.js',
-   'mx-melody.js','mx-variations.js','mx-beat1.js'];
+  parts=['mx-open.js','mx-layers.js','mx-voice.js','mx-rack.js','mx-pattern.js','mx-generate.js','mx-ideas.js','mx-slicer.js','mx-grid.js','mx-chopper.js',
+   'mx-melody.js','mx-variations.js','mx-explore.js','mx-beat1.js'];
  if(parts.every(f=>window.MASHUP[f.slice(3,-3)]))window.MASHUP.main();
  else{let tab=null;try{tab=localStorage.getItem('dcTab')}catch(e){}
   window.MASHUP.start=()=>{try{if(tab!=null)localStorage.setItem('dcTab',tab)}catch(e){}window.MASHUP.main()};

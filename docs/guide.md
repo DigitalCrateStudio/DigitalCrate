@@ -16,7 +16,7 @@ New to it? The [3-minute video](../README.md) at the top of the README shows the
 - [Mashup](#mashup): [getting started](#getting-started) · [tracks and parts](#tracks-and-parts) ·
   [mixing and effects](#mixing-and-effects) · [Spatial FX](#spatial-fx) · [the dice and fits](#the-dice-and-fits) ·
   [one-shots and pads](#one-shots-and-pads) · [drum rack tracks](#drum-rack-tracks) · [Step Slicer tracks](#step-slicer-tracks) ·
-  [Vocal Chopper tracks](#vocal-chopper-tracks) · [Variations](#variations) ·
+  [Vocal Chopper tracks](#vocal-chopper-tracks) · [Variations](#variations) · [Explore](#explore) ·
   [shaping and splicing](#shaping-and-splicing) · [snapshots and the play strip](#snapshots-and-the-play-strip) ·
   [layers](#layers) · [export to Ableton](#export-to-ableton) · [how Mashup works](#how-mashup-works)
 - [Search](#search) · [Editing](#editing) · [Taste](#taste) · [Scout](#scout) · [Organizing](#organizing) ·
@@ -747,6 +747,21 @@ A lit step shows its rule in the grid: dimmed by its chance, with small marks fo
 stutter (**⁞**), a reverse (**◂**) and, on a slicer, a note with others to sing (**♯**); its tooltip names each. A rule travels with its hit when it is dragged, ⌥-dragged or copied. The length,
 snapshots, undo, **↶ ↷** and saving keep it. The mixer, the play strip and the Live set draw from the same seed, so they
 play the same loops.
+
+### Explore
+
+**Explore**, beside **Variations** on an open one-shot, vocal one-shot, pad, drum rack or Step Slicer, offers up to three other
+ideas for its pattern next to **Yours**. Each is one move with a name, such as *An answer*, *Every second time*, *Half-time* or
+*Longer pieces*, and a sentence on what to listen for.
+
+- **Listen:** click a name. While the mix plays, the idea comes in on a bar line. The grid shows what is new, gone or softer.
+- **Keep this** puts the idea in the track, in one undo step. Until then nothing changes: saving, snapshots and exports use yours.
+- **More ideas** brings others and **Earlier ideas** goes back. With only one or two that sound different enough, it says so.
+- **Pins:** click a step to hold it as it is in every idea. Steps you gave a strength or a rule keep them. In a pattern of several
+  bars, choose one bar to change only that.
+- **Drum racks** come with varied strengths and slightly loose timing. Strengths you set stay.
+- **Turn it up** lifts the track while you compare, for yours and the ideas alike.
+- **Keys**, in the panel: Left and Right go through the names, Space plays, Return keeps, Escape closes.
 
 ### Shaping and splicing
 

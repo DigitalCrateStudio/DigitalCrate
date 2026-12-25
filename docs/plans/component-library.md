@@ -732,8 +732,8 @@ and its listeners read that and ask almost nothing else about the kind. `vkOf(pa
 
 `pass` must be the logic the kind's player reads, never a copy of it; `tests/test_variations_editor.py` compares it, kind
 by kind, with the play plan. A new pattern kind adds an entry, a branch in `vkOf`, and, if it keeps its rules in fields of
-its own, one in `skCondAt` and `skSetCond`. `CRATE.skLoops(id)` is the Loops card's data. The Explore panel
-(`rhythmTrial`) is untouched.
+its own, one in `skCondAt` and `skSetCond`. `CRATE.skLoops(id)` is the Loops card's data. Explore is on its
+own (below).
 
 - **Edits.** `vyRule(id, 'ab' | 'w', value)` sets Plays on or Chance for what the card edits; `skSetCond` takes any kind.
   A looser rule than the track's cannot be written on one step (`cleanCond` drops "every loop" and 100 %), so then the
@@ -784,6 +784,16 @@ each remove one duplicate and spread one feature. Phase 9 is where new instrumen
 
 A quicker first win, if wanted before the groundwork: phase 6's one-shot Variations or the number widget in phase 2 can
 be done early on their own.
+
+## Explore's ideas
+
+`static/mx-ideas.js`, `MASHUP.ideas()`: a pattern in, up to three others out (`IDEAS.ideas`), and how far two patterns are apart by ear
+(`IDEAS.apart`). It touches no page and plays nothing, so `tests/test_ideas.py` runs it under jsc. Its first lines say what it takes and
+gives.
+
+`static/mx-explore.js`, `MASHUP.explore(hooks)`: the panel, the button, and which pattern the clock plays. `heard(id, p, k)` gives the
+players (`osTick`, `rackTick`, `skipTick`, `vcTick`) the track or an idea laid over it, for each step; nothing else asks. `KINDS` names the
+kinds with a button.
 
 ## Beat 1
 

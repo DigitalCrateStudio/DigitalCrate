@@ -34,7 +34,7 @@ def test_slicer_gates_move_but_buffer_phase_does_not(page, join):
       const p={loops,from:'drums',res:4,n:1,seq:[0,1,-1,1],_c:{in:AC.destination},
                shotTime:1,shotSwing:.2,shotDynamics:1,feelSeed:1};
       const MX={order:['s'],slots:{s:p},t0:.1,grooveHits:true,info:{groove:{prof:Array(16).fill(.1)}}};
-      const {skipTick}=MASHUP.slicer({MX,voices:MASHUP.voice(),TR:{P:{}},GEN:{kind(){}},
+      const {skipTick}=MASHUP.slicer({MX,heard:(id,p)=>p,voices:MASHUP.voice(),TR:{P:{}},GEN:{kind(){}},
         role:()=>'skip',isSk:()=>true,skIsVC:()=>false,barLenM:()=>.5,vcConds:()=>null});
       for(let t=join;t<.9;t+=.05)skipTick(t);
       const audio=await AC.startRendering();
@@ -63,7 +63,7 @@ def test_chopper_combines_feel_with_master_and_accents(page):
         _vm:{buf,dur:1,bits:[],hop:.01,f0:[],key:'voice'},_c:{in:AC.destination},
         shotTime:1,shotSwing:.2,shotDynamics:1,feelSeed:1,acc:[0,1,...Array(14).fill(0)],accAmt:50};
       const MX={t0:.1,grooveHits:true,info:{groove:{prof:[0,.1,-.1,...Array(13).fill(0)]}}};
-      const vc=MASHUP.chopper({MX,voices:MASHUP.voice(),TR:{P:{}},barLenM:()=>2,
+      const vc=MASHUP.chopper({MX,heard:(id,p)=>p,voices:MASHUP.voice(),TR:{P:{}},barLenM:()=>2,
         skKey:()=>'C',isSk:()=>true,skFrom:()=>'vocals',skTrack:SLICETUNE.trackOf,
         skCond:()=>null,L:document});
       vc.vcTick('v',p,0);vc.vcTick('v',p,.05);

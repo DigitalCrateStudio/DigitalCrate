@@ -19,6 +19,7 @@ def play():
         browser = pw.chromium.launch(executable_path=os.getenv("DC_TEST_BROWSER"))
         page = browser.new_page()
         page.add_script_tag(path=str(STATIC / "mx-voice.js"))
+        page.add_script_tag(path=str(STATIC / "mx-explore.js"))
         page.evaluate("""() => {
           window.CRATE={holdLoop:buf=>({buf,a:0,b:buf.duration})};
           window.render=async ({part,bars,profile,trace})=>{
@@ -39,8 +40,13 @@ def play():
                 return start(ctx,dest,b,t,o);
               };
             }
+            // Explore with one idea, the part `idea`: chosen before the clock starts to move, so heard from bar 2 on
+            const none=()=>{},now=(id,p)=>{const {buf,_c,idea,_next,...rest}=p;return rest};
+            const explore=MASHUP.explore({MX,AC,role:()=>'oneshot',isRk:()=>false,isSk:()=>false,has:p=>!!p,barLen:barLenM,slotNow:now,hpush:none,save:none,
+              markSave:none,draw:none,refits:none,play:none,apply:none,skSel:()=>[],perPass:()=>false,checkpoint:none,shut:none,label:x=>x,
+              ideas:b=>({ideas:[{name:'Idea',say:'',part:{...b,...part.idea}}],why:null})});
             // PLAYER
-            if(part.preview)rhythmTrial={id:'a',owner:p,heard:null,queued:{at:16,part:part.preview}};
+            if(part.idea){p.sample=p.sample||'s';explore.open('a');explore.choose(1)}
             if(!bars)return osPeriod(p);
             let clock=0;
             Object.defineProperty(AC,'currentTime',{get:()=>clock,configurable:true});
@@ -150,6 +156,29 @@ def test_feel_bounds_holds_and_silent_boundaries(play):
 
 
 def test_explore_switches_at_a_bar_with_lookahead(play):
-    audio = play(3, n=1, steps=[0, 14], preview={"steps": [0, 7, 14], "vel": {"7": .62}})
+    audio = play(3, n=1, steps=[0, 14], idea={"steps": [0, 7, 14], "vel": {"7": .62}})
     assert [s for s, value in enumerate(audio) if value] == [0, 14, 16, 23, 30, 32, 39, 46]
     assert audio[23] == pytest.approx(.62)
+
+
+def test_an_idea_of_another_length_comes_in_at_its_own_bar(play):
+    """Four bars in place of one: from bar 2 it is in its own second bar, as if it had played from the start."""
+    audio = play(6, n=1, steps=[0, 14], idea={"n": 4, "steps": [0, 20, 40, 60]})
+    assert [s for s, value in enumerate(audio) if value] == [0, 14, 20, 40, 60, 64, 84]
+    audio = play(5, n=4, steps=[0, 20, 40, 60], idea={"n": 1, "steps": [3]})
+    assert [s for s, value in enumerate(audio) if value] == [0, 19, 35, 51, 67]
+
+
+def test_an_idea_that_waits_its_turn(play):
+    audio = play(6, n=1, steps=[0, 4], idea={"every": 2})
+    assert [s for s, value in enumerate(audio) if value] == [0, 4, 32, 36, 64, 68]
+
+
+def test_a_held_sound_is_handed_over_on_the_bar_line(play):
+    """The old one is let go there, and the note of the idea that would be sounding by then comes in at its own strength."""
+    audio = play(5, n=2, hold=True, steps=[0], idea={"steps": [0, 8], "vel": {"8": .5}})
+    assert audio == pytest.approx([1] * 16 + [.5] * 16 + [1] * 8 + [.5] * 24 + [1] * 8 + [.5] * 8, abs=.02)
+    audio = play(3, n=1, hold=True, steps=[0], idea={"every": 2})          # (its turn to be silent: the old sound stops)
+    assert audio == pytest.approx([1] * 16 + [0] * 16 + [1] * 16, abs=.02)
+    audio = play(3, n=2, hold=True, steps=[0], idea={"steps": [4, 24]})     # (its note from bar 1 goes on)
+    assert audio == pytest.approx([1] * 16 + [1] * 32, abs=.02)

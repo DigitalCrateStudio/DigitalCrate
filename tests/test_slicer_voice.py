@@ -27,7 +27,7 @@ async ({rate, perPass}) => {
   const p = {from:'vocals', loops, res:4, seq:[0,1,-1,0], _c:{in:AC.destination}};
   if (perPass) p.pitch = [1,1,1,1];
   const MX = {order:['s'], slots:{s:p}, t0:origin};
-  const slicer = MASHUP.slicer({MX, voices:MASHUP.voice(), GEN:{kind(){}}, TR:{P:{}},
+  const slicer = MASHUP.slicer({MX, heard:(id,p)=>p, voices:MASHUP.voice(), GEN:{kind(){}}, TR:{P:{}},
     role:()=>'skip', isSk:()=>true, skIsVC:()=>false, barLenM:()=>bar});
   // The first tick joins 50 ms into the loop, including the 30 ms lookahead.
   for (let k=0; k<20; k++) slicer.skipTick(.12+k*.05);

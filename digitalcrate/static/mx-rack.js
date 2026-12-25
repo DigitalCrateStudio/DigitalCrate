@@ -1,7 +1,7 @@
 // DigitalCrate — the Mashup's drum rack: pads, steps, takes, saved beats and the kit finder.
 // A part of the Mashup in a file of its own (docs/plans/component-library.md, phase 3): studio.js calls
 // MASHUP.rack(hooks) where this code stood, with what it needs of the Mashup by name, and gets back what it calls.
-(window.MASHUP=window.MASHUP||{}).rack=function({api,TR,F_,isRk,has,tkKept,MX,role,save,markSave,chain,apply,voices,
+(window.MASHUP=window.MASHUP||{}).rack=function({explore,api,TR,F_,isRk,has,tkKept,MX,role,save,markSave,chain,apply,voices,
   play,decode,sync,hpush,hgo,favMiss,dbv,draw,L,rackPads,trSM,trVol,trHist,kindList,kindOf,skFrom,kdMap,skFromName,
   skdHas,skDens,skRun,skTrack,skNum,skIsVC,vcChops,rkSetCond,lyS,rateHTML,PAT,skSel,GEN}){
  // ---------------------------------------------------------------- drum rack tracks
@@ -126,8 +126,8 @@
  // the rack's hits, scheduled a little ahead on the mixer's bar clock like the one-shots' (osTick calls this)
  function rackTick(now,st){MX.order.forEach(id=>{const p=MX.slots[id];if(role(id)!=='rack'||!isRk(p)||!p.pads.length)return;
    if(!p._c){chain(id);apply(id)}let k=p._next!=null?p._next:Math.ceil((now-MX.t0)/st-1e-6);
-   for(;MX.t0+k*st<now+0.25;k++){if(k<0)continue;
-    rkPlan(p,k,st).forEach(h=>{const x=p.pads[h.j];if(!x||!x._buf)return;try{const t=Math.max(now,MX.t0+k*st+h.dt),src=rkHit(p,x,t,h.v,h.w);if(!src)return;if(x.choke&&!h.grace)rkChoke(p,x.choke,src)}catch(e){console.error('drum rack',id,e)}})}
+   for(;MX.t0+k*st<now+0.25;k++){if(k<0)continue;const q=explore.heard(id,p,k);  // (the rack, or an idea for it being heard)
+    rkPlan(q,k,st).forEach(h=>{const x=q.pads[h.j];if(!x||!x._buf)return;try{const t=Math.max(now,MX.t0+k*st+h.dt),src=rkHit(q,x,t,h.v,h.w);if(!src)return;if(x.choke&&!h.grace)rkChoke(q,x.choke,src)}catch(e){console.error('drum rack',id,e)}})}
    p._next=k})}
  // a rack changed, kept as an edit; the grid's selection lasts while only the grid's gestures, a step's own clicks and the
  // wheel change the rack (MX._pgKeep), any other change drops it
@@ -170,7 +170,7 @@
      const M=on.has(k)?rkMark((x.cond||[])[k]):null;return `<i class="${on.has(k)?L.cls.slice(1)+(M&&M.dim?' cw':'')+(tall&&S.has(j+':'+k)?' sel':''):k%16===0?'b':k%4===0?'q':''}"${L.attrs}${tall?` data-rkstep="${id}:${j}:${k}" title="${rkTip(x,k,on.has(k))}${M?M.tip:''}"`:''}>${M&&M.m?`<b class="skm">${M.m}</b>`:''}</i>`}).join('')}</div>`}).join(''):'<span class="sub">no pads yet: Edit adds them</span>'}${p.pads.length?`<i class="mxrkph" data-rkph="${id}" style="--o:53px"></i>`:''}</div>`;
   return `${open}<div class="trh">${name}${sm}<span class="trgroup trpick">${die}${history}</span>${src}${rateHTML(id,p)}<div class="trbars">${cycle}</div>
     <span class="trgroup"><button type="button" class="tbtn trfine" data-rkedit="${id}" aria-expanded="${MX.rkOpen===id}" title="the pads and their steps, swing, takes, the kit finder">Edit</button><button type="button" class="tbtn trfine" data-rktall="${id}" aria-pressed="${!!p.tall}" title="${p.tall?'shorter: the lane back to its usual height':'taller: a row a pad, its name and its steps to click right here'}">↕</button></span><span class="trgroup">${mix}</span>${more}${shut}</div>
-    ${lane}${TR.actions(id)}${TR.dock(id)}</div>${BLEND.cpHTML(id)}${rackHTML(id)}`}
+    ${lane}${explore.html(id)}${TR.actions(id)}${TR.dock(id)}</div>${BLEND.cpHTML(id)}${rackHTML(id)}`}
  function rkSketches(){if(MX.rkSk)return;MX.rkSk=[];api('api/sketches').then(rows=>{MX.rkSk=(rows||[]).map(r=>{try{const stt=JSON.parse(r.state),l=(stt.lanes||[]).find(x=>x.type==='drums'&&(x.pads||[]).length);return l?{name:r.name,lane:l}:null}catch(e){return null}}).filter(Boolean);draw()}).catch(()=>{})}
  // Saved beats (beats.py): a rack's kit (its pads and their sounds) and its pattern under a name, to bring into any
  // rack later. MX.beats: every saved beat, grouped by kit (a kit: its pads' samples, in any order). In a rack's Edit

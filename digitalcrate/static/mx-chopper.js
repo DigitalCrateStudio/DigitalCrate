@@ -2,7 +2,7 @@
 // wheel, Tune, material and bakes). A part of the Mashup in a file of its own (docs/plans/component-library.md, phase 4
 // step 4): studio.js calls MASHUP.chopper(hooks) after the slicer and the grid, before the saved mix is restored.
 (window.MASHUP=window.MASHUP||{}).chopper=function({voices,api,apply,barLenM,chain,decode,draw,F_,fq,GEN,gProf,hint,hpush,isSk,
-  L,lyS,mdKnobOf,mdRecTick,MX,PG_CELL,pgGrid,rateHTML,role,save,skChanged,skCond,skDens,skDensPut,skDockPaint,skFrom,
+  L,lyS,mdKnobOf,mdRecTick,MX,heard,exploreHTML,PG_CELL,pgGrid,rateHTML,role,save,skChanged,skCond,skDens,skDensPut,skDockPaint,skFrom,
   skGrid,skKey,skLaneBars,skNum,skPaintSel,skPsteps,skPutStart,skRun,skSel,skSetSel,SKT,skTip,skTrack,skVoiceStop,
   skWave,sync,TR,trHist,trSM,trVol,UN,VC_SLOW,VC_SLOW_MS,vcStartsOf}){
  // ---------- the Vocal Chopper (＋ Add a track: Vocal Chopper).
@@ -282,15 +282,15 @@
  // the voices (osTick → skipTick calls this): the line's hits scheduled a little ahead, a pass at a time as resolved
  // (vcPassOf), each as long as its note (the run of steps it holds), with its step's accent, the melody's note and the wheel (or its recording) there
  function vcTick(id,p,now){if(!p._vm||!p._vm.buf||!vcChops(p).length)return;if(!p._c){chain(id);apply(id)}
-  const res=p.res||16,cyc=(p.n||1)*res,sl=barLenM()/res,S=p._sk||(p._sk=[]);
+  const res=p.res||16,sl=barLenM()/res,S=p._sk||(p._sk=[]);
   if(!p._vs||p._vs.t0!==MX.t0||p._vs.sl!==sl||p._vs.key!==p._vm.key){for(let i=S.length-1;i>=0;i--)if(S[i].step!=null){skVoiceStop(S[i]);S.splice(i,1)}   // (the line's hits scheduled before: gone; a key's chop rings on)
    p._vs={t0:MX.t0,sl,key:p._vm.key,k:Math.ceil((Math.max(now+0.03,MX.t0)-MX.t0)/sl-1e-6)-1}}
   const V=p._vs,K=Math.floor((now+0.25-MX.t0)/sl),a=vcAccAmt(p)/100;
-  for(let k=V.k+1;k<=K;k++){if(k<0)continue;const P=Math.floor(k/cyc),s=k-P*cyc,r=vcPassOf(p,P),run=r.runs.find(x=>x[0]===s);if(!run)continue;
+  for(let k=V.k+1;k<=K;k++){if(k<0)continue;const q=heard(id,p,k,res),cyc=(q.n||1)*res,P=Math.floor(k/cyc),s=k-P*cyc,r=vcPassOf(q,P),run=r.runs.find(x=>x[0]===s);if(!run)continue;
    const [s0,L,j,f]=run,{offset,gain}=voices.feel(p,s0,sl,voices.grooveShift(MX,k,sl,res)),t=MX.t0+k*sl+offset;
    const end=voices.feel(p,(s0+L)%cyc,sl,voices.grooveShift(MX,k+L,sl,res)).offset;
-   const D=L*sl+end-offset,vel=gain*(Array.isArray(p.acc)?(p.acc[s0]?100+27*a:100-60*a)/100:1);
-   const wl=vcWheelAt(p,k),bend=Array.from({length:L},(_,m)=>[Math.max(t,AC.currentTime+0.003)+m*sl,vcWheelAt(p,k+m)]),e=vcHit(id,p,j,bend[0][0],D,{mel:vcMel(p,P,s0),bend,vel,fx:f,step:k});
+   const D=L*sl+end-offset,vel=gain*(Array.isArray(q.acc)?(q.acc[s0]?100+27*a:100-60*a)/100:1);
+   const wl=vcWheelAt(p,k),bend=Array.from({length:L},(_,m)=>[Math.max(t,AC.currentTime+0.003)+m*sl,vcWheelAt(p,k+m)]),e=vcHit(id,p,j,bend[0][0],D,{mel:vcMel(q,P,s0),bend,vel,fx:f,step:k});
    if(e){e.wheel=wl;S.push(e);const lg=p._vlog||(p._vlog=[]);lg.push({step:k,j,wheel:wl,tuned:e.tuned,span:e.span});if(lg.length>64)lg.shift()}}   // (_vlog: the hits as scheduled, for the console and the tests)
   V.k=Math.max(V.k,K);for(let i=S.length-1;i>=0;i--)if(S[i].end<now-0.2)S.splice(i,1);
   if(MX.mdRec&&MX.mdRec.id===id)mdRecTick(id,p,now,sl)}
@@ -411,7 +411,7 @@
      :`<i class="mxskc rep${on?' on':''}${k%res===0?' b':k%(res/4)===0?' q':''}" data-skrep="${id}:${j}:${k}" title="${skTip(res,k)} · the cycle again, under the melody's own step (click: select it for the Pitch tab)"></i>`}).join('')}</div></div>`).join('');
   const roll=`<div class="mxsklane vcroll" data-sklane="${id}" tabindex="0" aria-label="Vocal Chopper piano roll" title="a row a chop, its hits on the steps · click a step: that chop plays there · drag a hit: it moves (to another row: that chop) · ⌥-drag or ⌘D: a copy · double-click, Backspace: take it out · ⇧-click, a drag across empty steps: more of them">${C.length?rows:`<span class="sub vcempty">${p._vload?'finding chops…':'click the waveform to add a chop'}</span>`}${C.length?`<i class="mxrkph" data-rkph="${id}" style="--o:113px"></i>`:''}</div>`;
   return `${open}<div class="trh">${name}${sm}<span class="trgroup trpick">${die}${history}</span>${src}${rateHTML(id,p)}<div class="trbars">${settings}</div><span class="trgroup">${dsl+gen}</span><span class="trgroup">${mix}</span>${more}${shut}</div>
-   <div class="vcbox" data-vcbox="${id}"><div class="vcloops">${chips}</div>${vcPickHTML(id,p)}<div class="vcmain"><div class="vcleft"><div class="vcwrow"><div class="vcgut">${skNum('vcnew',id,'New chop',VC_NEW,vcNewOf(p),'how long a chop a click on the waveform makes, at the mix\'s tempo (to the next chop at most)','1/8',true)}</div>${wave}</div><div class="vcsb" data-vcsb="${id}"${vv.z>1?'':' hidden'}><i style="left:${(vv.s*100).toFixed(3)}%;width:${(100/vv.z).toFixed(3)}%"></i></div>${roll}</div>${vcWheelHTML(id,p)}</div></div>${TR.actions(id)}${TR.dock(id)}</div>${BLEND.cpHTML(id)}`}
+   <div class="vcbox" data-vcbox="${id}"><div class="vcloops">${chips}</div>${vcPickHTML(id,p)}<div class="vcmain"><div class="vcleft"><div class="vcwrow"><div class="vcgut">${skNum('vcnew',id,'New chop',VC_NEW,vcNewOf(p),'how long a chop a click on the waveform makes, at the mix\'s tempo (to the next chop at most)','1/8',true)}</div>${wave}</div><div class="vcsb" data-vcsb="${id}"${vv.z>1?'':' hidden'}><i style="left:${(vv.s*100).toFixed(3)}%;width:${(100/vv.z).toFixed(3)}%"></i></div>${roll}</div>${vcWheelHTML(id,p)}</div></div>${exploreHTML(id)}${TR.actions(id)}${TR.dock(id)}</div>${BLEND.cpHTML(id)}`}
  // the chopper's numbers in its header (TR.num: drag numbers): Gate, how long the steps' hits sound (Generate's short,
  // medium and long, as a share of a step; 100 %: as drawn), and Accent, how far the accented hits stand out
  TR.P.vctrans={min:-12,max:12,step:1,def:0,unit:'st',after:'skip',tip:'every chop up or down by this many semitones (with Tune on, then on the nearest note of the key)',get:p=>vcTrans(p),put:(p,id,v)=>{if(v)p.trans=v;else delete p.trans;vcRetune(id);skChanged(id)}};

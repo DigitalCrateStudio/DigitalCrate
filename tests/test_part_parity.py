@@ -210,10 +210,12 @@ async ({p, bpm, rate, vocal, signal, enabled, profile}) => {
   p._c={in:AC.destination};
   const voices=MASHUP.voice(), TR={P:{},semis:x=>x,prAt:()=>0};
   const isOS=()=>true, rackTick=()=>{}, skipTick=()=>{};
+  // (Explore with no idea chosen: the clock plays the track's own pattern)
+  const explore={tick(){},heard:(id,p)=>p,turn:()=>null,held:(p,v)=>v};
   // ONE_SHOT_PLAYER
   if(vocal){
     p._vm={buf,dur:1,hop:.01,bits:[],f0:[],key:'signal'};
-    const vc=MASHUP.chopper({MX,voices,TR,barLenM,skKey:()=>'C',isSk:()=>true,skFrom:f=>f,
+    const vc=MASHUP.chopper({MX,heard:(id,p)=>p,voices,TR,barLenM,skKey:()=>'C',isSk:()=>true,skFrom:f=>f,
       skTrack:SLICETUNE.trackOf,skCond:p=>p.cond,L:document});
     for(let now=0;now<2*bar-.2;now+=.05)vc.vcTick('p',p,now);
   }else{

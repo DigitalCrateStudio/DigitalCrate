@@ -8,11 +8,11 @@
 
 ## One-shot Explore
 
-On a one-shot, vocal one-shot or pad, open **Explore** next to Generate. A is the current pattern, including unsaved work. B is a temporary rhythm. **Develop** adds replies in rests while retaining the existing hits. **Simplify** removes weaker subdivisions while protecting the first hit in each bar, quarter-note hits and recurring eighth-note positions. Manually set strengths, gates, hit rules and pitch boundaries constrain both operations.
+It began on one-shots and is now on every pattern kind but the Vocal Chopper: a one-shot, a vocal one-shot, a pad, a drum rack and a Step Slicer. **Explore**, beside the track's editors, opens a panel under the track with **Yours** and up to three ideas by name, a sentence on what to listen for, and the steps with what changed marked. The ideas come from `static/mx-ideas.js`; the panel and the listening are `static/mx-explore.js`.
 
-Choose all bars or one bar. The selection at opening supplies initial pins. Click a step in the comparison to pin or release a hit or rest. Amount takes a share of the proposed changes. **New idea** looks for a distinct pattern. **Previous** revisits the earlier seed using the current controls. The original grid, saved mix and export remain on A. **Keep B** applies only the changed hits and strengths in one undo step. **Discard** or Escape inside the panel closes it.
+Click a name to hear it. While the mix plays it switches at the next bar line; from silence it starts the mix, and closing stops it again. **More ideas** never brings back what was shown, **Earlier ideas** goes back. Click a step to keep it as it is, or choose the one bar that may change. **Turn it up** lifts the track while you compare. **Keep this** changes only what the idea changes, as one step to undo. **Close** changes nothing. In the panel, Left and Right go through the names, Space plays, Return keeps and Escape closes.
 
-Starting A or B from stopped plays the mix. During playback the scheduler switches at the first bar it has yet to schedule. Held sounds currently restart the transport so a previous sustained note cannot overlap the new version. Seamless handoff for held notes and retiring already scheduled tails remain open. Closing the panel ends a comparison it started. Trials are temporary and never enter saved snapshots.
+An idea is a view laid over the live track, and only the clock looks through it. The slot itself never changes, so a save, a snapshot, an export, a bounce, a rating, undo and a reload see the original. Every pattern counts its steps from the mix's bar 1, so an idea of another length comes in at the bar it would have reached. A held sound is let go at the bar line and the idea's note that would be sounding there comes in. A slicer whose layers are made a pass at a time switches at its next pass. An edit underneath, undo, another snapshot, tempo or key closes the panel and says so.
 
 ## First workflow
 

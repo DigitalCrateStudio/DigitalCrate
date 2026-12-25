@@ -110,7 +110,7 @@ async ({part, groove, bpm, late, rate}) => {
     }
   });
   const live = new Set();
-  const rack = window.MASHUP.rack({MX, TR:{P:{}}, role:()=>'rack', isRk:()=>true,
+  const rack = window.MASHUP.rack({MX, explore:{heard:(id,p)=>p}, TR:{P:{}}, role:()=>'rack', isRk:()=>true,
     L:{addEventListener(){}}, GEN:{kind(){}}, voices:window.MASHUP.voice(live)});
   part._next = 0;
   for (let k=0; k<31; k++) {

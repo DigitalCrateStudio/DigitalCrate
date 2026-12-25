@@ -139,8 +139,8 @@ def write_browser(d, tags, parts, kits):
 
 # the Mashup's parts (static/mx-*.js, docs/plans/component-library.md phase 3), loaded in this order before studio.js;
 # studio.js has the same list, for a page that comes without them
-STUDIO_PARTS = ("mx-open.js", "mx-layers.js", "mx-voice.js", "mx-rack.js", "mx-pattern.js", "mx-generate.js", "mx-slicer.js", "mx-grid.js",
-                "mx-chopper.js", "mx-melody.js", "mx-variations.js", "mx-beat1.js")
+STUDIO_PARTS = ("mx-open.js", "mx-layers.js", "mx-voice.js", "mx-rack.js", "mx-pattern.js", "mx-generate.js", "mx-ideas.js", "mx-slicer.js",
+                "mx-grid.js", "mx-chopper.js", "mx-melody.js", "mx-variations.js", "mx-explore.js", "mx-beat1.js")
 STUDIO_TAG = '<script src="studio/studio.js"></script>'
 SHELL_TAG = '<script src="studio/shell.js"></script>'  # the page's other frame (static/shell.js), last: it arranges what the rest made
 # first in the body: nothing of the page shows until that frame has it in order (or, without it, at once; and if its script

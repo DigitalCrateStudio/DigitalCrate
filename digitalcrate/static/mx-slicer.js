@@ -4,7 +4,7 @@
 // (docs/plans/component-library.md, phase 4 step 4): studio.js calls MASHUP.slicer(hooks) before the saved mix is restored
 // (restore, save and the first draw read it), and skListen() where the header's listeners stood, after the chopper's.
 (window.MASHUP=window.MASHUP||{}).slicer=function({voices,api,apply,barLenM,chain,decode,draw,favMiss,GEN,gProf,gSig,has,
-  hint,hpush,ICON,isRk,isSk,kindOf,L,LY_GROUPS,lyDraw,lyIn,lyOpen,lyS,markSave,mdCount,mdKey,mdName,mdRecTick,MX,
+  hint,hpush,ICON,isRk,isSk,kindOf,L,LY_GROUPS,lyDraw,lyIn,lyOpen,lyS,markSave,mdCount,mdKey,mdName,mdRecTick,MX,heard,exploreHTML,
   PITCHED,kdFor,kdMap,rateHTML,role,save,skFeelOut,skIsVC,skNum,skSel,skTenvBuf,state,stopSrc,sync,tkF,tkKept,TR,trHist,trSM,
   trVol,UN,vcAll,vcBars,vcChops,vcConds,vcDealN,vcFeel,vcOut,vcOwnStep,vcPickPaint,vcRetune,vcRow,vcSync,vcTick,
   vcView}){
@@ -360,11 +360,13 @@
  // whose audio or the clock changed, is dropped; a new one joins
  function skipTick(now){MX.order.forEach(id=>{const p=MX.slots[id];if(role(id)!=='skip'||!isSk(p)||!(p.seq||[]).length)return;if(skIsVC(p)){vcTick(id,p,now);return}
    if(!p._c){chain(id);apply(id)}const res=p.res||16,sl=barLenM()/res,cyc=p.seq.length,X=0.004,XI=skXin(skFrom(p.from)),S=p._sk||(p._sk=[]),VV=skVarNow(p),per=skPerPass(p,VV);
+   // the slicer at step k, or an idea for it being heard (static/mx-explore.js): {q, VV, cyc, FE}
+   const PQ=new Map(),at=k=>{const q=heard(id,p,Math.max(0,k),res);let m=PQ.get(q);if(!m)PQ.set(q,m=q===p?{q,VV,cyc,FE}:{q,VV:skVarNow(q),cyc:q.seq.length,FE:skFeelOn(q)?skFeelOut(q):null});return m},layerAt=k=>{const m=at(k);return skLayerAt(m.q,m.VV,k,m.cyc)};
    // Move gates and accents together. The layer's source clock never moves.
    const timing=p.shotSwing>0||p.shotTime>0,dynamics=p.shotDynamics>0,FE=skFeelOn(p)?skFeelOut(p):null;
    const edge=k=>MX.t0+k*sl+(timing?voices.feel(p,k%cyc,sl).offset:0);
    function runGain(k){
-    const s=k%cyc,f=FE&&skFeelAt(p,VV,Math.floor(k/cyc),s,FE);
+    const m=at(k),s=k%m.cyc,f=m.FE&&skFeelAt(m.q,m.VV,Math.floor(k/m.cyc),s,m.FE);
     return (f?f[3]:1)*(dynamics?voices.feel(p,s,sl).gain:1);
    }
    for(let i=S.length-1;i>=0;i--){const e=S[i];if(!p.loops.includes(e.l)||e.buf!==skBuf(p,e.l)||e.sl!==sl||e.t0!==MX.t0||!!e.passes!==per){skVoiceStop(e);S.splice(i,1)}}
@@ -372,9 +374,9 @@
     const norm=AC.createGain(),fg=AC.createGain();norm.gain.value=l._gain||1;g.connect(fg);fg.connect(norm);norm.connect(p._c.in);
     let k=Math.floor((when-MX.t0)/sl+1e-6);
     if(timing){if(edge(k)>when)k--;else if(edge(k+1)<=when)k++}
-    const v=k>=0&&skLayerAt(p,VV,k,cyc)===i?1:0;
-    if(v&&(timing||dynamics)&&(FE||dynamics)){
-     let first=k;while(first%cyc&&skLayerAt(p,VV,first-1,cyc)===i)first--;
+    const v=k>=0&&layerAt(k)===i?1:0;
+    if(v&&(timing||dynamics)&&(at(k).FE||dynamics)){
+     let first=k;while(first%cyc&&layerAt(first-1)===i)first--;
      fg.gain.setValueAtTime(runGain(first),when);
     }
     g.gain.setValueAtTime(v,when);if(per){S.push({l,g,fg,fgOn:dynamics||!!FE,buf:B,v,k,t:when,sl,t0:MX.t0,passes:new Map()});return}   // (its passes: below)
@@ -384,16 +386,16 @@
    // stopped on the next, playing that pass's bake when it is back and the layer as it is when not; bakes asked 2 passes ahead
    S.forEach(e=>{if(!e.passes)return;const d=e.buf.duration,j=p.loops.indexOf(e.l),k0=Math.floor((Math.max(e.t,now)-MX.t0)/d),k1=Math.floor((now+0.25-MX.t0)/d);
     for(let k=k0;k<=k1;k++){if(e.passes.has(k))continue;const ps=MX.t0+k*d,pe=ps+d,st=Math.max(ps,e.t,AC.currentTime+0.005);if(st>=pe-0.001)continue;
-     const pb=skPassBuf(p,VV,e.l,j,k),src=voices.layer(AC,e.g,pb?pb.buf:e.buf,st,ps,pe);if(!src)continue;
+     const m=at(k*cyc),pb=skPassBuf(m.q,m.VV,e.l,j,k),src=voices.layer(AC,e.g,pb?pb.buf:e.buf,st,ps,pe);if(!src)continue;
      e.passes.set(k,{src,tuned:!!pb&&pb.tuned,end:pe});SKT.log.push({id,j,pass:k,tuned:!!pb&&pb.tuned,cut:!!pb&&!pb.tuned,at:st});if(SKT.log.length>400)SKT.log.shift()}
-    for(let k=k0;k<=k0+2;k++)skPassBuf(p,VV,e.l,j,k);   // (made 2 passes ahead)
+    for(let k=k0;k<=k0+2;k++){const m=at(k*cyc);skPassBuf(m.q,m.VV,e.l,j,k)}   // (made 2 passes ahead)
     e.passes.forEach((x,k)=>{if(x.end<now-0.1)e.passes.delete(k)})});
-   const K=Math.ceil((now+0.25-MX.t0)/sl);
-   S.forEach(e=>{const i=p.loops.indexOf(e.l);if(!FE&&!dynamics&&e.fgOn){e.fg.gain.cancelScheduledValues(0);e.fg.gain.setValueAtTime(1,Math.max(e.t,now));e.fgOn=false}
-    for(let k=e.k+1;k<=K;k++){if(k<0)continue;const want=skLayerAt(p,VV,k,cyc)===i?1:0,s=k%cyc;
-     if((FE||dynamics)&&want&&(s===0||skLayerAt(p,VV,k-1,cyc)!==i)){
+   const K=Math.ceil((now+0.25-MX.t0)/sl),felt=!!FE||!!at(K).FE;
+   S.forEach(e=>{const i=p.loops.indexOf(e.l);if(!felt&&!dynamics&&e.fgOn){e.fg.gain.cancelScheduledValues(0);e.fg.gain.setValueAtTime(1,Math.max(e.t,now));e.fgOn=false}
+    for(let k=e.k+1;k<=K;k++){if(k<0)continue;const want=layerAt(k)===i?1:0,s=k%cyc;
+     if((felt||dynamics)&&want&&(s===0||layerAt(k-1)!==i)){
       const vel=runGain(k);e.fg.gain.setValueAtTime(vel,Math.max(e.t,edge(k)));e.fgOn=true;
-      let L=1;while(s+L<cyc&&skLayerAt(p,VV,k+L,cyc)===i)L++;
+      let L=1;while(s+L<cyc&&layerAt(k+L)===i)L++;
       SKT.flog.push({id,j:i,k,s,L,vel});if(SKT.flog.length>400)SKT.flog.shift()}
      if(want===e.v)continue;const t=edge(k);
      if(want){const t0=Math.max(e.t,t);e.g.gain.setValueAtTime(0,t0);e.g.gain.linearRampToValueAtTime(1,t0+XI)}else{const t0=Math.max(e.t,t-X);e.g.gain.setValueAtTime(1,t0);e.g.gain.linearRampToValueAtTime(0,Math.max(t0+0.0005,t))}e.v=want}e.k=Math.max(e.k,K)});
@@ -444,7 +446,7 @@
   const use=mn!=null&&MX.skMenu.use,bns=use?(lyS().list||[]).filter(x=>x.part&&x.part.bounce):[];
   const menu=mn==null?'':`<div class="trmenu skmenu" role="menu" style="top:${4+(mn+1)*23}px${use?';width:240px;max-height:220px;overflow:auto':''}">${use?(bns.length?bns.map(x=>`<button type="button" role="menuitem" data-skpick="${id}:${mn}:${x.id}" title="${esc(x.source)}">${esc(x.name||x.source||'bounce')} <span class="sub">${esc(TR.name(x.role))}</span></button>`).join(''):'<span class="sub">no bounced layers yet: ⋯ Bounce to a layer, on a Step Slicer, makes one</span>'):`<button type="button" role="menuitem" data-skshuf="${id}:${mn}">Shuffle its chops</button><button type="button" role="menuitem" data-skorder="${id}:${mn}" ${skOrder(p,L_[mn])?'':'disabled'}>Song's order</button><button type="button" role="menuitem" data-skuse="${id}:${mn}" title="play one of your bounced layers (Layers) in this row">Use a bounce…</button>${L_[mn].track!=null&&!L_[mn].bounce?`<button type="button" role="menuitem" data-mxbeat1="${id}~${mn}" title="hear where this song’s bars start, and move it if it is wrong: this layer goes with it">Beat 1…</button>`:''}`}</div>`;
   const lane=`<div class="mxsklane" data-sklane="${id}" tabindex="0" aria-label="Step Slicer steps" title="each lit step is a piece of its layer's audio · click a step: that layer plays there · drag a step: its sound goes with it (to another layer: that layer's own) · ⌥-drag or ⌘D: a copy · double-click, Backspace: take it out · ⇧-click, a drag across empty steps: more of them · a layer's name: shuffle its chops${from==='vocals'?' · moving or randomizing chops changes what is sung, not the melody; a note\'s chances vary the tune each pass, never the audio':''}">${L_.length?L_.map((l,j)=>rowHTML(l,j,skOrder(p,l))).join(''):'<span class="sub">no layers yet: the die deals them</span>'}${menu}${L_.length?`<i class="mxrkph" data-rkph="${id}" style="--o:113px"></i>`:''}</div>`;
-  return `${open}<div class="trh">${name}${sm}<span class="trgroup trpick">${die}${history}</span>${src}${rateHTML(id,p)}<div class="trbars">${settings}</div><span class="trgroup">${dsl+rnd}</span><span class="trgroup">${mix}</span>${more}${shut}</div>${lane}${TR.actions(id)}${TR.dock(id)}</div>${BLEND.cpHTML(id)}`}
+  return `${open}<div class="trh">${name}${sm}<span class="trgroup trpick">${die}${history}</span>${src}${rateHTML(id,p)}<div class="trbars">${settings}</div><span class="trgroup">${dsl+rnd}</span><span class="trgroup">${mix}</span>${more}${shut}</div>${lane}${exploreHTML(id)}${TR.actions(id)}${TR.dock(id)}</div>${BLEND.cpHTML(id)}`}
  // each loop's picture under its steps (drawn after the mixer is, as the rack's pad pictures are)
  function skipWaves(){const colOf=c=>{const row=c.closest('[data-mxrow]');return (row&&getComputedStyle(row).getPropertyValue('--trcol').trim())||'#d96c6c'};
   document.querySelectorAll('canvas[data-skwave]').forEach(c=>{const [id,j]=c.dataset.skwave.split(':'),p=MX.slots[id],l=p?.loops?.[+j];if(!l||!l._buf)return;skWave(c,skBuf(p,l),colOf(c))});
@@ -527,7 +529,7 @@
   const k=e.target.closest('[data-skpick]');if(!k)return;const [id,j,lid]=k.dataset.skpick.split(':');slUse(id,+j,(lyS().list||[]).find(x=>x.id===+lid))});
  return {SK_PLENS,skChanged,skCond,skCondTidy,skContour,skCutOf,skDens,skDensify,skDensPut,skdHas,skdLoad,skdSave,skEmpty,
   skFixOrder,skFrom,skFromName,skipLoops,skipReq,skipRoll,skipRow,skipStop,skipTick,skipWaves,skIsOrder,skKey,
-  skLaneBars,skLayerAt,skListen,skMelody,skOk,skOnChops,skOrder,skPassOf,skPlen,skPsteps,skPutChop,skPutCond,
+  skLaneBars,skLayerAt,skListen,skMelody,skOk,skOnChops,skOrder,skPassOf,skPerPass,skPlen,skPsteps,skPutChop,skPutCond,
   skPutStart,skRun,skStem,SKT,skTip,skTrack,skVarNow,skVarOut,skVarSig,skVoiceStop,skWave,slBounce,syncSkip,VC_SLOW,
   VC_SLOW_MS,vcNst,vcStartsOf};
 };

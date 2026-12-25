@@ -33,6 +33,7 @@ t = np.arange(48 * sr) / sr
 hum = 0.1 * np.sin(2 * np.pi * 220 * t) * (1 + np.floor((t - 0.5) / 2) % 4) / 4
 for stem, y in (('drums', hits), ('bass', hum), ('vocals', hum), ('other', hum)):
     sf.write(d / f'{stem}.flac', np.stack([y, y], axis=1).astype(np.float32), sr)
+sf.write(C.LIB_ROOT / 'hit.wav', hits[sr // 2:sr], sr)
 parts = ('drums', 'bass', 'vocals', 'other')
 meta = dict(track=1, artist='Test', title='Late one', bpm=120, pc=0, scale='major', camelot='8B', bars=list(range(0, 49, 2)),
             act={s: [1] * 24 for s in parts}, chroma=[[1] + [0] * 11] * 24, stems=list(parts), level={s: -12 for s in parts}, separated=False)
