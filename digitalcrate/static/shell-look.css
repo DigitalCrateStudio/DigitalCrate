@@ -350,9 +350,10 @@ body.sh2.mash main .mxskl{color:var(--ink2);border-left:0;font-size:10.5px}
 body.sh2.mash main .mxskl .skdie{color:var(--mute)}
 body.sh2.mash main .skrh,body.sh2.mash main .mxrkph{width:1px;background:var(--amb);box-shadow:none}
 body.sh2.mash main .mxrate .lyico{width:13px;height:13px}body.sh2.mash main #mxup .lyico{transform:scaleY(-1)}
-/* ---- one track is open at a time: the one you are on has its tall lane, its editors' well at the right of its header
-   and every control; the others are slim, and keep only their name, solo, mute, the die, the song, any value that is
-   set, and the level. Nothing is removed: a click on a track opens it ---- */
+/* ---- every track has its editors (Shape, Pitch, FX, Variations, Explore), its pitch and its transients in reach: one click,
+   whichever track you are on. The one you are on has a tall lane and every control; the others are slimmer, and show their
+   bars, the way back and the cross when it is them you are on. On a pattern track in a narrower window the editors have a
+   line of their own under the lane, since its header is full of the pattern's numbers ---- */
 body.sh2.mash main .trk{position:relative}
 body.sh2.mash main .trk>.trh{padding-right:var(--wellw,196px)}
 body.sh2.mash main .trk:has([data-tredit$=":vary"])>.trh{--wellw:292px}
@@ -362,10 +363,11 @@ body.sh2.mash main .trk>.tractions{position:absolute;top:8px;right:12px;margin:0
 body.sh2.mash main .trk.mxbus>.trh{padding-right:0}
 body.sh2.mash main .trk.selected>.trwave{height:76px}
 body.sh2.mash main .trk:not(.selected,.mxbus){padding:0 12px 7px;margin-bottom:7px}
-body.sh2.mash main .trk:not(.selected,.mxbus)>.trh{height:32px;padding-right:12px}
+body.sh2.mash main .trk:not(.selected,.mxbus)>.trh{height:32px}body.sh2.mash main .trk:not(.selected,.mxbus)>.tractions{top:2px}
 body.sh2.mash main .trk:not(.selected,.mxbus)>.trwave{height:36px}
 body.sh2.mash main .trk:not(.selected,.mxbus) .mxsteps,body.sh2.mash main .trk:not(.selected,.mxbus) .mxrklane{max-height:44px;overflow:hidden}
-body.sh2.mash main .trk:not(.selected,.mxbus)>.tractions,body.sh2.mash main .trk:not(.selected,.mxbus) .trh :is([data-mxhist],.trrate:not(:has([aria-pressed=true])),.trbars,.trnum:is([data-v$=":tenv"],[data-v$=":st"],[data-v$=":ct"]):not(.set),.tbtn.trx){visibility:hidden}
+body.sh2.mash main .trk:not(.selected,.mxbus) .trh :is([data-mxhist],.trrate:not(:has([aria-pressed=true])),.trbars,.tbtn.trx){visibility:hidden}
+@media (max-width:1640px){body.sh2.mash main .trk:has([data-xopen])>.trh{padding-right:12px}body.sh2.mash main .trk:has([data-xopen])>.tractions{position:static;margin:7px 0 0;width:max-content}}
 body.sh2.mash main .mxlisthead{float:right;margin:-38px 112px 0 0;position:relative;z-index:1}
 body.sh2.mash main .mxadd{margin:10px 0 12px}
 body.sh2.mash main .snbar>.pill{margin-left:172px}

@@ -909,7 +909,7 @@ MASH_LOOK = """()=>{const cs=e=>getComputedStyle(e),seen=e=>!!e&&cs(e).visibilit
   filled:[...document.querySelectorAll('#list button')].filter(b=>cs(b).backgroundImage.includes(rgb(own('--fill')))).map(b=>b.id),
   words:[...document.querySelectorAll('.mxtop label')].map(l=>l.textContent.trim().split(/\\s/)[0]).concat(document.getElementById('sncap').textContent,document.getElementById('mxall').textContent.trim()),
   emoji:/[\\u{1F300}-\\u{1FAFF}]/u.test(document.querySelector('.mxtop').textContent+document.querySelector('.snbar').textContent),
-  editors:[open.every(t=>seen(t.querySelector('.tractions'))),rest.some(t=>seen(t.querySelector('.tractions')))],
+  editors:[open,rest.filter(lane)].map(L=>L.every(t=>['.tractions','[data-v$=":st"]','[data-v$=":ct"]'].every(s=>seen(t.querySelector(s))))),
   away:[open.every(t=>seen(t.querySelector('.tbtn.trx'))&&seen(t.querySelector('.trbars'))),rest.some(t=>seen(t.querySelector('.tbtn.trx'))||seen(t.querySelector('.trbars')))],
   kept:rest.filter(lane).every(t=>['.trname','.trsm .tbtn','.trdie','.trsrc','input[type=range]','[data-trmore]'].every(s=>seen(t.querySelector(s)))),
   tall:Math.min(...open.filter(lane).map(t=>lane(t).offsetHeight))>Math.max(...rest.filter(lane).map(t=>lane(t).offsetHeight)),
@@ -919,7 +919,8 @@ MASH_LOOK = """()=>{const cs=e=>getComputedStyle(e),seen=e=>!!e&&cs(e).visibilit
 def test_the_mashup_is_in_the_look_with_one_track_open_at_a_time(lib, page):
     """The Mashup wears the frame's look: a track is a card and its lane a sunk window, All is the one filled button,
     its words start with a capital and its marks are drawn. One track is open at a time: the one you are on has the
-    tall lane, its editors and every control; the others keep their name, solo, mute, the die, the song and the level (a track with no part has no lane to keep).
+    tall lane and every control; the others keep their name, solo, mute, the die, the song, the level, their editors and their pitch (a track
+    with no part has no lane to keep), so any track's effects are one click away.
     The lane is drawn in the page's colours: the loop's ground, the wave outside it, and the kind's colour inside."""
     # (the helper opens the Mashup by the button it has without the switch: put where it can be clicked)
     page.evaluate("const b=document.getElementById('tabM');b.style.cssText='position:fixed;left:50%;top:50%;z-index:99;display:block!important';document.body.append(b)")
@@ -930,13 +931,15 @@ def test_the_mashup_is_in_the_look_with_one_track_open_at_a_time(lib, page):
     assert got["tracks"] >= 4 and got["lanes"] >= 4 and len(got["open"]) == 1, got
     assert got["cards"] and got["windows"] and got["filled"] == ["mxall"], got
     assert got["words"] == ["Tempo", "Key", "Groove", "Shots", "+ Snapshot", "All"] and not got["emoji"], got
-    assert got["editors"] == [True, False] and got["away"] == [True, False] and got["kept"] and got["tall"], got
+    assert got["editors"] == [True, True] and got["away"] == [True, False] and got["kept"] and got["tall"], got
     assert got["lane"] == [True, True, True], got
     other = "bass"
     page.click(f'#list .trk[data-mxrow="{other}"] .trsrc .sub')      # a click on a track opens it, and puts the last one away
     page.wait_for_function("id=>document.querySelector('#list .trk.selected').dataset.mxrow===id", arg=other)
     got = page.evaluate(MASH_LOOK)
-    assert got["open"] == [other] and got["editors"] == [True, False] and got["away"] == [True, False] and got["tall"], got
+    assert got["open"] == [other] and got["editors"] == [True, True] and got["away"] == [True, False] and got["tall"], got
+    page.click('[data-tredit="vocals:fx"]')                             # another track's effects: one click, without opening it first
+    page.wait_for_selector('#list .trk.selected[data-mxrow="vocals"] .trdock .trdev')
     page.click(f'[data-tredit="{other}:fx"]')                          # its effects open under it: sunk boxes, and no arrow in the name
     page.wait_for_selector("#list .trk.selected .trdock .trdev")
     assert page.inner_text(f'[data-tredit="{other}:fx"]') == "FX"
