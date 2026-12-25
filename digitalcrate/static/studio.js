@@ -3190,19 +3190,22 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
     for (let c = 0; c < b.numberOfChannels; c++) { const x = b.getChannelData(c), y = o.getChannelData(c); for (let i = 0; i < n; i++) y[(i + sh) % n] = x[i] * pol; }
     return o;
   };
+  // what a part's loop at the mixer's tempo is rendered from: {what: the call, body}
+  // a drum rack: its pattern rendered as one loop (stems.rack_loop, as the Live set's audio form has it); a
+  // one-shot, vocal one-shot or pad track: its pattern as one loop in the key (stems.oneshot_loop, pitch areas in)
+  BL.timedPart = timedPart;
+  BL.ask = (p, semis, tk) => BL.isSkip(p) ? { what: 'skiploop', body: { bpm: H.MX.bpm, skip: { groove: gProf(p), hitGroove: p.hitGroove, from: p.from || 'drums', n: p.n || 1, res: p.res || 16, seq: p.seq || [], ...(window.CRATE.skVarOut ? window.CRATE.skVarOut(p) : {}), ...(p.pitch ? { pitch: p.pitch, pseed: p.pseed || 1, formant: p.formant, key: tk || null } : {}), ...(!p.pitch && (p.from === 'vocals' || (p.loops || []).some(l => l.bounce)) ? { key: tk || null } : {}), loops: (p.loops || []).map(l => ({ track: l.track, bar0: l.bar0, n: p.from === 'vocals' ? l.n || p.vbars || 4 : p.n || 1, k: l.k || 1, semis: l.semis || 0, ...(l.order ? { order: l.order } : {}), ...(l.bounce ? { bounce: l.bounce } : {}) })) } } }
+    : BL.isRack(p) ? { what: 'rackloop', body: { bpm: H.MX.bpm, rack: { groove: gProf(p), n: p.n || 1, every: p.every || 1, swing: p.swing || 0, human: p.human || 0, seed: p.seed || 1, pads: p.pads } } }
+      : BL.isShot(p) ? { what: 'shotloop', body: { bpm: H.MX.bpm, key: tk || null, slot: { ...BL.shotPhrase(p), ...BL.shotFeel(p), hitGroove: p.hitGroove, sample: p.sample, steps: p.steps || [], every: p.every || 1, n: p.n || 1,
+            trim: p.trim || null, warp: p.warp || 0, fin: p.fin || 0, fout: p.fout || 0, off: p.off || 0, ct: p.ct || 0, back: !!p.back, hold: !!p.hold, gate: p.gate || {}, pr: p.pr || [], ...(BL.shotVel(p) ? { vel: BL.shotVel(p) } : {}) } } }
+        : { what: 'render', body: TRACKS.bounceRq(p, { track: p.track, stem: p.stem, bar0: p.bar0, n: p.n, k: p.k || 1, bpm: H.MX.bpm, semis: TRACKS.semis(semis, p), legacy: !!p.legacyLoop, cond: p.cond, tune: TRACKS.tuneReq(p, tk), cut: p.cut && p.cut.length ? p.cut : undefined, xf: p.xf || undefined, pr: p.pr && p.pr.length ? p.pr : undefined, groove: gProf(p) }, tk) };
   // a part's audio at the mixer's tempo, rendered by the server once and shared
   const bufferOf = (key, p, semis, tk) => {
     if (!PB.cache.has(key)) {
       const pr = (async () => {
-        // a drum rack: its pattern rendered as one loop (stems.rack_loop, as the Live set's audio form has it); a
-        // one-shot, vocal one-shot or pad track: its pattern as one loop in the key (stems.oneshot_loop, pitch areas in)
-        const r = BL.isSkip(p) ? await window.CRATE.api('api/stems/skiploop', { bpm: H.MX.bpm, skip: { groove: gProf(p), hitGroove: p.hitGroove, from: p.from || 'drums', n: p.n || 1, res: p.res || 16, seq: p.seq || [], ...(window.CRATE.skVarOut ? window.CRATE.skVarOut(p) : {}), ...(p.pitch ? { pitch: p.pitch, pseed: p.pseed || 1, formant: p.formant, key: tk || null } : {}), ...(!p.pitch && (p.from === 'vocals' || (p.loops || []).some(l => l.bounce)) ? { key: tk || null } : {}), loops: (p.loops || []).map(l => ({ track: l.track, bar0: l.bar0, n: p.from === 'vocals' ? l.n || p.vbars || 4 : p.n || 1, k: l.k || 1, semis: l.semis || 0, ...(l.order ? { order: l.order } : {}), ...(l.bounce ? { bounce: l.bounce } : {}) })) } })
-          : BL.isRack(p) ? await window.CRATE.api('api/stems/rackloop', { bpm: H.MX.bpm, rack: { groove: gProf(p), n: p.n || 1, every: p.every || 1, swing: p.swing || 0, human: p.human || 0, seed: p.seed || 1, pads: p.pads } })
-          : BL.isShot(p) ? await window.CRATE.api('api/stems/shotloop', { bpm: H.MX.bpm, key: tk || null, slot: { ...BL.shotPhrase(p), ...BL.shotFeel(p), hitGroove: p.hitGroove, sample: p.sample, steps: p.steps || [], every: p.every || 1, n: p.n || 1,
-            trim: p.trim || null, warp: p.warp || 0, fin: p.fin || 0, fout: p.fout || 0, off: p.off || 0, ct: p.ct || 0, back: !!p.back, hold: !!p.hold, gate: p.gate || {}, pr: p.pr || [], ...(BL.shotVel(p) ? { vel: BL.shotVel(p) } : {}) } })
-          : await window.CRATE.api('api/stems/render', TRACKS.bounceRq(p, { track: p.track, stem: p.stem, bar0: p.bar0, n: p.n, k: p.k || 1, bpm: H.MX.bpm, semis: TRACKS.semis(semis, p), legacy: !!p.legacyLoop, cond: p.cond, tune: TRACKS.tuneReq(p, tk), cut: p.cut && p.cut.length ? p.cut : undefined, xf: p.xf || undefined, pr: p.pr && p.pr.length ? p.pr : undefined, groove: gProf(p) }, tk));
+        const { what, body } = BL.ask(p, semis, tk), r = await window.CRATE.api('api/stems/' + what, body);
         if (r.tune_pending) {   // (this loop plays untuned; once its singing is tracked the cache forgets it, and the next build is tuned)
-          const t0 = Date.now(), again = async () => { let x = null; try { x = await window.CRATE.api('api/stems/render', TRACKS.bounceRq(p, { track: p.track, stem: p.stem, bar0: p.bar0, n: p.n, k: p.k || 1, bpm: H.MX.bpm, semis: TRACKS.semis(semis, p), legacy: !!p.legacyLoop, cond: p.cond, tune: TRACKS.tuneReq(p, tk), cut: p.cut && p.cut.length ? p.cut : undefined, xf: p.xf || undefined, pr: p.pr && p.pr.length ? p.pr : undefined, groove: gProf(p) }, tk)); } catch (e) { } if (x && !x.tune_pending) PB.cache.delete(key); else if (Date.now() - t0 < 900000) setTimeout(again, 3000); };
+          const t0 = Date.now(), again = async () => { let x = null; try { x = await window.CRATE.api('api/stems/render', body); } catch (e) { } if (x && !x.tune_pending) PB.cache.delete(key); else if (Date.now() - t0 < 900000) setTimeout(again, 3000); };
           setTimeout(again, 3000);
         }
         const ab = await (await fetch(url(r.url))).arrayBuffer();
@@ -4781,6 +4784,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
   };
   let menuId = null;
   TR.isOpen = id => menuId === id;
+  TR.canVary = id => !!H.canVary && H.canVary(id);
   TR.more = (id, roles, back) => {
     const p = H.part(id), filled = p && (p.track != null || p.sample), os = H.isOS(id);
     const item = (key, label, attrs = '') => `<button type="button" data-mx${key}="${id}" ${attrs}>${label}</button>`;
@@ -4798,7 +4802,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
         ${filled ? item('lock', 'Keep on “all”', `aria-pressed="${!!p.lock}"`) : ''}
         ${filled && !os && p.track != null && H.role(id) === 'bass' ? item('align', 'Align to the drums', `aria-pressed="${p.alignOff !== true}" title="shift and flip this bass a few milliseconds so its lows add to the kick's instead of canceling"`) : ''}
         ${filled ? item('dup', 'Duplicate') : ''}
-        ${filled && (H.MX.snaps || []).some((s, k) => k !== H.MX.snapSel) ? item('cpsnap', 'Copy to snapshots…', `aria-expanded="${!!(BLEND.cp && BLEND.cp.id === id)}"`) : ''}
+        ${filled && (H.MX.snaps || []).some((s, k) => k !== H.MX.snapSel) ? item('cpsnap', 'Copy to snapshots…', `aria-expanded="${!!(BLEND.cp && BLEND.cp.id === id)}"`) : ''}${filled && TR.canVary(id) ? item('vary', 'Vary across snapshots…') : ''}
         ${filled ? item('del', 'Empty this track') : ''}
         ${!filled && back ? `<button type="button" data-mxhist="${id}:0">Bring back last part</button>` : ''}
         <label>Plays <select data-mxrole="${id}" aria-label="What this track plays">${roles.map(r => `<option value="${r}" ${r === H.role(id) ? 'selected' : ''}>${TR.name(r)}</option>`).join('')}</select></label>
@@ -5804,11 +5808,11 @@ window.MASHUP.main=function(){
  const mixNow=()=>(renum(),{v:5,num:MX.num,numNext:MX.numNext,sel:MX.snapSel??undefined,loose:MX.loose||undefined,bpm:MX.bpm,key:MX.key,groove:MX.groove||'',grooveHits:MX.grooveHits||undefined,names:MX.names&&Object.keys(MX.names).length?MX.names:undefined,name:MX.name||'',savedSig:MX.savedSig||null,snapsOf:MX.snapsOf||null,fx:MX.fx!==false,reverb:MX.reverb,master:{on:MX.mast.on},glue:{on:MX.glue.on},duck:MX.duck||{},snaps:MX.snaps||[],trans:MX.trans||[],autoHold:MX.autoHold||8,breath:BREATH.saved(MX),order:MX.order,roles:MX.roles,slots:Object.fromEntries(MX.order.filter(s=>MX.slots[s]).map(s=>[s,slotNow(s,MX.slots[s])]))});
  // persist + record an undo step; returns the JSON (callers that send the mix use it, not a re-read of localStorage)
  let saveWarned=false;
- const save=()=>{if(UN.hold)return null;explore?.check();let J;try{J=JSON.stringify(mixNow())}catch(e){console.warn('mixer save',e);return null}
+ const save=()=>{if(UN.hold)return null;explore?.check();const was=vary?.held();if(was)return was;let J;try{J=JSON.stringify(mixNow())}catch(e){console.warn('mixer save',e);return null}
   try{localStorage.setItem('dcStems',J)}catch(e){console.warn('mixer save',e);if(!saveWarned){saveWarned=true;toast("the browser wouldn't store the mixer (storage full?): Save in the name menu (⌘S) still works")}}
   undoNote(J);return J};
  // (derived: with TK's D fields, as sig() was before they were left out; only to tell a mix stored then: dirty())
- const sig=(v=5,legacyShape=false,derived=false)=>JSON.stringify({bpm:MX.bpm,key:MX.key||'',...(MX.groove?{groove:MX.groove}:{}),...(MX.grooveHits?{grooveHits:true}:{}),...(Object.keys(MX.names||{}).length?{names:MX.names}:{}),fx:MX.fx!==false,reverb:[MX.reverb.type,MX.reverb.decay],duck:BLEND.duckSig(MX,v<4?['bass']:undefined,v>=5),...(MX.mast.on?{}:{master:{on:false}}),...(MX.glue.on?{}:{glue:{on:false}}),
+ const sig=(v=5,legacyShape=false,derived=false)=>vary?.sig()||JSON.stringify({bpm:MX.bpm,key:MX.key||'',...(MX.groove?{groove:MX.groove}:{}),...(MX.grooveHits?{grooveHits:true}:{}),...(Object.keys(MX.names||{}).length?{names:MX.names}:{}),fx:MX.fx!==false,reverb:[MX.reverb.type,MX.reverb.decay],duck:BLEND.duckSig(MX,v<4?['bass']:undefined,v>=5),...(MX.mast.on?{}:{master:{on:false}}),...(MX.glue.on?{}:{glue:{on:false}}),
   snaps:MX.snaps||[],trans:MX.trans||[],...((MX.autoHold||8)!==8?{autoHold:MX.autoHold}:{}),...BREATH.sigPart(MX),slots:MX.order.map(id=>{
    const p=MX.slots[id];
    if(!has(p))return [role(id),null];
@@ -5839,7 +5843,7 @@ window.MASHUP.main=function(){
  // a saved mix (or an undo step) into the mixer: the Mix bus's fields (TK.bus), then the tracks. live: the mixer is
  // playing it (a reverb set rebuilds the room), not a page opening
  function restore(sv,live){
-  explore?.drop();
+  explore?.drop();vary?.drop();
   MX.bpm=sv.bpm||MX.bpm;MX.key=sv.key||'';MX.groove=sv.groove||'';MX.grooveHits=sv.grooveHits===true;MX.fx=sv.fx!==false;
   if(sv.reverb){if(live)BLEND.setReverb(MX,sv.reverb.type,sv.reverb.decay);else MX.reverb=sv.reverb}
   const {order,roles,slots,snaps,trans,duck}=sv;
@@ -6111,9 +6115,11 @@ window.MASHUP.main=function(){
  let osT=null;const osLive=new Set(),voices=MASHUP.voice(osLive);
  // Explore: other ideas for a pattern, heard in the mix and in nothing that is saved: static/mx-explore.js
  // (var: the last mix is read back, and a save made, before this line has run)
+ const {shiftAreas,warpAreas,shotAudio}=MASHUP.areas({MX,TR,api,decode:(...a)=>decode(...a),osTrim:(...a)=>osTrim(...a)});  // pitch areas' own renders: static/mx-areas.js
+ const cuts=MASHUP.cuts({api}),behind=MASHUP.behind({MX,BL:BLEND,AC,api,role,isSk,has,piece:p=>p&&p.buf?osPlay(p):null});
  // values heard while their slider moves: static/mx-live.js; the reverbs' rooms: static/mx-rooms.js
- const numLive=MASHUP.live({MX,AC,TR,isOS,startSrc,loopOf:async(id,q)=>{const r=await api('api/stems/render',loopAsk(q,role(id),MX.bpm,MX.info||{}));return decode(url(r.url))},ringing:p=>explore.ringing(p)}),rooms=MASHUP.rooms({MX,AC,BL:BLEND,BR:BREATH,apply});
- var explore=MASHUP.explore({MX,AC,role,isRk,isSk,has,barLen:()=>barLenM(),slotNow,ideas:IDEAS.ideas,hpush,save,markSave,draw,refits,
+ const phrase=async(q,kind='vocals')=>{const r=await api('api/stems/render',loopAsk(q,kind,MX.bpm,MX.info||{}));return decode(url(r.url))},numLive=MASHUP.live({MX,AC,TR,isOS,startSrc,loopOf:(id,q)=>phrase(q,role(id)),ringing:p=>explore.ringing(p)}),rooms=MASHUP.rooms({MX,AC,BL:BLEND,BR:BREATH,apply});
+ var explore=MASHUP.explore({cuts,behind,shotAudio,refreshShot:(...a)=>refreshShot(...a),MX,AC,role,isRk,isSk,has,barLen:()=>barLenM(),slotNow,ideas:IDEAS.ideas,hpush,save,markSave,draw,refits,
   play,apply,rkChanged:(...a)=>rkChanged(...a),skChanged,skSel,skOrder,skEmpty,perPass:p=>skPerPass(p,skVarNow(p)),checkpoint:()=>{UN.t=-1e4},shut:id=>{if(TR.selected===id&&TR.editorOpen)TR.collapse()},label});
  // one hit of a one-shot: the piece you trimmed it to (the whole sample otherwise), 3 ms in and out so a cut never clicks
  const osTrim=p=>{const t=p.trim;return t&&t[1]-t[0]>0.005?t:[0,1]};
@@ -6351,26 +6357,6 @@ window.MASHUP.main=function(){
    if(owns()&&p._warpRequest===request){delete p._warpRequest;p._loading=false}
   }
  }
- // a warped track's pitch areas: one render a distinct shift (the server keeps them), in p.wbufs[semis]; until one has
- // come, its hits play the track's own render faster or slower (osPlay)
- // a track that isn't warped: an area's shift is rendered too, of the piece you trimmed it to at its own length (the
- // warp render with nothing to stretch), in p.abufs[semis], so the area changes the pitch and not the timing; until it
- // has come, the area plays tape-style (faster or slower)
- async function shiftAreas(p,dry,key,bpm,owns){const rs=[...new Set((p.pr||[]).map(x=>x[2]))],trim=osTrim(p);
-  if(!rs.length||!dry){p.abufs=null;return}
-  const W=p.abufs||(p.abufs={}),beats=(trim[1]-trim[0])*dry.duration*bpm/60,want=r=>[p.sample,key,...trim.map(t=>t.toFixed(5)),bpm,r].join('|');
-  Object.keys(W).forEach(r=>{if(!rs.includes(+r)||W[r].want!==want(+r))delete W[r]});
-  // (superseded: no more renders of the old part; one already asked for is kept when it comes, as it is the render its
-  // want names: dropped, its place would stay empty and the area play tape-style for good)
-  for(const r of rs){if(!owns())return;if(W[r])continue;const w=W[r]={want:want(r),buf:null};
-   try{const x=await api('api/stems/oswarp',{sample:p.sample,key:key||null,trim,beats,bpm,semis:r});const buf=await decode(url(x.url));if(W[r]===w)w.buf=buf}
-   catch(e){if(W[r]===w)delete W[r]}}}
- async function warpAreas(p,key,bpm,owns){const rs=[...new Set((p.pr||[]).map(x=>x[2]))],W=p.wbufs||(p.wbufs={}),trim=osTrim(p);
-  const want=r=>[p.sample,key,...trim.map(t=>t.toFixed(5)),p.warp,bpm,TR.semis(p.off||0,p)+r].join('|');
-  Object.keys(W).forEach(r=>{if(!rs.includes(+r)||W[r].want!==want(+r))delete W[r]});
-  for(const r of rs){if(!owns())return;if(W[r])continue;const w=W[r]={want:want(r),buf:null};
-   try{const x=await api('api/stems/oswarp',{sample:p.sample,key:key||null,trim,beats:p.warp,bpm,semis:TR.semis(p.off||0,p)+r});const buf=await decode(url(x.url));if(W[r]===w)w.buf=buf}
-   catch(e){if(W[r]===w)delete W[r]}}}
  // a Tune whose singing isn't tracked yet plays untuned (the server answers tune_pending and tracks it in the background):
  // asked again until it is there, then the part's key is dropped and sync renders it tuned, swapped in as any changed render key is
  function tunePoll(id,p,want,ask){if(p._tunePoll)return;p._tunePoll=true;p._tunePend=true;const t0=Date.now();
@@ -7552,8 +7538,10 @@ window.MASHUP.main=function(){
  // names, else the one the mixer is identical to. Work is kept in that snapshot when you move on.
  function resolveSel(){const w=MX._selWant;MX._selWant=null;try{MX.snapSel=w!=null&&MX.snaps[w]?w:BLEND.findSel()}catch(e){}}
  resolveSel();
+ // Vary across snapshots: static/mx-vary.js (var: as explore)
+ var vary=MASHUP.vary({cuts,MX,BL:BLEND,explore,save,sig,markSave,apply,play,draw,liveQueue,label,checkpoint:()=>{UN.t=-1e4}});
  const beat1=MASHUP.beat1({MX,TR,api,role,has,isSk,skIsVC,VC_ALL,hpush,prFit,skChanged,save,markSave,sync,draw,play,checkpoint:()=>{UN.t=-1e4}});
- TR.init({hold:holdDrag,live:d=>numLive.drag(d),room:d=>rooms.drag(d),one:t=>beat1.one(t),explore:id=>explore.button(id),kind:id=>kindOf(id),kdHas:id=>!!kdMap()[kindOf(id)],MX,AC,role:id=>vcPickPart(id)?'vocals':role(id),isOS,refreshShot,checkpoint:()=>{UN.t=0},openPitch:id=>{const range=TR.pitchRanges.get(id)||[0,prLen(id,MX.slots[id])];prOpen(id,...range,true)},editorHTML:(id,mode)=>mode==='fx'?TR.fxHTML(id):mode==='shape'?trimHTML(id):mode==='vary'?skVaryHTML(id):prHTML(id),part:id=>vcPickPart(id)||MX.slots[id],apply,sync,save,mark:markSave,draw,loop:(id,b,n)=>vcPickPart(id)?vcPickSet(id,b,n):setLoop(id,b,n),selectSection:repeatSection,moveSection:setCut,prOK,
+ TR.init({hold:holdDrag,live:d=>numLive.drag(d),room:d=>rooms.drag(d),one:t=>beat1.one(t),explore:id=>explore.button(id),canVary:id=>vary.can(id),kind:id=>kindOf(id),kdHas:id=>!!kdMap()[kindOf(id)],MX,AC,role:id=>vcPickPart(id)?'vocals':role(id),isOS,refreshShot,checkpoint:()=>{UN.t=0},openPitch:id=>{const range=TR.pitchRanges.get(id)||[0,prLen(id,MX.slots[id])];prOpen(id,...range,true)},editorHTML:(id,mode)=>mode==='fx'?TR.fxHTML(id):mode==='shape'?trimHTML(id):mode==='vary'?skVaryHTML(id):prHTML(id),part:id=>vcPickPart(id)||MX.slots[id],apply,sync,save,mark:markSave,draw,loop:(id,b,n)=>vcPickPart(id)?vcPickSet(id,b,n):setLoop(id,b,n),selectSection:repeatSection,moveSection:setCut,prOK,
   fadeLive:id=>{const q=MX.slots[id];if(!q)return;if(isSk(q)){if(!skIsVC(q))skTenvAll(q)}if(MX.on&&q._s)startSrc(id)},   /* (dragged: heard at once; its history step on release) */
   fade:id=>{hpush(id);save();markSave();if(isSk(MX.slots[id])){if(skIsVC(MX.slots[id]))sync();else skTenvAll(MX.slots[id])}   /* (a Vocal Chopper: its waveform made again, shaped on the server) */if(MX.on&&MX.slots[id]?._s)startSrc(id);draw()},  /* a fade changed: the loop again, faded so, from where it is */barTxt,area:prOpen,prLabels:id=>MX.info?.slots?.[id]?.pr,pitch:id=>{
   const p=MX.slots[id];
@@ -7600,7 +7588,7 @@ window.MASHUP.main=function(){
  // one's end landed after the second's, its note said undone over a redo, and its sync could be cut short)
  let UNQ=Promise.resolve();
  const undoGo=d=>UNQ=UNQ.catch(()=>{}).then(()=>undoStep(d));
- async function undoStep(d){explore.drop();save();const from=d<0?UN.u:UN.r,to=d<0?UN.r:UN.u;if(!from.length){toast(d<0?'nothing to undo':'nothing to redo');return}
+ async function undoStep(d){vary.leave();explore.drop();save();const from=d<0?UN.u:UN.r,to=d<0?UN.r:UN.u;if(!from.length){toast(d<0?'nothing to undo':'nothing to redo');return}
   to.push(UN.cur);UN.cur=from.pop();UN.busy=true;beat1.close();
   try{const sv=JSON.parse(UN.cur);await beat1.undoTo(sv.beat1);const old=MX.slots,keep={};
    // a slot whose part is the same keeps playing (only its settings change); the others stop and come back in
@@ -7798,7 +7786,7 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
  window.CRATE.PAT=PAT;window.CRATE.skGridEdit={move:(id,st,dr,ds,cp)=>skMove(id,new Set(st),dr,ds,cp),remove:(id,st)=>skRemove(id,new Set(st)),duplicate:(id,st)=>{skSetSel(id,new Set(st));skDuplicate(id)},
   resize:(id,st,k0,d)=>vcResize(id,new Set(st),k0,d),add:skAddAt,dbl:skToggleAt,
   copy:(id,st)=>{const g=skGrid(id);MX.skClip=PAT.copy(g.pat,new Set(st))},paste:(id,at)=>{if(MX.skClip&&MX.skClip.hits.length)skPaste(id,at)}};
- window.CRATE.TR=TRACKS;window.CRATE.explore=explore;window.CRATE.mxLive=numLive;window.CRATE.skTune=SKT;window.CRATE.mxSig=sig;window.CRATE.MX=MX;window.CRATE.mxState=state;window.CRATE.mxSave=save;window.CRATE.mxRoll=roll;window.CRATE.mxRollAll=rollAll;window.CRATE.mxPlay=play;window.CRATE.mxSync=sync;window.CRATE.lyPut=lyPut;window.CRATE.lyKey=lyKey;window.CRATE.mxRefreshSongs=refreshSongs;Object.assign(window.CRATE,{rkPlan,rkPasses,rackPads,rkComplete,rkSlice,rkStarter,skVarOut,skVarSig,skSetCond,skSetTrackVar,skLoops:vyLoops,acNow:()=>AC.currentTime,skPass:(id,k)=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?skPassOf(V,k):null},skPassInput:id=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?JSON.parse(JSON.stringify(V.V)):null},skSkipReq:id=>MX.slots[id]?skipReq(MX.slots[id]):null,mdAuto,mdSetPlen:(id,b)=>{const p=MX.slots[id];if(p&&mdSetPlen(p,b)){mdEdited(id);return true}return false},VC_RECORD:()=>VC_RECORD,vcStart:o=>{if(o!==undefined)VC_START=o||{};return JSON.parse(JSON.stringify(VC_START))},kdCapture,TK,tkF,kindOf,mxSnap:snap,lyPart,skipLoops,skFrom,skRun,skDens,skMelody,skDockPaint,vcKey,vcRelease,vcTuneToggle,vcWheelSet,vcPassOf,vcNote,vcSung,vcDebug,vcRetune,vcBake,vcChopBuf,vcAddAt,vcHit,vcCommit,vcMidi,vcChops,vcGen:(p,seed)=>GEN.fresh(p,seed),vcOwnStep,vcTarget,skIsVC,mdKnobMidi:v=>{const id=vcTarget();if(id){cancelAnimationFrame(vcSpring.r||0);vcWheelSet(id,Math.round(Math.max(0,Math.min(1,v))*7),true)}},skEmpty:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skEmpty(p,l):null},skOnChops:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skOnChops(p,l):null},skGen:(id,seed)=>{const p=MX.slots[id];return isSk(p)?GEN.fresh(p,seed):null},skOk,skDensify,GEN})}
+ window.CRATE.TR=TRACKS;window.CRATE.explore=explore;window.CRATE.mxLive=numLive;window.CRATE.vary=vary;window.CRATE.cuts=cuts;window.CRATE.behind=behind;window.CRATE.skTune=SKT;window.CRATE.mxSig=sig;window.CRATE.MX=MX;window.CRATE.mxState=state;window.CRATE.mxSave=save;window.CRATE.mxRoll=roll;window.CRATE.mxRollAll=rollAll;window.CRATE.mxPlay=play;window.CRATE.mxSync=sync;window.CRATE.lyPut=lyPut;window.CRATE.lyKey=lyKey;window.CRATE.mxRefreshSongs=refreshSongs;Object.assign(window.CRATE,{rkPlan,rkPasses,rackPads,rkComplete,rkSlice,rkStarter,skVarOut,skVarSig,skSetCond,skSetTrackVar,skLoops:vyLoops,acNow:()=>AC.currentTime,skPass:(id,k)=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?skPassOf(V,k):null},skPassInput:id=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?JSON.parse(JSON.stringify(V.V)):null},skSkipReq:id=>MX.slots[id]?skipReq(MX.slots[id]):null,mdAuto,mdSetPlen:(id,b)=>{const p=MX.slots[id];if(p&&mdSetPlen(p,b)){mdEdited(id);return true}return false},VC_RECORD:()=>VC_RECORD,vcStart:o=>{if(o!==undefined)VC_START=o||{};return JSON.parse(JSON.stringify(VC_START))},kdCapture,TK,tkF,kindOf,mxSnap:snap,lyPart,skipLoops,skFrom,skRun,skDens,skMelody,skDockPaint,vcKey,vcRelease,vcTuneToggle,vcWheelSet,vcPassOf,vcNote,vcSung,vcDebug,vcRetune,vcBake,vcChopBuf,vcAddAt,vcHit,vcCommit,vcMidi,vcChops,vcGen:(p,seed)=>GEN.fresh(p,seed),vcOwnStep,vcTarget,skIsVC,mdKnobMidi:v=>{const id=vcTarget();if(id){cancelAnimationFrame(vcSpring.r||0);vcWheelSet(id,Math.round(Math.max(0,Math.min(1,v))*7),true)}},skEmpty:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skEmpty(p,l):null},skOnChops:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skOnChops(p,l):null},skGen:(id,seed)=>{const p=MX.slots[id];return isSk(p)?GEN.fresh(p,seed):null},skOk,skDensify,GEN})}
 // ---------- sliders: keep each one's fill (--a .. --b, see studio.css) in step with its value. The fill runs from the
 // minimum, or from zero when the range spans it (EQ, tune, dB), so "all the way down" and "0" both look off.
 {const paint=el=>{const mn=+el.min||0,mx=el.max===''?100:+el.max,v=+el.value,span=mx-mn||1,p=Math.max(0,Math.min(1,(v-mn)/span)),z=mn<0&&mx>0?(0-mn)/span:0;
@@ -7929,7 +7917,7 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
 // tab it was on: a redraw while they load stores the tab it shows, which has no Mashup yet).
 {const base=((document.currentScript&&document.currentScript.src)||'').replace(/studio\.js(\?.*)?$/,'')||'studio/',
   parts=['mx-rooms.js','mx-slider.js','mx-live.js','mx-open.js','mx-layers.js','mx-voice.js','mx-rack.js','mx-pattern.js','mx-generate.js','mx-ideas.js','mx-slicer.js','mx-grid.js','mx-chopper.js',
-   'mx-melody.js','mx-variations.js','mx-explore.js','mx-beat1.js'];
+   'mx-melody.js','mx-variations.js','mx-areas.js','mx-cuts.js','mx-behind.js','mx-explore.js','mx-vary.js','mx-beat1.js'];
  if(parts.every(f=>window.MASHUP[f.slice(3,-3)]))window.MASHUP.main();
  else{let tab=null;try{tab=localStorage.getItem('dcTab')}catch(e){}
   window.MASHUP.start=()=>{try{if(tab!=null)localStorage.setItem('dcTab',tab)}catch(e){}window.MASHUP.main()};

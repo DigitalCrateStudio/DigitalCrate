@@ -469,6 +469,26 @@ def _with_partners(row):
         print("partners for new sample failed:", e)
     return row
 
+def stem_loop(req):
+    """A stem track's loop as api/stems/render is asked for it -> (file, with the tops kit, its Tune is still to come)."""
+    from . import stems as SM
+    with_tops = req["stem"] in SM.DRUM_ROLES and SM.tops_prepared(req["track"]) and req.get("whole") is not True
+    cut, xf = req.get("cut"), req.get("xf") or 0
+    if isinstance(cut, str):  # a stem one-shot's pieces as its sample names them (stems.cut_key, ~xf)
+        text, _, x = cut.partition("~")
+        cut, xf = SM.parse_cut(text), int(x or 0)
+    pr = req.get("pr")  # pitch areas: [[a, b, semis], ...], or as text (stems.pr_key)
+    # a Tune whose contour isn't tracked yet never holds the deal: the part is rendered untuned now, the
+    # contour tracked in the background, and tune_pending asks the page to come back for it
+    tune, tune_pending = SM.defer_tune(req["track"], req["stem"], SM.parse_tune(tune) if isinstance(tune := req.get("tune"), str) else SM.clean_tune(tune))
+    f = SM.render(req["track"], req["stem"], req["bar0"], req["n"], req["bpm"], req.get("semis") or 0,
+                  req.get("k") or 1, legacy=req.get("legacy") is True, with_tops=with_tops, cond=req.get("cond"),
+                  cut=cut, xf=xf, pr=SM.parse_pr(pr) if isinstance(pr, str) else pr, back=req.get("back") is True,
+                  groove=SM.clean_groove(req.get("groove")),
+                  tune=tune)
+    return f, with_tops, tune_pending
+
+
 class Handler(SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -950,20 +970,7 @@ class Handler(SimpleHTTPRequestHandler):
                     f = SM.bounce_render(req["bounce"], float(req["bpm"]), req.get("key") or None, req.get("semis") or 0)
                     return self._json(dict(url=str(f.relative_to(C.LIB_ROOT)), sub=SM.sub_share(f), whole=False))
                 if what == "render":
-                    with_tops = req["stem"] in SM.DRUM_ROLES and SM.tops_prepared(req["track"]) and req.get("whole") is not True
-                    cut, xf = req.get("cut"), req.get("xf") or 0
-                    if isinstance(cut, str):  # a stem one-shot's pieces as its sample names them (stems.cut_key, ~xf)
-                        text, _, x = cut.partition("~")
-                        cut, xf = SM.parse_cut(text), int(x or 0)
-                    pr = req.get("pr")  # pitch areas: [[a, b, semis], ...], or as text (stems.pr_key)
-                    # a Tune whose contour isn't tracked yet never holds the deal: the part is rendered untuned now, the
-                    # contour tracked in the background, and tune_pending asks the page to come back for it
-                    tune, tune_pending = SM.defer_tune(req["track"], req["stem"], SM.parse_tune(tune) if isinstance(tune := req.get("tune"), str) else SM.clean_tune(tune))
-                    f = SM.render(req["track"], req["stem"], req["bar0"], req["n"], req["bpm"], req.get("semis") or 0,
-                                  req.get("k") or 1, legacy=req.get("legacy") is True, with_tops=with_tops, cond=req.get("cond"),
-                                  cut=cut, xf=xf, pr=SM.parse_pr(pr) if isinstance(pr, str) else pr, back=req.get("back") is True,
-                                  groove=SM.clean_groove(req.get("groove")),
-                                  tune=tune)
+                    f, with_tops, tune_pending = stem_loop(req)
                     return self._json(dict(url=str(f.relative_to(C.LIB_ROOT)), sub=SM.sub_share(f),
                                            whole=req["stem"] == "drums" and not with_tops, **({"tune_pending": True} if tune_pending else {})))
                 if what == "contour":  # a Step Slicer vocal layer's pitch on its own loop, as render cuts it (the drawn Tune)
@@ -1032,6 +1039,18 @@ class Handler(SimpleHTTPRequestHandler):
                     # the background, and clean_pending asks the page to come back for the material made from them
                     pend = SM.vclean_pending(req.get("loops") or [], req.get("clean") is not False)
                     return self._json(dict({k: v for k, v in m.items() if k != "file"}, **({"clean_pending": True} if pend else {})))
+                if what == "words":  # a vocal sample's words: where each starts, stops and has died away (Shorter cuts)
+                    return self._json(SM.sample_words(req.get("sample") or ""))
+                if what == "voice":  # when a track's voice sings, phrase by phrase (Right behind the voice): its own render, read
+                    bpm, kind = float(req.get("bpm") or 100), req.get("what")
+                    if kind == "shot":
+                        f = SM.shot_render(req.get("slot") or {}, bpm, req.get("key") or None)
+                    elif kind == "skip":
+                        skip = req.get("skip") or {}
+                        f = SM.skip_render(skip, bpm, groove=skip.get("groove"))
+                    else:
+                        f = SM.bounce_render(req["bounce"], bpm, req.get("key") or None, req.get("semis") or 0) if req.get("bounce") else stem_loop(req)[0]
+                    return self._json(SM.phrases(f, bpm))
                 if what == "skipbounce":  # Bounce to a layer: a step slicer's cycle kept as a library loop and a Layers item
                     return self._json(bounce_skip(req))
                 if what == "shotloop":  # a one-shot, vocal one-shot or pad slot's pattern as one loop (the play strip)

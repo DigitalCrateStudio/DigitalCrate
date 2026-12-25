@@ -81,13 +81,13 @@ def test_an_idea_is_heard_and_leaks_nowhere(go, kind):
     # a rating, a favorite, an export, a snapshot, a bounce
     page.click('[data-mxnope="a"]')
     page.click('[data-mxfav="a"]')
-    page.click("#mxexport")
-    page.wait_for_function("performance.getEntriesByType('resource').some(e=>e.name.includes('exportpreview'))", timeout=60000)   # (listed once it is answered: slow on a busy machine)
+    with page.expect_request("**/exportpreview"):            # (asked is enough: the answer can take long on a busy computer)
+        page.click("#mxexport")
     page.keyboard.press("Escape")
     if kind == "skip":
         page.click('[data-trmore="a"]')
-        page.click('[data-mxslbounce="a"]')
-        page.wait_for_function("performance.getEntriesByType('resource').some(e=>e.name.includes('skipbounce'))")
+        with page.expect_request("**/skipbounce"):
+            page.click('[data-mxslbounce="a"]')
     page.wait_for_timeout(300)
     sent = [(u, json.loads(b)) for u, b in page.sent if b]
     assert any("exportpreview" in u for u, _ in sent)

@@ -799,6 +799,17 @@ gives.
 players (`osTick`, `rackTick`, `skipTick`, `vcTick`) the track or an idea laid over it, for each step; nothing else asks. `KINDS` names the
 kinds with a button.
 
+## Around Explore
+
+| File | What it holds |
+|---|---|
+| `static/mx-vary.js` | Vary across snapshots, `MASHUP.vary(hooks)`: `plan()` (pure: which treatment each snapshot gets), the list, and hearing a line in its snapshot. While you listen, `save()` and `sig()` answer with the mix from before (`held()`), so nothing is stored and no undo step is made |
+| `static/mx-cuts.js` | Shorter cuts, `MASHUP.cuts(hooks)`: `of()` (pure: which pieces of a sample's words are worth hearing, and their names) and the words asked of the server |
+| `static/mx-behind.js` | the voices a one-shot can answer (asked of the server once each), and how long and how loud its own sound is |
+| `static/mx-areas.js` | the renders of a one-shot's pitch areas, moved out of `studio.js`, and those of a cut that is only being heard |
+
+`BLEND.ask(p, semis, key)` says what a part's loop is rendered from: the play strip, its late Tune and `mx-behind.js` send the same.
+
 ## Beat 1
 
 One panel for Mixtape and Mashup, in files of its own.

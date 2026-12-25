@@ -752,7 +752,7 @@ play the same loops.
 ### Explore
 
 **Explore**, beside **Variations** on an open one-shot, vocal one-shot, pad, drum rack or Step Slicer, offers up to three other
-ideas for its pattern next to **Yours**. Each is one move with a name, such as *An answer*, *Every second time*, *Half-time* or
+ideas for its pattern next to **Yours**. Each is one move with a name, such as *An answer*, *Every second time*, *The kick answers* or
 *Longer pieces*, and a sentence on what to listen for.
 
 - **Listen:** click a name. While the mix plays, the idea comes in on a bar line. The grid shows what is new, gone or softer.
@@ -761,8 +761,23 @@ ideas for its pattern next to **Yours**. Each is one move with a name, such as *
 - **Pins:** click a step to hold it as it is in every idea. Steps you gave a strength or a rule keep them. In a pattern of several
   bars, choose one bar to change only that.
 - **Drum racks** come with varied strengths and slightly loose timing. Strengths you set stay.
+- **Shorter cuts**, on a vocal one-shot, offers pieces of the same phrase instead: one to four words, or one held note, each beginning
+  and ending cleanly. Only the piece of the sample changes. **Ideas for the pattern** goes back.
+- **Right behind the voice** is one of a one-shot's ideas when the mix has a voice that pauses: it answers where the voice stops.
 - **Turn it up** lifts the track while you compare, for yours and the ideas alike.
 - **Keys**, in the panel: Left and Right go through the names, Space plays, Return keeps, Escape closes.
+
+### Vary across snapshots
+
+A part that plays the same in every snapshot gets dull. **Vary across snapshots…**, in a track's **⋯** menu, proposes something for each
+snapshot that has the same part: as it is, an idea from Explore, a shorter cut of a vocal, or left out. The first stays as it is, and no
+two in a row are alike.
+
+- **Listen:** **▶** on a line plays that snapshot with its proposal. Choose another from the line's list, or **As it is**.
+- **Another set** proposes again. A snapshot where you had already changed the part is left alone, and the list says so.
+- **Keep** writes them all, in one undo step. Left out means muted there, so the part is still in place.
+- **Close** changes nothing and takes you back to where you were. If you click elsewhere in the mix while listening, you stay on
+  the snapshot you hear.
 
 ### Shaping and splicing
 

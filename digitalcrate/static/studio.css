@@ -622,18 +622,18 @@ input[type=range]{touch-action:pan-y;cursor:ew-resize}
 
 /* Explore (static/mx-explore.js): yours and the ideas by name, what to listen for, and the steps with what changed marked. The grid
    above it is always yours. The three classes on a button outweigh the frame's own rule for buttons (shell-look.css) */
-.mxx{margin:8px 0;padding:12px 14px;border-radius:10px;background:var(--pop,var(--panel));box-shadow:var(--hl,0 0 0 1px var(--line));display:grid;gap:10px;font-size:13px;outline:0;cursor:default;--on:color-mix(in srgb,var(--trcol,var(--mute)) 58%,var(--win,var(--bg)))}
-.mxx p{margin:0;color:var(--ink2,var(--ink));min-height:1.3em}
+:is(.mxx,.mxv){margin:8px 0;padding:12px 14px;border-radius:10px;background:var(--pop,var(--panel));box-shadow:var(--hl,0 0 0 1px var(--line));display:grid;gap:10px;font-size:13px;outline:0;cursor:default;--on:color-mix(in srgb,var(--trcol,var(--mute)) 58%,var(--win,var(--bg)))}
+:is(.mxx,.mxv) p{margin:0;color:var(--ink2,var(--ink));min-height:1.3em}
 .mxx-top,.mxx-end{display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px}.mxx-sp{flex:1}
 .mxx-names{display:flex;gap:2px;padding:3px;border-radius:999px;background:var(--win,var(--bg));box-shadow:var(--sink,none)}
-.mxx button.mxx-name.mxx-name.mxx-name{display:inline-flex;align-items:center;gap:7px;padding:5px 14px 5px 10px;border:0;border-radius:999px;background:none;box-shadow:none;color:var(--ink2,var(--mute));font:inherit;font-weight:600}
-.mxx button.mxx-name.mxx-name.mxx-name:hover{color:var(--ink)}.mxx button.mxx-name.mxx-name.mxx-name[aria-pressed=true]{background:var(--raise,var(--line));color:var(--ink)}
+:is(.mxx,.mxv) button.mxx-name.mxx-name.mxx-name{display:inline-flex;align-items:center;gap:7px;padding:5px 14px 5px 10px;border:0;border-radius:999px;background:none;box-shadow:none;color:var(--ink2,var(--mute));font:inherit;font-weight:600}
+:is(.mxx,.mxv) button.mxx-name.mxx-name.mxx-name:hover{color:var(--ink)}:is(.mxx,.mxv) button.mxx-name.mxx-name.mxx-name[aria-pressed=true]{background:var(--raise,var(--line));color:var(--ink)}
 .mxx-name i{width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.22}.mxx-name.heard i{background:var(--lit,var(--acc));opacity:1}.mxx-name.next i{animation:mxx-next .5s ease-in-out infinite alternate}
 @keyframes mxx-next{to{opacity:1}}@media (prefers-reduced-motion:reduce){.mxx-name.next i{animation:none;opacity:.6}}
-.mxx button.mxx-keep.mxx-keep.mxx-keep{padding:6px 16px;border:0;border-radius:999px;background:var(--fill,var(--ink));color:var(--bg);font:inherit;font-weight:700}body.sh2 .mxx button.mxx-keep.mxx-keep.mxx-keep{color:#fff}.mxx button.mxx-keep.mxx-keep.mxx-keep:disabled{opacity:.35}
-.mxx button.mxx-close.mxx-close.mxx-close{width:24px;height:24px;padding:0;border:0;border-radius:50%;background:none;box-shadow:none;color:var(--mute);font-size:17px;line-height:1}.mxx button.mxx-close.mxx-close.mxx-close:hover{color:var(--ink)}
-.mxx .mxx-end button[data-x][data-xk][data-x]{padding:0;border:0;background:none;box-shadow:none;color:var(--ink2,var(--ink));font:inherit;font-size:12px;font-weight:500}.mxx .mxx-end button[data-x][data-xk][data-x]:hover{color:var(--ink)}.mxx .mxx-end button:disabled{opacity:.4}.mxx .mxx-end button[data-x][data-xk][aria-pressed=true]{color:var(--lit,var(--acc));font-weight:700}
-.mxx .mxx-end select{font-size:12px}
+:is(.mxx,.mxv) button.mxx-keep.mxx-keep.mxx-keep{padding:6px 16px;border:0;border-radius:999px;background:var(--fill,var(--ink));color:var(--bg);font:inherit;font-weight:700}body.sh2 :is(.mxx,.mxv) button.mxx-keep.mxx-keep.mxx-keep{color:#fff}:is(.mxx,.mxv) button.mxx-keep.mxx-keep.mxx-keep:disabled{opacity:.35}
+:is(.mxx,.mxv) button.mxx-close.mxx-close.mxx-close{width:24px;height:24px;padding:0;border:0;border-radius:50%;background:none;box-shadow:none;color:var(--mute);font-size:17px;line-height:1}:is(.mxx,.mxv) button.mxx-close.mxx-close.mxx-close:hover{color:var(--ink)}
+:is(.mxx,.mxv) .mxx-end button[data-xk][data-xk][data-xk]{padding:0;border:0;background:none;box-shadow:none;color:var(--ink2,var(--ink));font:inherit;font-size:12px;font-weight:500}:is(.mxx,.mxv) .mxx-end button[data-xk][data-xk][data-xk]:hover{color:var(--ink)}:is(.mxx,.mxv) .mxx-end button:disabled{opacity:.4}:is(.mxx,.mxv) .mxx-end button[data-xk][data-xk][aria-pressed=true]{color:var(--lit,var(--acc));font-weight:700}
+:is(.mxx,.mxv) .mxx-end select{font-size:12px}
 .mxx-grid{display:grid;gap:3px}.mxx-bars,.mxx-row{display:flex;align-items:center;gap:8px}.mxx-row+.mxx-bars{margin-top:5px}
 .mxx-bars>b,.mxx-row>b{flex:0 0 92px;font-size:11.5px;font-weight:500;color:var(--ink2,var(--mute));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .mxx-bars span{flex:1;font-size:11px;color:var(--mute);font-variant-numeric:tabular-nums}.mxx-bars{gap:0}.mxx-bars>b{margin-right:8px}
@@ -644,3 +644,14 @@ input[type=range]{touch-action:pan-y;cursor:ew-resize}
 .mxx-row i.lev{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--lit,var(--acc)) 55%,transparent)}.mxx-row i.out{box-shadow:inset 0 0 0 1px var(--on)}
 .mxx-row i.off{opacity:.35}.mxx-row i:hover{filter:brightness(1.35)}.mxx-row i.now{filter:brightness(1.55)}
 .mxx-row i.pin{position:relative}.mxx-row i.pin::after{content:'';position:absolute;left:50%;top:50%;width:5px;height:5px;margin:-2.5px;border-radius:50%;background:var(--ink);box-shadow:0 0 0 1.5px var(--win,var(--bg))}
+/* a sample's words along it, for its shorter cuts */
+.mxx-words{position:relative;height:34px;border-radius:7px;background:var(--win,var(--bg));overflow:hidden}
+.mxx-words u{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--lit,var(--acc)) 16%,transparent);box-shadow:inset 1.5px 0 var(--lit,var(--acc)),inset -1.5px 0 var(--lit,var(--acc))}
+.mxx-words i{position:absolute;top:7px;height:20px;box-sizing:border-box;padding:0 5px;border-radius:4px;background:color-mix(in srgb,var(--ink) 12%,transparent);color:var(--mute);font-size:11px;font-style:normal;line-height:20px;overflow:hidden;white-space:nowrap}
+.mxx-words i.on{background:var(--on);color:var(--ink)}.mxx-words i.held{border-bottom:2px solid currentColor}
+/* Vary across snapshots (static/mx-vary.js): a line a snapshot */
+.mxv-rows{display:grid;gap:2px}.mxv-row{display:flex;align-items:center;gap:10px;min-height:30px;padding:0 8px;border-radius:7px}.mxv-row.on,.mxv-row.wait{background:var(--win,var(--bg))}
+.mxv-at{flex:0 0 118px;display:flex;gap:8px;min-width:0;color:var(--ink)}.mxv-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink2,var(--mute))}
+.mxv button.mxv-hear.mxv-hear.mxv-hear,.mxv-hear{flex:0 0 24px;width:24px;height:24px;min-width:0;padding:0;border:0;border-radius:50%;background:none;box-shadow:none;color:var(--ink2,var(--mute));font-size:10px;line-height:1}.mxv button.mxv-hear.mxv-hear.mxv-hear:hover{color:var(--ink)}
+.mxv-row.on button.mxv-hear.mxv-hear.mxv-hear.mxv-hear{color:var(--lit,var(--acc))}.mxv-row.wait button.mxv-hear.mxv-hear.mxv-hear{animation:mxx-next .5s ease-in-out infinite alternate}
+.mxv-row select{flex:0 0 210px;font-size:12.5px}.mxv-say{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mute);font-size:12px}.mxv-row.off{color:var(--mute);font-size:12px}.mxv-row.off .mxv-at{color:var(--mute);font-size:13px}

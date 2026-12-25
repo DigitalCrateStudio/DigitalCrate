@@ -43,7 +43,7 @@ def play():
             // Explore with one idea, the part `idea`: chosen before the clock starts to move, so heard from bar 2 on
             const none=()=>{},now=(id,p)=>{const {buf,_c,idea,_next,...rest}=p;return rest};
             const explore=MASHUP.explore({MX,AC,role:()=>'oneshot',isRk:()=>false,isSk:()=>false,has:p=>!!p,barLen:barLenM,slotNow:now,hpush:none,save:none,
-              markSave:none,draw:none,refits:none,play:none,apply:none,skSel:()=>[],perPass:()=>false,checkpoint:none,shut:none,label:x=>x,
+              markSave:none,draw:none,refits:none,play:none,apply:none,skSel:()=>[],perPass:()=>false,checkpoint:none,shut:none,cuts:{known:()=>null},behind:{now:()=>[],ask:()=>null,sound:()=>({})},label:x=>x,
               ideas:b=>({ideas:[{name:'Idea',say:'',part:{...b,...part.idea}}],why:null})});
             // PLAYER
             if(part.idea){p.sample=p.sample||'s';explore.open('a');explore.choose(1)}

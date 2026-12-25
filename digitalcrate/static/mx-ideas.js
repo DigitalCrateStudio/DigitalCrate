@@ -2,11 +2,13 @@
 // A part of the Mashup in a file of its own: studio.js calls MASHUP.ideas() and gets back IDEAS. No page and no audio: a serialized part and a
 // seed in. Its draw is stepgen.js's (window.STEPGEN).
 //
-// IDEAS.ideas(part, {seed, bpm, range, pins, avoid, busy, sounds}) -> {ideas: [{id, move, name, say, part, changed, differs, hand}], why, short}
+// IDEAS.ideas(part, {seed, bpm, range, pins, avoid, busy, sounds, voices, rings, loud}) -> {ideas: [{id, move, name, say, part, changed, differs, hand}], why, short}
 //   seed: the same seed gives the same ideas; "more" is the next one. avoid: parts shown already: nothing like them comes back
 //   bpm: the mixer's (how long a sound rings in steps); range: [from, to) in steps, else all of it
 //   pins: steps that stay as they are, lit or not (s, or 'lane:s' for one pad)
 //   busy: how much the other tracks sing or play at each step of the cycle (0..1): an answer goes where they leave room
+//   voices: when the mix's voices sing: [{beats, phrases: [[start, end]], loud}], each over its own loop, in beats, loud in dB as it is heard (the
+//     server's, mix/voice.py, and its track's level); rings, loud: how many seconds this part's sound is heard, and how loud it is
 //   sounds: a slicer's: per layer, true at a step where it sounds (its chop there isn't empty)
 //   changed: [{s, lane, what: 'in' | 'out' | 'level' | 'length'}], counted on the idea's own steps ({what: 'every'}: the part's every)
 //   hand: a kit's: how it is played, in words. differs: how far from the original, by ear
@@ -20,10 +22,10 @@
 // have a shape comes back longer, said over before it changes, where its kind can be (LONGEST).
 //
 // What was liked by ear: space, the same thing said again, longer pieces. Left out since: a run of 16ths at the end (a kit, a slicer: stilted),
-// another slicer layer for half a bar (off kilter). A Vocal Chopper has none until its own groove is right.
+// another slicer layer for half a bar (off kilter), a stutter before a hit (stiff), a hit said again right after it (not noticed), half-time (stilted). A Vocal Chopper has none until its own groove is right.
 (window.MASHUP=window.MASHUP||{}).ideas=function(){
   'use strict';
-  const FAR = { shot: 0.4, slice: 0.4, rack: 0.3 }, LONGEST = { shot: 16, rack: 4, slice: 0 }, BACK = ['snare', 'clap'], HATS = ['hat', 'shaker'], SOFT = 0.5;
+  const FAR = { shot: 0.4, slice: 0.4, rack: 0.3 }, LONGEST = { shot: 16, rack: 4, slice: 0 }, BACK = ['snare', 'clap'], HATS = ['hat', 'shaker'], SOFT = 0.5, UNDER = 3;   // (UNDER: dB an answer is under the voice)
   const clone = x => JSON.parse(JSON.stringify(x)), range = n => Array.from({ length: n }, (_, i) => i);
   const has = o => o && Object.keys(o).length > 0;
 
@@ -47,6 +49,7 @@
       P.lanes = p.loops.length;
       notes(p).forEach(h => { P.hits.push({ ...h, v: 1 }); range(h.len).forEach(i => { if ((p.cond || [])[h.s + i]) held.add(String(h.s + i)); }); });
     }
+    P.voices = (o.voices || []).filter(v => v && v.beats > 0 && (v.phrases || []).length); P.rings = o.rings ? o.rings * (o.bpm || 100) / 15 : P.ring; P.loud = o.loud;
     const [lo, hi] = o.range || [0, cyc];
     P.fixed = (lane, s) => { const q = s % cyc; return q < lo || q >= hi || held.has(String(q)) || held.has(lane + ':' + q) || !!(P.off && P.off[lane]); };
     P.stay = h => range(h.len || 1).some(i => P.fixed(h.lane, h.s + i));
@@ -116,7 +119,38 @@
   // each: {name, can(P) -> why not (nothing: it can), make(S) -> what to listen for, or nothing when it came to nothing, bars: how many it wants}
   const spread = P => P.hits.length / P.n;     // hits a bar
   const nth = b => ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth'][b] || (b + 1) + 'th';
+  // The voices' pauses in n bars: [{from, to}] in steps, from where the last of them stops to where the first comes back, a beat and a half at least
+  const PAUSE = 6, CLEAR = 1;
+  function pauses(voices, n) {
+    const end = n * 16, on = []; voices.forEach(v => { for (let k = 0; k * v.beats < n * 4; k++) v.phrases.forEach(([a, b]) => on.push([(a + k * v.beats) * 4, (b + k * v.beats) * 4])); });
+    const all = [...on.map(([a, b]) => [a - end, b - end]), ...on, ...on.map(([a, b]) => [a + end, b + end])].sort((x, y) => x[0] - y[0]), out = []; let stop = -Infinity;
+    all.forEach(([a, b]) => { if (a - stop >= PAUSE && stop >= 0 && stop < end) out.push({ from: stop, to: a }); stop = Math.max(stop, b); });
+    return out;
+  }
+  const loops = v => Math.round(v.beats / 4), fits = P => [1, 2, 4, 8, 16].filter(n => n % P.n === 0 && P.voices.every(v => n % loops(v) === 0) && (n === P.n || n <= P.most))[0];
   const SHOT = {
+    behind: {   // (heard: on the beat or half between it was the more natural pattern of two mixes; a 16th beside it, "off kilter" in another)
+      name: 'Right behind the voice', bars: P => { let n = fits(P); while (n < 8 && n * 2 <= P.most && pauses(P.voices, n).length < 3) n *= 2; return n; },
+      can: P => P.part.cat === 'Percussion' ? 'a drum does not answer a voice' : !P.voices.length ? 'no voice sings in the mix' : (P.part.every || 1) > 1 ? 'it waits its turn already' : P.part.stem === 'pad' ? 'a pad has no edge to answer with' : P.hold ? 'a held sound would run into the next phrase'
+        : P.voices.some(v => Math.abs(v.beats - 4 * loops(v)) > 0.05) || !fits(P) ? 'the voice goes round in another length' : !pauses(P.voices, fits(P)).length ? 'the voice never stops long enough' : null,
+      make(S) {
+        const { P, R } = S, hit = P.rings < 1.5, open = pauses(P.voices, S.n), spots = [];
+        open.forEach(x => {   // (over before the voice is back, and before the bar line it comes back round)
+          const line = Math.floor(x.to / R) * R, to = x.to - line <= 4 && line > x.from + PAUSE ? line : x.to - CLEAR, lo = Math.ceil(x.from + CLEAR);
+          const g = [1, 0.5, 0.25].find(q => Math.max(1, P.rings * q) <= (to - lo) * 0.7); if (!g) return; const len = Math.max(1, P.rings * g);
+          const at = range(Math.min(8, Math.floor(to - len) - lo + 1)).map(i => lo + i).filter(s => s % (hit ? 4 : 2) === 0 && !P.note(s % S.end) && S.free(0, s % S.end)); if (at.length) spots.push({ at, to, len, gate: g });
+        });
+        if (!spots.length) return null;
+        const most = spots.length < 2 ? 1 : Math.min(spots.length - 1, Math.max(1, Math.round(spots.length * (0.45 + 0.3 * S.rnd())))), use = spots.map(x => [S.rnd() * Math.min(4, x.at.length), x]).sort((a, b) => b[0] - a[0]).slice(0, most).map(x => x[1]), was = [];
+        const v = P.loud == null || !P.voices.some(x => x.loud != null) ? 0.75 : Math.max(0.35, Math.min(1, Math.pow(10, (Math.max(...P.voices.map(x => x.loud ?? -99)) - UNDER - P.loud) / 20)));
+        S.hits = S.hits.filter(h => P.stay(h)); const bars_ = new Set();
+        use.sort((a, b) => a.at[0] - b.at[0]).forEach(x => {
+          const s = pick(S.rnd, x.at, q => (q % 4 === 0 ? 1.5 : 1) * (was.includes(q % R) ? 1.6 : 1) * Math.pow(0.86, q - x.at[0])); if (s == null || !S.add(s % S.end, { v, ...(x.gate < 1 ? { gate: x.gate } : {}) })) return;
+          was.push(s % R); bars_.add(Math.floor(s % S.end / R) + 1); const d = (hit ? [4] : [4, 6]).find(q => q >= x.len * 0.75 && s + q + x.len <= x.to); if (d && S.rnd() < 0.5) S.add((s + d) % S.end, { v: v * 0.85, ...(x.gate < 1 ? { gate: x.gate } : {}) });
+        });
+        const b = [...bars_].sort((x, y) => x - y), left = spots.length - b.length; if (!b.length) return null;
+        return `When the voice stops in bar${b.length > 1 ? 's' : ''} ${b.length > 1 ? b.slice(0, -1).join(', ') + ' and ' : ''}${b[b.length - 1]}, it answers, a little under it.` + (left > 0 ? ' Another pause it leaves alone.' : '');
+      } },
     answer: {
       name: 'An answer', bars: P => spread(P) >= 1 ? 4 : 2,
       can: P => P.hold && P.n < 2 ? 'a held sound of one bar has no room for a second' : null,
@@ -132,26 +166,6 @@
         const s = pick(S.rnd, spots, s => { const [u, d] = rest(s), rel = (s - f + S.end) % R; return (0.3 + S.room(s, 8)) * Math.min(1, u / L) * Math.min(1, d / L) * (P.long ? rel % 8 === 0 ? rel ? 1 : 0.4 : 0.1 : { 0: 0.15, 6: 1, 10: 0.9, 8: 0.6, 4: 0.5, 14: 0.6, 12: 0.5 }[rel] || 0.2) * (s >= S.end / 2 ? 1 : 0.35); });
         if (s == null || !S.add(s, { v: P.long ? 0.7 : 0.55 }, f)) return null;
         return `The same sound comes back softer in bar ${Math.floor(s / R) + 1}, where there was nothing.`;
-      } },
-    twice: {
-      name: 'Said again', bars: () => 1,
-      can: P => P.long ? 'the sound rings too long to be said twice' : spread(P) > 1 ? 'the pattern repeats it already' : null,
-      make(S) {
-        const { P } = S, gap = [3, 4, 6, 8, 12, 16].filter(g => g >= P.ring * 0.8).slice(0, 2); if (!gap.length) return null;
-        const g = one(S.rnd, gap), more = S.rnd() < 0.5 && spread(P) <= 1 && g * 3 <= S.R ? 2 : 1; let k = 0; S.hits.slice().forEach(h => { for (let i = 1; i <= more; i++) if (S.add((h.s + g * i) % S.end, { v: i > 1 ? 0.5 : 0.7 }, h.s)) k++; });
-        return k ? `Each time it plays it is said again${more > 1 ? ', and again,' : ''} ${g === 3 ? 'three 16ths' : g === 4 ? 'a beat' : g === 6 ? 'a beat and a half' : g === 8 ? 'two beats' : g === 12 ? 'three beats' : 'a bar'} later, ${more > 1 ? 'softer each time' : 'a little softer'}.` : null;
-      } },
-    stutter: {
-      name: 'Stutters in', bars: P => spread(P) >= 1 ? 2 : 1,
-      can: P => P.hold ? 'a held sound has no short pieces' : P.ring <= 2.5 ? 'the sound is too short to cut' : P.ring > 18 ? 'a quarter of it is still too long to be a stutter' : null,
-      make(S) {
-        const { P } = S, g = Math.max(1, Math.min(4, Math.round(P.ring / 4))), a = S.hits.map(h => h.s).sort((x, y) => x - y);
-        const lands = a.filter(t => range(3 * g).every(i => { const s = (t - 1 - i + S.end) % S.end; return S.free(0, s) && (!S.at(s) || spread(P) >= 1.5 && s !== S.first); }));
-        const t = lands.includes(S.first) && S.rnd() < 0.6 ? S.first : lands.length ? one(S.rnd, lands) : null; if (t == null) return null;
-        const at = [3, 2, 1].map(i => (t - i * g + S.end) % S.end), lo = t - 3 * g - (spread(P) >= 1.5 ? 4 : 0);
-        S.drop(h => h.s !== t && (h.s - lo + S.end) % S.end < t - lo);
-        if (at.filter((s, i) => S.add(s, { v: [0.5, 0.65, 0.8][i], gate: 0.25 }, t)).length < 3) return null;
-        return `Just before ${t === S.first ? 'its first hit' : `it lands in bar ${Math.floor(t / S.R) + 1}`}, its first moment is cut up three times, each louder.`;
       } },
     room: {
       name: 'More room', bars: () => 2,
@@ -205,21 +219,6 @@
 
   const lanesOf = (P, kinds) => range(P.lanes).filter(j => !P.off[j] && kinds.includes(P.kinds[j]) && P.hits.some(h => h.lane === j));
   const RACK = {
-    halftime: {
-      name: 'Half-time', bars: () => 2,
-      can: P => { const b = lanesOf(P, BACK); return !b.some(j => P.hits.some(h => h.lane === j && h.s % 16 === 4) && P.hits.some(h => h.lane === j && h.s % 16 === 12)) ? 'there is no backbeat on 2 and 4 to move' : null; },
-      make(S) {
-        const back = lanesOf(S.P, BACK), kick = lanesOf(S.P, ['kick']), hats = lanesOf(S.P, HATS), snare = back.find(j => S.P.kinds[j] === 'snare');
-        const T = one(S.rnd, [[[10], [7, 10]], [[7, 10], [14]], [[14], [10]], [[10], [3, 10]]]), low = one(S.rnd, [[[15], [7]], [[7], [7, 15]], [[11], [7, 11]]]); let k = 0;
-        range(S.n).forEach(b => {
-          const o = b * 16, was = back.filter(j => S.hits.some(h => h.lane === j && (h.s === o + 4 || h.s === o + 12)));
-          S.drop(h => back.includes(h.lane) && h.s >= o && h.s < o + 16); was.forEach(j => { if (S.add(o + 8, { lane: j })) k++; });
-          S.drop(h => kick.includes(h.lane) && h.s > o && h.s < o + 16 && h.s !== o); if (kick.length) T[b % 2].forEach(d => S.add(o + d, { lane: kick[0] }));
-          if (snare != null) low[b % 2].forEach(d => S.add(o + d, { lane: snare, low: true }));
-          hats.forEach(j => { const a = S.bar(b).filter(h => h.lane === j); if (a.length > 4) { const out = new Set(a.filter((h, i) => i % 2).map(h => h.s)); S.drop(h => h.lane === j && out.has(h.s)); } });
-        });
-        return k ? 'The backbeat lands once a bar, on 3, and the kick leaves space round it: the same tempo, half as fast.' : null;
-      } },
     kick: {
       name: 'The kick answers', bars: () => 2,
       can: P => lanesOf(P, ['kick']).length ? null : 'there is no kick playing',
@@ -240,15 +239,17 @@
       } } };
 
   const runs = S => S.hits.slice().sort((a, b) => a.s - b.s);
-  // each stretch of w steps on one layer: the one that has it at its start
-  function held(S, w) {
-    const a = runs(S), was = a.length, out = [];
-    for (let s = 0; s < S.end; s += w) { const h = a.find(x => over(x, s)) || a.find(x => x.s >= s && x.s < s + w); if (!h) continue; range(w).forEach(i => { const o = a.find(x => over(x, s + i)), k = S.P.fixed(h.lane, s + i) || !S.ok(h.lane, s + i) ? o && o.lane : h.lane; if (k != null) out.push({ s: s + i, lane: k }); }); }
+  // each stretch of w steps on one layer: the one that has it at its start; turn: never the layer of the stretch before, while another plays there
+  function held(S, w, turn) {
+    const a = runs(S), was = a.length, out = []; let last = null;
+    for (let s = 0; s < S.end; s += w) { let h = a.find(x => over(x, s)) || a.find(x => x.s >= s && x.s < s + w); if (!h) continue;
+      if (turn && h.lane === last) { const much = j => range(w).filter(i => a.some(x => x.lane === j && over(x, s + i)) && S.ok(j, s + i)).length, to = [...new Set(a.filter(x => x.s < s + w && x.s + x.len > s && x.lane !== last).map(x => x.lane))].sort((x, y) => much(y) - much(x) || x - y)[0]; if (to != null) h = { lane: to }; }
+      last = h.lane; range(w).forEach(i => { const o = a.find(x => over(x, s + i)), k = S.P.fixed(h.lane, s + i) || !S.ok(h.lane, s + i) ? o && o.lane : h.lane; if (k != null) out.push({ s: s + i, lane: k }); }); }
     S.hits = join(out); return S.hits.length < was && new Set(S.hits.map(h => h.lane)).size > 1 ? `Each piece holds for ${w === S.R / 4 ? 'a whole beat' : 'half a bar'}, so you hear what the layers play rather than the cuts.` : null;
   }
   const SLICE = {
     longer: { name: 'Longer pieces', bars: () => 1, can: P => P.hits.length <= P.n * 4 ? 'its pieces are long already' : null, make: S => held(S, S.R / 4) },
-    halves: { name: 'Half a bar each', bars: () => 1, can: P => P.hits.length <= P.n * 2 ? 'its pieces are long already' : P.lanes < 2 ? 'there is only one layer' : null, make: S => held(S, S.R / 2) },
+    halves: { name: 'Half a bar each', bars: () => 1, can: P => P.hits.length <= P.n * 2 ? 'its pieces are long already' : P.lanes < 2 ? 'there is only one layer' : null, make: S => held(S, S.R / 2, true) },
     air: {
       name: 'Air between', bars: () => 1,
       can: () => null,
@@ -261,7 +262,7 @@
 
   const MOVES = { shot: SHOT, rack: RACK, slice: SLICE };
   // what comes first, by what the part is: the move that changes most about it for the better
-  const ORDER = { shot: ['answer', 'room', 'half', 'stutter', 'twice', 'cut', 'breathe', 'rest'], rack: ['halftime', 'kick', 'out'], slice: ['longer', 'halves', 'air'] };
+  const ORDER = { shot: ['answer', 'room', 'half', 'cut', 'breathe', 'rest', 'behind'], rack: ['kick', 'out'], slice: ['longer', 'halves', 'air'] };
 
   function changes(P, a, b, n) {   // hit by hit, on the idea's steps
     const key = h => h.lane + ':' + h.s, was = new Map(), now = new Map(b.map(h => [key(h), h])), out = [];
@@ -294,7 +295,7 @@
         if (kind === 'rack' && all && !(out.human > 0)) { out.human = LOOSE; if (!out.seed) out.seed = 1 + Math.floor(rnd() * 99999); }
         const ear = hear(out, o), d = apart(was, ear); near = Math.max(near, d);
         if (d < far || heard.some(x => apart(x, ear) < far / 2)) continue;
-        best = { id: `${kind}-${id}-${seed}-${t}`, move: id, name: M.name, say: say + (S.n > P.n ? ` It is ${S.n} bars now.` : ''), part: out, changed: [...(S.every ? [{ what: 'every' }] : []), ...changes(P, P.hits, S.hits, S.n)], differs: +d.toFixed(3), ear, at: i }; break;
+        best = { id: `${kind}-${id}-${seed}-${t}`, move: id, name: M.name, say: say + (S.n > P.n ? ` It is ${S.n} bars now.` : ''), part: out, changed: [...(S.every ? [{ what: 'every' }] : []), ...changes(P, P.hits, S.hits, S.n)], differs: +d.toFixed(3), ear, at: id === 'behind' ? 0 : i }; break;
       }
       if (best) got.push(best); else short[id] = !made ? 'there is nowhere free for it' : near < far ? 'you would hardly hear it' : 'you have heard it';
     });
