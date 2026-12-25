@@ -108,16 +108,6 @@ body.sh2 .mt-gh b{position:absolute;left:6px;top:36px;padding:2px 9px;border-rad
 body.sh2 .mt-gh[data-k=slide] b{top:auto;bottom:40px}
 body.sh2 .mt .mt-quiet{padding:0;font-size:12px;color:var(--mute);font-weight:500}body.sh2 .mt .mt-quiet:hover{color:var(--ink)}body.sh2 .mt-cap .sh-sp{flex:1 1 0}body.sh2 .mt-kept{color:var(--ink2)}
 body.sh2 #mtoffer{margin-left:14px;color:var(--lit);font-weight:700}body.sh2 #mtoffer:hover{color:#fff}
-/* where a song's bars start: a small panel at the song */
-body.sh2 .mt-beat{position:fixed;z-index:44;width:432px;max-width:calc(100vw - 20px);padding:12px 16px 14px;border-radius:12px;background:var(--pop);box-shadow:var(--hl),0 14px 40px rgba(10,13,19,.6);outline:0}
-body.sh2 .mt-bh{display:flex;align-items:center;gap:12px}body.sh2 .mt-bh b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}body.sh2 .mt-bw{color:var(--ink2);font-size:12px;margin-left:auto;white-space:nowrap}
-body.sh2 .mt-br{display:flex;align-items:center;gap:14px;margin-top:10px}
-body.sh2 .mt-beats{flex:1;min-width:0;height:46px;display:flex;align-items:center;gap:3px;padding:0 8px;border-radius:8px;background:var(--win);box-shadow:var(--sink)}
-body.sh2 .mt-beats i{flex:1 1 0;min-width:0;height:8px;border-radius:3px;background:var(--bars);font-style:normal}
-body.sh2 .mt-beats .mt-one{height:30px;background:var(--fill);color:#fff;font-size:11px;font-weight:700;text-align:center;line-height:30px;flex-grow:1.6}
-body.sh2 .mt-beats .mt-hit{background:var(--amb);color:#1c2029}
-body.sh2 .mt-bl{display:flex;align-items:baseline;gap:14px;margin:9px 0 12px}body.sh2 .mt-beat p{margin:0;flex:1;color:var(--ink2)}body.sh2 .mt .mt-bl .mt-quiet{white-space:nowrap;color:var(--ink2)}body.sh2 .mt-beat.mt-err p{color:var(--amb)}
-body.sh2 .mt-ba{display:flex;align-items:center;gap:10px}body.sh2 .mt .mt-ba .mt-quiet{color:var(--ink2)}
 /* its style and length */
 body.sh2 .mt-shape{display:flex;align-items:center;flex-wrap:wrap;gap:6px 16px;margin:-2px 0 11px;flex:none;font-size:12.5px}
 body.sh2 .mt-shape .mt-styles{background:var(--wellc)}body.sh2 .mt-shape .mt-styles button{height:24px;padding:0 12px;font-size:12.5px;white-space:nowrap}

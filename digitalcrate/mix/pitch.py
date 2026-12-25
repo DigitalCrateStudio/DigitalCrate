@@ -8,7 +8,7 @@ from .core import _db, PITCHED, _warn
 from .kinds import is_stem_sample, shot_phrase
 from .prep import library
 from .render import src_bars
-from .keys import SAMPLE_CLEAR_LOW, SAMPLE_CLEAR_T, _SCALE, target_key, _tone_masks
+from .keys import read_from, SAMPLE_CLEAR_LOW, SAMPLE_CLEAR_T, _SCALE, _spans, target_key, _tone_masks
 from .cycles import (cycle_harmony, HOLD_FROM, _cycle_len, _cycle_lines, cycle_target, _line, Q, _sample_row, _shot_part,
                      _slot_shift, _fit_events, _fold_shot)
 
@@ -92,11 +92,11 @@ def _sample_chord(con, p, target):
         if not got or got[0] not in lib or got[1]["stem"] not in PITCHED:
             return None
         m, part, semis = lib[got[0]], got[1], got[2]
-        names = (m.get("chords") or [])[int(part["bar0"]):int(part["bar0"]) + max(1, src_bars(part["n"], part["k"]))]
-        counts = {}
-        for c in map(parse, names):
-            if c:
-                counts[c] = counts.get(c, 0) + 1
+        names, counts = m.get("chords") or [], {}
+        for b, w in _spans(read_from(m, part["bar0"])):
+            for c in map(parse, names[b:b + src_bars(part["n"], part["k"])]):
+                if c:
+                    counts[c] = counts.get(c, 0) + w
         if not counts:
             return None
         (root, minor), _ = max(counts.items(), key=lambda kv: kv[1])

@@ -310,6 +310,8 @@ body.mash .projbar{display:none}
 .tbtn[data-mxtrimopen][aria-expanded="true"],.tbtn[data-mxpropen][aria-expanded="true"]{background:var(--acc);color:#000;border-color:var(--acc)}
 .snchip.next{border-color:var(--acc);border-style:dashed;animation:snnext .5s ease-in-out infinite alternate}@keyframes snnext{from{opacity:.55}to{opacity:1}}
 .mxprfine{display:inline-flex;align-items:center;gap:3px;margin-left:6px}.mxprfine output{font:10.5px ui-monospace,Menlo,monospace;color:var(--ink);min-width:44px;text-align:center}.mxprfine .tbtn{padding:0 4px}.mxprfine .mxlab{margin:0 0 0 5px}
+/* (beside the song's name, when its beat 1 is in doubt: static/mx-beat1.js) */
+.trh button.mxbeat1.mxbeat1.mxbeat1{margin:0 auto 0 12px;padding:0;border:0;background:none;box-shadow:none;color:var(--lit,var(--acc));font:inherit;font-size:12px;font-weight:500;white-space:nowrap}.trh .mxbeat1:hover{text-decoration:underline dotted;text-underline-offset:3px}.trh .mxbeat1[hidden]{display:none}.trh .trsrc:has(+.mxbeat1:not([hidden])){margin-right:0}
 .mxsrcgo{cursor:pointer}.mxsrcgo:hover{text-decoration:underline dotted;text-underline-offset:3px}
 /* drum rack tracks: a color per kind of drum, in the lane and the Edit grid (the role colors' spirit, for the dark page) */
 :root{--K-kick:#e8735f;--K-snare:#e6c65a;--K-clap:#e79ac4;--K-hat:#5fc8d8;--K-shaker:#97c98f;--K-cymbal:#b9a3ea;--K-tom:#e09a58;--K-perc:#93a4bd}

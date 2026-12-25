@@ -88,6 +88,12 @@ def section_page(section_site):
         assert not errors, errors
 
 
+def focused(page, selector):
+    """The focus is on it. Asked in one step: a locator finds its element first and asks about it after, and a redraw in between
+    leaves it asking about one that is gone."""
+    page.wait_for_function("s=>!!document.activeElement&&document.activeElement.matches(s)",arg=selector,timeout=5000)
+
+
 def draw_section(page, start=.3, end=.5, cancel=False):
     page.click('[data-trview="song"]')
     box=page.locator('[data-mxwave="drums"]').bounding_box()
@@ -318,7 +324,7 @@ def test_expanded_editor_has_stable_actions_and_readable_cards(section_page):
     page.keyboard.press('Escape')  # text fields retain Escape editing behavior
     page.locator('[data-tredit="drums:fx"]').focus();page.keyboard.press('Escape')
     assert page.locator('.trdock').count()==0
-    assert page.locator('[data-tredit="drums:fx"]').evaluate('(e)=>e===document.activeElement')
+    focused(page,'[data-tredit="drums:fx"]')
 
 
 def test_pitch_dock_discoses_suggestions_and_ignores_stale_response(section_page):
@@ -357,7 +363,7 @@ def test_pitch_dock_discoses_suggestions_and_ignores_stale_response(section_page
     assert page.locator('.mxprm [data-mxprpick]').count()==25
     page.click('[data-tredit="drums:pitch"]')
     assert page.locator('.trdock').count()==0
-    assert page.locator('[data-tredit="drums:pitch"]').evaluate('(e)=>e===document.activeElement')
+    focused(page,'[data-tredit="drums:pitch"]')
     page.click('[data-tredit="drums:pitch"]');page.wait_for_function('CRATE.MX.pr?.data')
     page.click('[data-tredit="drums:fx"]')
     assert page.locator('.mxprm').count()==0 and page.locator('.trdock').count()==1
@@ -374,7 +380,7 @@ def test_rack_uses_same_editor_actions_and_preserves_keyboard_focus(section_page
     page.wait_for_selector('[data-mxrow="rack1"]')
     name=page.locator('[data-mxrow="rack1"] .trname')
     name.focus();page.keyboard.press('Space')
-    assert name.evaluate('(e)=>e===document.activeElement')
+    focused(page,'[data-mxrow="rack1"] .trname')
     assert page.locator('.trdock').count()==0
     page.click('[data-tredit="rack1:fx"]')
     assert page.locator('[data-tredit="rack1:shape"]').is_disabled()
@@ -383,13 +389,13 @@ def test_rack_uses_same_editor_actions_and_preserves_keyboard_focus(section_page
     assert page.locator('[data-v="rack1:eq8Gain"]').is_visible()
     fx=page.locator('[data-tredit="rack1:fx"]')
     fx.focus();page.keyboard.press('Enter')
-    assert fx.evaluate('(e)=>e===document.activeElement')
+    focused(page,'[data-tredit="rack1:fx"]')
     assert page.locator('.trdock').count()==0
     page.keyboard.press('Enter')
     assert page.locator('.trdock').count()==1
     page.locator('[data-mxshut="rack1"]').focus();page.keyboard.press('Enter')
     page.wait_for_function('!CRATE.MX.slots.rack1')
-    assert page.locator('[data-mxrow="drums"] .trname').evaluate('(e)=>e===document.activeElement')
+    focused(page,'[data-mxrow="drums"] .trname')
 
 
 def test_dice_roll_joins_current_audio_phase(section_page):
@@ -430,7 +436,7 @@ def test_compact_collapse_and_unavailable_pitch_are_visible(section_page):
     assert page.evaluate('CRATE.MX.slots.drums._s.src===compactSource')
     page.click('[data-tredit="drums:pitch"]')
     assert row.bounding_box()['height']==closed
-    assert page.locator('[data-tredit="drums:pitch"]').evaluate('(e)=>e===document.activeElement')
+    focused(page,'[data-tredit="drums:pitch"]')
 
 
 def test_optional_eq8_migration_and_processing_order_change_actual_audio(section_page):
@@ -499,9 +505,9 @@ def test_graph_points_edit_eq_and_headers_reorder_real_stages(section_page):
     page.click('[data-eqband="drums:7"]')
     page.locator('[data-eqpoint="drums:7"]').focus();page.keyboard.press('ArrowUp')
     assert page.evaluate('CRATE.MX.slots.drums.eq8 || null') is None
-    assert page.locator('[data-eqpoint="drums:7"]').evaluate('(e)=>e===document.activeElement')
+    focused(page,'[data-eqpoint="drums:7"]')
     page.evaluate('CRATE.TR.eqPaint()')
-    assert page.locator('[data-eqpoint="drums:7"]').evaluate('(e)=>e===document.activeElement')
+    focused(page,'[data-eqpoint="drums:7"]')
     page.click('[data-eqband="drums:1"]')
     point=page.locator('[data-eqpoint="drums:1"]')
     box=point.bounding_box();x=box['x']+box['width']/2;y=box['y']+box['height']/2
@@ -645,7 +651,7 @@ def test_a_track_can_be_renamed_in_place_or_from_its_menu(section_page):
     assert name.inner_text().strip()=='Drums'
     name.dblclick()
     box=page.locator('[data-mxrenin="drums"]')
-    assert box.evaluate('(e)=>e===document.activeElement')
+    focused(page,'[data-mxrenin="drums"]')
     box.fill('Kick bus');page.keyboard.press('Enter')
     assert page.locator('[data-mxrenin]').count()==0
     assert page.locator('[data-mxrow="drums"] .trname').inner_text().strip()=='Kick bus'

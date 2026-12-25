@@ -130,8 +130,8 @@ STRETCHES = (0.5, 1.0, 2.0)  # a piece at twice the speed, as it is, or at half 
 
 
 def clean_cut(cut, nb):
-    """A splice as ((first bar, bars, backwards, stretch, repeats), ...); () if there is none. Bars are in half bars
-    and inside the song. A piece comes in as [first bar, bars, backwards?, stretch?, repeats?]:
+    """A splice as ((first bar, bars, backwards, stretch, repeats), ...); () if there is none. A piece starts on a quarter
+    bar (a beat), is half bars long, and lies inside the song. A piece comes in as [first bar, bars, backwards?, stretch?, repeats?]:
       first bar None: a rest (silence for that many bars);
       stretch: 0.5, 1 or 2: it takes that many times its length to play (its pitch kept);
       repeats: it plays that many times over before the next piece."""
@@ -144,8 +144,8 @@ def clean_cut(cut, nb):
         if piece[0] is None:
             out.append((None, min(ln, 16.0), False, 1.0, reps))
             continue
-        b = max(0.0, min(round(float(piece[0]) * 2) / 2, nb - 0.5))
-        ln = min(ln, nb - b)
+        b = max(0.0, min(round(float(piece[0]) * 4) / 4, nb - 0.5))
+        ln = min(ln, int((nb - b) * 2) / 2)
         if ln >= 0.5:
             out.append((b, ln, bool(piece[2]), st, reps))
     return tuple(out)
@@ -467,7 +467,7 @@ def render(track, stem, bar0, n, bpm, semis=0.0, k=1, *, legacy=False, with_tops
     its pitch areas, which stay with the audio they shift), then faded: fade in at the start of what you hear. Its own
     file beside the plain one ("-b"); False: as before.
 
-    cut: a splice, [[first bar, bars], ...] of the song (half bars allowed): those pieces one after the other instead
+    cut: a splice, [[first bar, bars], ...] of the song (from any beat, half bars long): those pieces one after the other instead
     of the one stretch from bar0; as long as they add up to at the tempo (their bars / k mixer bars).
     xf: milliseconds of crossfade at every join of a splice (and where the loop comes round): each piece runs on for
     that long into the song after its end, fading out under the next piece as it fades in. 0: a clean cut.

@@ -785,6 +785,22 @@ each remove one duplicate and spread one feature. Phase 9 is where new instrumen
 A quicker first win, if wanted before the groundwork: phase 6's one-shot Variations or the number widget in phase 2 can
 be done early on their own.
 
+## Beat 1
+
+One panel for Mixtape and Mashup, in files of its own.
+
+| File | What it holds |
+|---|---|
+| `static/beat1.js`, `static/beat1.css` | the panel: `BEAT1.panel(h)`, where `h` is the place it is in (its songs, its calls, where the panel goes, what to hush). Mixtape loads it with its other files; Mashup asks for it when it is first opened |
+| `static/mx-beat1.js` | Mashup's side, `MASHUP.beat1`: each song's `one`, "Check beat 1" on the open track, a correction with its loop, the offer to move the song's other loops, and its part of undo |
+
+What stays in `studio.js` is the lane: `TR.one(p)` (where beat 1 falls after the bar lines on file, in bars), `TR.barNo`, `TR.onLine` and
+`TR.toLine`. With `one` 0 each of them leaves the lane's numbers and places as they were.
+
+Nothing new is saved in a mix. A correction is the song's, kept by the server (`digitalcrate/beat1.py`). An undo step holds `beat1:
+{track: moved}` for the songs settled since the page opened, in memory only (`undoNote`), so that undo takes back a correction and its loop
+together.
+
 ## Open questions
 
 - **Working alongside pull requests.** The slicer and chopper arrive as large pull requests against the same files.

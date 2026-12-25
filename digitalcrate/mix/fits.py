@@ -9,8 +9,8 @@ from .kinds import is_stem_sample
 from .prep import library
 from .groove import target
 from .render import clean_pr, _pr_at, PR_MAX, _pr_n
-from .keys import (_chord_rows, CLEAR_CHORDS, fit, FIT_MIX, _notes_rows, _part_key, _parts, _role, _semis, target_key,
-                   _tone_masks, tune_ct)
+from .keys import (_chord_rows, CLEAR_CHORDS, fit, FIT_MIX, _notes_rows, _part_key, _parts, read_from, _role, _semis,
+                   target_key, _tone_masks, tune_ct)
 from .cycles import _fit_events, _cycle_long, cycle_target, _heard, _line, _named, Q, _sample_row, _slot_shift, stem_target
 from .deals import _deal_ctx, _fill, _item, POLICY
 from .dice import _candidates, scoring
@@ -42,7 +42,7 @@ def info(state):
                 top = max(dict.fromkeys(seen), key=seen.count) if seen else None
                 out[sid]["pr"].append(dict(a=a, b=b, semis=x, **_area_label(top and ((top[0] + sh) % 12, top[1]), x, tk)))
         if s in PITCHED:
-            parts.append((m, int(p["bar0"]), int(p["n"]), sm, float(p.get("k") or 1)))
+            parts.append((m, read_from(m, p["bar0"]), int(p["n"]), sm, float(p.get("k") or 1)))
     fits = [fit(parts[i], parts[j]) for i in range(len(parts)) for j in range(i + 1, len(parts))]
     return dict(slots=out, fit=round(float(np.mean(fits)), 3) if fits else None,
                 key=(NOTES[tk[0]] + ("m" if tk[1] == "minor" else "")) if tk else None, groove=target(state, lib))

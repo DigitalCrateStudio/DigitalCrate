@@ -275,7 +275,8 @@ def test_reading_only_what_is_on_file_writes_nothing(library):
 
 
 def test_whose_beat_1_it_is():
-    from digitalcrate.mixtape.downbeat import falls, nearest, on, settle
+    from digitalcrate.beat1 import nearest
+    from digitalcrate.mixtape.downbeat import falls, on, settle
     bars = 0.5 + 2.0 * np.arange(60)
     at = lambda k, n=20: bars[5:5 + n] + 0.5 * k
     assert falls(bars, 4, np.r_[at(1), at(1.5), at(0, 3)]).tolist() == [3, 20, 0, 0]

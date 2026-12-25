@@ -3750,7 +3750,7 @@ def test_a_part_can_be_spliced_from_pieces(tmp_path, monkeypatch, stems_scratch)
     bar = int(2.4 * SR)
     y = np.concatenate([np.full(bar, 0.02 * (b + 1), np.float32) for b in range(24)])[:n]
     sf.write(str(f), np.stack([y, y]).T, SR, format="FLAC", subtype="PCM_16")
-    assert stems.clean_cut([[2.2, 1], [30, 2], [5, 0.2, 1], [23.5, 4], [None, 1], [3, 1, 0, 2, 3]], 24) == (
+    assert stems.clean_cut([[2.1, 1], [30, 2], [5, 0.2, 1], [23.5, 4], [None, 1], [3, 1, 0, 2, 3]], 24) == (
         (2.0, 1.0, False, 1.0, 1), (23.5, 0.5, False, 1.0, 1), (5.0, 0.5, True, 1.0, 1), (23.5, 0.5, False, 1.0, 1),
         (None, 1.0, False, 1.0, 1), (3.0, 1.0, False, 2.0, 3))
     c = stems.clean_cut([[2, 1], [10, 0.5, 1], [None, 1], [4, 1, 0, 2, 3]], 24)

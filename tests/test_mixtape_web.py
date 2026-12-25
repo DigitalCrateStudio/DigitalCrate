@@ -247,7 +247,7 @@ def test_beat_1_is_moved_for_the_song_and_not_for_one_mixtape(lib):
     j = W.plan(dict(state=state(1, 2)))["plan"]["joins"][0]
     shaped = state(1, 2, joins=[dict(a=1, b=2, out=j["out"], into=8, bars=16)])
     was = W.preview(dict(state=shaped, a=1, b=2, view=True))
-    assert W.beat1(dict(id=2, moved=2)) == dict(beat1=dict(moved=2, by="you", sure=True))
+    assert W.beat1(dict(id=2, moved=2)) == dict(beat1=dict(moved=2, by="you", sure=True), one=2)
     after = W._know([2])[1][2]["bars"]
     beat = 60 / 122
     assert np.allclose(np.array(after) - np.array(before[:len(after)]), 2 * beat, atol=0.01) and len(before) - len(after) in (0, 1)
@@ -298,6 +298,29 @@ def test_the_same_passage_is_clicked_whichever_beat_is_the_first(lib):
     assert [W.listen(dict(id=1, moved=k)) for k in range(4)] == got                    # (counted from where it was found, not from where it is)
     with pytest.raises(ValueError, match="no steady beat"):
         W.listen(dict(id=5, moved=0))
+
+
+def test_mashup_and_mixtape_say_the_same_about_beat_1(lib, monkeypatch, stems_scratch):
+    """A song prepared for Mashup that Mixtape has read too, one only Mixtape has, and one only Mashup has."""
+    from digitalcrate import beat1 as B1
+    lib.read(1, 2)
+    bars = W._know([1])[1][1]["bars"]
+    for t in (1, 3):
+        (stems_scratch.DIR / f"t{t}").mkdir(parents=True)
+        (stems_scratch.DIR / f"t{t}" / "meta.json").write_text(json.dumps(dict(track=t, artist="", title="", bpm=120.0, bars=bars, stems=["drums"], level={}, act={})))
+    monkeypatch.setattr(FE.downbeat, "settle", lambda *a, **k: (0, False))
+    f = FE._file(1)
+    f.write_text(json.dumps(dict(json.loads(f.read_text()), again=1)))
+    assert B1.about(dict(id=1)) == dict(one=0, beat1=dict(moved=0, by="found", sure=False), meter=4)      # (Mashup alone doesn't know that it isn't sure)
+    assert B1.about(dict(id=3))["beat1"]["sure"] is None
+    yours = dict(moved=3, by="you", sure=True)
+    heard = [B1.listen(dict(id=1, moved=k)) for k in range(4)]
+    assert B1.move(dict(id=1, moved=3)) == dict(one=3, beat1=yours, meter=4) and W._know([1])[1][1]["beat1"] == yours
+    assert heard == [B1.listen(dict(id=1, moved=k)) for k in range(4)] == [W.listen(dict(id=1, moved=k)) for k in range(4)]
+    assert W.beat1(dict(id=1, moved=2))["one"] == stems_scratch.library()[1]["one"] == 2
+    assert B1.move(dict(id=2, moved=1)) == dict(one=1, beat1=dict(moved=1, by="you", sure=True), meter=4) and 2 not in stems_scratch.library()
+    assert B1.listen(dict(id=2, moved=1)) == W.listen(dict(id=2, moved=1))
+    assert W.beat1(dict(id=3, moved=1)) == dict(one=1, beat1=dict(moved=1, by="you", sure=True))
 
 
 def test_songs_read_before_there_was_a_second_opinion_get_one_when_there_is_time(lib, monkeypatch):

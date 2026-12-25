@@ -5,7 +5,7 @@
 // ST is what is saved, what undo steps through and what every call sends: {v, name, songs, aside, joins, semis, limits}. Any
 // change to it goes through change(), which asks for the plan again. PLAN is the last answer; one to an older question is dropped.
 (function(){
-const SH=window.SHELL,C=window.CRATE;if(!SH||!SH.show||!SH.mixPics)return;
+const SH=window.SHELL,C=window.CRATE;if(!SH||!SH.show||!SH.mixPics||!window.BEAT1)return;
 const {mk,I,at,upper,openMenu,closeMenu,placeOf,place}=SH,B=document.body;
 {const css=document.createElement('link');css.rel='stylesheet';css.href='studio/mixtape.css';document.head.append(css)}
 const wait=ms=>new Promise(r=>setTimeout(r,ms)),many=(n,w)=>`${n.toLocaleString()} ${w}${n===1?'':'s'}`,dec=x=>String(Math.round(x*10)/10);
@@ -56,7 +56,7 @@ async function second(){if(!here())return;const n=ASKED,r=REV,busy=()=>n!==ASKED
   if(bare(p)===bare(old)){[...p.songs,...(p.songs_aside||[])].forEach(s=>{if(SONGS.has(s.track))SONGS.set(s.track,s);FACTS.set(s.track,s);el.querySelectorAll(`.mt-b1[data-song="${s.track}"]`).forEach(b=>noted(b,s))});const [a,b]=(CUR||'').split('>').map(Number);if(b){q('.mt-ca').mtH=capA(a,b);q('.mt-cb').mtH=cap(b)}}
   else{const j=x=>JSON.stringify(x),had=k=>JOINS.get(k),now=new Map(p.joins.map(x=>[pair(x.a,x.b),x])),o=order(),song=i=>j({...(p.songs.find(s=>s.track===i)),beat1:0})===j({...SONGS.get(i),beat1:0}),same=k=>j(had(k))===j(now.get(k));
    o.forEach((k,x)=>{if([k,o[x-1],o[x+1]].every(y=>!y||same(y))&&k.split('>').every(i=>song(+i)))return;const e=READY.get(k),v=VIEWS.get(k);if(e){READY.delete(k);if(e.s==='asked'&&e.early)e.ac.abort()}if(v)v.rev=-1});take(p)}
-  checks();if(BEAT&&BEAT.walk){unsure().forEach(i=>{if(!BEAT.walk.ids.includes(i))BEAT.walk.ids.push(i)});beatCount()}draft()}
+  checks();{const w=PANEL1.now&&PANEL1.now.walk;if(w){unsure().forEach(i=>{if(!w.ids.includes(i))w.ids.push(i)});PANEL1.count()}}draft()}
  catch(e){}  // (nothing anyone asked for: the next time will do)
  again()}
 async function suggest(){if(BUSY||all().length<2)return;const n=++ASKED;clearTimeout(timer);BUSY=true;draw();
@@ -117,7 +117,7 @@ function look2(){if(HAND)return;const k=CUR,v=VIEWS.get(k);viewBad='';if(!v){PIC
   viewT=setTimeout(async()=>{if(!JOINS.has(k)||!here()){if(viewC===c)viewC=null;return}const [a,b]=k.split('>').map(Number);try{const r=await call('preview',{state:ST,a,b,view:true},false,c.signal);if(viewC===c)viewC=null;if(c.rev===REV)seen(k,c.rev,r)}
    catch(e){if(viewC===c)viewC=null;if(!c.signal.aborted&&k===CUR&&!VIEWS.has(k)){viewBad=e.message;pane()}}},40)}}
 const framed=v=>{const j=JOINS.get(v.k)||{};return {...v,meet:j.tempo&&j.tempo.meet,bars:j.bars,clutter:j.clutter}};
-function stop(){turn++;beatQuiet();if(!HEAR)return;const a=HEAR.a,k=HEAR.k;HEAR=null;letGo((e,x)=>x===k&&!e.early);if(a){a.onended=a.onerror=null;a.pause()}lit()}
+function stop(){turn++;PANEL1.quiet();if(!HEAR)return;const a=HEAR.a,k=HEAR.k;HEAR=null;letGo((e,x)=>x===k&&!e.early);if(a){a.onended=a.onerror=null;a.pause()}lit()}
 // everything else that sounds stops first (the page's own Stop all, which comes back here through stopAll)
 const hush=()=>{$('stop').click();const m=$('mxstopg');if(m&&!m.hidden)m.click()};
 async function play(k){
@@ -236,7 +236,7 @@ function draw(){if(DRAG&&DRAG.on){late=true;return}LAID=layOut();el.classList.to
  $scroll.scrollTop=top;if(k){const e=q(k);if(e)e.focus({preventScroll:true})}
  const o=order();if(!o.includes(CUR)){const at0=Math.max(0,draw.i||0);CUR=o[Math.min(at0,o.length-1)]||null}draw.i=o.indexOf(CUR);
  if(HEAR&&!ST.songs.some((b,x)=>x&&pair(ST.songs[x-1],b)===HEAR.k))stop();
- lit();if(!$add.hidden)marks();beatPlace()}
+ lit();if(!$add.hidden)marks();PANEL1.place()}
 function focusKey(){const e=document.activeElement;if(!e||!$list.contains(e))return '';const j=e.closest('[data-join]'),s=e.closest('[data-id]');
  return j?`[data-join="${j.dataset.join}"] ${e.matches('.mt-line')?'.mt-line':'.mt-play'}`:s?`[data-id="${s.dataset.id}"] ${e.matches('.mt-grip')?'.mt-grip':e.matches('.mt-b1')?'.mt-b1':'.mt-x'}`:''}
 
@@ -353,47 +353,19 @@ function moreStyles(b){const j=JOINS.get(CUR),k=CUR,now=nowOf(k),s=j.suggested||
 function lengths(b){const j=JOINS.get(CUR),k=CUR,now=nowOf(k);openMenu(b,j.room.bars.map(n=>({t:many(n,'bar'),note:n===(j.suggested||{}).bars?'Suggested':'',on:n===now.bars,act:()=>shape(k,longer(k,now,n))})))}
 
 // ================= beat 1 =================
-// Where a song's bars start, settled by ear: a passage of it with a click on every beat, the high one on the first. It belongs to
-// the song and is kept by the server at once, not in the Mixtape; undo takes it back all the same (its step: {beat: id, was, now}).
-// BEAT: the panel that is open. {id, m: how many beats it is moved on, was: beat1 before, on: to sound, a: what sounds, at: where it stopped}
-let BEAT=null;
-const $beat=mk(`<section class="mt-beat" role="dialog" aria-label="Beat 1" tabindex="-1" hidden><div class="mt-bh"><b></b><span class="mt-bw"></span><button data-b1="close" class="mt-ic" title="Close, and change nothing (Escape)" aria-label="Close">${I.x}</button></div>
- <div class="mt-br"><button data-b1="play" class="mt-play mt-big" title="Play or stop (Space)" aria-label="Play or stop">${I.play}${I.stop}<i class="mt-spin"></i></button><div class="mt-beats" aria-hidden="true"></div></div><div class="mt-bl"><p></p><button data-b1="found" class="mt-quiet">Back to what was found</button></div>
- <div class="mt-ba"><button data-b1="-1" class="mt-btn" title="Beat 1 is a beat earlier (Left)">Earlier</button><button data-b1="1" class="mt-btn" title="Beat 1 is a beat later (Right)">Later</button><span class="sh-sp"></span><button data-b1="skip" class="mt-quiet" title="Leave this one for now">Skip</button><button data-b1="right" class="sh-pri" title="Keep it like this (Return)">That’s right</button></div></section>`);
-el.append($beat);const b1=k=>$beat.querySelector(`[data-b1="${k}"]`),turned=(x,n)=>(x%n+n)%n;
-async function beatSet(id,moved){const r=await call('beat1',{id,moved},true);[SONGS,FACTS].forEach(m=>{const s=m.get(id);if(s)m.set(id,{...s,beat1:r.beat1})});REV++;draw();judge()}
-// anchor: where it was asked for, 'row' or the join's 'mt-ca', 'mt-cb'. walk: {ids, i} through every song to check
-function beatOpen(id,anchor='row',walk=null){beatClose();const s=SONGS.get(id)||FACTS.get(id);if(!s||!s.beat1)return;closeMenu();BEAT={id,anchor,walk,was:s.beat1,m:s.beat1.moved||0,of:s.tempo&&s.tempo.meter||4,on:true,at:0,n:0,files:new Map(),lit:-1};
- $beat.hidden=false;if(anchor==='row'){const r=$list.querySelector(`[data-id="${id}"]`);if(r)r.scrollIntoView({block:'nearest'})}beatDraw();beatPlace();$beat.focus({preventScroll:true});hush();BEAT.on=true;beatHear()}
-function beatClose(){const b=BEAT;if(!b)return;beatQuiet();BEAT=null;$beat.hidden=true;b.files.forEach(p=>p.then(f=>URL.revokeObjectURL(f.u)).catch(()=>{}))}
-function beatPlace(){const b=BEAT;if(!b)return;const row=$list.querySelector(`.mt-song[data-id="${b.id}"]`),e=b.anchor!=='row'&&!$pane.hidden&&q('.'+b.anchor+' .mt-b1')||row;if(!e){beatClose();return}
- const r=e.getBoundingClientRect(),v=$scroll.getBoundingClientRect(),w=$beat.offsetWidth,h=$beat.offsetHeight,x=e===row?r.left+38:r.left-20,top=e===row?Math.max(v.top,Math.min(v.bottom,r.bottom)):r.bottom;
- $beat.style.left=Math.max(10,Math.min(innerWidth-w-10,x))+'px';$beat.style.top=(top+6+h<innerHeight-60?top+6:Math.max(10,(e===row?Math.max(v.top,r.top):r.top)-h-6))+'px'}
-// the same passage with the clicks as they are for m; fetched once each while the panel is open
-function beatFile(b,m){let p=b.files.get(m);if(p)return p;p=(async()=>{const r=await call('beat1/listen',{id:b.id,moved:m}),f=await fetch(r.url).catch(()=>null);if(!f||!f.ok)throw new Error('The audio did not arrive.');return {m,u:URL.createObjectURL(await f.blob()),secs:r.secs,beats:r.beats}})();b.files.set(m,p);p.catch(()=>b.files.delete(m));return p}
-async function beatHear(){const b=BEAT,n=++b.n;b.bad='';beatDraw();
- try{const f=await beatFile(b,b.m);if(!b.f)b.f=f;if(BEAT!==b)return;beatDraw();beatPlace();if(n!==b.n||!b.on)return;const a=new Audio(f.u);a.loop=true;await new Promise((ok,no)=>{a.onloadedmetadata=ok;a.onerror=()=>no(new Error('This audio could not be played.'))});if(n!==b.n||!b.on)return;
-  a.currentTime=(b.a?b.a.currentTime:b.at)%f.secs;await a.play();if(n!==b.n||!b.on){a.pause();return}if(b.a){a.currentTime=b.a.currentTime%f.secs;b.a.pause()}b.a=a;b.sounds=b.m;beatDraw();beatTick()
-  for(let d=1;d<b.of;d++)if(BEAT===b&&b.on)await beatFile(b,turned(b.m+d,b.of)).catch(()=>{})}  // (the others too, so that moving it is heard at once)
- catch(e){if(BEAT===b&&n===b.n){beatQuiet();b.bad=e.name==='NotAllowedError'?'It is ready: press play.':e.message;beatDraw()}}}
-function beatQuiet(){const b=BEAT;if(!b||!b.on&&!b.a)return;b.n++;b.on=false;if(b.a){b.at=b.a.currentTime;b.a.pause();b.a=null}beatDraw()}
-function beatPlay(){const b=BEAT;if(b.on){beatQuiet();return}hush();stop();b.on=true;beatHear()}
-function beatMove(d){const b=BEAT;b.m=turned(b.m+d,b.of);beatDraw();if(b.on)beatHear()}
-const beatCount=()=>{const w=BEAT.walk;set($beat.querySelector('.mt-bw'),w?`${w.i+1} of ${w.ids.length}`:'')};
-function beatDraw(){const b=BEAT;if(!b)return;const m=nameOf(b.id),w=b.walk;set($beat.querySelector('.mt-bh b'),`Beat 1 of “${m.title}”`);beatCount();set($beat.querySelector('p'),b.bad||'The high click should land on one.');
- $beat.classList.toggle('mt-err',!!b.bad);$beat.classList.toggle('mt-on',!!b.a);$beat.classList.toggle('mt-wait',b.on&&!b.a);b1('found').hidden=!(b.was.by==='you'&&b.was.moved);b1('skip').hidden=!w;b1('right').disabled=!!b.busy;
- // (which beat is the one is known without asking: it only moves along)
- html($beat.querySelector('.mt-beats'),b.f?b.f.beats.map(([,n])=>{const x=turned(n-1-(b.m-b.f.m),b.of)+1;return `<i class="${x===1?'mt-one':''}">${x===1?'1':''}</i>`}).join(''):'');b.lit=-1;beatLit()}
-function beatLit(){const b=BEAT;if(!b||!b.f)return;const t=b.a?b.a.currentTime:-1;let k=-1;while(k<b.f.beats.length-1&&b.f.beats[k+1][0]<=t+.01)k++;if(k===b.lit)return;b.lit=k;[...$beat.querySelector('.mt-beats').children].forEach((e,i)=>e.classList.toggle('mt-hit',i===k))}
-function beatTick(){const b=BEAT;if(!b||!b.a)return;beatLit();cancelAnimationFrame(b.raf);b.raf=requestAnimationFrame(beatTick)}
-// keep it (moved: 0 to 3, or null: as it was found), then on to the next one when they are gone through
-async function beatKeep(moved){const b=BEAT,w=b.was;if(b.busy)return;if(moved!=null&&w.by==='you'&&w.moved===moved){beatNext();return}b.busy=true;beatDraw();
- try{await beatSet(b.id,moved);PAST.push({beat:b.id,was:w.by==='you'?w.moved:null,now:moved});if(PAST.length>100)PAST.shift();FUTURE.length=0;tagged='';draw();if(BEAT===b)beatNext()}
- catch(e){if(BEAT===b){b.busy=false;b.bad=`Not kept. ${e.message}`;beatDraw()}else toast(`Not kept. ${e.message}`)}}
-function beatNext(){const w=BEAT.walk;beatClose();if(!w)return;for(let i=w.i+1;i<w.ids.length;i++)if(all().includes(w.ids[i])){beatOpen(w.ids[i],'row',{ids:w.ids,i});return}}
-$beat.addEventListener('click',e=>{const b=e.target.closest('[data-b1]');if(!b||b.disabled||!BEAT)return;const k=b.dataset.b1;if(k==='close')beatClose();else if(k==='play')beatPlay();else if(k==='found')beatKeep(null);else if(k==='skip')beatNext();else if(k==='right')beatKeep(BEAT.m);else beatMove(+k)});
-document.addEventListener('pointerdown',e=>{if(BEAT&&!$beat.contains(e.target)&&!(e.target.closest&&e.target.closest('.mt-b1,#shtray')))beatClose()},true);
-$scroll.addEventListener('scroll',beatPlace);window.addEventListener('resize',beatPlace);
+// Where a song's bars start, settled by ear in a small panel (beat1.js, which Mashup has too). It belongs to the song and is kept
+// by the server at once, not in the Mixtape; undo takes it back all the same (its step: {beat: id, was, now}).
+async function beatSet(id,moved){const r=await call('beat1',{id,moved},true);[SONGS,FACTS].forEach(m=>{const s=m.get(id);if(s)m.set(id,{...s,beat1:r.beat1})});if(r.one!=null)window.dispatchEvent(new CustomEvent('beat1',{detail:{track:id,one:r.one,beat1:r.beat1}}));REV++;draw();judge()}
+const PANEL1=BEAT1.panel({into:el,hush:()=>{hush();stop()},has:id=>all().includes(id),listen:(id,moved)=>call('beat1/listen',{id,moved}),
+ song:id=>{const s=SONGS.get(id)||FACTS.get(id);return s&&{title:nameOf(id).title,beat1:s.beat1,of:s.tempo&&s.tempo.meter}},
+ keep:async(id,moved,b)=>{await beatSet(id,moved);PAST.push({beat:id,was:b.was.by==='you'?b.was.moved:null,now:moved});if(PAST.length>100)PAST.shift();FUTURE.length=0;tagged='';draw()},
+ mine:e=>!!(e.target.closest&&e.target.closest('.mt-b1,#shtray')),
+ // under the song's row, or by its name at the join (on: 'mt-ca', 'mt-cb')
+ at(b,w,h){const row=$list.querySelector(`.mt-song[data-id="${b.id}"]`),e=b.on&&!$pane.hidden&&q('.'+b.on+' .mt-b1')||row;if(!e)return null;
+  const r=e.getBoundingClientRect(),v=$scroll.getBoundingClientRect(),x=e===row?r.left+38:r.left-20,top=e===row?Math.max(v.top,Math.min(v.bottom,r.bottom)):r.bottom;
+  return [Math.max(10,Math.min(innerWidth-w-10,x)),top+6+h<innerHeight-60?top+6:Math.max(10,(e===row?Math.max(v.top,r.top):r.top)-h-6)]}});
+function beatOpen(id,on='',walk=null){closeMenu();if(!on){const r=$list.querySelector(`[data-id="${id}"]`);if(r)r.scrollIntoView({block:'nearest'})}PANEL1.open(id,on,walk)}
+$scroll.addEventListener('scroll',PANEL1.place);
 
 // ================= the name, saving, opening =================
 let SAVING=false,thenSave=false;
@@ -426,7 +398,7 @@ async function copy(){const t=[ST.name,...ST.songs.map((id,k)=>{const s=SONGS.ge
  try{await navigator.clipboard.writeText(t)}catch(e){const a=mk('<textarea style="position:fixed;opacity:0"></textarea>');a.value=t;B.append(a);a.select();const ok=document.execCommand('copy');a.remove();if(!ok){toast('The browser did not allow copying');return}}toast('Running order copied')}
 
 // ================= clicks and keys =================
-const DO={menu,beat:b=>{const c=b.closest('.mt-cap'),id=+b.dataset.song;if(BEAT&&BEAT.id===id)beatClose();else beatOpen(id,c?c.matches('.mt-ca')?'mt-ca':'mt-cb':'row')},check:()=>{const ids=unsure();if(ids.length)beatOpen(ids[0],'row',{ids,i:0})},apart:keepApart,more:moreStyles,long:lengths,blend:b=>shape(CUR,{blend:b.dataset.b}),reset:()=>{const k=CUR;if(change(()=>{ST.joins=ST.joins.filter(j=>pair(j.a,j.b)!==k)}))follow(k)},retry:b=>retry([+b.closest('[data-id]').dataset.id]),undo:()=>step(true),redo:()=>step(false),copy,save:()=>save(),suggest,add:()=>addOpen($add.hidden),shut:()=>addOpen(false),clear:()=>{PICK.clear();marks()},put:addPicked,again:()=>find(0),
+const DO={menu,beat:b=>{const c=b.closest('.mt-cap'),id=+b.dataset.song;if(PANEL1.now&&PANEL1.now.id===id)PANEL1.close();else beatOpen(id,c?c.matches('.mt-ca')?'mt-ca':'mt-cb':'')},check:()=>{const ids=unsure();if(ids.length)beatOpen(ids[0],'',{ids,i:0})},apart:keepApart,more:moreStyles,long:lengths,blend:b=>shape(CUR,{blend:b.dataset.b}),reset:()=>{const k=CUR;if(change(()=>{ST.joins=ST.joins.filter(j=>pair(j.a,j.b)!==k)}))follow(k)},retry:b=>retry([+b.closest('[data-id]').dataset.id]),undo:()=>step(true),redo:()=>step(false),copy,save:()=>save(),suggest,add:()=>addOpen($add.hidden),shut:()=>addOpen(false),clear:()=>{PICK.clear();marks()},put:addPicked,again:()=>find(0),
  hear:()=>toggleJoin(CUR),closer:()=>PIC.closer(!PIC.near),next:()=>{const k=nextOf(CUR);if(k){play(k);show(k)}},play:b=>toggleJoin(b.closest('[data-join]').dataset.join),remove:b=>remove(+b.closest('[data-id]').dataset.id)};
 el.addEventListener('click',e=>{const n=e.target.closest('[data-mtnote]');if(n){NOTE.acts[+n.dataset.mtnote][1]();return}
  const b=e.target.closest('[data-mt]');if(b){if(!b.disabled)DO[b.dataset.mt](b);return}const l=e.target.closest('.mt-line');if(l)pick(l.closest('[data-join]').dataset.join)});
@@ -437,8 +409,7 @@ let spaceDown=false,clicked=null;  // clicked: the button the mouse pressed last
 window.addEventListener('pointerdown',e=>{clicked=e.target.closest&&e.target.closest('button')},true);
 window.addEventListener('keydown',e=>{if(!here()||e.isComposing)return;const t=e.target,on=t.closest?s=>t.closest(s):()=>null,key=e.key.toLowerCase(),mod=e.metaKey||e.ctrlKey,own=()=>{e.preventDefault();e.stopImmediatePropagation()};
  if(on('.dock,.sh-menu,#modal')||$('khelp')&&!$('khelp').hidden)return;  // (the sketch at the foot, a menu and a dialog keep their own keys)
- if(BEAT&&!typing(t)){const tab=t.tagName==='BUTTON'&&$beat.contains(t)&&t!==clicked;  // (the panel has the keys while it is open; a button in it reached by Tab is pressed as any other)
-  if(mod)beatClose();else if(key==='tab'){clicked=null;return}else if(tab&&(key==='enter'||key===' '))return;else{own();if(key===' ')spaceDown=true;if(e.repeat)return;({' ':beatPlay,arrowleft:()=>beatMove(-1),arrowright:()=>beatMove(1),enter:()=>beatKeep(BEAT.m),escape:beatClose}[key]||(()=>{}))();return}}
+ if(PANEL1.key(e))return;  // (the panel has the keys while it is open)
  if(typing(t)){if(mod&&key==='s'&&!e.shiftKey&&!e.altKey){own();if(t===$name)rename();saveKey()}else if(key==='escape'&&t===$q){own();addOpen(false)}return}
  if(mod&&!e.altKey){if(key==='z'){own();step(!e.shiftKey)}else if(key==='s'&&!e.shiftKey){own();saveKey()}return}
  if(key==='escape'){own();if(HAND)PIC.cancel();else if(DRAG)dragEnd(false);else if(document.querySelector('.sh-menu'))closeMenu();else if(!$add.hidden)addOpen(false);else if(PIC.near)PIC.closer(false);return}
@@ -453,9 +424,9 @@ window.addEventListener('keyup',e=>{if(e.key!==' '||!spaceDown)return;spaceDown=
 
 // ================= coming and going =================
 let was=false;
-function sync(){const now=here();if(now===was)return;was=now;el.hidden=!now;if(!now){clearTimeout(walkT);aheadN++;stop();letGo(()=>true);if(viewC)viewC.abort();viewC=null;clearTimeout(againT);PIC.cancel();beatClose();dragEnd(false);closeMenu();return}know();draw();judge()}
+function sync(){const now=here();if(now===was)return;was=now;el.hidden=!now;if(!now){clearTimeout(walkT);aheadN++;stop();letGo(()=>true);if(viewC)viewC.abort();viewC=null;clearTimeout(againT);PIC.cancel();PANEL1.close();dragEnd(false);closeMenu();return}know();draw();judge()}
 new MutationObserver(sync).observe(B,{attributes:true,attributeFilter:['data-shp']});  // (the frame writes where it is there, whichever way it went)
 sync();
-SH.mixtape={get state(){return ST},get plan(){return PLAN},get hearing(){return HEAR},get current(){return CUR},get picture(){return PIC},get tape(){return TAPE},get beat(){return BEAT},
+SH.mixtape={get state(){return ST},get plan(){return PLAN},get hearing(){return HEAR},get current(){return CUR},get picture(){return PIC},get tape(){return TAPE},get beat(){return PANEL1.now},
  get settled(){return KNOWN===REV&&!BUSY&&!HAND&&(!CUR||(VIEWS.get(CUR)||{}).rev===REV)},get ready(){return [...READY].filter(([k])=>file(k)).map(([k])=>k)}};  // (for the tests and the console)
 })();

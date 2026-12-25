@@ -579,9 +579,10 @@ class Handler(SimpleHTTPRequestHandler):
         return self._json({"error": "unknown"}, 404)
 
     def _mixtape(self, req):
-        """The Mixtape page's calls (mixtape/web.py)."""
+        """The Mixtape page's calls (mixtape/web.py), and those about one song (beat1.py)."""
+        from . import beat1
         from .mixtape import web
-        call = web.CALLS.get((self.command, self.path.partition("?")[0].rsplit("/", 1)[1]))
+        call = (beat1 if self.path.startswith("/api/song/") else web).CALLS.get((self.command, self.path.partition("?")[0].rsplit("/", 1)[1]))
         if call is None:
             return self._json({"error": "unknown"}, 404)
         try:
@@ -834,7 +835,7 @@ class Handler(SimpleHTTPRequestHandler):
                 dc = None
             return self._json(dict(jobs=activity(), coverage=st["coverage"], backup=last_backup(),
                                    analysis=st["analysis"], paused=paused_jobs(), drumcheck=dc))
-        if u.path.startswith("/api/mixtape/"):
+        if u.path.startswith(("/api/mixtape/", "/api/song/")):
             return self._mixtape(q)
         if u.path == "/api/jobs":
             return self._json(job_status(q.get("kind")))
@@ -921,10 +922,12 @@ class Handler(SimpleHTTPRequestHandler):
                 from . import stems as SM
                 what, state = self.path.rsplit("/", 1)[1], req.get("state") or {}
                 if what == "library":
+                    from . import beat1
                     lib = SM.library()
                     return self._json(dict(n=len(lib), rated=SM.rated(), songs=[
                         dict(track=t, artist=m["artist"], title=m["title"], bpm=m["bpm"], bars=len(m["bars"]) - 1,
-                             key=SM.NOTES[m["pc"]] + ("m" if m["scale"] == "minor" else ""), stems=m["stems"], tops=SM.tops_ready(t, m))
+                             key=SM.NOTES[m["pc"]] + ("m" if m["scale"] == "minor" else ""), stems=m["stems"], tops=SM.tops_ready(t, m),
+                             one=m.get("one", 0), beat1=beat1.counted(m))
                         for t, m in lib.items()]))
                 deal = req.get("deal")  # sent by the mixer when it deals (a check of fit etc. is not a deal): recorded
                 if what == "pick":
@@ -1125,7 +1128,7 @@ class Handler(SimpleHTTPRequestHandler):
                         return self._json({"error": "unknown"}, 404)
                     return self._json(dict(layer=x, layers=LY.layers(), tags=LY.all_tags()))
                 return self._json({"error": "unknown"}, 404)
-            elif self.path.startswith("/api/mixtape/"):
+            elif self.path.startswith(("/api/mixtape/", "/api/song/")):
                 return self._mixtape(req)
             elif self.path.startswith("/api/beats/"):  # saved drum-rack beats (beats.py)
                 from . import beats as BT

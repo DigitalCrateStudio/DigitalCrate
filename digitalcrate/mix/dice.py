@@ -10,7 +10,8 @@ from . import core
 from .core import _db, DRUM_ROLES, FEATURES, MULTS, PITCHED, ROLES, STRETCH, W0, _warn, fav_songs
 from .prep import library
 from .render import half_bar, src_bars
-from .keys import _act_all, _chroma, _fit, key_semis, part_fit, _parts, _role, _semis, still, target_key, tune_ct
+from .keys import (_act_all, _chroma, _fit, key_semis, part_fit, _parts, read_from, _role, _semis, _spans, still, target_key,
+                   tune_ct)
 from .cycles import _heard, _named, stem_target
 from .deals import _deal_ctx, _fill, _item, POLICY
 
@@ -153,7 +154,8 @@ def features(stem, m, bar0, n, state, lib, taste, target, k=1, slot=None, others
     across deals) scores each part as it will sound there: its bars last first."""
     ns = src_bars(n, k)
     back = slot is not None and bool(((state.get("slots") or {}).get(slot) or {}).get("back"))
-    act = float(_act_all(m, stem)[bar0:bar0 + ns].mean())
+    at = _spans(bar0)
+    act = sum(w * float(_act_all(m, stem)[b:b + ns].mean()) for b, w in at)
     ratio = m["bpm"] / (float(state.get("bpm") or m["bpm"]) * k)
     semis = 0 if stem in DRUM_ROLES else key_semis(m, target, bar0, ns)
     fits, off = [], int(off or 0)
@@ -174,7 +176,7 @@ def features(stem, m, bar0, n, state, lib, taste, target, k=1, slot=None, others
             if sid != slot and s in PITCHED and sid in ear:
                 o = lib[int(p["track"])]
                 mine = _chroma(m, bar0, n, heard_, k)
-                theirs = _chroma(o, int(p["bar0"]), int(p["n"]), _semis(state, s, p, lib, target), float(p.get("k") or 1))
+                theirs = _chroma(o, read_from(o, p["bar0"]), int(p["n"]), _semis(state, s, p, lib, target), float(p.get("k") or 1))
                 fits.append(_fit(mine[::-1] if back else mine, theirs[::-1] if p.get("back") else theirs))
     if callable(taste):  # (track, stem) -> sound (scoring(): the song's own events left out)
         snd = float(taste(m["track"], stem))
@@ -191,7 +193,8 @@ def features(stem, m, bar0, n, state, lib, taste, target, k=1, slot=None, others
 def _candidates(stem, state, lib, taste, target, w, n, skip, only=None, any_tempo=False, slot=None, per=4, plus=None,
                 off=0, ct=None, con=None, tgt=None, free_tempo=False):
     """Scored candidate parts: per song its four most active stretches (on 4-bar phrases), each also tried starting
-    1-3 bars later when there's harmony to fit (the chords may line up better a bar or two on). plus(stem, track,
+    1-3 bars later when there's harmony to fit (the chords may line up better a bar or two on). In a song whose beat 1 you
+    set (one) every start is that many beats after its bar line, where the loop still fits. plus(stem, track,
     bar0, n) -> (taste term, penalty), added to each part's score (scoring()).
     off, ct: the slot's own (its takes: alts). tgt: stem_target() for the slot, when already worked out.
     -> [(score, track, bar0, semis, x, k, score without the taste term)]"""
@@ -202,7 +205,7 @@ def _candidates(stem, state, lib, taste, target, w, n, skip, only=None, any_temp
         tgt = stem_target(state, n, slot, lib, con)
     if tgt and tgt[0] == "new":  # the other one-shot and pad tracks are harmony to fit as well
         ctx = tgt[1] is not None
-    others = [_chroma(lib[int(p["track"])], int(p["bar0"]), int(p["n"]), _semis(state, s, p, lib, target),
+    others = [_chroma(lib[int(p["track"])], read_from(lib[int(p["track"])], p["bar0"]), int(p["n"]), _semis(state, s, p, lib, target),
                       float(p.get("k") or 1))[::-1 if p.get("back") else 1]  # (played backwards: last bar first)
               for sid, s, p in _parts(state, lib)
               if sid != slot and s in PITCHED and sid in ear] if stem in PITCHED else None
@@ -226,12 +229,14 @@ def _candidates(stem, state, lib, taste, target, w, n, skip, only=None, any_temp
         if ns > nb:
             continue
         step = 4 if ns >= 4 else ns
-        starts = np.arange(0, nb - ns + 1, step)
+        on = m["one"] / 4 if m.get("one") and ns < nb else 0  # (as long as the song: from its first bar line)
+        starts = np.arange(0, nb - ns + (0 if on else 1), step)
         A = _act_all(m, stem)
         if len(A) >= nb:  # every window's mean activity at once
-            wins = list(zip(A[starts[:, None] + np.arange(ns)].mean(1).tolist(), starts.tolist()))
+            wins = sum(w_ * A[starts[:, None] + i + np.arange(ns)].mean(1) for i, w_ in _spans(on)).tolist()
         else:
-            wins = [(float(np.mean(m["act"][stem][b:b + ns])), b) for b in range(0, nb - ns + 1, step)]
+            wins = [sum(w_ * float(np.mean(m["act"][stem][b + i:b + i + ns])) for i, w_ in _spans(on)) for b in starts.tolist()]
+        wins = list(zip(wins, (starts + on).tolist()))
         for a, b in sorted(wins, reverse=True)[:per]:
             if a < 0.45 and only is None:
                 continue
@@ -385,7 +390,7 @@ def log(kind, state, stem=None, skip=None):
             if it in skip:
                 continue
             skip.add(it)
-        x, _, _ = features(s, lib[int(p["track"])], int(p["bar0"]), int(p["n"]), state, lib, taste, target,
+        x, _, _ = features(s, lib[int(p["track"])], read_from(lib[int(p["track"])], p["bar0"]), int(p["n"]), state, lib, taste, target,
                            float(p.get("k") or 1), sid, off=p.get("off"),
                            ct=float(p.get("ct") or 0) if s in PITCHED else None, con=con)
         con.execute("INSERT INTO stem_events VALUES (?,?,?,?,?,?,?,?,?)",

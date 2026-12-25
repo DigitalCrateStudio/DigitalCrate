@@ -466,8 +466,8 @@ def test_a_page_built_before_it_gets_it_as_served(base):
     """The frame's script loads it, as it does its other parts: nothing about it is written in the page."""
     page = urllib.request.urlopen(base + "Browser.html").read().decode()
     assert "mixtape" not in page and page.count("studio/shell.js") == 1
-    assert "'mixtape-view.js','mixtape.js'" in urllib.request.urlopen(base + "studio/shell.js").read().decode()
-    for f, kind in (("mixtape.js", "javascript"), ("mixtape-view.js", "javascript"), ("mixtape.css", "css")):
+    assert "'beat1.js','mixtape-view.js','mixtape.js'" in urllib.request.urlopen(base + "studio/shell.js").read().decode()
+    for f, kind in (("mixtape.js", "javascript"), ("mixtape-view.js", "javascript"), ("beat1.js", "javascript"), ("beat1.css", "css"), ("mixtape.css", "css")):
         r = urllib.request.urlopen(base + "studio/" + f)
         assert r.status == 200 and kind in r.headers["Content-Type"]
 

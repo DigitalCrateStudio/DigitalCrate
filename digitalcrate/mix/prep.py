@@ -5,7 +5,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import config as C, songkeys
+from .. import beat1, config as C, songkeys
 from . import core
 from .core import _cache_output, _meta_path, ROLES, STEMS, TOPS_PIECES
 from .groove import groove_up, make_groove
@@ -14,6 +14,7 @@ from .groove import groove_up, make_groove
 # ---------------------------------------------------------------- the library
 
 _LIB = {"at": 0, "n": -1, "lib": {}}
+_BEAT1 = [None, None, {}]   # (the songs as read, the seconds you put beat 1 on, the songs with it)
 
 
 SILENT_DB = -30.0   # a stem this far below its song's loudest stem isn't really there (the "drums" of a horn trio)
@@ -76,7 +77,8 @@ def _levels(tid, m):
 
 
 def library():
-    """Every prepared song's meta, by track id (re-read after a song is added or topped up)."""
+    """Every prepared song's meta, by track id (re-read after a song is added or topped up). A song whose beat 1 you set (beat1.py) also
+    has one: 0..3, the beats after its bar lines it falls; never in its file, and there from the next call on."""
     files = sorted(core.DIR.glob("t*/meta.json")) if core.DIR.exists() else []
     versions = {}
     for f in files:
@@ -96,7 +98,12 @@ def library():
             except Exception:
                 pass
         _LIB.update(n=len(versions), at=versions, lib=lib)
-    return _LIB["lib"]
+    lib, secs = _LIB["lib"], beat1.secs()
+    of, had, got = _BEAT1[:]
+    if of is not lib or had != secs:
+        got = {**lib, **{t: dict(lib[t], one=beat1.one(lib[t]["bars"], s)) for t, s in secs.items() if t in lib}} if secs else lib
+        _BEAT1[:] = lib, secs, got
+    return got
 
 
 def make_tops(track, split=None, embed=None):

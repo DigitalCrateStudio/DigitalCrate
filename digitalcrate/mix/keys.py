@@ -80,9 +80,30 @@ def target_key(state, skip=None, lib=None):
     return None
 
 
+# What is read a bar (activity, chroma, chords) stays by the bar lines on file. A loop that starts on a beat 1 you set begins between two of them:
+# each of its bars is read as the two it lies over, by how much of each it covers.
+
+def read_from(m, bar0):
+    """The bar a part is read from: where it starts in a song whose beat 1 you set, else that rounded down, as it always was."""
+    return float(bar0) if m.get("one") else int(bar0)
+
+
+def _spans(bar0):
+    """[(first whole bar, share)]: the bars a loop from bar0 is read from (_chroma, part_fit, the dice's activity)."""
+    b = int(bar0)
+    f = bar0 - b
+    return [(b, 1 - f), (b + 1, f)] if f else [(b, 1)]
+
+
 def _chroma(m, bar0, n, semis, k=1):
     """The part's harmony per mixer bar: the song's per-bar chromas, paired up (k = 2) or repeated (k = 0.5)."""
-    c = _chroma_all(m)[bar0:bar0 + src_bars(n, k)]
+    ns, at = src_bars(n, k), _spans(bar0)
+    if len(at) == 1:
+        c = _chroma_all(m)[at[0][0]:at[0][0] + ns]
+    else:
+        a, b = (_chroma_all(m)[i:i + ns] * w for i, w in at)
+        c = a[:len(b)] + b
+        c /= np.linalg.norm(c, axis=1, keepdims=True) + 1e-9
     if not len(c):
         return c.copy()
     if k == 2:
@@ -257,6 +278,10 @@ def part_fit(m, bar0, n, semis, k, tgt, back=False):
     """A stem part's harmony fit against stem_target()'s tgt: its chords (chord_fit), and with stemfit new also the
     notes its bars play (notes_fit), FIT_MIX of the way: two parts with the same chords no longer tie, and one whose
     chord names fit while its notes don't scores lower."""
+    at = _spans(bar0)
+    if len(at) > 1:
+        return sum(w * part_fit(m, b, n, semis, k, tgt, back) for b, w in at)
+    bar0 = at[0][0]
     new = len(tgt) > 3 and tgt[3] is not None
     f = chord_fit(m, bar0, n, semis, k, tgt[1], sure=new and CLEAR_CHORDS, back=back)
     g = notes_fit(m, bar0, n, semis, k, tgt[3], back=back) if new else None

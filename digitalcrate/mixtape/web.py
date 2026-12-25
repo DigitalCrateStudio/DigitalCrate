@@ -19,7 +19,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import cachecap, config as C, keycheck
+from .. import beat1 as B1, cachecap, config as C, keycheck
 from . import numbers as N, pictures, preview as P, saved
 from .features import DIR, _corrected, _file, _rows as bar_rows, ask_again, cached, features
 from .plan import even_out, evaluate, judge, left_out, suggest as order_of
@@ -33,7 +33,6 @@ PAGE = 1000            # songs in one answer of the song list
 AROUND_S = (3.0, 8.0)  # seconds heard before the tempo starts to move, and after it rests: at least, at most ...
 LONG_S = 75.0          # ... and as many of those as keep a preview to this
 LEVEL = -20.0          # the loudness every preview plays at (as features measures it): low enough that few need turning down
-CLICKS = {True: (2600, 0.42), False: (1500, 0.15)}     # Hz and level of the click on beat 1, and on the others
 PEAK = -1.0            # dBTP no preview goes over
 KEPT_MB = 160, 200      # sound kept in memory, so that another blend or another place is quick: joins, and stretches of songs as read
 SPARE = 30.0           # seconds read of a song beyond what is asked for, either side: a join that is moved a little is still in it
@@ -200,7 +199,7 @@ def _know(ids):
     """What is on file of these songs, nothing is read -> (rows, features, waiting: [ids], failed: {id: why}, stamps)."""
     rows, feats, stamps, new = _rows(ids), {}, {}, []
     with _ro() as con:
-        fixes = saved.fixes(con, ids)
+        fixes = B1.fixes(con, ids)
     for t in ids:
         on = rows.get(t) and _stamp(t, rows[t]["path"])
         if on:
@@ -321,12 +320,33 @@ def read(req):
 
 def beat1(req):
     """Move a song's beat 1 on by so many beats from where it was found, for every Mixtape. moved 0: it is right as it is; None: as found."""
+    if _only_prepared(req):
+        got = B1.move(req)
+        return dict(beat1=got["beat1"], one=got["one"])
     t, f, _, _ = _counted(req)
     if req.get("moved") is None:
-        saved.correct(t, beat1=None)
+        B1.correct(t, beat1=None)
     else:
-        saved.correct(t, beat1=round(_line(f, _moved(req, f)), 3))
-    return dict(beat1=_counted(req)[1]["beat1"])
+        B1.correct(t, beat1=round(B1.line(f["bars"], _moved(req, f) - f["beat1"]["moved"], f["tempo"]["meter"]), 3))
+    m = _prepared(t)
+    got = _counted(req)[1]["beat1"]
+    return dict(beat1=got, one=m.get("one", 0) if m else got["moved"])
+
+
+def known(t):
+    """A song's features if it is read, else None."""
+    return _know([t])[1].get(t)
+
+
+def _prepared(t):
+    from .. import stems
+    return stems.library().get(t)
+
+
+def _only_prepared(req):
+    """Whether Mixtape hasn't read this song, and Mashup knows its bars."""
+    t, = _ids([req.get("id")], "this")
+    return known(t) is None and _prepared(t) is not None
 
 
 def _counted(req):
@@ -351,17 +371,12 @@ def _moved(req, f):
     return k
 
 
-def _line(f, moved):
-    """A second in the middle of the song that its beat 1 falls on, moved so."""
-    b, n = f["bars"], f["tempo"]["meter"]
-    i, k = len(b) // 2, (moved - f["beat1"]["moved"]) % n
-    return b[i] + (b[i + 1] - b[i]) * k / n
-
-
 def listen(req):
     """The passage of a song where its beat is clearest, with a click on every beat, higher and louder on beat 1 moved so."""
     import soundfile as sf
     from ..mix.core import _cache_output
+    if _only_prepared(req):
+        return B1.listen(req)
     t, f, row, stamp = _counted(req)
     moved = _moved(req, f)
     a, beats = _passage(t, row["path"])
@@ -376,17 +391,7 @@ def listen(req):
     out = _folder() / f"{_digest([_MADE_BY, t, str(stamp[1:4]), a, [round(x, 3) for x in beats], first])}.wav"
     secs = beats[-1] + per - 0.03 - start
     if not out.exists():
-        y = _sound({t: row["path"]}, {t: stamp})(t, start, start + secs) * np.float32(10 ** ((LEVEL - f["loudness"]) / 20))
-        fade = int(0.05 * SR)
-        y[:, :fade] *= np.linspace(0, 1, fade, dtype=np.float32)
-        y[:, -fade:] *= np.linspace(1, 0, fade, dtype=np.float32)
-        s = np.arange(int(0.035 * SR)) / SR
-        for x, c in zip(beats, count):
-            hz, amp = CLICKS[c == 1]
-            i = int(round((x - start) * SR))
-            z = (amp * np.sin(2 * np.pi * hz * s) * np.exp(-140 * s)).astype(np.float32)[:y.shape[1] - i]
-            y[:, i:i + len(z)] += z
-        y *= min(1.0, 10 ** (PEAK / 20) / float(np.abs(y).max() + 1e-9))
+        y = B1.clicked(_sound({t: row["path"]}, {t: stamp})(t, start, start + secs), SR, [x - start for x in beats], count, f["loudness"])
         out.parent.mkdir(parents=True, exist_ok=True)
         with _cache_output(out) as tmp:
             sf.write(tmp, y.T, SR, subtype="PCM_16")

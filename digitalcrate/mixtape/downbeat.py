@@ -82,10 +82,3 @@ def on(bars, k, meter, dur):
     beats = bar_beats(b, meter)
     got = np.interp(beats[:-1] + k, beats, b)
     return got[got < dur]
-
-
-def nearest(bars, meter, sec):
-    """How many beats on from these bar lines the first beat at (or near) this second is."""
-    b = np.asarray(bars, float)
-    i = int(np.clip(np.searchsorted(b, sec + 0.05) - 1, 0, len(b) - 2))
-    return int(round((sec - b[i]) / (b[i + 1] - b[i]) * meter)) % meter

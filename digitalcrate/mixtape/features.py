@@ -19,6 +19,7 @@ import numpy as np
 
 from .. import config as C, keycheck
 from ..audio import camelot, key_label, pc_of
+from ..beat1 import nearest
 from . import downbeat, numbers as N
 from .steady import stumbles
 
@@ -736,7 +737,7 @@ def derive(d, fix=None):
         # (your tempo or first beat makes other bars of it: the other listener's count is about the old ones)
         found, sure = downbeat.settle(bars, meter, d.get("ones"), [s for s, _, _ in secs or ()]) if not yours and fix.get("first") is None else (0, True)
         found = found if N.BEAT1["on"] else 0
-        k = found if fix.get("beat1") is None else downbeat.nearest(bars, meter, fix["beat1"])
+        k = found if fix.get("beat1") is None else nearest(bars, meter, fix["beat1"])
         one = dict(moved=(k - found) % meter, by="found" if fix.get("beat1") is None else "you", sure=sure or fix.get("beat1") is not None)
         bars = downbeat.on(ours, k, meter, dur)
         rows = _rows(d, ours)

@@ -809,12 +809,14 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                     L_ = int(round(beats * 4))
                     ar = sorted((L_ - b_, L_ - a_, sm) for a_, b_, sm in ar)
                 b0 = half_bar(p["bar0"])
+                on = b0 - m.get("one", 0) / 4      # (a loop on the beat 1 you set is counted from it)
+                b1 = int(on) + 1 if on == int(on) else b0 + 1
                 variant = (" legacy" if legacy else "") + (f" {'even' if role == 'bass' else 'clean'}{cond}" if cond else "") + \
                     (" tuned" if clean_tune(tune) else "")
                 # (the render's own name, which holds all it plays: tempo, length, tops, areas...; a re-export
                 # under the same name after any change is a new file, never the last export's)
                 f = parts / (_safe(f"{role.capitalize()} - {m['artist']} - {m['title']}")[:64]
-                                      + f" b{b0 + 1:g}-{b0 + src_bars(n, k):g} {semis:+g}st{variant} {src.stem}.wav")
+                                      + f" b{b1:g}-{b1 - 1 + src_bars(n, k):g} {semis:+g}st{variant} {src.stem}.wav")
                 _copy_fresh(src, f)
                 al = p.get("align") if role == "bass" and isinstance(p.get("align"), dict) else None
                 if al and (al.get("ms") or al.get("pol") == -1):
@@ -825,7 +827,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                         align_skipped += 1
                 if mode == "rendered":
                     f = baked(f, p, sid)
-                label = f"{m['artist']} — {m['title']} · " + (f"{len(cut)} pieces" if cut else f"bars {b0 + 1:g}–{b0 + src_bars(n, k):g}")
+                label = f"{m['artist']} — {m['title']} · " + (f"{len(cut)} pieces" if cut else f"bars {b1:g}–{b1 - 1 + src_bars(n, k):g}")
                 if any(fades):
                     n_fades += 1
                     if not bake:

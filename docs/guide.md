@@ -258,7 +258,12 @@ the track's name in the Live set. A mix saved before numbers is numbered when it
     header then reads, say, "bars 12.5–15.5" or "bars 12.25–15.25"). The loop's length stays whole bars: the edges
     still change it a bar at a time. Back on **1 bar**, a loop that starts inside a bar moves a bar at a time and
     keeps its offset. The snap is kept with the track. Pitch areas already go by beats (two beats are half a bar),
-    and splice pieces by half bars.
+    and splice pieces by half bars (by beats in a song whose beat 1 you moved).
+  - **Beat 1:** if a song's bars are counted from the wrong beat, choose **Beat 1…** in the track's **⋯** menu. It plays a few
+    seconds with a click on every beat and a higher one on beat 1; **Earlier** and **Later** move it, **That's right** keeps it.
+    The bar lines and this loop move with it, in one undo step, and new picks from the song start there. Other loops of the song
+    stay where they are unless you choose **Move them too**. It is the same beat 1 as in [Mixtape](#mixtape). A groove taken from
+    the song, samples already cut from it, and saved mixes don't change.
 - **Zoom and pan.** Pinch or hold **⌘** or **Ctrl** while scrolling to zoom around the pointer, down to two bars.
   Swipe sideways or drag the gray to pan. Hover over a waveform for **Loop** and **Whole song**. **Loops** and
   **Whole song** on the line above the first track change the view across the mixer; tracks open on their loops, and your choice is

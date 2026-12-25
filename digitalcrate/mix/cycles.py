@@ -5,7 +5,7 @@ from .core import _db, PITCHED
 from .kinds import is_stem_sample, shot_phrase, shot_events
 from .prep import library
 from .render import clean_cut, clean_pr, half_bar, parse_cut, _pr_at, src_bars
-from .keys import (AVOID, CHORD, _chroma, CLASH, key_semis, LOOSE, OUT, parse_key, _parts, SCALE, _SCALE, _semis,
+from .keys import (AVOID, CHORD, _chroma, CLASH, key_semis, LOOSE, OUT, parse_key, _parts, read_from, SCALE, _SCALE, _semis,
                    target_key, _tone_masks)
 
 HOLD_FROM = 0.3  # a held hit goes round about the later part of its piece from here on (loopfind.seam_loop's loop start)
@@ -46,7 +46,8 @@ def cycle_harmony(state, n, lib=None):
     H = np.zeros((n, 12))
     for sid, stem, p in _parts(state, lib):
         if stem in PITCHED and sid in ear:
-            c = _chroma(lib[int(p["track"])], int(p["bar0"]), int(p["n"]), _semis(state, stem, p, lib, target),
+            m = lib[int(p["track"])]
+            c = _chroma(m, read_from(m, p["bar0"]), int(p["n"]), _semis(state, stem, p, lib, target),
                         float(p.get("k") or 1))
             if len(c):
                 H += c[np.arange(n) % len(c)]
