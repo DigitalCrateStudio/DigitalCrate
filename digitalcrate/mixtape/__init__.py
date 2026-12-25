@@ -3,6 +3,9 @@
     numbers    every number it judges by, to be tuned by ear
     features   what a song is like at both ends, read once and kept; your corrections; any stretch you choose
     score      one song into the next: a cost, a word (Easy, Works, Rough, Off the beat) and the reasons
+    steady     whether the beat holds while a song carries a join
+    clutter    whether two songs' chords and voices get in each other's way, bar by bar
+    choose     which kinds of transition suit two songs
     shifts     how far each song is moved for good, for the whole order at once
     order      the search for the best order around pins and locks
     plan       suggest, evaluate, groups, bridges, swaps, after: the answers a page needs
@@ -16,22 +19,26 @@
 The calls (feats is what features() returns; every answer is ready for JSON; ids are track ids):
 
     features(ids, fixes={id: {count, bpm, first, key}})  ->  (feats, {id: why it can't be used})
-    suggest(feats, limits, first, last, places, locks, joins, off, shape, seed, everything, semis)
+    suggest(feats, limits, first, last, places, locks, joins, off, shape, seed, everything, semis, apart)
     evaluate(feats, order, limits, joins, semis)
         -> v, limits {tempo, key, mode, bpm, keep, own}, bpm (mode steady), order [ids], cost, words {word: how many}, notes [text]
            songs [{track, artist, title, duration, semis, change (% for good), how, say, limit {tempo, key}, energy, loudness, gain (dB),
                    tempo {bpm, first, last, also, grid, meter, trust, played},
                    key {start, end (as played), start_was, end_was: {name, camelot, sure} or null, unsure}, fixed [names of your corrections]}]
-           joins [{a, b, on, word, cost, blend (slow, xfade, filter; off the beat echo, cut, fade), bass, out, into (bars, or null),
+           joins [{a, b, on, word (Off the beat: the beats can't be brought together), chosen (the blend is yours), cost, blend (slow, xfade, filter; off the beat echo, cut, fade), bass, out, into (bars, or null),
                    bars, bars_b (as heard, rounds included), out_s, into_s, secs, count, short (a or b: whose room it is limited by),
                    swap (the bar of the overlap the bass has changed hands on; null: the old song's leaves with it), style (close,
                    different, far, or null: not known),
                    loop: {side: a or b, from (bar), bars, times (played in all)} or null: when that song reaches bar from + bars it
                    goes back to from,
+                   styles [{blend, bars, word, say}] the three kinds to offer, best first (choose.py), and yours if it is another,
+                   clutter {share, from, to (bars of the overlap), what (chords, voices)} where both songs' chords rub or both sing (clutter.py), or null,
                    tempo {a, b, meet, change_a, change_b (%), pitch}, keys {a, b, unsure}, voices {a, b},
                    why [{what, cost, say, size}] biggest first}]
            not_placed [{track, fact, say, needs, limit, nearest, can}]    (evaluate: always empty, the order is yours)
            asked [{what: lock or pin, a, b or track, cost, size}] most costly first
+    judge(feats, order, limits, joins, semis, apart)   -> the same for joins shaped by hand in part, brought to what fits; each join also has
+           by (suggested, you), suggested {out, into, bars, blend}, room {out: [from, to], into: [from, to], bars: [lengths]}, apart (you keep the two apart)
     groups(feats, limits)                    -> groups [{songs, tempo, say}], alone [{track, nearest, say}]
     bridges(feats, a, b, pool, limits)       -> now (the join as it is), bridges [{track, semis, change, word, cost, joins}], say
     swaps(feats, order, place, pool, limits), after(feats, a, pool, limits)  ->  [the same as bridges' bridges]
@@ -43,7 +50,7 @@ The calls (feats is what features() returns; every answer is ready for JSON; ids
            joins [{a, b, on, blend, bass, start, end: {beat, sec}, bpm, glide: {a, b}: the beats each song's tempo moves over}]
 """
 from .features import features, stretch
-from .plan import after, bridges, evaluate, groups, suggest, swaps
+from .plan import after, bridges, evaluate, groups, judge, suggest, swaps
 from .timeline import timeline
 
-__all__ = ["features", "stretch", "suggest", "evaluate", "groups", "bridges", "swaps", "after", "timeline"]
+__all__ = ["features", "stretch", "suggest", "evaluate", "judge", "groups", "bridges", "swaps", "after", "timeline"]

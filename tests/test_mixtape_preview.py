@@ -144,7 +144,7 @@ def test_blends():
     out, inn = P.mix(side(one, zero)), P.mix(side(zero, one))
     assert amp(out, 8, 60) > 0.7 and amp(out, 11.3, 60) < 0.03 and amp(inn, 8, 60) < 0.03 and amp(inn, 13, 60) > 0.9
     assert amp(out, 7.25, 2000) ** 2 + amp(inn, 7.25, 2000) ** 2 == pytest.approx(1, abs=0.03) and 0.2 < amp(inn, 7.25, 2000) < 0.6
-    for blend in ("xfade", "filter", "cut", "fade", "echo"):
+    for blend in ("xfade", "filter", "cut", "fade"):
         out, inn = P.mix(side(one, zero), blend), P.mix(side(zero, one), blend)
         loud = lambda y, s: float(np.sqrt((y[:, int(s * SR):int((s + 1) * SR)] ** 2).mean()))      # (the low cut turns the phase of the lows)
         assert loud(out, 2) == pytest.approx(loud(one, 2), rel=0.01) and np.abs(out[:, 19 * SR:]).max() < 0.02           # one before, the other after
@@ -152,6 +152,29 @@ def test_blends():
         assert np.abs(np.diff(P.mix(side(one, one), blend)[0])).max() < 0.35 and out.shape == (2, n)
     dull = P.mix(side(one, zero), "filter")
     assert amp(dull, 9.7, 60) < 0.05 < amp(dull, 9.7, 2000)                                                           # it thins out from the bottom
+
+
+def test_the_echo_out_sinks_and_rings_on():
+    n, t = 24 * SR, np.arange(24 * SR) / SR
+    bass, top = (0.2 * np.sin(2 * np.pi * hz * t).astype(np.float32) for hz in (60, 2000))
+    zero = np.zeros((2, n), np.float32)
+    side = lambda a, b: dict(a=np.stack([a, a]), b=b, over=(12.0, 12.0), beat=0.4, beats=dict(a=np.arange(0, 12.01, 0.5)), join=dict(blend="echo", bass=False))
+    loud = lambda y, s, w=0.25: 20 * np.log10(np.sqrt((y[0, int(s * SR):int((s + w) * SR)] ** 2).mean()) / np.sqrt(0.02) + 1e-9)
+    low, high = P.mix(side(bass, zero)), P.mix(side(top, zero))
+    assert np.array_equal(high[:, :4 * SR - 10], np.stack([top, top])[:, :4 * SR - 10])              # nothing before its last 4 bars
+    assert loud(high, 12.3) < -3 and loud(high, 14.5) < loud(high, 12.3) - 8 and loud(high, 20) < -50
+    dry, rings = P._echo(side(bass, zero))
+    assert loud(dry, 11.7) == pytest.approx(-6, abs=0.7) and abs(loud(dry, 6)) < 2 and np.abs(rings[:, :int(4.2 * SR)]).max() < 1e-3
+    a, b = P.lows(side(bass, zero), np.array([3.0, 8.0, 11.99]))
+    assert a == pytest.approx([1, 10 ** (-3 / 20), 10 ** (-6 / 20)], abs=0.01) and (b == 1).all()
+    assert np.array_equal(P.mix(side(top * 0, np.stack([top, top])))[:, 13 * SR:], np.stack([top, top])[:, 13 * SR:])       # the new one is whole from the line
+
+
+def test_the_filter_sweep_takes_its_time_in_the_middle():
+    from digitalcrate.mixtape.blends import band_gains, sweep
+    assert sweep(np.array([0, 0.25, 0.75, 1])) == pytest.approx([20, 200, 4000, 20000])
+    old, new = band_gains("filter", 16, after=2)
+    assert old.shape == new.shape == (18, 3) and old[2, 2] > 0.9 and old[6, 0] < 0.05 < 0.4 < old[6, 1] and new[13, 0] > 0.9 and (new[16:] == 1).all() and (old[16:] == 0).all()
 
 
 def test_joins_off_the_beat_and_a_song_read_past_its_end():

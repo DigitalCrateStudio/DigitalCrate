@@ -1,5 +1,8 @@
 """Saved Mixtapes: the mixtapes table (name, state, updated_at), as saved mashups are kept (mix/saved.py). A state is kept as
-it came, fields nobody here knows included."""
+it came, fields nobody here knows included.
+
+mixtape_apart (a, b, apart 0 or 1, at): the pairs of songs you marked to be kept apart, or unmarked, one row each time that changed
+between two saves of a Mixtape. For learning from later: nothing reads it yet."""
 import json
 from contextlib import closing
 
@@ -17,7 +20,24 @@ class Changed(ValueError):
 def _db():
     con = connect()
     con.execute("CREATE TABLE IF NOT EXISTS mixtapes (name TEXT PRIMARY KEY, state TEXT, updated_at TEXT)")
+    con.execute("CREATE TABLE IF NOT EXISTS mixtape_apart (a INTEGER, b INTEGER, apart INTEGER, at TEXT)")
     return con
+
+
+def _apart(state):
+    try:
+        return {(min(p), max(p)) for p in (tuple(int(t) for t in p) for p in state.get("apart") or ()) if len(set(p)) == 2}
+    except (TypeError, ValueError, AttributeError):
+        return set()
+
+
+def _note_apart(con, before, now, at):
+    """A row for each pair marked or unmarked since the last save. One that says what the last row about the pair says is left out
+    (another Mixtape with the same mark, one saved again after it was deleted)."""
+    for (a, b), on in [(p, 1) for p in sorted(now - before)] + [(p, 0) for p in sorted(before - now)]:
+        r = con.execute("SELECT apart FROM mixtape_apart WHERE a=? AND b=? ORDER BY rowid DESC LIMIT 1", (a, b)).fetchone()
+        if (r["apart"] if r else 0) != on:
+            con.execute("INSERT INTO mixtape_apart(a, b, apart, at) VALUES (?,?,?,?)", (a, b, on, at))
 
 
 def save(name, state, expected=None):
@@ -26,7 +46,7 @@ def save(name, state, expected=None):
     with closing(_db()) as con:
         con.commit()
         con.execute("BEGIN IMMEDIATE")
-        r = con.execute("SELECT updated_at FROM mixtapes WHERE name=?", (name,)).fetchone()
+        r = con.execute("SELECT updated_at, state FROM mixtapes WHERE name=?", (name,)).fetchone()
         if r is not None and r["updated_at"] != expected:
             con.rollback()
             raise Changed(f"“{name}” was saved somewhere else since you opened it" if expected else
@@ -35,6 +55,7 @@ def save(name, state, expected=None):
         now = con.execute("SELECT max(strftime('%Y-%m-%d %H:%M:%f','now'), coalesce(strftime('%Y-%m-%d %H:%M:%f', ?, '+0.001 seconds'), ''))",
                           (r and r["updated_at"],)).fetchone()[0]
         con.execute("INSERT OR REPLACE INTO mixtapes(name, state, updated_at) VALUES (?,?,?)", (name, json.dumps(state), now))
+        _note_apart(con, _apart(json.loads(r["state"])) if r else set(), _apart(state), now)
         con.commit()
         return now
 

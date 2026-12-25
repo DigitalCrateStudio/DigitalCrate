@@ -1038,9 +1038,17 @@ for making a mix at a desk, not for playing one live.
 - **Between two songs** is one word: **Easy**, **Works**, **Rough**, or **Off the beat** when their tempos can't be matched. A join
   you select is drawn large, the old song above and the new one below on the same bar lines, lows, mids and highs in three
   shades. What the blend turns down is faint. **Closer** shows four bars, to compare single hits. A click plays from there.
+- **Shaping a join:** drag the shaded overlap to move it (4 bars at a time, ⌥ for one), its right edge for the length, the new
+  song's wave to slide it by itself, or the dashed line to change where the bass changes hands. Under the picture are three
+  styles to choose from, the suggested one first, with the rest under **More styles**: slow blend, crossfade, filter sweep, echo
+  out, cut and long fade. A join you changed says so, and **Suggest again** takes it back. **Suggest an order** keeps what you
+  shaped as long as the two songs stay neighbors.
+- **Keep these apart:** for two songs that don't suit each other. The next order you ask for won't put them together. The name's
+  menu lists the pairs, and **Let them meet** undoes one.
 - **Tempo:** each song keeps its own. Around a join both move to a tempo between the two over 8 bars, and back. A song may also be
   shifted a semitone where that undoes a clash, shown as *+1*.
-- **Keys:** Up and Down walk the joins, Space plays or stops, ⌘Z and ⇧⌘Z undo and redo, ⌘S saves.
+- **Keys:** Up and Down walk the joins, Space plays or stops, Left and Right move the join (⇧ changes its length), ⌘Z and ⇧⌘Z undo
+  and redo, ⌘S saves.
 - **Copy as text** copies the running order. What isn't saved survives a reload, marked *Unsaved*.
 
 What comes next is in the [plan](plans/mixtape.md) and its [transition styles](plans/mixtape-transitions.md).

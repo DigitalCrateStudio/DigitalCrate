@@ -20,6 +20,7 @@ import numpy as np
 from .. import config as C, keycheck
 from ..audio import camelot, key_label, pc_of
 from . import numbers as N
+from .steady import stumbles
 
 VERSION = 6
 DIR = "mixtape"
@@ -727,7 +728,7 @@ def derive(d, fix=None):
         tempo["trust"] = max(tempo["trust"], 0.9)
     yk = fix.get("key")
     yk = {k: _your_key(v) for k, v in (yk.items() if isinstance(yk, dict) else dict(start=yk, end=yk).items()) if v}
-    deep = None
+    deep, beat = None, None if rows is None else stumbles(rows, bars, d["prepared"])
     if rows is not None and d["curve"].get("bass"):         # (is there bass in this bar? against the song, and its own at its fullest)
         v = np.array(d["curve"]["bass"])
         v = np.array([np.max(v[int(a):max(int(a) + 1, int(np.ceil(b)))]) if int(a) < len(v) else -100.0 for a, b in zip(bars[:-1], bars[1:])])
@@ -743,6 +744,7 @@ def derive(d, fix=None):
              style=None, yours=dict(yk), fixed=sorted(fix), rows=None if rows is None else dict(
                  level=[round(float(v - body), 1) for v in rows[0]], low=[round(float(v), 2) for v in rows[1]],
                  seams=again, deep=deep, bands=bands, alike=[round(float(v), 2) for v in rows[3]], drums=[round(float(v), 2) for v in rows[4]],
+                 stumble=[round(float(v), 2) for v in beat[0]], beat=[round(float(v), 2) for v in beat[1]],
                  voice=None if rows[5] is None else [round(float(v), 2) for v in rows[5]]))
     for end, rs in (("start", ins), ("end", outs)):
         for r in rs:

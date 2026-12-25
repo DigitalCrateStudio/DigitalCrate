@@ -42,6 +42,7 @@ COUNTED = 0.18         # one counted at double or half the other's: it lines up,
 FADES = {2: 0.05, 1: 0.6}      # joined by ear, by how many of the two have no beat: a beat that stops and starts again
                        # between every two songs is worse than most matched joins, so songs without one end up together
 CUT = 1.6              # two beats that can't be brought together: worse than nearly any matched join
+FREELY = dict(cut=0.0, echo=0.0, fade=0.6)     # those three where the beats would fit: nothing is wrong with them, but a fade lets two beats run apart
 CUT_KEY = 0.35         # how much of a key clash a cut leaves (nothing sounds together)
 ENERGY = (0.08, 0.9, 1.3)      # a step in energy (0..1) that passes, the cost of the rest, and how much worse a drop is
 # A hole in the middle: how far (dB) the sum of the two songs stays under the quieter of the songs either side. By ear, both joins
@@ -52,6 +53,23 @@ THIN_SAID = 0.08       # from this cost up it is given as a reason of its own (b
 DIP_BARS = 3           # it has to last so many bars: a break of a bar or two is music
 DIP_AFTER = 4          # bars past the overlap that count too: the old song has gone, and is the new one there?
 DIP_LOOK = (8, 16)     # bars before and after a join over which the songs either side are measured
+# Two songs in each other's way (clutter.py): how badly two chords rub, 0..1: with a note in common but from no one key; from one key with
+# none in common (F over G minor: it passes); from no one key; the roots a semitone or a tritone apart, or two notes a semitone off
+# By ear it is not proven: of three joins that bothered the listener it finds one, and it can't tell the better place in either pair
+RUBS = dict(shared=0.4, neighbors=0.3, apart=0.7, far=1.0)
+RUB_BARS = 4           # it is judged over the worst so many bars on end ...
+CLUTTER = ((0.6, 0.0), (0.7, 0.08), (0.8, 0.12))     # ... and costs this, for the chords (two voices: VOICES): only a strong clash, and only enough
+                       # to choose between two places that are as good. Chords that clash all through a slow blend come to 0.8
+RUB_HEARD = 0.45       # a bar that rubs this much is part of the stretch that is pointed out ...
+RUB_LEAST = 4          # ... if it lasts so many bars: one chord that passes is music
+CLUTTER_SAID = 0.04    # ... from this cost up
+# A beat that stumbles while it carries the join (steady.py): how alike a bar is to those around it, against what is usual in the song, from
+# falling apart to fine; how alike its bars usually are, from telling nothing to telling all; how far off in length, from fine to stumbling;
+# over how many bars on end; how long after the overlap it still counts; and what it costs: nothing until it is plain
+STUMBLE = dict(alike=(0.25, 0.75), usual=(0.4, 0.7), length=(0.015, 0.05))
+HOLD_BARS, HOLD_AFTER = 4, 8
+HOLDS = ((0.5, 0.0), (0.65, 0.25), (0.9, 0.45))
+HOLD_SAID = 0.05
 QUIET = 5.0            # a song so many dB under what it is when it is there is quiet
 WORDS = ((0.55, "Easy"), (1.2, "Works"), (99.0, "Rough"))      # up to this cost; joined without the beat: "Off the beat"
 OFF = "Off the beat"
@@ -82,6 +100,12 @@ LONG_S = 40.0          # seconds two songs should overlap (by ear: 32 and 38 s w
 LONG_BARS = (16, 32)   # ... within these: 16 bars up to 120 bpm, 24 up to about 165, then 32
 HELD_BARS = 16         # ... and no more than this where the keys or two voices are against it, or a beat is played by hand
 LEAST_BARS = 8         # never shorter by itself
+ALL_THROUGH = 0.8, 0.7, 0.5    # both sing in so much of it, or the keys cost so much and the chords rub in so many of its bars: strongly, all the way
+SHAKY = 0.5            # two beat grids, the worse of them trusted less than this: better not to lean on them
+JUMP = 0.25            # a step in energy the transition should make something of
+LENGTH = dict(slow=32, xfade=32, filter=16)    # the most bars each blend takes by itself. The ones without bars: echo, cut, fade
+FITS = (4, 8, 16, 24, 32, 48)  # the lengths a hand may choose
+STAY = 4               # bars a song is by itself between its two joins at the least, when you shape them
 AGAINST = 0.4          # the key cost from which the keys are against it
 # The blends made by recipe, as data (docs/plans/mixtape-transitions.md). For the new song and the old one: its level, a bell
 # on its mids and a shelf on its highs, in dB, at places along the overlap: 0 its start, 1 its end, 1/2 the phrase line where
@@ -91,11 +115,16 @@ BLENDS = dict(slow=dict(      # (by ear: better without any EQ but the bass chan
     swap=2,
     new=dict(level=((0, None), (1 / 8, -12), (1 / 4, -5), ("swap", -2), (1 / 2, 0), (1, 0)), mid=((0, 0), (1, 0)), high=((0, 0), (1, 0))),
     old=dict(level=((0, 0), ("swap", 0), (1 / 2, -3), (3 / 4, -5), (7 / 8, -12), (1, None)), mid=((0, 0), (1, 0)), high=((0, 0), (1, 0)))))
+SWEEP = ((0, 20), (1 / 4, 200), (3 / 4, 4000), (1, 20000))     # the filter handoff's one cutoff (Hz) along the overlap, straight on a log scale:
+                       # slow where the voices and chords are
+ECHO = dict(bars=4, low=-6.0, wet=0.35, feedback=0.7, dull=4500.0)     # the echo out: over its last bars the old song's lows sink by so many dB and
+                       # half-beat echoes come up to this level; past the line they ring on, each this much of the last
 CUT_HZ = (10.0, 180.0) # the low cut that changes the bass over: open, and shut. Two 12 dB stages of Live's EQ Eight
 BELL_HZ, BELL_Q = 670.0, 0.5   # the mids (180 Hz to 2.5 kHz)
 SHELF_HZ = 2500.0      # the highs
 GLIDE = 8              # bars before and after an overlap over which the tempo moves
 AROUND = 4             # bars heard before the first glide and after the last in a preview
+EDGE = 0.05            # of a filter handoff at either end is a fade: what the filter leaves there comes and goes without a click
 XFADE_SWAP = 1         # bars the bass takes to change hands in the plain crossfade, in the middle
 AS_IS = 0.25           # % off its own speed up to which a song is left unprocessed ...
 AS_IS_MS = 3.0         # ... as long as no beat of it is this far off the line ...

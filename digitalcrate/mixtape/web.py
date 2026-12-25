@@ -2,7 +2,7 @@
 JSON. No HTTP here (serve.py has the route: CALLS). What can't be done is a ValueError in the user's words.
 
 A state (what is saved, and what the page holds): v, name, songs [ids in order], aside [ids not placed], joins [{a, b, what you
-set by hand}], semis {id: n}, limits {tempo, key, mode, bpm}. Whatever else is in it is handed back untouched.
+set by hand}], semis {id: n}, limits {tempo, key, mode, bpm}, apart [[a, b]: never neighbors]. Whatever else is in it is handed back untouched.
 
 A song that isn't read yet, or can't be, keeps its place: the songs before it and after it are judged as two runs, with no join
 between them.
@@ -22,7 +22,7 @@ import numpy as np
 from .. import cachecap, config as C, keycheck
 from . import numbers as N, pictures, preview as P, saved
 from .features import DIR, _file, cached, features
-from .plan import even_out, evaluate, left_out, suggest as order_of
+from .plan import even_out, evaluate, judge, left_out, suggest as order_of
 from .preview import SR
 from .score import MODES
 from .timeline import Tempo, timeline
@@ -34,6 +34,8 @@ AROUND_S = (3.0, 8.0)  # seconds heard before the tempo starts to move, and afte
 LONG_S = 75.0          # ... and as many of those as keep a preview to this
 LEVEL = -20.0          # the loudness every preview plays at (as features measures it): low enough that few need turning down
 PEAK = -1.0            # dBTP no preview goes over
+KEPT_MB = 160, 200      # sound kept in memory, so that another blend or another place is quick: joins, and stretches of songs as read
+SPARE = 30.0           # seconds read of a song beyond what is asked for, either side: a join that is moved a little is still in it
 CACHE_GB = 2.0         # previews kept (17 MB each)
 GONE = "its file can't be found"
 BLENDS = (*N.BLENDS, "xfade", "filter", "echo", "cut", "fade")
@@ -79,13 +81,20 @@ def _state(req):
     twice = [t for t in dict.fromkeys(every) if every.count(t) > 1]
     if twice:
         raise ValueError(f"{_name(twice[0])} is in the Mixtape twice")
-    joins, semis, limits = s.get("joins") or [], s.get("semis") or {}, s.get("limits") or {}
+    joins, semis, limits, apart = s.get("joins") or [], s.get("semis") or {}, s.get("limits") or {}, s.get("apart") or []
+    if not isinstance(apart, list) or not all(isinstance(p, list) and len(p) == 2 for p in apart):
+        raise ValueError("the songs kept apart should be a list of pairs")
+    for p in apart:
+        x, y = _ids(p, "a pair of songs kept apart")
+        if x == y:
+            raise ValueError(f"{_name(x)} can't be kept apart from itself")
     if not isinstance(joins, list) or not all(isinstance(j, dict) for j in joins) or not isinstance(semis, dict) or not isinstance(limits, dict):
         raise ValueError("this Mixtape can't be read: its joins, key shifts or limits are not in the form they should be")
     for j in joins:
         _ids([j.get("a"), j.get("b")], "a join")
-        for k, what, lo, hi in (("out", "where a join starts", 0, 1e5), ("into", "where a join comes in", 0, 1e5), ("bars", "the length of a join, in bars,", 1, 128),
-                                ("swap", "the bar the bass changes on", 0, 128), ("bpm", "the tempo two songs meet at", 20, 400)):
+        # (a number the songs have no room for is brought to the nearest that fits: plan.judge)
+        for k, what, lo, hi in (("out", "where a join starts", -1e6, 1e6), ("into", "where a join comes in", -1e6, 1e6), ("bars", "the length of a join, in bars,", -1e6, 1e6),
+                                ("swap", "the bar the bass changes on", -1e6, 1e6), ("bpm", "the tempo two songs meet at", 20, 400)):
             _number(j, k, what, lo, hi)
         if j.get("blend") not in (None, *BLENDS):
             raise ValueError(f"there is no blend called {j['blend']}")
@@ -99,7 +108,7 @@ def _state(req):
     _number(limits, "bpm", "the tempo of the whole Mixtape", 20, 400)
     if limits.get("mode") not in (None, *MODES):
         raise ValueError(f"there is no tempo mode called {limits['mode']}")
-    return dict(s, v=s.get("v", 1), name=s.get("name") or "", songs=songs, aside=aside, joins=joins, semis=semis, limits=limits)
+    return dict(s, v=s.get("v", 1), name=s.get("name") or "", songs=songs, aside=aside, joins=joins, semis=semis, limits=limits, apart=apart)
 
 
 def _loop(x):
@@ -349,7 +358,7 @@ class _Judged:
             if r and r[0] not in self.feats:
                 at += (self.rows[r[0]]["duration"] or 0.0) if r[0] in waiting else 0.0
             elif r:
-                x = evaluate(self.feats, r, whole, _between(joins, r), semis)
+                x = judge(self.feats, r, whole, _between(joins, r), semis, state["apart"])
                 for k in ("order", "songs", "joins", "notes"):
                     p[k] += x[k]
                 p["words"] = {w: n + x["words"][w] for w, n in p["words"].items()}
@@ -361,7 +370,7 @@ class _Judged:
         aside = [t for t in state["aside"] if t in self.feats]
         whole = dict(whole, bpm=p["bpm"]) if p["bpm"] else whole
         p["songs_aside"] = [evaluate(self.feats, [t], whole, (), semis)["songs"][0] for t in aside]
-        p["not_placed"] = left_out(self.feats, ids, aside, whole, _between(joins, self.feats), semis)
+        p["not_placed"] = left_out(self.feats, ids, aside, whole, _between(joins, self.feats), semis, state["apart"])
         even_out(p["songs"])                                           # (the runs' own songs: one level for all of them)
         self.plan = dict(p, waiting=waiting, failed={str(t): w for t, w in failed.items()}, length=round(at, 2))
 
@@ -369,7 +378,7 @@ class _Judged:
 def _judge(state, known=None):
     known = known or _know(state["songs"] + state["aside"])
     on = known[4], known[2], known[3]
-    key = json.dumps([state[k] for k in ("songs", "aside", "joins", "semis", "limits")], sort_keys=True)
+    key = json.dumps([state[k] for k in ("songs", "aside", "joins", "semis", "limits", "apart")], sort_keys=True)
     return _PLANS.get(key, on) or _PLANS.put(key, on, _Judged(state, known))
 
 
@@ -386,7 +395,7 @@ def suggest(req):
     feats = known[1]
     if not feats:
         return dict(state=state, plan=_judge(state, known).plan)
-    got = order_of(feats, _limits(state), joins=_between(state["joins"], feats), semis=state["semis"])
+    got = order_of(feats, _limits(state), joins=_between(state["joins"], feats), semis=state["semis"], apart=state["apart"])
     left = {x["track"] for x in got["not_placed"]}
     order = got["order"] + [t for t in state["songs"] if t not in feats]
     state = dict(state, songs=order, aside=[t for t in state["aside"] + state["songs"] if t in left or t not in feats and t not in order])
@@ -429,6 +438,8 @@ def _clip(J, run, n):
     lo = came["end" if came["on"] else "start"]["beat"] if came else 0.0
     hi = goes["start"]["beat"] if goes else T["songs"][n + 1]["end"]["beat"]
     start, end = t0, t1
+    if j["blend"] == "echo":                                           # (its echoes come up over the last bars)
+        start = at(k0 - T["songs"][n]["bar"] * N.ECHO["bars"]) if fa["bars"] else t0 - 8
     if jt["on"]:                                                       # (from before the tempo moves, where it does: timeline.py's glides)
         meets = j["tempo"]["meet"]
         moves = lambda own: 100 * abs(meets / own - 1) > N.AS_IS
@@ -448,8 +459,67 @@ def _clip(J, run, n):
     loud = [round(s["loudness"] + s["gain"], 1) for s in (sa, sb)]
     side = lambda s, f: [s["track"], s["semis"], s["change"], str(keycheck.song_file(J.rows[s["track"]]["path"])), J.stamps[s["track"]][2:4], _digest([f["bars"], f["beats"]])]
     key = _digest([_MADE_BY, side(sa, fa), side(sb, fb), [j[k] for k in _SOUNDS], j["tempo"], x["bpm"], near,
-                   round(loud[0] - loud[1], 1), round(jt["bpm"], 1) if j["blend"] == "echo" else None])
+                   round(loud[0] - loud[1], 1), round(jt["bpm"], 1) if j["blend"] == "echo" and not fa["bars"] else None])
     return dict(start=start, end=end, over=(t0, t1), key=key, trim=LEVEL - max(loud))
+
+
+class _Kept:
+    """Sounds by key, the least lately used gone first past so many MB. In 16 bits, with room for peaks over full scale; what comes
+    back the first time has been through that too, so the same join always gives the same file."""
+
+    def __init__(self, mb):
+        self.most, self.d, self.lock = mb * 2 ** 20, OrderedDict(), threading.Lock()
+
+    def put(self, key, *ys):
+        ys = [np.round(np.clip(y, -1.99, 1.99) * 16384).astype(np.int16) for y in ys]
+        with self.lock:
+            self.d[key] = ys
+            self.d.move_to_end(key)
+            while len(self.d) > 1 and sum(y.nbytes for v in self.d.values() for y in v) > self.most:
+                self.d.popitem(last=False)
+        return [y.astype(np.float32) / 16384 for y in ys]
+
+    def find(self, ok):
+        """(key, its sounds, still in 16 bits) of the last one whose key is ok, or None."""
+        with self.lock:
+            key = next((k for k in reversed(self.d) if ok(k)), None)
+            if key is None:
+                return None
+            self.d.move_to_end(key)
+            return key, self.d[key]
+
+
+_SIDES, _PARTS = (_Kept(mb) for mb in KEPT_MB)
+
+
+def _sound(paths, stamps):
+    """(track, from, to) -> that stretch of a song, from what is kept of it, else read with some to spare."""
+    def get(t, a, b):
+        i, n, on = int(round(a * SR)), int(round((b - a) * SR)), str(stamps[t][:4])
+        got = _PARTS.find(lambda k: k[:2] == (t, on) and k[2] <= i and i + n <= k[3])
+        if got:
+            (_, _, lo, _), (y,) = got
+            return y[:, i - lo:i - lo + n].astype(np.float32) / 16384
+        spare = int(SPARE * SR)
+        y = P.read_part(keycheck.song_file(paths[t]), (i - spare) / SR, (i + n + spare) / SR)
+        y, = _PARTS.put((t, on, i - spare, i - spare + y.shape[1]), y)
+        return y[:, spare:spare + n]
+    return get
+
+
+def _sides(state, feats, a, b, span, paths, stamps):
+    """preview.sides(), its sound kept: another blend at the same place only has to be blended again."""
+    p = P.place(state, feats, a, b, span=span)
+    key = _digest([[x["track"], str(stamps[x["track"]][:4]), x["semis"], x["gain"], np.round(x["S"], 4).tolist(), np.round(x["X"] - p["at"], 4).tolist(),
+                    x["rests"] and round(x["rests"] - p["at"], 4), x["pieces"], p["heard"][k], round(p["secs"], 4)] for k, x in p["songs"].items()]
+                  + [p["join"]["tempo"].get("pitch")])
+    got = _SIDES.find(lambda k: k == key)
+    if got:
+        ys = [y.astype(np.float32) / 16384 for y in got[1]]
+    else:
+        p = P.sides(state, feats, a, b, _sound(paths, stamps), span=span)
+        ys = _SIDES.put(key, p["a"], p["b"])
+    return dict(p, a=ys[0], b=ys[1])
 
 
 def _folder():
@@ -479,7 +549,7 @@ def preview(req):
             try:
                 os.utime(f)                                            # (used now: not the next to go)
             except OSError:
-                RENDERS.get(c["key"], lambda: _render(f, run, J.feats, a, b, span, c["trim"]), now=not req.get("ahead"))
+                RENDERS.get(c["key"], lambda: _render(f, _sides(run[0], J.feats, a, b, span, {t: J.rows[t]["path"] for t in (a, b)}, J.stamps), c["trim"]), now=not req.get("ahead"))
         on = J.stamps[a], J.stamps[b]
         out["view"] = _VIEWS.get(c["key"], on) or _VIEWS.put(c["key"], on, pictures.view(
             P.place(run[0], J.feats, a, b, span=span), J.feats, {t: J.rows[t]["path"] for t in (a, b)}, c["trim"]))
@@ -490,14 +560,14 @@ def preview(req):
     return out
 
 
-def _render(f, run, feats, a, b, span, trim):
-    """The join blended as the engine says, at LEVEL and under PEAK, into f."""
+def _render(f, p, trim):
+    """The join blended as the engine says, at LEVEL and under PEAK, into f. p: preview.sides()'s."""
     import soundfile as sf
     from ..master import _true_peak
     from ..mix.core import _cache_output
     if f.exists():
         return
-    y = P.mix(P.sides(run[0], feats, a, b, span=span)) * 10 ** (trim / 20)
+    y = P.mix(p) * np.float32(10 ** (trim / 20))
     n = int(0.02 * SR)
     y[:, :n] *= np.linspace(0, 1, n, dtype=np.float32)                 # (it starts and stops in the middle of a song)
     y[:, -n:] *= np.linspace(1, 0, n, dtype=np.float32)

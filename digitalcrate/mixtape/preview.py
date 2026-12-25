@@ -19,7 +19,7 @@ import numpy as np
 
 from .. import config as C, keycheck
 from . import numbers as N
-from .blends import _curve, _halves, levels, swap_bar, together  # noqa: F401  (together: asked for here too)
+from .blends import _curve, _halves, edges, levels, swap_bar, sweep, together  # noqa: F401  (together: asked for here too)
 from .timeline import Tempo, timeline
 
 SR = C.SR
@@ -370,9 +370,8 @@ def _slide(t, s, e, opens):
 
 def _sweep(p, t):
     """Where the filter handoff's one cutoff is at seconds t, in Hz."""
-    from ..mix.strip import cutoff
     s, e = p["over"]
-    return np.array([cutoff(v) for v in np.clip((t - s) / max(e - s, 1e-3), 0, 1)])
+    return sweep(np.clip((t - s) / max(e - s, 1e-3), 0, 1))
 
 
 def _asked(p, blend, bass):
@@ -397,7 +396,6 @@ def _halfway(p):
 
 def volumes(p, t, blend=None):
     """(old, new): the gain the blend gives each song at seconds t."""
-    from ..mix.strip import EDGE
     blend, (s, e) = _asked(p, blend, None)[0], p["over"]
     x = np.clip((t - s) / max(e - s, 1e-3), 0, 1)
     if blend in ("cut", "echo"):
@@ -407,7 +405,7 @@ def volumes(p, t, blend=None):
         bars, line = _halfway(p)
         return levels(blend, x, bars, line * bars)
     if blend == "filter":
-        return np.minimum(1, (1 - x) / EDGE), np.minimum(1, x / EDGE)
+        return edges(x)
     return np.where(x >= 1, 0, np.cos(x * np.pi / 2)), np.where(x <= 0, 0, np.sin(x * np.pi / 2))
 
 
@@ -426,6 +424,8 @@ def lows(p, t, blend=None, bass=None):
         return through("highpass", _slide(t, *win, False), 2), through("highpass", _slide(t, *win, True), 2)
     if _asked(p, blend, bass)[0] == "filter":
         return through("highpass", _sweep(p, t), 1), through("lowpass", _sweep(p, t), 1)
+    if _asked(p, blend, bass)[0] == "echo":
+        return 10 ** (N.ECHO["low"] * _echo_rise(p, t)[0] / 20), np.ones(len(t))
     return np.ones(len(t)), np.ones(len(t))
 
 
@@ -437,15 +437,17 @@ def _recipe(p, blend, turn):
     for k, who in (("a", "old"), ("b", "new")):
         y = low_cut(p[k], *turn, opens=k == "b") if turn else p[k]
         db = lambda what: 20 * np.log10(_curve(R[who][what], u, 0.5))
-        y = _filter(y, lambda g: biquad("peaking", SR, N.BELL_HZ, q=N.BELL_Q, gain=g), np.round(db("mid"), 2))
-        out.append(_filter(y, lambda g: biquad("highshelf", SR, N.SHELF_HZ, gain=g), np.round(db("high"), 2)))
+        for what, make in (("mid", lambda g: biquad("peaking", SR, N.BELL_HZ, q=N.BELL_Q, gain=g)), ("high", lambda g: biquad("highshelf", SR, N.SHELF_HZ, gain=g))):
+            v = np.round(db(what), 2)
+            y = _filter(y, make, v) if v.any() else y
+        out.append(y)
     return out
 
 
 def mix(p, blend=None, bass=None):
     """The two sides blended -> (2, n) float32, not limited: two mastered songs can add up past full scale.
     blend: slow (a recipe of numbers.BLENDS), xfade, filter, echo, cut or fade (None: the join's); bass: whether the low end changes hands in the middle."""
-    a, b, win = p["a"], p["b"], handover(p, blend, bass)
+    a, b, win, rings = p["a"], p["b"], handover(p, blend, bass), 0
     blend, (s, e) = _asked(p, blend, bass)[0], p["over"]
     if blend in N.BLENDS:
         a, b = _recipe(p, blend, win)
@@ -454,25 +456,41 @@ def mix(p, blend=None, bass=None):
         hz = _sweep(p, (i + np.arange(0, j - i, STEP)) / SR)
         a, b = a.copy(), b.copy()
         a[:, i:j], b[:, i:j] = _pass(a[:, i:j], "highpass", hz), _pass(b[:, i:j], "lowpass", hz)
+    elif blend == "echo":
+        a, rings = _echo(p)
     elif win:
         a, b = low_cut(a, *win, opens=False), low_cut(b, *win, opens=True)
     ga, gb = (g.astype(np.float32) for g in volumes(p, np.arange(a.shape[1]) / SR, blend))
-    out = a * ga + b * gb
-    return out + _echo(p["a"], int(s * SR), p["beat"]) if blend == "echo" else out
+    return a * ga + b * gb + rings
 
 
-def _echo(a, at, beat, feedback=0.5, times=6):
-    """The last beat before sample `at` ringing on, half a beat apart, each echo quieter and duller."""
+def _echo_rise(p, t):
+    """How far the echo out has come at seconds t, 0..1: over its last bars before the line, and 0 past it. -> (that, a beat of the old song)"""
+    old, s = p.get("beats", {}).get("a", ()), p["over"][0]
+    beat = float(np.median(np.diff(old[-17:]))) if len(old) > 8 else p["beat"]
+    beat *= 0.5 if beat > 1.0 else 2 if beat < 0.25 else 1
+    start = s - 4 * N.ECHO["bars"] * beat
+    return np.where(t < s, np.clip((t - start) / (s - start), 0, 1), 0.0), beat
+
+
+def _echo(p):
+    """The old song with its lows sinking over the last bars, and its echoes: half a beat apart, each quieter and duller, coming up
+    under it and ringing on past the line -> (song, echoes)"""
     from ..mixfx import biquad
     from scipy.signal import lfilter
-    n, step = int(beat * SR), int(beat * SR / 2)
-    out = np.zeros_like(a)
-    piece = a[:, max(0, at - n):at] * np.sqrt(np.hanning(2 * min(n, at) + 1)[:min(n, at)]).astype(np.float32)
-    c, d = biquad("lowpass", SR, 4500)
-    for k in range(times):
-        piece = lfilter(c / d[0], d / d[0], piece, axis=1).astype(np.float32) * (0.7 if not k else feedback)
-        i = at - piece.shape[1] + (k + 1) * step
-        lo, hi = max(at, i), min(a.shape[1], i + piece.shape[1])
+    a, E = p["a"], N.ECHO
+    n, at = a.shape[1], int(p["over"][0] * SR)
+    rise, beat = _echo_rise(p, np.arange(n) / SR)
+    i = int(np.argmax(rise > 0)) if rise.any() else at
+    dry = a.copy()
+    # (the filter starts where it does nothing yet, and the song is gone where it ends)
+    dry[:, i:at] = _filter(a[:, i:at], lambda g: biquad("lowshelf", SR, N.CUT_HZ[1], gain=g), np.round(E["low"] * rise[i:at][::STEP], 2)) if at > i else dry[:, i:at]
+    out, step, x = np.zeros_like(a), int(beat / 2 * SR), (a * rise * E["wet"])[:, i:at]
+    c, d = biquad("lowpass", SR, E["dull"])
+    for k in range(int(np.log(0.003) / np.log(E["feedback"])) + 1):
+        x = lfilter(c / d[0], d / d[0], x, axis=1).astype(np.float32) * (E["feedback"] if k else 1)
+        lo = i + (k + 1) * step
+        hi = min(n, lo + x.shape[1])
         if hi > lo:
-            out[:, lo:hi] += piece[:, lo - i:hi - i]
-    return out
+            out[:, lo:hi] += x[:, :hi - lo]
+    return dry, out

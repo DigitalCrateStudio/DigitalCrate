@@ -94,7 +94,7 @@ def lib(tmp_path, monkeypatch, sounds):
 
 
 def state(*songs, **k):
-    return dict(dict(v=1, name="", songs=list(songs), aside=[], joins=[], semis={}, limits=dict(tempo=4, key=1, mode="meet", bpm=None)), **k)
+    return dict(dict(v=1, name="", songs=list(songs), aside=[], joins=[], semis={}, limits=dict(tempo=4, key=1, mode="meet", bpm=None), apart=[]), **k)
 
 
 # ------------------------------------------------------------------ songs and reading
@@ -202,11 +202,31 @@ def test_suggest_orders_what_is_read_and_puts_the_rest_aside(lib):
     assert none["state"]["songs"] == [6] and none["plan"]["order"] == []
 
 
+def test_songs_kept_apart_are_never_put_together(lib):
+    lib.read(1, 2, 3, 4)
+    s = state(1, 2, 3, 4, apart=[[2, 1], [3, 999]])                                   # (999 has left the library: its pair is kept)
+    p = W.plan(dict(state=s))
+    js = p["plan"]["joins"]
+    assert p["state"]["apart"] == s["apart"] and [j["apart"] for j in js] == [True, False, False]
+    assert js[0]["why"][0]["what"] == "apart" and js[0]["why"][0]["say"] == "you keep these two apart"
+    assert js[0]["word"] == W.plan(dict(state=dict(s, apart=[])))["plan"]["joins"][0]["word"]
+    for apart in ([[1, 2]], [[1, 2], [2, 3]], [[1, 2], [1, 3], [3, 4]]):
+        r = W.suggest(dict(state=dict(s, apart=apart)))
+        o = r["state"]["songs"]
+        assert sorted(o) == [1, 2, 3, 4] and not any([*sorted(x)] in apart for x in zip(o[:-1], o[1:])) and r["state"]["apart"] == apart
+    r = W.suggest(dict(state=state(1, 2, 3, apart=[[1, 3], [3, 2]])))
+    assert r["state"]["aside"] == [3] and r["plan"]["not_placed"][0]["fact"] == "apart"
+    assert r["plan"]["not_placed"][0]["say"] in ("you keep it apart from “Alpha” and “Beta”", "you keep it apart from “Beta” and “Alpha”")
+    assert W.plan(dict(state=r["state"]))["plan"]["not_placed"] == r["plan"]["not_placed"]
+    assert W.plan(dict(state=dict(r["state"], apart=[])))["plan"]["not_placed"] == []
+
+
 @pytest.mark.parametrize("bad, say", [
+    (state(1, 2, apart=[[1]]), "should be a list of pairs"), (state(1, 2, apart=[[1, 1]]), "“Alpha” can't be kept apart from itself"), (state(1, 2, apart=[[1, "x"]]), "not a song"),
     (None, "no Mixtape"), (state(1, 1), "“Alpha” is in the Mixtape twice"), (state(1, aside=[1]), "twice"), (state("x"), "not a song"), (state(1.5), "not a song"),
     (state(*range(1000, 1201)), "up to 200 songs, and this one has 201"), (state(1, 2, limits=dict(mode="fast")), "no tempo mode"),
     (state(1, 2, limits=dict(tempo="much")), "tempo limit should be a number from 0 to 8"), (state(1, 2, joins=[dict(a=1)]), "a join has"),
-    (state(1, 2, joins=[dict(a=1, b=2, blend="spin")]), "no blend called spin"), (state(1, 2, joins=[dict(a=1, b=2, bars=0)]), "from 1 to 128"),
+    (state(1, 2, joins=[dict(a=1, b=2, blend="spin")]), "no blend called spin"), (state(1, 2, joins=[dict(a=1, b=2, bars="long")]), "length of a join, in bars, should be a number"),
     (state(1, 2, semis={"1": 9}), "key shift should be a number from -3 to 3"), (state(1, 2, joins=[dict(a=1, b=2, loop=dict(side="c"))]), "repeats")])
 def test_what_makes_no_sense_is_said_plainly(lib, bad, say):
     for call in (W.plan, W.suggest):
@@ -365,8 +385,52 @@ def test_joins_off_the_beat_have_a_preview_too(lib):
     lib.read(1, 2, 5)
     for s in (state(1, 5), state(1, 2, joins=[dict(a=1, b=2, blend="echo")]), state(1, 2, joins=[dict(a=1, b=2, blend="cut")])):
         r = W.preview(dict(state=s, a=s["songs"][0], b=s["songs"][1]))
-        assert r["over"][0] == pytest.approx(8, abs=0.01) and r["secs"] == pytest.approx(16 + r["over"][1] - r["over"][0], abs=0.1)
+        lead = 8 + (4 * 2 if s["joins"] and s["joins"][0]["blend"] == "echo" else 0)                    # (the echoes come up over 4 bars)
+        assert r["over"][0] == pytest.approx(lead, abs=0.01) and r["secs"] == pytest.approx(8 + lead + r["over"][1] - r["over"][0], abs=0.1)
         assert np.abs(sf.read(C.LIB_ROOT / r["url"])[0]).max() > 0.01
+
+
+def test_another_blend_only_blends_again_and_another_place_reads_nothing(lib, monkeypatch):
+    lib.read(1, 2)
+    reads, sides = [], []
+    read, make = W.P.read_part, W.P.sides
+    monkeypatch.setattr(W, "_SIDES", W._Kept(160))
+    monkeypatch.setattr(W, "_PARTS", W._Kept(200))
+    monkeypatch.setattr(W.P, "read_part", lambda *a: (reads.append(a), read(*a))[1])
+    monkeypatch.setattr(W.P, "sides", lambda *a, **k: (sides.append(1), make(*a, **k))[1])
+    ask = lambda **k: W.preview(dict(state=state(1, 2, joins=[dict(a=1, b=2, **k)] if k else []), a=1, b=2))
+    first = ask()
+    assert len(sides) == 1 and len(reads) == 2
+    keys = {first["key"], *(ask(**k)["key"] for k in (dict(blend="xfade"), dict(swap=4), dict(bass=False), dict(blend="filter")))}
+    assert len(keys) == 5 and len(sides) == 1
+    j = W.plan(dict(state=state(1, 2)))["plan"]["joins"][0]
+    ask(out=j["out"] - 4, into=j["into"] + 4)
+    assert len(sides) == 2 and len(reads) == 2
+    (C.LIB_ROOT / first["url"]).rename(C.LIB_ROOT / "before.wav")
+    again = ask()
+    assert (C.LIB_ROOT / again["url"]).read_bytes() == (C.LIB_ROOT / "before.wav").read_bytes()         # (from what is kept: the very same file)
+
+
+def test_what_is_kept_is_bounded():
+    K = W._Kept(1)
+    for n in range(8):
+        K.put(n, np.full((2, 50000), n / 10, np.float32))
+    assert list(K.d) == [3, 4, 5, 6, 7] and K.find(lambda k: k == 2) is None
+    assert K.find(lambda k: k == 3)[1][0][0, 0] == round(0.3 * 16384) and list(K.d)[-1] == 3
+    assert np.abs(K.put("x", np.full((2, 10), 1.5, np.float32))[0] - 1.5).max() < 1e-4                  # over full scale, not clipped
+
+
+def test_a_join_you_shaped_waits_for_its_songs_to_meet_again(lib):
+    lib.read(1, 2, 3)
+    s = state(1, 2, 3, joins=[dict(a=1, b=2, bars=8, blend="filter")])
+    r = W.plan(dict(state=s))["plan"]["joins"][0]
+    assert (r["by"], r["bars"], r["blend"]) == ("you", 8, "filter") and r["suggested"]["bars"] != 8
+    apart = W.plan(dict(state=dict(s, songs=[1, 3, 2])))
+    assert apart["state"]["joins"] == s["joins"] and {j["by"] for j in apart["plan"]["joins"]} == {"suggested"}
+    assert W.suggest(dict(state=dict(s, songs=[3], aside=[1, 2])))["state"]["joins"] == s["joins"]
+    assert W.plan(dict(state=dict(apart["state"], songs=[1, 2, 3])))["plan"]["joins"][0] == r
+    wild = W.plan(dict(state=state(1, 2, joins=[dict(a=1, b=2, out=9999, into=-4, bars=500, swap=77)])))["plan"]["joins"][0]
+    assert wild["into"] == 0 and wild["bars"] in (4, 8, 16, 24, 32, 48) and wild["swap"] == wild["bars"]
 
 
 def test_a_preview_that_cannot_be_made_says_why(lib):
@@ -448,6 +512,25 @@ def test_saved_mixtapes_through_the_server(lib, server):  # noqa: F811
     assert ask("save", dict(name="Late", state=s, expected=None))[0] == 200            # undone
     assert ask("save", dict(name=" ", state=s)) == (400, dict(error="a Mixtape needs a name"))
     assert ask("save", dict(name="x", state=state(1, 1)))[0] == 400
+
+
+def test_pairs_marked_and_unmarked_are_noted_once(lib):
+    def noted():
+        with db.connect() as con:
+            return [tuple(r) for r in con.execute("SELECT a, b, apart FROM mixtape_apart ORDER BY rowid")]
+    save = lambda name, at=None, **k: W.save(dict(name=name, state=state(1, 2, 3, **k), expected=at))["updated_at"]
+    at = save("One", apart=[[2, 1]])
+    assert noted() == [(1, 2, 1)]
+    at = save("One", at, apart=[[1, 2], [3, 1]])
+    assert noted() == [(1, 2, 1), (1, 3, 1)]
+    save("Copy", apart=[[1, 2], [1, 3]])                                              # (nothing new in it)
+    at = save("One", at, apart=[[3, 1]])
+    save("One", at, apart=[[1, 3]])
+    save("Other")                                                                     # (has the songs, not the mark: that says nothing)
+    assert noted() == [(1, 2, 1), (1, 3, 1), (1, 2, 0)]
+    W.delete(dict(name="One"))
+    save("One", apart=[[1, 3]])
+    assert len(noted()) == 3 and W.open_(dict(name="One"))["state"]["apart"] == [[1, 3]]
 
 
 def test_from_picking_songs_to_hearing_a_join_through_the_server(lib, server):  # noqa: F811

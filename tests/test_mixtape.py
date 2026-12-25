@@ -157,7 +157,7 @@ def test_half_time_waltzes_voices_and_bare_drums():
     assert j["on"] and j["count"] == 0.5 and j["bars_b"] == 2 * j["bars"] and "half time" in " ".join(w["say"] for w in j["why"])
     assert not evaluate(F, [1, 3])["joins"][0]["on"]                              # 3 against 4
     both, one = evaluate(F, [4, 5])["joins"][0], evaluate(F, [4, 6])["joins"][0]
-    assert both["cost"] > one["cost"] + 0.3 and both["bars"] == N.HELD_BARS and both["blend"] == "slow"
+    assert both["cost"] > one["cost"] + 0.3 and both["bars"] == N.HELD_BARS and both["blend"] == "filter" and one["blend"] == "slow"
     assert evaluate(F, [1, 7])["joins"][0]["cost"] < evaluate(F, [1, 8], dict(key=0))["joins"][0]["cost"]
 
 
@@ -175,7 +175,7 @@ def test_a_join_you_shaped_is_kept():
     over = evaluate(F, [1, 2], dict(tempo=1), joins=[dict(a=1, b=2, out=70, into=8, bars=8, bpm=110)])["joins"][0]
     assert abs(over["tempo"]["change_a"]) <= 1.01 and any(w["what"] == "limit" for w in over["why"])
     cut = evaluate(F, [1, 2], joins=[dict(a=1, b=2, out=72, into=0, bars=8, blend="cut")])["joins"][0]
-    assert not cut["on"] and cut["word"] == N.OFF and cut["out_s"] == F[1]["bars"][72]
+    assert not cut["on"] and cut["word"] == "Easy" and cut["chosen"] and cut["out_s"] == F[1]["bars"][72]
 
 
 # ------------------------------------------------------------------ shifts
@@ -586,6 +586,140 @@ def test_the_highs_have_a_hole_of_their_own():
     R[2] = [-40.0 if i < 24 else v for i, v in enumerate(R[2])]
     j = evaluate(F, [1, 2], joins=[dict(a=1, b=2, out=96, into=0, bars=16)])["joins"][0]
     assert j["dip"]["highs"] and j["dip"]["high"] > 10 and thin(j)[0]["say"].startswith("dull in the middle")
+
+
+# ------------------------------------------------------------------ chords and voices at once
+
+def test_which_chords_rub():
+    from digitalcrate.mixtape.clutter import CLASH, NONE, up
+    c = lambda n: NAMES.index(n.rstrip("m")) + 12 * n.endswith("m")
+    rub = lambda a, b: CLASH[c(a), c(b)]
+    assert rub("C", "C") == rub("C", "Am") == rub("C", "G") == rub("C", "Em") == 0               # one key, a note in common
+    assert 0 < rub("F", "Gm") < rub("C", "Cm") < rub("C", "Bb".replace("Bb", "A#m")) <= 1
+    assert rub("C", "C#") == rub("C", "F#") == rub("B", "C") == 1 and (CLASH == CLASH.T).all()
+    assert (CLASH[NONE] == 0).all() and up(np.array([11, 23, NONE]), 2).tolist() == [1, 13, NONE]
+
+
+def test_chords_that_clash_are_found_said_and_kept_away_from():
+    """The second song starts on chords a semitone off for 24 bars, then goes with the first; its key is said to be the same all along."""
+    def second(bad):
+        chs = chords(1, 0, bad, 2.0) + chords(0, bad, 240, 2.0) if bad else chords(0, 0, 240, 2.0)
+        f = song(2, 120, 0, chs=chs)[1]
+        for r in f["ins"]:
+            r["key"] = dict(f["key"]["end"])
+        return f
+    one = song(1, 120, 0)[1]
+    fine, bad = (evaluate({1: one, 2: second(b)}, [1, 2], dict(key=0))["joins"][0] for b in (0, 48.0))
+    assert fine["clutter"] is None and fine["cost"] < bad["cost"]
+    at = [w for w in evaluate({1: one, 2: second(48.0)}, [1, 2], dict(key=0), joins=[dict(a=1, b=2, out=80, into=8, bars=16, blend="slow")])["joins"][0]["why"] if w["what"] == "clutter"]
+    assert at and "chords clash" in at[0]["say"] and 0.1 < at[0]["cost"] <= 0.12                 # (a light touch: it chooses between places as good)
+    past = evaluate({1: one, 2: second(24.0)}, [1, 2], dict(key=0))["joins"][0]
+    assert past["into"] > fine["into"] and past["cost"] < bad["cost"]                             # (12 bars of it: it comes in later, past them)
+    assert evaluate({1: one, 2: second(48.0)}, [1, 2])["joins"][0]["cost"] <= bad["cost"]
+
+
+def test_two_voices_at_once_are_pointed_out():
+    n = 120
+    sings = lambda a, z: [float(a <= i < z) for i in range(n)]
+    F = crate(dict(bpm=120, voice=sings(90, 100)), dict(bpm=120, voice=sings(4, 14)))
+    j = evaluate(F, [1, 2], joins=[dict(a=1, b=2, out=88, into=0, bars=16)])["joins"][0]
+    assert 4 <= j["clutter"]["from"] <= 7 and 8 < j["clutter"]["to"] <= 12 and 0.1 < j["clutter"]["share"] < 0.6
+    assert j["clutter"]["what"] == "voices"
+    assert "clutter" not in {w["what"] for w in j["why"]}                                        # (what two voices cost is in the place)
+
+
+# ------------------------------------------------------------------ a beat that holds
+
+def test_a_beat_that_falls_apart_as_it_takes_over_costs():
+    k = np.ones(120)
+    k[10:22] = 0.05
+    F = crate((120, 0), (120, 0), (120, 0))
+    d = song(3)[0]
+    d["beat"]["alike"] = k[:len(d["beat"]["alike"])].tolist()
+    F[3] = dict(derive(d), id=3, title="Song 3", style=None)
+    assert F[3]["rows"]["stumble"][14] == 1 and F[3]["rows"]["stumble"][40] == 0 and F[3]["rows"]["beat"][14] == 1
+    said = lambda b, into: {w["what"]: w for w in evaluate(F, [1, b], joins=[dict(a=1, b=b, out=88, into=into, bars=16)])["joins"][0]["why"]}.get("beat")
+    assert said(3, 0)["say"] == "the second's beat falls apart as it takes over" and said(3, 0)["cost"] > 0.2 and said(2, 0) is None and said(3, 24) is None
+    out = {w["what"]: w for w in evaluate(F, [3, 1], joins=[dict(a=3, b=1, out=8, into=0, bars=16)])["joins"][0]["why"]}
+    assert out["beat"]["say"] == "the first's beat falls apart before it has left"
+    from digitalcrate.mixtape import steady
+    s, g = np.ones(24), np.ones(24)
+    both = steady.heard((s, g), (s, g), np.r_[np.ones(16), np.zeros(8)], np.r_[np.ones(16) * 0.5, np.ones(8)])[0]
+    assert (both[:16] == 0).all() and (steady.heard((s, g * 0), (s, g * 0), g, g)[0] == 0).all()  # both alike; and no drums: nothing to hold
+
+
+# ------------------------------------------------------------------ the kinds of transition, and your own
+
+def test_three_kinds_are_offered_by_the_rule():
+    from digitalcrate.mixtape.choose import styles
+    f = dict(old=True, new=True, meets=True, trust=0.9, sing=False, clash=False, by_hand=False, jump=False, strong=False)
+    first = lambda **k: [x for x, _ in styles(dict(f, **k))]
+    assert first() == ["slow", "filter", "cut"] and first(clash=True) == first(sing=True) == ["slow", "filter", "echo"] and first(clash=True, strong=True)[0] == "filter"
+    assert first(meets=False) == ["echo", "cut", "fade"] and first(old=False, new=False)[0] == first(new=False)[0] == "fade"
+    assert first(trust=0.2)[0] == "echo" and first(by_hand=True)[0] == "slow" and first(jump=True)[:2] == ["slow", "cut"]
+    F = crate((120, 0), (122, 0), (90, 0), dict(bpm=None), (60, 6), (75, 0))
+    j = evaluate(F, [1, 2])["joins"][0]
+    assert [s["blend"] for s in j["styles"]] == ["slow", "filter", "cut"] and j["blend"] == "slow" and j["styles"][0]["bars"] == j["bars"]
+    assert j["styles"][1]["bars"] == 16 and j["styles"][2] == dict(blend="cut", bars=None, word="Easy", say=j["styles"][2]["say"]) and not j["chosen"]
+    asked = evaluate(F, [1, 2], joins=[dict(a=1, b=2, blend="fade")])["joins"][0]
+    assert asked["blend"] == "fade" and [s["blend"] for s in asked["styles"]] == ["slow", "filter", "cut", "fade"]      # (yours, after the three)
+    # (yours is judged by what it needs; songs that can't be matched stay off the beat whatever you choose)
+    assert asked["word"] == "Works" and asked["chosen"] and "not lined up" in " ".join(w["say"] for w in asked["why"])
+    apart = evaluate(F, [1, 3], joins=[dict(a=1, b=3, blend="cut")])["joins"][0]
+    assert apart["word"] == N.OFF and apart["chosen"] and not evaluate(F, [1, 3])["joins"][0]["chosen"]
+    row = evaluate(F, [1, 3, 2, 3 + 3])["joins"]
+    assert [x["blend"] for x in row if not x["on"]][:2] == ["echo", "cut"]                       # (not the same effect twice running)
+
+
+def test_a_join_shaped_in_part_keeps_the_rest_and_fits_the_songs():
+    from digitalcrate.mixtape.plan import judge
+    F = crate((120, 0), (122, 0), (121, 0))
+    plain = judge(F, [1, 2, 3])["joins"]
+    j = plain[0]
+    assert j["by"] == "suggested" and j["suggested"] == {k: j[k] for k in ("out", "into", "bars", "blend")}
+    assert j["room"]["out"][0] <= j["out"] <= j["room"]["out"][1] and j["bars"] in j["room"]["bars"] and set(j["room"]["bars"]) <= set(N.FITS)
+    first = lambda *js: judge(F, [1, 2, 3], joins=[dict(a=1, b=2, **x) for x in js])["joins"][0]
+    x = first(dict(out=60))
+    assert (x["out"], x["into"], x["bars"], x["by"]) == (60, j["into"], j["bars"], "you") and x["suggested"] == j["suggested"]
+    x = first(dict(bars=8))
+    assert (x["out"] + 8, x["into"], x["bars"]) == (j["out"] + j["bars"], j["into"], 8)
+    assert first(dict(bars=13))["bars"] == 16 and first(dict(bars=10 ** 6))["bars"] == 48 and first(dict(bars=-3))["bars"] == 4
+    n = len(F[1]["bars"]) - 1
+    x = first(dict(out=10 ** 6, into=-50))
+    assert (x["out"] + x["bars"], x["into"]) == (n, 0)
+    x = first(dict(into=10 ** 6))
+    nxt = judge(F, [1, 2, 3], joins=[dict(a=1, b=2, into=10 ** 6)])["joins"][1]
+    assert x["into"] + x["bars_b"] == nxt["out"] - N.STAY == x["room"]["into"][1] + x["bars_b"]     # as far as the next join lets it
+    assert first(dict(swap=99))["swap"] == j["bars"] and first(dict(swap=None))["swap"] is None
+    both = judge(F, [1, 2, 3], joins=[dict(a=1, b=2, into=60, bars=16), dict(a=2, b=3, out=20, into=0)])["joins"]
+    assert both[0]["into"] == 60 and both[1]["out"] == 60 + 16 + N.STAY                             # (the later one gives way)
+    apart = judge(F, [1, 3, 2], joins=[dict(a=1, b=2, out=60)])["joins"]
+    assert all(x["by"] == "suggested" for x in apart)
+    free = crate((120, 0), dict(bpm=None), (90, 0))
+    for x in judge(free, [1, 2, 3], joins=[dict(a=1, b=2, out=5000, into=5000), dict(a=2, b=3, bars=8, out=-1)])["joins"]:
+        assert not x["on"] and x["by"] == "you" and x["room"]["bars"] == []
+
+
+# ------------------------------------------------------------------ songs kept apart
+
+def test_no_order_puts_two_songs_together_that_you_keep_apart():
+    r = np.random.default_rng(5)
+    touching = lambda o, apart: [x for x in zip(o[:-1], o[1:]) if set(x) in [set(p) for p in apart]]
+    for n, k, extra in ((8, 8, {}), (8, 12, dict(everything=True)), (14, 20, dict(first=3, last=9)), (95, 200, {})):
+        F = many(n, n)
+        apart = [[int(v) for v in r.choice(np.arange(1, n + 1), 2, replace=False)] for _ in range(k)]
+        a = suggest(F, apart=apart, **extra)
+        assert not touching(a["order"], apart) and sorted(a["order"] + [x["track"] for x in a["not_placed"]]) == sorted(F)
+        assert a == suggest(F, apart=[p[::-1] for p in apart[::-1]], **extra) and len(a["order"]) > 0.6 * n
+    F = crate((120, 0), (121, 0), (122, 0))
+    free = suggest(F)["order"]
+    assert suggest(F, apart=[]) == suggest(F) and suggest(F, apart=[[free[0], free[2]]])["order"] == free      # (they weren't neighbors)
+    split = suggest(F, apart=[free[:2], free[1:]])
+    assert len(split["order"]) == 2 and [(x["track"], x["fact"], sorted(x["apart"])) for x in split["not_placed"]] == [(free[1], "apart", sorted((free[0], free[2])))]
+    alone = suggest(F, first=1, last=2, apart=[[1, 2], [1, 3]])
+    assert not touching(alone["order"], [[1, 2], [1, 3]])
+    with pytest.raises(ValueError, match="locked to"):
+        suggest(F, locks=[[1, 2]], apart=[[2, 1]])
 
 
 # ------------------------------------------------------------------ long lists

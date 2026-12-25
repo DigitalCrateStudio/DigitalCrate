@@ -8,16 +8,28 @@ const dec=x=>String(Math.round(x*10)/10);
 // points [[t, value], …], straight lines between, asked for with t only growing
 const walker=(p,none=1)=>{let i=0;return t=>{if(!p||!p.length)return none;while(i<p.length-1&&p[i+1][0]<=t)i++;const [t0,v0]=p[i];if(t<=t0||i===p.length-1)return v0;const [t1,v1]=p[i+1];return v0+(v1-v0)*(t-t0)/(t1-t0)}};
 const valueAt=(p,t)=>walker(p)(t);
+// bar lines [[t, number], …]: the time of a bar's number, and the number at a time (3.5: halfway through bar 3), past both ends too
+const len=b=>b.length>1?(b[b.length-1][0]-b[0][0])/(b.length-1):2;
+const barTime=(b,n)=>{const i=n-b[0][1],k=Math.max(0,Math.min(b.length-1,Math.floor(i))),l=b[k+1]?b[k+1][0]-b[k][0]:len(b);return b[k][0]+(i-k)*l};
+const barAt=(b,t)=>{let k=0;while(k<b.length-1&&b[k+1][0]<=t)k++;const l=b[k+1]?b[k+1][0]-b[k][0]:len(b);return b[k][1]+(t-b[k][0])/l};
+// the same place of the music in another view of the same join: by the bars of the song that leads there
+function across(u,v,t){if(!u||!v||u===v)return t;const k=t<(u.b.from+u.a.to)/2?'a':'b',p=u[k].bars,q=v[k].bars;return p.length>1&&q.length>1?barTime(q,barAt(p,t)):t}
 
 // ================= a join =================
 // Two waveforms on one clock, back to back: the old song stands on the center line, the new one hangs from it, so hits that fall
 // together make one column. It is drawn once into tiles; playing only moves them, and the line over them.
+// hand: what can be taken hold of, and who is told. can() -> {move, end, slide, swap: true}, to(kind, bars, one: by single
+// bars), drop(keep) -> true if it changed something. While something is held the old song stays where it is under the hand (pin).
+const HOLD={move:['Where the join starts','Drag to start the join earlier or later, four bars at a time (with Option, one). Left and Right do the same'],
+ end:['How long both are heard','Drag to make the join longer or shorter. Shift with Left and Right does the same'],
+ slide:['Where the new song comes in','Drag to slide the new song against the old one, bar by bar'],swap:['Where the bass changes hands','Drag to have the bass change hands earlier or later']};
 const TILE=1024,TEMPO=34,EDGE=32;
 // how tall each band stands: the lows are the outline, the mids and highs stand inside it, so a kick is never behind a hat
 const TALL=[1,.7,.42];
-function joinPic(box,seek,changed){
+function joinPic(box,seek,changed,hand){
  const layer=mk('<div class="mt-layer"></div>'),now=mk('<i class="mt-now" hidden></i>');box.append(layer,now);
- const tiles=new Map();let D=null,W=0,H=0,P=1,T0=0,near=false,held=false,head=null,raf=0,said=new Set();
+ const grips={},ghost=mk('<i class="mt-gh" hidden><b></b></i>');Object.entries(HOLD).forEach(([k,[name,tip]])=>{grips[k]=mk(`<span class="mt-h mt-h${k}" role="slider" tabindex="0" data-h="${k}" aria-label="${name}" title="${tip}"></span>`);box.append(grips[k])});box.append(ghost);
+ const tiles=new Map();let D=null,W=0,H=0,P=1,T0=0,near=false,held=false,head=null,raf=0,said=new Set(),pin=null;
  const fit=()=>W/D.secs,span=()=>W/P,most=()=>Math.max(fit(),W/1.2),clamp=()=>{P=Math.max(fit(),Math.min(most(),P));T0=Math.max(0,Math.min(D.secs-span(),T0))};
  const bar=()=>{const b=(D.view.a.bars.length>2?D.view.a:D.view.b).bars;return b.length>2?(b[b.length-1][0]-b[0][0])/(b.length-1):2};
  function tile(i){const dpr=Math.max(1,devicePixelRatio||1),cv=document.createElement('canvas');cv.width=Math.round(TILE*dpr);cv.height=Math.round(H*dpr);cv.style.cssText=`left:${i*TILE}px;width:${TILE}px;height:${H}px`;
@@ -25,6 +37,7 @@ function joinPic(box,seek,changed){
  // everything between two places on the layer (x = seconds * P); words are drawn a little past both ends, so that none is cut by a tile's edge
  function paint(g,x0,x1,px){const {view:V,over,secs}=D,c=ink(),top=TEMPO+EDGE,mid=Math.round(top+(H-EDGE-top)/2),end=Math.min(x1,secs*P),X=t=>t*P,snap=x=>Math.round(x/px)*px;
   const word=(t,x,y,o={})=>{g.font=`${o.w||500} ${o.s||11}px ${c.font}`;g.fillStyle=o.c||c.mute;g.textAlign=o.al||'left';g.textBaseline='alphabetic';g.fillText(t,x,y);said.add(t)};
+  const hatch=(a,b)=>{g.save();g.beginPath();g.rect(a,top,b-a,H-EDGE-top);g.clip();g.strokeStyle='rgba(255,255,255,.17)';g.lineWidth=1;g.beginPath();const h=H-EDGE-top;for(let x=Math.floor((a-h)/9)*9;x<b;x+=9){g.moveTo(x,H-EDGE);g.lineTo(x+h,top)}g.stroke();g.restore()};
   // where both are heard
   const o0=X(over[0]),o1=X(over[1]);if(over[1]>over[0]){g.fillStyle='rgba(255,255,255,.04)';g.fillRect(o0,TEMPO,o1-o0,H-TEMPO)}
   [['a',-1],['b',1]].forEach(([k,dir])=>{const s=V[k],h=(dir<0?mid-top:H-EDGE-mid)-4,n=s.peaks.length,r=V.rate,w=P/r,step=Math.max(1,Math.floor(px/w)),wide=w/px>=4;
@@ -41,22 +54,34 @@ function joinPic(box,seek,changed){
     g.fillStyle=`rgba(255,255,255,${strong})`;g.fillRect(snap(x),up||alone?top:mid,px,alone?H-EDGE-top:up?mid-top:H-EDGE-mid);
     if(((n-1)%gap+gap)%gap===0&&x<X(secs)-22){g.fillRect(snap(x),up?top-5:H-EDGE,px,5);word(String(n),x+(up?4:4),up?top-4:H-EDGE+12,{s:10.5})}});
    // parts of the song, further out than the numbers; somebody singing: a line at the wave's far edge
-   (s.parts||[]).forEach(p=>{const a=Math.max(p.from,s.from),x=X(a),wd=X(Math.min(p.to,s.to))-x;if(x>x1||x+wd<x0)return;g.font=`600 11px ${c.font}`;if(g.measureText(p.name).width+10<wd)word(p.name,x+4,up?TEMPO+12:H-5,{w:600,c:c[k][1]});g.fillStyle=c[k][1];g.globalAlpha=.5;if(p.from>s.from+.05)g.fillRect(snap(x),up?TEMPO+3:H-14,px,10);g.globalAlpha=1});
+   (s.parts||[]).forEach(p=>{const a=Math.max(p.from,s.from),x=X(a),wd=X(Math.min(p.to,s.to))-x;if(x>x1||x+wd<x0)return;g.font=`600 11px ${c.font}`;if(g.measureText(p.name).width+10<wd)word(p.name,x+4,up?TEMPO+13:H-7,{w:600,c:c[k][1]});g.fillStyle=c[k][1];g.globalAlpha=.5;if(p.from>s.from+.05)g.fillRect(snap(x),up?TEMPO+4:H-16,px,10);g.globalAlpha=1});
    (s.voice||[]).forEach(([p,q])=>{p=Math.max(p,s.from);q=Math.min(q,s.to);if(q>p){g.fillStyle=c.voice;g.fillRect(X(p),up?top:H-EDGE-2,X(q)-X(p),2)}})});
   g.fillStyle=c.win;g.fillRect(0,mid-px/2,X(secs),px);
   if(over[1]>over[0]){g.fillStyle='rgba(255,255,255,.3)';[o0,o1].forEach(x=>g.fillRect(snap(x),TEMPO,px,H-TEMPO))}
   // where the bass changes hands
   if(V.swap){const m=X((V.swap[0]+V.swap[1])/2),t='Bass changes hands';g.strokeStyle='rgba(255,255,255,.75)';g.lineWidth=1;g.setLineDash([3,3]);g.beginPath();g.moveTo(snap(m)+px/2,top+20);g.lineTo(snap(m)+px/2,H-EDGE);g.stroke();g.setLineDash([]);
    g.font=`600 11px ${c.font}`;const w=g.measureText(t).width+14;g.fillStyle=c.win;g.globalAlpha=.86;g.beginPath();g.roundRect(m-w/2,top+5,w,17,8);g.fill();g.globalAlpha=1;word(t,m,top+17,{w:600,c:c.text,al:'center'})}
+  // where the chords of both clash (bars of the overlap). Two voices have their lines over the waves, and are not marked twice
+  if(D.clutter&&D.clutter.what!=='voices'&&D.bars){const l=(over[1]-over[0])/D.bars,a=X(over[0]+D.clutter.from*l),b=X(over[0]+D.clutter.to*l),m=(a+b)/2,t='Chords clash';hatch(a,b);g.font=`600 11px ${c.font}`;const w=g.measureText(t).width+14;g.fillStyle=c.win;g.globalAlpha=.86;g.beginPath();g.roundRect(m-w/2,H-EDGE-23,w,17,8);g.fill();g.globalAlpha=1;word(t,m,H-EDGE-11,{w:600,c:c.text,al:'center'})}
   // the tempo: one line, and what it says before, where they meet, and after
   const T=V.tempo||[];if(T.length){const vs=T.map(p=>p[1]),lo=Math.min(...vs),hi=Math.max(...vs),R=Math.max(hi-lo,1.5),y=v=>28-10*(v-(hi+lo)/2+R/2)/R,pts=[[0,valueAt(T,0)],...T.filter(p=>p[0]>0&&p[0]<secs),[secs,valueAt(T,secs)]];
    g.strokeStyle=c.mute;g.lineWidth=1.25;g.lineJoin='round';g.beginPath();pts.forEach(([t,v],i)=>i?g.lineTo(X(t),y(v)):g.moveTo(X(t),y(v)));g.stroke();
    const m=(over[0]+over[1])/2,a=pts[0][1],b=pts[pts.length-1][1],f={s:11.5,w:600,c:c.text};word(dec(a),4,11,f);word(dec(b),X(secs)-4,11,{...f,al:'right'});
    if(D.meet)word(`meets at ${dec(D.meet)}`,X(m),11,{...f,al:'center'})}}
- function lay(){raf=0;if(!D||!W)return;clamp();const r=Math.max(1,devicePixelRatio||1),x=Math.round(T0*P*r)/r,i0=Math.floor(x/TILE),i1=Math.floor((x+W-1)/TILE);layer.style.transform=`translate3d(${-x}px,0,0)`;
+ function lay(){raf=0;if(!D||!W)return;if(pin)T0=barTime(D.view.a.bars,pin.n)-pin.x/P;else clamp();const r=Math.max(1,devicePixelRatio||1),x=Math.round(T0*P*r)/r,i0=Math.floor(x/TILE),i1=Math.floor((x+W-1)/TILE);layer.style.transform=`translate3d(${-x}px,0,0)`;
   for(let i=i0;i<=i1;i++)if(!tiles.has(i)){const t=tile(i);tiles.set(i,t);layer.append(t)}
   tiles.forEach((t,i)=>{if(i<i0-1||i>i1+1){t.remove();tiles.delete(i)}});
-  now.hidden=head==null;if(head!=null)now.style.transform=`translate3d(${(head-T0)*P}px,0,0)`}
+  now.hidden=head==null;if(head!=null)now.style.transform=`translate3d(${(head-T0)*P}px,0,0)`;grip()}
+ // the things to take hold of, each where it is: seen under the pointer or by keyboard, and nowhere else
+ const midY=()=>Math.round(TEMPO+EDGE+(H-2*EDGE-TEMPO)/2),spot=()=>({a:(D.over[0]-T0)*P,b:(D.over[1]-T0)*P,s:D.view.swap?((D.view.swap[0]+D.view.swap[1])/2-T0)*P:null,n:(D.view.b.from-T0)*P,e:(D.view.b.to-T0)*P});
+ function grip(){const c=D?hand.can():{},p=D&&spot(),put=(k,x,w)=>{const e=grips[k],on=!!c[k]&&x+w>0&&x<W;e.hidden=!on;if(on){const l=Math.max(0,x);e.style.left=l+'px';e.style.width=Math.min(W,x+w)-l+'px'}};
+  if(!D){Object.values(grips).forEach(e=>e.hidden=true);return}put('move',p.a,p.b-p.a);put('end',p.b-5,10);put('slide',p.n,p.e-p.n);put('swap',(p.s??-99)-5,10)}
+ const zone=e=>{if(!D||!W)return '';const r=box.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,c=hand.can(),p=spot(),top=TEMPO+EDGE;if(y<TEMPO)return '';
+  if(c.end&&Math.abs(x-p.b)<=7)return 'end';if(c.swap&&p.s!=null&&(Math.abs(x-p.s)<=6&&y>top&&y<H-EDGE||Math.abs(x-p.s)<=62&&y>top+3&&y<top+24))return 'swap';
+  if(c.move&&(Math.abs(x-p.a)<=7||x>p.a&&x<p.b&&y<(near?top:midY())))return 'move';if(c.slide&&x>=p.n&&x<=p.e&&y>(near?H-EDGE:midY()))return 'slide';return ''};  // (close up the waves are for moving the picture: only the edges and the lanes along them are held)
+ const point=z=>{if(box.dataset.z===z)return;box.dataset.z=z;box.title=z?HOLD[z][1]:''};
+ // let go: the picture eases back to where it belongs
+ function release(){if(!pin)return;const was=T0,w=P;pin=null;ghost.hidden=true;if(!D||!W)return;if(!near&&P!==fit()){P=fit();wipe()}lay();const dx=(T0-was)*w;if(Math.abs(dx)>1&&layer.animate)layer.animate([{transform:`translate3d(${dx}px,0,0)`},{transform:'none'}],{duration:240,easing:'ease-out',composite:'add'})}
  const soon=()=>{if(!raf)raf=requestAnimationFrame(lay)};
  const wipe=()=>{tiles.forEach(t=>t.remove());tiles.clear();said.clear()};
  function size(){const w=box.clientWidth,h=box.clientHeight;if(!w||w===W&&h===H)return;const was=W;W=w;H=h;if(!D)return;if(near&&!was){closer(true);return}if(!near)P=fit();else P*=W/was;wipe();lay()}
@@ -66,16 +91,19 @@ function joinPic(box,seek,changed){
  function closer(on){near=on;held=false;if(D){P=on?W/(bar()*4.25):fit();const along=head!=null&&head>=D.over[0]&&head<=D.over[1]-bar(),t=along?head:(D.over[0]+D.over[1])/2;if(on&&head!=null&&!along)held=true;const b=[...D.view.a.bars,...D.view.b.bars].map(x=>x[0]).filter(x=>x<=t+.01);T0=on?(b.length?Math.max(...b):t)-bar()*(along?.6:2.1):0;wipe();lay()}changed()}
  new ResizeObserver(size).observe(box);
  let g0=null;
- box.addEventListener('pointerdown',e=>{if(e.button||!D)return;g0={x:e.clientX,t:T0,on:false};box.setPointerCapture(e.pointerId)});
- box.addEventListener('pointermove',e=>{if(!g0||!near)return;const d=e.clientX-g0.x;if(!g0.on&&Math.abs(d)<4)return;g0.on=held=true;box.classList.add('mt-pan');T0=g0.t-d/P;soon()});
- box.addEventListener('pointerup',e=>{const g=g0;g0=null;box.classList.remove('mt-pan');if(g&&!g.on&&D&&Math.abs(e.clientX-g.x)<4)seek(Math.max(0,Math.min(D.secs-.05,T0+(e.clientX-box.getBoundingClientRect().left)/P)))});
- box.addEventListener('pointercancel',()=>{g0=null;box.classList.remove('mt-pan')});
+ box.addEventListener('pointerdown',e=>{if(e.button||!D)return;g0={x:e.clientX,t:T0,on:false,z:zone(e)};box.setPointerCapture(e.pointerId)});
+ box.addEventListener('pointermove',e=>{if(!g0){point(zone(e));return}const d=e.clientX-g0.x;if(!g0.on&&Math.abs(d)<4)return;
+  if(g0.z){if(!g0.on){g0.on=true;const p=spot(),n=Math.round(barAt(D.view.a.bars,D.over[0]));g0.u=len(D.view.a.bars)*P;g0.p=p;pin={n,x:(barTime(D.view.a.bars,n)-T0)*P};box.classList.add('mt-hold')}hold(hand.to(g0.z,d/g0.u,e.altKey));return}if(!near)return;g0.on=held=true;box.classList.add('mt-pan');T0=g0.t-d/P;soon()});
+ box.addEventListener('pointerup',e=>{const g=g0,d=g?Math.abs(e.clientX-g.x):0;g0=null;box.classList.remove('mt-pan','mt-hold');if(g&&g.z&&g.on){if(hand.drop(true)||d>12)return}else if(g&&g.on)return;if(g&&D)seek(Math.max(0,Math.min(D.secs-.05,T0+(e.clientX-box.getBoundingClientRect().left)/P)))});
+ const cancel=()=>{const g=g0;g0=null;box.classList.remove('mt-pan','mt-hold');if(g&&g.z&&g.on)hand.drop(false)};box.addEventListener('pointercancel',cancel);box.addEventListener('pointerleave',()=>{if(!g0)point('')});
+ // what it would be now, over the picture until the picture itself is there. s: {start, end: bars it moved by, swap, say}
+ function hold(s){const {p,u}=g0,x=p.a+(s.start||0)*u,w=p.b-p.a+((s.end||0)-(s.start||0))*u;ghost.hidden=false;ghost.dataset.k=g0.z;ghost.classList.toggle('mt-ghs',s.swap!=null);ghost.style.left=(s.swap!=null?p.a+s.swap*u:x)+'px';ghost.style.width=(s.swap!=null?0:w)+'px';ghost.firstChild.textContent=s.say}
  box.addEventListener('wheel',e=>{if(!D)return;if(e.metaKey||e.ctrlKey){e.preventDefault();zoom(P*Math.exp(-e.deltaY*(e.ctrlKey?.012:.004)),e.clientX-box.getBoundingClientRect().left)}
   else if(near&&Math.abs(e.deltaX)>Math.abs(e.deltaY)){e.preventDefault();held=true;T0+=e.deltaX/P;soon()}},{passive:false});
  {let p=1;box.addEventListener('gesturestart',e=>{e.preventDefault();p=P});box.addEventListener('gesturechange',e=>{e.preventDefault();if(D)zoom(p*e.scale,e.clientX-box.getBoundingClientRect().left)})}  // (Safari's pinch)
- return {closer,get near(){return near},get data(){return D},get said(){return [...said]},get tiles(){return tiles.size},get left(){return T0},get scale(){return P},
-  // d: {view, secs, over, key, meet}, or null for none. The same one again is left as it is
-  set(d){if(d&&D&&d.key===D.key&&d.k===D.k)return;const same=d&&D&&d.k===D.k;D=d;wipe();layer.classList.toggle('mt-fresh',!same);if(!d){now.hidden=true;return}if(!W)size();if(!W)return;if(near&&!same){held=false;closer(true)}else{if(!near)P=fit();lay()}},
+ return {closer,release,cancel,grips,get held(){return !!pin},zone:(x,y)=>zone({clientX:x,clientY:y}),get near(){return near},get data(){return D},get said(){return [...said]},get tiles(){return tiles.size},get left(){return T0},get scale(){return P},
+  // d: {view, secs, over, key, meet, bars, clutter}, or null for none. The same one again is left as it is
+  set(d){const sig=d=>d&&[d.k,d.key,d.meet,d.bars,JSON.stringify(d.clutter||0)].join();if(d&&sig(d)===sig(D)){grip();return}const same=d&&D&&d.k===D.k;D=d;wipe();layer.classList.toggle('mt-fresh',!same);if(!d){now.hidden=true;grip();return}if(!W)size();if(!W)return;if(pin)lay();else if(near&&!same){held=false;closer(true)}else{if(!near)P=fit();lay()}},
   // where it has got to. Close up, the picture goes along, unless it was moved by hand
   at(t){head=t;if(!D)return;if(t==null){held=false;now.hidden=true;return}if(near&&!held){const x=(t-T0)*P;if(x>W*.4||x<0)T0=t-W*.4/P}lay()}}}
 
@@ -116,5 +144,5 @@ const N=56;
 function small(p,from,to){const n=p.bands.length;if(!n)return '';const d=['',''];for(let i=0;i<N;i++){const t=(i+.5)/N*p.secs;let q=0,z=n-1;while(q<z){const m=q+z+1>>1;p.at[m]<=t?q=m:z=m-1}
   const h=Math.max(1,Math.max(...p.bands[q])/255*22);d[t>=from&&t<=to?0:1]+=`M${i*2} ${((24-h)/2).toFixed(1)}h1.3v${h.toFixed(1)}h-1.3z`}
  return `<svg class="mt-sm" viewBox="0 0 ${N*2} 24" preserveAspectRatio="none" aria-hidden="true"><path class="mt-skip" d="${d[1]}"/><path d="${d[0]}"/></svg>`}
-SH.mixPics={joinPic,tapePic,small};
+SH.mixPics={joinPic,tapePic,small,across};
 })();

@@ -15,8 +15,11 @@ import numpy as np
 
 from . import numbers as N
 from .order import FULL, Search, shape_costs, walls
-from .score import SHAPES, Limits, Table, needs, pct, size
+from .score import OFF_BEAT, SHAPES, Limits, Table, needs, pct, size
 from .shifts import costs_at, how, pair_costs, ready, solve
+
+
+KEEP = 1e3             # what two songs you keep apart cost as neighbors: more than any order, less than breaking a pin (order.WALL)
 
 
 def _limits(x):
@@ -82,11 +85,11 @@ def _off(feats, off, notes):
     return off
 
 
-def suggest(feats, limits=None, first=None, last=None, places=None, locks=(), joins=(), off=(), shape=None, seed=0, everything=False, semis=None):
+def suggest(feats, limits=None, first=None, last=None, places=None, locks=(), joins=(), off=(), shape=None, seed=0, everything=False, semis=None, apart=()):
     """An order. first, last: track ids pinned there; places: {track id: place from 0}; locks: [[a, b], ...], a straight
     into b; joins: the ones you shaped (kept where those two songs still meet); off: songs that may be joined off the beat,
     or "all"; shape: rise, fall, arc, flat; everything: place every song, off the beat where nothing else works; semis: {track id:
-    semitones} you set yourself."""
+    semitones} you set yourself; apart: [[a, b], ...], songs that are never neighbors, whichever comes first."""
     limits, notes = _limits(limits), []
     if shape not in (None, *SHAPES):
         raise ValueError(f"no such energy shape: {shape}")
@@ -100,16 +103,20 @@ def suggest(feats, limits=None, first=None, last=None, places=None, locks=(), jo
     unknown = {t for t in [first, last, *places, *(t for ab in locks for t in ab)] if t is not None} - set(ids)
     if unknown:
         raise ValueError(f"pinned or locked, but not among the songs: {sorted(unknown)}")
+    apart = _pairs(apart, feats)
+    for a, b in locks:
+        if frozenset((a, b)) in apart:
+            raise ValueError(f"{_called(feats[a])} is locked to {_called(feats[b])}, and kept apart from it")
     off = "all" if everything else _off(feats, off, notes)
     tab = _table(feats, ids, limits, joins, off, shape)
+    _keep_apart(tab, apart)
     _set_semis(tab, semis)
     must = {tab.at[t] for t in [first, last, *places, *(t for ab in locks for t in ab)] if t is not None}
     W = pair_costs(tab)
-    ok = _meets(tab) | (tab.may[:, None] | tab.may[None, :])
-    np.fill_diagonal(ok, False)
+    fits, ok = _fits(tab, apart)
 
     kept, run = list(range(len(ids))), None
-    if off != "all":
+    if off != "all" or apart:
         kept, run = _runs_together(tab, W, ok, must, first, last, locks, seed)
     if places and max(places.values()) >= len(kept):
         notes.append("fewer songs fit than the place one was pinned to, so it is as near to it as it can be")
@@ -125,11 +132,61 @@ def suggest(feats, limits=None, first=None, last=None, places=None, locks=(), jo
                 left.remove(i)
                 kept = sorted(order)
                 break
+    # (your pins may leave no way round two songs you keep apart: one of them goes)
+    while (p := next((p for p in range(len(order) - 1) if frozenset((tab.ids[order[p]], tab.ids[order[p + 1]])) in apart), None)) is not None:
+        out = min((q for q in (p, p + 1)), key=lambda q: (order[q] in must, -_detour(W, order[:q] + order[q + 1:], q, order[q])))
+        left.append(order[out])
+        order = order[:out] + order[out + 1:]
+        kept = sorted(order)
+        P, wall = build()
+        cost, order, x, s = _best(tab, kept, P, W, start=[kept.index(i) for i in order], seed=seed, wall=wall, kicks=N.KICKS // 2)
     if len(order) != len(x):
         P, wall = build()
         cost, order, x, s = _best(tab, kept, P, W, start=[kept.index(i) for i in order], seed=seed, wall=wall, kicks=N.KICKS // 2)
     asked = _asked(tab, W, kept, order, cost, build, first, last, places, locks, seed)
-    return _answer(tab, order, x, s, limits, [_kept_out(tab, i, order, ok) for i in left], asked, notes, joins)
+    return _answer(tab, order, x, s, limits, [_told(tab, i, order, fits, ok) for i in left], asked, notes, joins)
+
+
+def _pairs(apart, feats):
+    """{the two songs of each pair kept apart}, of those that are here"""
+    return {frozenset((int(a), int(b))) for a, b in apart or () if int(a) in feats and int(b) in feats and int(a) != int(b)}
+
+
+def _keep_apart(tab, apart):
+    """No order is worth these joins: they cost more than any that is, and less than what breaks a pin."""
+    for a, b in (map(tab.at.get, p) for p in apart):
+        for i, j in ((a, b), (b, a)):
+            tab.on[i, j] = np.inf
+            tab.off[i, j] = tab.off[i, j] + KEEP
+
+
+def _fits(tab, apart):
+    """[from, to]: whether the two can be neighbors, by the songs alone; and with those you keep apart."""
+    fits = _meets(tab) | (tab.may[:, None] | tab.may[None, :])
+    np.fill_diagonal(fits, False)
+    ok = fits.copy()
+    for a, b in (map(tab.at.get, p) for p in apart):
+        ok[a, b] = ok[b, a] = False
+    return fits, ok
+
+
+def _goes(i, order, ok):
+    """Is there a place in the order for song i?"""
+    return any((not p or ok[order[p - 1], i]) and (p == len(order) or ok[i, order[p]]) for p in range(len(order) + 1))
+
+
+def _called(f):
+    return f"“{f['title']}”" if f["title"] else f"song {f['id']}"
+
+
+def _told(tab, i, order, fits, ok):
+    """What keeps a song out: that you keep it apart from its only neighbors, or what _kept_out() finds."""
+    if _goes(i, order, ok) or not _goes(i, order, fits):
+        return _kept_out(tab, i, order, fits)
+    who = [tab.ids[j] for j in order if fits[i, j] and not ok[i, j] or fits[j, i] and not ok[j, i]]
+    names = [_called(tab.songs[tab.at[t]]) for t in who]
+    say = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1] if len(names) < 4 else f"{len(names)} of the songs"
+    return dict(track=tab.ids[i], fact="apart", say=f"you keep it apart from {say}", needs=None, limit=None, nearest=None, apart=who, can=["leave"])
 
 
 def _runs_together(tab, W, ok, must, first, last, locks, seed):
@@ -278,7 +335,102 @@ def evaluate(feats, order, limits=None, joins=(), semis=None, shape=None):
     return _answer(tab, at, x, s, limits, [], [], [], joins)
 
 
-def left_out(feats, order, aside, limits=None, joins=(), semis=None):
+def judge(feats, order, limits=None, joins=(), semis=None, apart=()):
+    """evaluate() for joins shaped by hand, a part of each if you like (only its length, only where it starts): the rest is as suggested,
+    and what the songs have no room for is brought to the nearest that fits. Every join says as well
+        by          suggested, or you
+        suggested   {out, into, bars, blend}: what it would be without your hand in it
+        room        {out: [from, to], into: [from, to], bars: [lengths]}: what the songs have room for as it stands (None: no bars to count)
+    apart: [[a, b], ...], songs you keep apart: your order stands, and their join says so (apart: true)"""
+    away = _pairs(apart, feats)
+    pairs = set(zip(order[:-1], order[1:]))
+    yours = {(int(j["a"]), int(j["b"])): {k: v for k, v in j.items() if v is not None or k == "swap"} for j in joins if (int(j["a"]), int(j["b"])) in pairs}
+    plain = evaluate(feats, order, limits, (), semis)
+    got = evaluate(feats, order, limits, _fitted(feats, plain["joins"], yours), semis) if yours else plain
+    for n, j in enumerate(got["joins"]):
+        mine = yours.get((j["a"], j["b"]), {})
+        j.update(by="you" if set(mine) - {"a", "b"} else "suggested", suggested={k: plain["joins"][n][k] for k in ("out", "into", "bars", "blend")},
+                 room=_room(feats, got["joins"], n, "out" in mine), apart=frozenset((j["a"], j["b"])) in away)
+        if j["apart"]:
+            j["why"].insert(0, dict(what="apart", cost=0.0, say="you keep these two apart", size="big"))
+    return got
+
+
+def _count(f):
+    return len(f["bars"]) - 1 if f["bars"] else None
+
+
+def _ends(j):
+    """The bar of the next song a join is over at (as it is played: bars that go round are there once), or None."""
+    if j["into"] is None or not j["on"]:
+        return j["into"]
+    r = j.get("loop")
+    return j["into"] + j["bars_b"] - (r["bars"] * (r["times"] - 1) if r and r["side"] == "b" else 0)
+
+
+def _leaves(feats, j):
+    """The bar of the first song a join starts at (a fade is counted in seconds), or None: it has no bars."""
+    b = feats[j["a"]]["bars"]
+    return j["out"] if j["out"] is not None or not b else int(np.interp(j["out_s"], b, np.arange(len(b))))
+
+
+def _fitted(feats, plain, yours):
+    """Your joins with every place filled in and within the songs. Where two of them want the same bars of the song between them, the
+    later one gives way."""
+    out, came = [], 0
+    for n, s in enumerate(plain):
+        j, na, nb = yours.get((s["a"], s["b"])), _count(feats[s["a"]]), _count(feats[s["b"]])
+        if j is None or not {"out", "into", "bars"} & set(j):
+            out += [j] if j else []
+            came = (_ends(s) or 0) + N.STAY
+            continue
+        after = plain[n + 1] if n + 1 < len(plain) else None
+        free = after is None or _leaves(feats, after) is None or "out" in yours.get((after["a"], after["b"]), {})
+        k, high = float(s["count"]), nb if free else max(1, min(nb or 0, _leaves(feats, after) - N.STAY))
+        j, bars = dict(j), 0
+        blend = j.get("blend") or s["blend"]
+        if na is not None and nb is not None:
+            most = max(1, min(na - came, int(high * k)))
+            usual = next((x["bars"] for x in s["styles"] if x["blend"] == blend and x["bars"]), s["bars"] or N.HELD_BARS)
+            bars = min(usual, most) if "bars" not in j else min([x for x in N.FITS if x <= most] or [most], key=lambda x: (abs(x - j["bars"]), x))
+            j["bars"] = bars
+        la, lb = bars, int(np.ceil(bars / k))
+        if not s["on"] and all(x["blend"] in OFF_BEAT for x in s["styles"]) or blend in OFF_BEAT:      # (no overlap, or a fade's)
+            la, lb = 0, 1 if blend != "fade" or nb is None else int(np.ceil(N.FADE_S[1] / float(np.median(np.diff(feats[s["b"]]["bars"])))))
+        if "out" in j or "into" in j:
+            if na is None:                                              # (a song without bars: seconds)
+                j["out"] = float(np.clip(j.get("out", s["out_s"]), 0, max(0.0, feats[s["a"]]["duration"] - N.FADE_S[0])))
+            else:
+                end = s["out"] + s["bars"] if s["on"] and not s["loop"] else s["out"] if s["out"] is not None else na
+                j["out"] = int(np.clip(round(j.get("out", end - la)), max(0, min(came, na - la)), na - la))
+            if nb is None:
+                j["into"] = float(np.clip(j.get("into", s["into_s"]), 0, max(0.0, feats[s["b"]]["duration"] - N.FADE_S[0])))
+            else:
+                j["into"] = int(np.clip(round(j.get("into", s["into"] or 0)), 0, max(0, high - lb)))
+            came = (j["into"] if nb is not None else 0) + lb + N.STAY
+        else:
+            came = (s["into"] or 0) + lb + N.STAY
+        out.append(j)
+    return out
+
+
+def _room(feats, joins, n, fixed):
+    """fixed: you set where the first song's part starts (else a longer join may begin earlier)."""
+    j, na, nb = joins[n], _count(feats[joins[n]["a"]]), _count(feats[joins[n]["b"]])
+    low = (_ends(joins[n - 1]) or 0) + N.STAY if n else 0
+    after = _leaves(feats, joins[n + 1]) if n + 1 < len(joins) else None
+    high = nb if after is None else max(1, after - N.STAY)
+    if not j["on"]:
+        return dict(out=None if na is None else [min(low, na), na], into=None if nb is None else [0, max(0, high - 1)], bars=[])
+    la, lb, r, k = j["bars"], j["bars_b"], j["loop"], float(j["count"])
+    more = r["bars"] * (r["times"] - 1) if r else 0
+    la, lb = la - (more if r and r["side"] == "a" else 0), lb - (more if r and r["side"] == "b" else 0)
+    most = min(na - j["out"] if fixed else j["out"] + la - low, int((high - j["into"]) * k))
+    span = lambda a, z, now: [int(min(a, now)), int(max(z, now))]                  # (never a room the join itself isn't in)
+    return dict(out=span(low, na - la, j["out"]), into=span(0, high - lb, j["into"]), bars=[x for x in N.FITS if x <= most])
+
+
+def left_out(feats, order, aside, limits=None, joins=(), semis=None, apart=()):
     """What keeps each song aside out of this order, as suggest() says it (not_placed). A song that would go in after all has no entry."""
     order, aside = [int(t) for t in order], [int(t) for t in aside]
     if not order or not aside:
@@ -286,10 +438,8 @@ def left_out(feats, order, aside, limits=None, joins=(), semis=None):
     some = {t: feats[t] for t in sorted(order + aside)}
     tab = _table(some, list(some), _limits(limits), joins, _off(some, (), []), near=[(int(j["a"]), int(j["b"])) for j in joins if int(j["a"]) in some and int(j["b"]) in some])
     _set_semis(tab, semis)
-    ok, at = _meets(tab) | (tab.may[:, None] | tab.may[None, :]), [tab.at[t] for t in order]
-    np.fill_diagonal(ok, False)
-    goes = lambda i: any((not p or ok[at[p - 1], i]) and (p == len(at) or ok[i, at[p]]) for p in range(len(at) + 1))
-    return [_kept_out(tab, i, at, ok) for i in map(tab.at.get, aside) if not goes(i)]
+    (fits, ok), at = _fits(tab, _pairs(apart, some)), [tab.at[t] for t in order]
+    return [_told(tab, i, at, fits, ok) for i in map(tab.at.get, aside) if not _goes(i, at, ok)]
 
 
 def _set_semis(tab, semis):
@@ -320,7 +470,8 @@ def _answer(tab, order, x, s, limits, not_placed, asked, notes, shaped):
                           energy=f["energy"], loudness=f["loudness"], fixed=f["fixed"]))
         if p + 1 < len(order):
             b = order[p + 1]
-            joins.append(tab.join(i, b, xi, float(x[p + 1]), si, int(s[p + 1]), want.get((tab.ids[i], tab.ids[b]))))
+            joins.append(tab.join(i, b, xi, float(x[p + 1]), si, int(s[p + 1]), want.get((tab.ids[i], tab.ids[b])),
+                                  joins[-1]["blend"] if joins else None))
     even_out(songs)
     return dict(v=1, limits=limits.json(), bpm=getattr(tab, "bpm", None) if tab else None, order=[g["track"] for g in songs], songs=songs,
                 joins=joins, not_placed=sorted(not_placed, key=lambda r: r["track"]), asked=asked, notes=notes,
