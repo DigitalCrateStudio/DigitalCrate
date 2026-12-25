@@ -9,6 +9,7 @@
     shifts     how far each song is moved for good, for the whole order at once
     order      the search for the best order around pins and locks
     plan       suggest, evaluate, groups, bridges, swaps, after: the answers a page needs
+    downbeat   which beat is beat 1, by more than one listener
     timeline   which bar of which song sounds when, at what tempo
     preview    one join as sound: the two songs apart on one clock, and the blends (numbers.BLENDS: made by recipe)
     web        what the page asks the server, a function per call (serve.py: /api/mixtape/...)
@@ -18,11 +19,12 @@
 
 The calls (feats is what features() returns; every answer is ready for JSON; ids are track ids):
 
-    features(ids, fixes={id: {count, bpm, first, key}})  ->  (feats, {id: why it can't be used})
+    features(ids, fixes={id: {count, bpm, first, beat1, key}})  ->  (feats, {id: why it can't be used})
     suggest(feats, limits, first, last, places, locks, joins, off, shape, seed, everything, semis, apart)
     evaluate(feats, order, limits, joins, semis)
         -> v, limits {tempo, key, mode, bpm, keep, own}, bpm (mode steady), order [ids], cost, words {word: how many}, notes [text]
            songs [{track, artist, title, duration, semis, change (% for good), how, say, limit {tempo, key}, energy, loudness, gain (dB),
+                   beat1 {moved, by: you or found, sure} or null: no bars,
                    tempo {bpm, first, last, also, grid, meter, trust, played},
                    key {start, end (as played), start_was, end_was: {name, camelot, sure} or null, unsure}, fixed [names of your corrections]}]
            joins [{a, b, on, word (Off the beat: the beats can't be brought together), chosen (the blend is yours), cost, blend (slow, xfade, filter; off the beat echo, cut, fade), bass, out, into (bars, or null),

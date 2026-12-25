@@ -467,7 +467,7 @@ def _answer(tab, order, x, s, limits, not_placed, asked, notes, shaped):
                                      played=t["bpm"] and round(t["bpm"] * float(np.exp(xi / 100)), 2)),
                           key=dict(start=_k(k["start"], si), end=_k(k["end"], si), start_was=_k(k["start"], 0), end_was=_k(k["end"], 0),
                                    unsure=not k["start"] or not k["end"] or min(k["start"]["sure"], k["end"]["sure"]) < N.UNCLEAR),
-                          energy=f["energy"], loudness=f["loudness"], fixed=f["fixed"]))
+                          energy=f["energy"], loudness=f["loudness"], fixed=f["fixed"], beat1=f.get("beat1")))
         if p + 1 < len(order):
             b = order[p + 1]
             joins.append(tab.join(i, b, xi, float(x[p + 1]), si, int(s[p + 1]), want.get((tab.ids[i], tab.ids[b])),

@@ -148,6 +148,11 @@ FADE_S = (8.0, 24.0)   # a song without a beat: the shortest and longest stretch
 GOOD = dict(voice=0.30, alike=0.22, even=0.13, phrase=0.15, long=0.20, quiet=0.15)   # what makes a stretch good (quiet: takes off)
 SUNG = dict(verse=0.8, chorus=0.9, intro=0.15, outro=0.3, inst=0.05)   # voice to expect in a section where nobody listened;
 SUNG["break"] = 0.2                                                    # ... anywhere else: VOICE_UNKNOWN
+# Beat 1 (downbeat.py). on: whether it is moved to where another listener consistently hears it (off until that has been heard; the check
+# itself, and moving it by hand, don't depend on it); other, own: the middles of the passages the other listener and Beat This by itself
+# hear, along the song, and secs: how long they are; least: how many first beats the other listener, Beat This and the known parts must have
+# to say anything; share: how many of those must fall on one beat; backed: how many passages must back Beat This where the other agrees
+BEAT1 = dict(on=False, other=(0.35, 0.65), own=(0.3, 0.5, 0.7), secs=60.0, least=(8, 6, 6), share=0.8, backed=1)
 LOOP_BARS = (8, 4)     # bars that can go round, best first
 LOOP_TIMES = 4         # how many times in all, at most
 LOOP_SEAM = 0.8        # how alike the sound must be where it jumps back and where it would have gone on (0..1)

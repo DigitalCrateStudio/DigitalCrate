@@ -19,9 +19,10 @@ def _quietly():
 class Reader:
     """One thread, started by the first song asked for. read(track id) -> why it can't be used, or None."""
 
-    def __init__(self, read, wait=lambda: None):
-        """wait: called before each song; comes back when nobody is waiting for something else."""
-        self._read, self._wait, self._c = read, wait, threading.Condition()
+    def __init__(self, read, wait=lambda: None, more=None):
+        """wait: called before each song; comes back when nobody is waiting for something else. more(track id): what later() asks for."""
+        self._read, self._wait, self._more, self._c = read, wait, more, threading.Condition()
+        self._later, self._tried, self._now = [], set(), None          # (_now: the one more() is at)
         self._queue, self._doing, self._done, self._bad, self._thread = [], None, [], {}, None
 
     def ask(self, ids, first=False):
@@ -34,11 +35,28 @@ class Reader:
                 self._queue = ids + [t for t in self._queue if t not in set(ids)]
             else:
                 self._queue += [t for t in ids if t not in set(self._queue)]
-            if self._queue and self._thread is None:
-                self._thread = threading.Thread(target=self._run, daemon=True, name="mixtape-reader")
-                self._thread.start()
-            self._c.notify_all()
+            self._go()
             return self._left()
+
+    def later(self, ids):
+        """Songs that are read but could be known better: once each, whether it works or not, when there is nothing else to read.
+        Not counted among those left. -> asking()"""
+        with self._c:
+            self._later += [t for t in ids if t not in self._tried]
+            self._tried.update(ids)
+            self._go()
+            return self.asking()
+
+    def asking(self):
+        """The songs later() is still to do, the one it is at included."""
+        with self._c:
+            return {*self._later, *([] if self._now is None else [self._now])}
+
+    def _go(self):
+        if (self._queue or self._later) and self._thread is None:
+            self._thread = threading.Thread(target=self._run, daemon=True, name="mixtape-reader")
+            self._thread.start()
+        self._c.notify_all()
 
     def _left(self):
         return len(self._queue) + (self._doing is not None)
@@ -58,13 +76,25 @@ class Reader:
         _quietly()
         while True:
             with self._c:
-                while not self._queue or memguard.paused():
-                    self._c.wait(AWAY if self._queue else None)
+                while not (self._queue or self._later) or memguard.paused():
+                    self._c.wait(AWAY if self._queue or self._later else None)
             self._wait()
             with self._c:
-                if not self._queue:
-                    continue
-                t = self._doing = self._queue.pop(0)
+                t = self._now = self._later.pop(0) if self._later and not self._queue else None
+                if t is None:
+                    if not self._queue:
+                        continue
+                    t = self._doing = self._queue.pop(0)
+            if self._doing is None:
+                try:
+                    self._more(t)
+                except Exception:
+                    traceback.print_exc()
+                with self._c:
+                    self._now = None
+                continue
+            with self._c:
+                t = self._doing
             try:
                 why = self._read(t)
             except Exception:

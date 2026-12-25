@@ -1043,6 +1043,10 @@ for making a mix at a desk, not for playing one live.
   styles to choose from, the suggested one first, with the rest under **More styles**: slow blend, crossfade, filter sweep, echo
   out, cut and long fade. A join you changed says so, and **Suggest again** takes it back. **Suggest an order** keeps what you
   shaped as long as the two songs stay neighbors.
+- **Beat 1:** joins line songs up by the first beat of the bar, and the app sometimes has it on the wrong beat. **Beat 1**, on a
+  song's row and by its name at the picture, plays a few seconds with a click on every beat and a higher one on beat 1. If that
+  isn't where you count one, **Earlier** and **Later** move it; **That's right** keeps it for the song, in every Mixtape. Songs the
+  app isn't sure of get a quiet **Check beat 1** in the first minutes, and the count at the top walks through them.
 - **Keep these apart:** for two songs that don't suit each other. The next order you ask for won't put them together. The name's
   menu lists the pairs, and **Let them meet** undoes one.
 - **Tempo:** each song keeps its own. Around a join both move to a tempo between the two over 8 bars, and back. A song may also be

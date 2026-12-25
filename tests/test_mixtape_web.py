@@ -76,7 +76,7 @@ def lib(tmp_path, monkeypatch, sounds):
             mtime = here.file(row["id"]).stat().st_mtime
         except OSError:
             raise FE.Unreadable("its file can't be read") from None
-        d = dict(song(bpm=None if row["id"] == 5 else bpm, key=key, secs=SECS)[0], v=FE.VERSION, id=row["id"], mtime=mtime)
+        d = dict(song(bpm=None if row["id"] == 5 else bpm, key=key, secs=SECS)[0], v=FE.VERSION, id=row["id"], mtime=mtime, ones=None)
         d["curve"]["bands"] = [[-20.0] * int(SECS), [-14.0] * int(SECS), [-26.0] * int(SECS)]
         if row["id"] == 4:                                  # (where it sings, and its parts)
             d.update(secs=[[0, 20, "intro"], [20, 60, "verse"], [60, 90, "verse"], [90, SECS, "inst"]])
@@ -87,7 +87,7 @@ def lib(tmp_path, monkeypatch, sounds):
         return d
     monkeypatch.setattr(FE, "_make", make)
     monkeypatch.setattr(W, "RENDERS", work.Renders())
-    monkeypatch.setattr(W, "READER", work.Reader(W._read, W.RENDERS.idle))
+    monkeypatch.setattr(W, "READER", work.Reader(W._read, W.RENDERS.idle, W._more))
     monkeypatch.setattr(work, "AWAY", 0.02)
     monkeypatch.setattr(cachecap, "soon", lambda folder, cap: None)
     return here
@@ -232,6 +232,150 @@ def test_what_makes_no_sense_is_said_plainly(lib, bad, say):
     for call in (W.plan, W.suggest):
         with pytest.raises(ValueError, match=say):
             call(dict(state=bad))
+
+
+# ------------------------------------------------------------------ beat 1
+
+def test_beat_1_is_moved_for_the_song_and_not_for_one_mixtape(lib):
+    lib.read(1, 2, 5)
+
+    def one(s=None):
+        p = W.plan(dict(state=s or state(1, 2, aside=[5])))["plan"]
+        return {x["track"]: x["beat1"] for x in p["songs"] + p["songs_aside"]}
+    assert one() == {1: dict(moved=0, by="found", sure=True), 2: dict(moved=0, by="found", sure=True), 5: None}
+    before = W._know([2])[1][2]["bars"]
+    j = W.plan(dict(state=state(1, 2)))["plan"]["joins"][0]
+    shaped = state(1, 2, joins=[dict(a=1, b=2, out=j["out"], into=8, bars=16)])
+    was = W.preview(dict(state=shaped, a=1, b=2, view=True))
+    assert W.beat1(dict(id=2, moved=2)) == dict(beat1=dict(moved=2, by="you", sure=True))
+    after = W._know([2])[1][2]["bars"]
+    beat = 60 / 122
+    assert np.allclose(np.array(after) - np.array(before[:len(after)]), 2 * beat, atol=0.01) and len(before) - len(after) in (0, 1)
+    now = W.preview(dict(state=shaped, a=1, b=2, view=True))
+    q = W.plan(dict(state=shaped))["plan"]["joins"][0]
+    assert (q["out"], q["into"], q["bars"]) == (j["out"], 8, 16) and now["key"] != was["key"]      # (the same bars, two beats on)
+    assert one(state(2))[2]["moved"] == 2
+    f = FE._file(2)
+    f.write_text(json.dumps(dict(json.loads(f.read_text()), read="again")))
+    assert one()[2] == dict(moved=2, by="you", sure=True)
+    assert W.beat1(dict(id=2, moved=3))["beat1"]["moved"] == 3 and W.beat1(dict(id=2, moved=1))["beat1"]["moved"] == 1
+    assert W.beat1(dict(id=2, moved=0))["beat1"] == dict(moved=0, by="you", sure=True)
+    assert W.beat1(dict(id=2, moved=None))["beat1"] == dict(moved=0, by="found", sure=True) and W._know([2])[1][2]["bars"] == before
+    for bad, say in ((dict(id=2, moved=4), "0 to 3 beats"), (dict(id=2, moved="x"), "0 to 3 beats"), (dict(id=5, moved=1), "no steady beat"), (dict(id=3, moved=1), "not read yet"), (dict(moved=1), "not a song")):
+        with pytest.raises(ValueError, match=say):
+            W.beat1(bad)
+
+
+def test_two_listeners_that_differ_leave_beat_1_to_be_checked(lib, monkeypatch):
+    lib.read(1, 2)
+    beat, f = 60 / 122, FE._file(2)
+    d = json.loads(f.read_text())
+    heard = [round(20 + i * 4 * beat + 2 * beat - 20 % (4 * beat), 3) for i in range(30)]                # (its bars start at 0; this one hears them two beats on)
+    f.write_text(json.dumps(dict(d, ones=dict(other=[heard[:15], heard[15:]], own=[[], [], []]))))
+    one = lambda: W.plan(dict(state=state(1, 2)))["plan"]["songs"][1]["beat1"]
+    assert one() == dict(moved=0, by="found", sure=False)                             # (told, and nothing moved: the switch is off)
+    bars = W._know([2])[1][2]["bars"]
+    monkeypatch.setattr(W.N, "BEAT1", dict(W.N.BEAT1, on=True))
+    assert one() == dict(moved=0, by="found", sure=False) and W._know([2])[1][2]["bars"][0] == pytest.approx(bars[0] + 2 * beat, abs=0.02)
+    W.beat1(dict(id=2, moved=2))                                                      # (you: back to where the first one had it)
+    assert one() == dict(moved=2, by="you", sure=True) and W._know([2])[1][2]["bars"][0] == pytest.approx(bars[0], abs=0.02)
+    monkeypatch.setattr(W.N, "BEAT1", dict(W.N.BEAT1, on=False))
+    assert one() == dict(moved=0, by="you", sure=True)                                # (the same place, whatever the engine finds)
+
+
+def test_the_same_passage_is_clicked_whichever_beat_is_the_first(lib):
+    lib.read(1, 5)
+    got = [W.listen(dict(id=1, moved=k)) for k in range(4)]
+    assert len({g["url"] for g in got}) == 4 and len({tuple(t for t, _ in g["beats"]) for g in got}) == 1 and 12 <= got[0]["secs"] <= 15
+    for k, g in enumerate(got):
+        y, sr = sf.read(C.LIB_ROOT / g["url"])
+        assert len(y) / sr == pytest.approx(g["secs"], abs=0.01) and np.abs(y).max() <= 1
+        loud = [np.abs(np.fft.rfft(y[int(t * sr):int((t + 0.03) * sr), 0]))[int(2600 * 0.03)] for t, _ in g["beats"]]
+        ones = [i for i, (_, c) in enumerate(g["beats"]) if c == 1]
+        assert min(loud[i] for i in ones) > 3 * max(loud[i] for i in range(len(loud)) if i not in ones) and ones[0] == (k - 1) % 4
+        assert [c for _, c in g["beats"]][ones[0]:ones[0] + 5] == [1, 2, 3, 4, 1]
+    W.beat1(dict(id=1, moved=1))
+    assert [W.listen(dict(id=1, moved=k)) for k in range(4)] == got                    # (counted from where it was found, not from where it is)
+    with pytest.raises(ValueError, match="no steady beat"):
+        W.listen(dict(id=5, moved=0))
+
+
+def test_songs_read_before_there_was_a_second_opinion_get_one_when_there_is_time(lib, monkeypatch):
+    lib.read(1, 2)
+    f = FE._file(2)
+    f.write_text(json.dumps({k: v for k, v in json.loads(f.read_text()).items() if k != "ones"}))
+    asked = []
+    monkeypatch.setattr(FE, "_ones", lambda y: (asked.append(1), dict(other=[[1.0]], own=[]))[1])
+    W.plan(dict(state=state(1, 2)))
+    W.plan(dict(state=state(2, 1)))
+    until(lambda: json.loads(f.read_text()).get("ones") == dict(other=[[1.0]], own=[]))
+    r = W.reading()
+    assert asked == [1] and r["left"] == 0 and r["done"] == [] and W._know([2])[1][2]["asked"]
+
+
+def unheard(*ids):
+    """As songs read before there was a second opinion are on file."""
+    for n in ids:
+        f = FE._file(n)
+        f.write_text(json.dumps({k: v for k, v in json.loads(f.read_text()).items() if k != "ones"}))
+
+
+def test_the_plan_says_how_many_second_opinions_are_still_to_come(lib, monkeypatch):
+    lib.read(1, 2, 3, 4)
+    unheard(1, 2, 3)
+    go, begun = threading.Semaphore(0), []
+    monkeypatch.setattr(FE, "_ones", lambda y: (begun.append(1), go.acquire(timeout=10), dict(other=[[1.0]], own=[[1.0]]))[2])
+    ask = lambda call=W.plan, **k: call(dict(state=state(1, 4, 2, aside=[3], **k)))["plan"]  # noqa: E731
+    first = ask()
+    assert first["asking"] == 3 and all(s["beat1"]["sure"] for s in first["songs"])   # (those left out count too, those that have it don't)
+    until(lambda: begun == [1])
+    assert ask()["asking"] == 3 and ask(W.suggest)["asking"] == 3                     # the one being heard is still to come
+    for left in (2, 1, 0):
+        go.release()
+        until(lambda: ask()["asking"] == left)
+    p = ask()
+    assert [s["beat1"]["sure"] for s in p["songs"] + p["songs_aside"]] == [False, True, False, False] and len(begun) == 3
+    assert W.plan(dict(state=state(4)))["plan"]["asking"] == 0 and W.plan(dict(state=state()))["plan"]["asking"] == 0
+    assert W.suggest(dict(state=state(5)))["plan"]["asking"] == 0                     # (nothing read: nothing to ask)
+
+
+def test_a_second_opinion_that_fails_is_not_waited_for(lib, monkeypatch):
+    lib.read(1, 2)
+    unheard(1, 2)
+    tried = []
+
+    def ones(y):
+        tried.append(1)
+        if len(tried) == 1:
+            raise RuntimeError("no")
+        return dict(other=[[1.0]], own=[[1.0]])
+    monkeypatch.setattr(FE, "_ones", ones)
+    s = dict(state=state(1, 2))
+    assert W.plan(s)["plan"]["asking"] == 2
+    until(lambda: W.plan(s)["plan"]["asking"] == 0)
+    assert len(tried) == 2 and [f["asked"] for f in W._know([1, 2])[1].values()] == [False, True]
+    assert W.plan(s)["plan"]["asking"] == 0 and len(tried) == 2                       # nor asked again
+
+
+def test_an_opinion_that_comes_in_while_the_plan_is_made_is_in_the_next_one(lib, monkeypatch):
+    lib.read(1, 2)
+    unheard(2)
+    go, know = threading.Event(), W._know
+    monkeypatch.setattr(FE, "_ones", lambda y: (go.wait(10), dict(other=[[1.0]], own=[[1.0]]))[1])
+    s = dict(state=state(1, 2))
+    assert W.plan(s)["plan"]["asking"] == 1
+
+    def slow(ids):
+        got = know(ids)
+        go.set()
+        until(lambda: not W.READER.asking())
+        return got
+    monkeypatch.setattr(W, "_know", slow)
+    p = W.plan(s)["plan"]
+    assert p["asking"] == 1 and p["songs"][1]["beat1"]["sure"]                        # (it doesn't have it yet, so it says to ask again)
+    monkeypatch.setattr(W, "_know", know)
+    p = W.plan(s)["plan"]
+    assert p["asking"] == 0 and not p["songs"][1]["beat1"]["sure"]
 
 
 # ------------------------------------------------------------------ previews

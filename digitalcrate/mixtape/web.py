@@ -21,7 +21,7 @@ import numpy as np
 
 from .. import cachecap, config as C, keycheck
 from . import numbers as N, pictures, preview as P, saved
-from .features import DIR, _file, cached, features
+from .features import DIR, _corrected, _file, _rows as bar_rows, ask_again, cached, features
 from .plan import even_out, evaluate, judge, left_out, suggest as order_of
 from .preview import SR
 from .score import MODES
@@ -33,6 +33,7 @@ PAGE = 1000            # songs in one answer of the song list
 AROUND_S = (3.0, 8.0)  # seconds heard before the tempo starts to move, and after it rests: at least, at most ...
 LONG_S = 75.0          # ... and as many of those as keep a preview to this
 LEVEL = -20.0          # the loudness every preview plays at (as features measures it): low enough that few need turning down
+CLICKS = {True: (2600, 0.42), False: (1500, 0.15)}     # Hz and level of the click on beat 1, and on the others
 PEAK = -1.0            # dBTP no preview goes over
 KEPT_MB = 160, 200      # sound kept in memory, so that another blend or another place is quick: joins, and stretches of songs as read
 SPARE = 30.0           # seconds read of a song beyond what is asked for, either side: a join that is moved a little is still in it
@@ -198,17 +199,19 @@ def _is_read(t, path):
 def _know(ids):
     """What is on file of these songs, nothing is read -> (rows, features, waiting: [ids], failed: {id: why}, stamps)."""
     rows, feats, stamps, new = _rows(ids), {}, {}, []
+    with _ro() as con:
+        fixes = saved.fixes(con, ids)
     for t in ids:
         on = rows.get(t) and _stamp(t, rows[t]["path"])
         if on:
-            stamps[t] = on = (*on, rows[t]["artist"], rows[t]["title"])
+            stamps[t] = on = (*on, rows[t]["artist"], rows[t]["title"], json.dumps(fixes.get(t)), N.BEAT1["on"])
             got = _FEATS.get(t, on)
             if got is None:
                 new.append(t)
             else:
                 feats[t] = got
     if new:
-        got, _ = features(new, only_cached=True)
+        got, _ = features(new, only_cached=True, fixes=fixes)
         for t, f in got.items():
             feats[t] = _FEATS.put(t, stamps[t], f)
     waiting, failed = [], {}
@@ -246,8 +249,14 @@ def _read(t):
     return why
 
 
+def _more(t):
+    row = _rows([t]).get(t)
+    if row and keycheck.song_file(row["path"]).is_file():
+        ask_again(row)
+
+
 RENDERS = Renders()
-READER = Reader(_read, RENDERS.idle)
+READER = Reader(_read, RENDERS.idle, _more)
 
 
 def _fold(s):
@@ -308,6 +317,96 @@ def read(req):
         if t not in rows:
             READER.fail(t, _why(t, None))
     return dict(left=READER.ask([t for t in ids if t in rows and not _is_read(t, rows[t]["path"])], bool(req.get("first"))))
+
+
+def beat1(req):
+    """Move a song's beat 1 on by so many beats from where it was found, for every Mixtape. moved 0: it is right as it is; None: as found."""
+    t, f, _, _ = _counted(req)
+    if req.get("moved") is None:
+        saved.correct(t, beat1=None)
+    else:
+        saved.correct(t, beat1=round(_line(f, _moved(req, f)), 3))
+    return dict(beat1=_counted(req)[1]["beat1"])
+
+
+def _counted(req):
+    """(track, its features, its row, its stamp) of a song that is read and has bars; else the error."""
+    t, = _ids([req.get("id")], "this")
+    rows, feats, _, failed, stamps = _know([t])
+    if t not in feats:
+        raise ValueError(f"{_name(t)}: {failed.get(t) or 'it is not read yet'}")
+    if not feats[t]["beat1"]:
+        raise ValueError(f"{_name(t)} has no steady beat, so it has no beat 1 to move")
+    return t, feats[t], rows[t], stamps[t]
+
+
+def _moved(req, f):
+    n = f["tempo"]["meter"]
+    try:
+        k = _whole(req.get("moved"))
+    except (ValueError, OverflowError):
+        k = -1
+    if not 0 <= k < n:
+        raise ValueError(f"beat 1 can be moved on by 0 to {n - 1} beats")
+    return k
+
+
+def _line(f, moved):
+    """A second in the middle of the song that its beat 1 falls on, moved so."""
+    b, n = f["bars"], f["tempo"]["meter"]
+    i, k = len(b) // 2, (moved - f["beat1"]["moved"]) % n
+    return b[i] + (b[i + 1] - b[i]) * k / n
+
+
+def listen(req):
+    """The passage of a song where its beat is clearest, with a click on every beat, higher and louder on beat 1 moved so."""
+    import soundfile as sf
+    from ..mix.core import _cache_output
+    t, f, row, stamp = _counted(req)
+    moved = _moved(req, f)
+    a, beats = _passage(t, row["path"])
+    n, start = f["tempo"]["meter"], max(0.0, beats[0] - 0.12)
+    per = float(np.median(np.diff(beats)))
+    b = np.asarray(f["bars"])
+    # (counted from the bar line nearest the passage, not across the song: one played by hand would drift off the count)
+    i = int(np.clip(np.searchsorted(b, beats[0]) - 1, 0, len(b) - 2))
+    one = b[i] + (b[i + 1] - b[i]) * ((moved - f["beat1"]["moved"]) % n) / n
+    first = int(round((one - beats[0]) / per)) % n
+    count = [(j - first) % n + 1 for j in range(len(beats))]
+    out = _folder() / f"{_digest([_MADE_BY, t, str(stamp[1:4]), a, [round(x, 3) for x in beats], first])}.wav"
+    secs = beats[-1] + per - 0.03 - start
+    if not out.exists():
+        y = _sound({t: row["path"]}, {t: stamp})(t, start, start + secs) * np.float32(10 ** ((LEVEL - f["loudness"]) / 20))
+        fade = int(0.05 * SR)
+        y[:, :fade] *= np.linspace(0, 1, fade, dtype=np.float32)
+        y[:, -fade:] *= np.linspace(1, 0, fade, dtype=np.float32)
+        s = np.arange(int(0.035 * SR)) / SR
+        for x, c in zip(beats, count):
+            hz, amp = CLICKS[c == 1]
+            i = int(round((x - start) * SR))
+            z = (amp * np.sin(2 * np.pi * hz * s) * np.exp(-140 * s)).astype(np.float32)[:y.shape[1] - i]
+            y[:, i:i + len(z)] += z
+        y *= min(1.0, 10 ** (PEAK / 20) / float(np.abs(y).max() + 1e-9))
+        out.parent.mkdir(parents=True, exist_ok=True)
+        with _cache_output(out) as tmp:
+            sf.write(tmp, y.T, SR, subtype="PCM_16")
+        cachecap.soon(out.parent, CACHE_GB * 2 ** 30)
+    return dict(url=out.relative_to(C.LIB_ROOT).as_posix(), secs=round(secs, 3), beats=[[round(x - start, 3), c] for x, c in zip(beats, count)])
+
+
+def _passage(t, path):
+    """(its first bar, the seconds of its beats): some 13 s from the middle three fifths of the song where every bar is struck, and struck
+    alike. By the bars as they were first read, so it is the same whatever was moved since."""
+    d = cached(t, path)
+    bars, meter = _corrected(d, {})
+    level, _, drive, alike, drums, _ = bar_rows(d, bars)
+    n, per = len(bars) - 1, float(np.median(np.diff(bars)))
+    long_ = max(2, int(round(13 / per)))
+    good = alike * (drums if d["prepared"] else np.minimum(1, drive / (np.percentile(drive, 75) + 1e-6))) + np.clip((level - level.max()) / 40, -1, 0)
+    at = range(int(0.2 * n), max(int(0.2 * n) + 1, int(0.8 * n) - long_))
+    a = max(at, key=lambda i: (round(float(good[i:i + long_].mean()), 4), -i))
+    k = np.arange(1, meter * long_ + 1) / meter + a                    # (from a second beat: the first thing heard is no beat 1 as it stands)
+    return a, [round(float(x), 4) for x in np.interp(k, np.arange(len(bars)), bars)]
 
 
 def shapes(req):
@@ -382,24 +481,31 @@ def _judge(state, known=None):
     return _PLANS.get(key, on) or _PLANS.put(key, on, _Judged(state, known))
 
 
+def _asked(J, before):
+    """J's plan, and asking: how many of its songs are still to get their second opinion about beat 1 (one that couldn't be had is not
+    waited for). before: those that were being asked when J's features were looked up; one that came in since is in the next plan."""
+    todo = {t for t, f in J.feats.items() if not f["asked"]}
+    return dict(J.plan, asking=len(todo & (before | READER.later(sorted(todo)))))
+
+
 def plan(req):
     """The order as it is: nothing is moved or dropped."""
-    state = _state(req)
-    return dict(state=state, plan=_judge(state).plan)
+    state, before = _state(req), READER.asking()
+    return dict(state=state, plan=_asked(_judge(state), before))
 
 
 def suggest(req):
     """A new order for the songs, those aside included. Those that aren't read come after it, as they were."""
-    state = _state(req)
+    state, before = _state(req), READER.asking()
     known = _know(state["songs"] + state["aside"])
     feats = known[1]
     if not feats:
-        return dict(state=state, plan=_judge(state, known).plan)
+        return dict(state=state, plan=_asked(_judge(state, known), before))
     got = order_of(feats, _limits(state), joins=_between(state["joins"], feats), semis=state["semis"], apart=state["apart"])
     left = {x["track"] for x in got["not_placed"]}
     order = got["order"] + [t for t in state["songs"] if t not in feats]
     state = dict(state, songs=order, aside=[t for t in state["aside"] + state["songs"] if t in left or t not in feats and t not in order])
-    p = _judge(state, _know(state["songs"] + state["aside"])).plan
+    p = _asked(_judge(state, _know(state["songs"] + state["aside"])), before)
     told = {x["track"] for x in p["not_placed"]}
     return dict(state=state, plan=dict(p, not_placed=p["not_placed"] + [x for x in got["not_placed"] if x["track"] not in told], asked=got["asked"], notes=got["notes"] + p["notes"]))
 
@@ -614,5 +720,5 @@ def delete(req):
     return dict(ok=True)
 
 
-CALLS = {("GET", "songs"): songs, ("GET", "read"): reading, ("GET", "shapes"): shapes, ("GET", "list"): saved_list, ("POST", "read"): read, ("POST", "suggest"): suggest,
+CALLS = {("GET", "songs"): songs, ("GET", "read"): reading, ("GET", "shapes"): shapes, ("POST", "beat1"): beat1, ("POST", "listen"): listen, ("GET", "list"): saved_list, ("POST", "read"): read, ("POST", "suggest"): suggest,
          ("POST", "plan"): plan, ("POST", "preview"): preview, ("POST", "open"): open_, ("POST", "save"): save, ("POST", "delete"): delete}

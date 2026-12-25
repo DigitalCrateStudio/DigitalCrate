@@ -2,7 +2,10 @@
 it came, fields nobody here knows included.
 
 mixtape_apart (a, b, apart 0 or 1, at): the pairs of songs you marked to be kept apart, or unmarked, one row each time that changed
-between two saves of a Mixtape. For learning from later: nothing reads it yet."""
+between two saves of a Mixtape. For learning from later: nothing reads it yet.
+
+mixtape_songs (track, fix, updated_at): your corrections to a song, for every Mixtape. fix: {beat1: a second that a first beat falls on}, a
+place in the recording and not a count, so it holds when the song is read again."""
 import json
 from contextlib import closing
 
@@ -21,7 +24,31 @@ def _db():
     con = connect()
     con.execute("CREATE TABLE IF NOT EXISTS mixtapes (name TEXT PRIMARY KEY, state TEXT, updated_at TEXT)")
     con.execute("CREATE TABLE IF NOT EXISTS mixtape_apart (a INTEGER, b INTEGER, apart INTEGER, at TEXT)")
+    con.execute("CREATE TABLE IF NOT EXISTS mixtape_songs (track INTEGER PRIMARY KEY, fix TEXT, updated_at TEXT)")
     return con
+
+
+def fixes(con, ids):
+    """{track: your corrections} of those of ids that have any. con: a connection, which may be to a library without the table."""
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE name='mixtape_songs'").fetchone():
+        return {}
+    ids, out = list(ids), {}
+    for k in range(0, len(ids), 500):
+        some = ids[k:k + 500]
+        out.update((r[0], json.loads(r[1])) for r in con.execute(f"SELECT track, fix FROM mixtape_songs WHERE track IN ({','.join('?' * len(some))})", some))
+    return out
+
+
+def correct(track, **fix):
+    """Keep a correction to a song (None: take it back), beside the others it has."""
+    with closing(_db()) as con:
+        had = fixes(con, [track]).get(track, {})
+        now = {k: v for k, v in dict(had, **fix).items() if v is not None}
+        if now:
+            con.execute("INSERT OR REPLACE INTO mixtape_songs(track, fix, updated_at) VALUES (?,?,strftime('%Y-%m-%d %H:%M:%f','now'))", (track, json.dumps(now)))
+        else:
+            con.execute("DELETE FROM mixtape_songs WHERE track=?", (track,))
+        con.commit()
 
 
 def _apart(state):

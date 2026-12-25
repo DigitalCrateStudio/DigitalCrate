@@ -19,7 +19,7 @@ import numpy as np
 
 from .. import config as C, keycheck
 from ..audio import camelot, key_label, pc_of
-from . import numbers as N
+from . import downbeat, numbers as N
 from .steady import stumbles
 
 VERSION = 6
@@ -163,6 +163,8 @@ def _make(row, secs):
     else:
         downs, meter, how = bar_lines(y, known_free=row["tempo_ok"] == 0)
     d = measure(y, downs, meter, chs, (pc_of(row["key"]), row["scale"]) if row["key"] else None, m, secs)
+    if N.BEAT1["on"] and len(d["downs"]) > 16:      # (what it says places the song; otherwise it is asked when there is time: ask_again)
+        d["ones"] = _ones(y)
     d.update(v=VERSION, id=int(row["id"]), mtime=mtime, prepared=m is not None, how=how)
     f = _file(row["id"])
     f.parent.mkdir(parents=True, exist_ok=True)
@@ -170,6 +172,27 @@ def _make(row, secs):
     tmp.write_text(json.dumps(d))
     tmp.replace(f)
     return d
+
+
+def _ones(y):
+    try:
+        return downbeat.ones(y, C.SR)
+    except Exception as e:                       # (it is a second opinion: a song is read without it)
+        print(f"  no second opinion on beat 1: {e}", flush=True)
+        return None
+
+
+def ask_again(row):
+    """Beat 1's second opinion for a song that was read without."""
+    from ..audio import decode
+    d = cached(row["id"], row["path"])
+    if d is None or "ones" in d or len(d["downs"]) < 17:
+        return
+    d["ones"] = _ones(decode(keycheck.song_file(row["path"])))
+    f = _file(row["id"])
+    tmp = f.with_suffix(".part")
+    tmp.write_text(json.dumps(d))
+    tmp.replace(f)
 
 
 def _meta_chords(m):
@@ -699,7 +722,8 @@ def _your_key(k):
 
 def derive(d, fix=None):
     """A song's features from what was measured, with your corrections, which beat the analysis: fix = dict(count=2 or
-    0.5, bpm=, first= seconds, key="Am" or dict(start=, end=)), any of them."""
+    0.5, bpm=, first= seconds, beat1= a second beat 1 falls on: the bars stay as many and as they are counted, key="Am" or
+    dict(start=, end=)), any of them."""
     fix = {k: v for k, v in (fix or {}).items() if v is not None}
     dur, chs, secs, filed = d["duration"], d["chords"], d["secs"], tuple(d["filed"]) if d["filed"] else None
     db, e = np.asarray(d["curve"]["db"]), np.asarray(d["curve"]["energy"])
@@ -707,17 +731,25 @@ def derive(d, fix=None):
     bars, meter = _corrected(d, fix)
     yours = bool(fix.get("bpm") or fix.get("count"))
     tempo = tempo_of(bars, meter)
-    phase, ins, outs, rows = 0, [], [], None
+    phase, ins, outs, rows, ours, one = 0, [], [], None, bars, None
     if tempo["grid"] != "none":
-        rows = _rows(d, bars)
+        # (your tempo or first beat makes other bars of it: the other listener's count is about the old ones)
+        found, sure = downbeat.settle(bars, meter, d.get("ones"), [s for s, _, _ in secs or ()]) if not yours and fix.get("first") is None else (0, True)
+        found = found if N.BEAT1["on"] else 0
+        k = found if fix.get("beat1") is None else downbeat.nearest(bars, meter, fix["beat1"])
+        one = dict(moved=(k - found) % meter, by="found" if fix.get("beat1") is None else "you", sure=sure or fix.get("beat1") is not None)
+        bars = downbeat.on(ours, k, meter, dur)
+        rows = _rows(d, ours)
         phase = (int(np.argmin(np.abs(bars - fix["first"]))) % N.PHRASE if fix.get("first") is not None else
-                 phrase_phase(bars, np.stack([rows[0], 20 * rows[1], 5 * rows[2], 5 * rows[4]]
+                 phrase_phase(ours, np.stack([rows[0], 20 * rows[1], 5 * rows[2], 5 * rows[4]]
                                              + ([] if rows[5] is None else [5 * rows[5]]), 1)))
         # (your count or tempo makes other bars of it: what was heard of going round is about the old ones)
-        again = d.get("seams") if tempo["grid"] == "steady" and not yours and fix.get("first") is None and len(d["downs"]) == len(bars) else None
+        again = d.get("seams") if tempo["grid"] == "steady" and not yours and fix.get("first") is None and len(d["downs"]) == len(ours) else None
+        if bars is not ours:              # (phrases and bars that can go round are as they were, a beat or two on)
+            rows, again = _rows(d, bars), again and {n: v[:len(bars)] for n, v in again.items()}
         ins, outs = (regions(end, bars, phase, rows, dur, body, secs, meter, again) for end in ("in", "out"))
         if not ins or not outs:           # (a beat, but nowhere near an end to use it)
-            tempo = dict(tempo, grid="none", trust=0.0, bpm=None, first=None, last=None, also=None, meter=None)
+            tempo, one = dict(tempo, grid="none", trust=0.0, bpm=None, first=None, last=None, also=None, meter=None), None
     if tempo["grid"] == "none":
         ins, outs, bars, rows = [_free_region("in", db, dur, body)], [_free_region("out", db, dur, body)], np.array([]), None
     elif tempo["wander"] > N.EVEN:         # (a song that drifts is matched at the tempo it has where it is mixed)
@@ -741,7 +773,7 @@ def derive(d, fix=None):
              beats=[round(float(b), 1) for b in bar_beats(bars, tempo["meter"] or 4)], phase=phase, loudness=round(body, 1), tuning=dict(cents=d["tuning"][0], clarity=d["tuning"][1]),
              hits=d.get("hits", 0.0), voice_known=bool(d["beat"] and d["beat"]["voice"] is not None and rows is not None), prepared=d["prepared"],
              curve=dict(step=1.0, db=d["curve"]["db"], energy=d["curve"]["energy"]), chords=chs, filed=filed, secs=secs,
-             style=None, yours=dict(yk), fixed=sorted(fix), rows=None if rows is None else dict(
+             beat1=one, asked="ones" in d or one is None, style=None, yours=dict(yk), fixed=sorted(fix), rows=None if rows is None else dict(
                  level=[round(float(v - body), 1) for v in rows[0]], low=[round(float(v), 2) for v in rows[1]],
                  seams=again, deep=deep, bands=bands, alike=[round(float(v), 2) for v in rows[3]], drums=[round(float(v), 2) for v in rows[4]],
                  stumble=[round(float(v), 2) for v in beat[0]], beat=[round(float(v), 2) for v in beat[1]],

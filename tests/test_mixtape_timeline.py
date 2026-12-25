@@ -272,3 +272,34 @@ def test_reading_only_what_is_on_file_writes_nothing(library):
         con.execute("INSERT INTO styles VALUES (?, '[]', NULL, ?)", (t, np.random.default_rng(t).normal(size=1280).astype(np.float16).tobytes()))
     assert features([1], con, only_cached=True) == ({}, {1: "not read yet"})
     assert not (data / "mixtape").exists() and not reads
+
+
+def test_whose_beat_1_it_is():
+    from digitalcrate.mixtape.downbeat import falls, nearest, on, settle
+    bars = 0.5 + 2.0 * np.arange(60)
+    at = lambda k, n=20: bars[5:5 + n] + 0.5 * k
+    assert falls(bars, 4, np.r_[at(1), at(1.5), at(0, 3)]).tolist() == [3, 20, 0, 0]
+    said = lambda other, own=(), starts=(): settle(bars, 4, dict(other=[other, other + 40], own=own), starts)
+    ours, not_ours = [at(0, 8)] * 3, [at(0, 8), at(0, 8), np.r_[at(0, 5), at(2, 5)]]
+    assert settle(bars, 4, None) == (0, True)                                        # not asked yet: nothing against it
+    assert said(at(0), ours) == (0, True) and said(at(0), [at(2, 8), at(2, 8), at(0, 8)]) == (0, True) and said(at(0), [at(2, 8)] * 3) == (0, False)
+    assert said(at(2), not_ours) == (2, False)                                       # another one, sure of it, and ours not sure of its own
+    assert said(at(2), ours) == (0, False)                                           # (ours is as sure: it stays, to be checked)
+    assert said(at(2), not_ours, at(0, 8)) == (0, False) and said(at(2), not_ours, at(2, 8)) == (2, False)      # (the song's parts settle it)
+    assert settle(bars, 4, dict(other=[at(2), []], own=not_ours)) == settle(bars, 4, dict(other=[at(2), at(1)], own=not_ours)) == (0, False)      # both passages must say it
+    split = np.r_[at(2, 12), at(0, 10)]
+    assert said(split, ours) == (0, True) and said(split, not_ours) == (0, False) and said(at(2, 5), not_ours) == (0, False)      # it can't say
+    assert np.allclose(on(bars, 3, 4, 200), bars + 1.5) and len(on(bars, 3, 4, 119.0)) == 59
+    odd = np.r_[bars[:30], bars[30:] + 1.0]                                          # (a bar of six beats: a beat on is a beat on there too)
+    assert np.allclose(on(odd, 1, 4, 500) - odd, 0.5)
+    assert [nearest(bars, 4, 40.5 + 0.5 * k) for k in range(5)] == [0, 1, 2, 3, 0]
+
+
+def test_a_song_whose_beat_1_moves_keeps_its_phrases_and_its_loops():
+    from digitalcrate.mixtape.features import derive
+    d, f = song(1, 120, voice=0.0, seams=0.95)
+    g = derive(d, dict(beat1=100.5))                                                 # (its bars are 2 s, from 0: a beat on)
+    assert g["beat1"] == dict(moved=1, by="you", sure=True) and g["phase"] == f["phase"] and np.allclose(np.array(g["bars"]), np.array(f["bars"][:len(g["bars"])]) + 0.5)
+    assert g["rows"]["seams"] and any(r["loop"] for r in f["ins"]) == any(r["loop"] for r in g["ins"])
+    assert [(r["bar"], r["bars"]) for r in g["ins"]] == [(r["bar"], r["bars"]) for r in f["ins"]]
+    assert derive(song(1, None)[0])["beat1"] is None
