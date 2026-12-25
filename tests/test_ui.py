@@ -2006,9 +2006,8 @@ def test_playback_arrows_walk_the_strip(site, page):
     assert page.evaluate("CRATE.PB.m") == 1
 
 
-def test_strip_sliders_follow_a_sideways_drag(site, page):
-    """The strip's sliders run from A to B: a sideways drag moves them, the thumb under the pointer, and up and down still
-    works. A drag keeps the direction it started in, and other sliders still only follow up and down."""
+def test_plain_sliders_follow_a_sideways_drag(site, page):
+    """The strip's sliders, from A to B, and every other plain one: sideways, the thumb under the pointer. Up and down is nothing."""
     _strip(site, page)
     page.click("#snplay")
     page.wait_for_function("CRATE.PB.on&&CRATE.PB.ready&&CRATE.PB.playing", timeout=90000)
@@ -2024,15 +2023,14 @@ def test_strip_sliders_follow_a_sideways_drag(site, page):
     assert drag("#pbm", (.7, 0), frm=.5) == 100                                                # past the end: all the way over, so the arrow can open
     assert page.evaluate("CRATE.PB.atEnd(1)") is True
     assert drag("#pbm", (-1.2, 0), frm=1.0) == 0
-    assert abs(drag("#pbm", (0, -100)) - 50) <= 3                                              # up is still more
-    assert abs(drag("#pbm", (0, 60), (.4, 60), frm=.5) - 20) <= 4                              # begun downward: sideways does nothing
+    assert drag("#pbm", (0, -100)) == 0                                                        # up is nothing
+    assert abs(drag("#pbm", (0, 60), (.4, 60)) - 40) <= 3                                      # and does not get in the way
     assert abs(drag('[data-pbpos="drums"]', (.6, 0), frm=.2) - 80) <= 4                        # a layer's own slider
-    assert not page.evaluate("document.body.matches('.hdragging,.vdragging')")
     page.click("#pbback")
     v = page.locator('[data-mxdb="drums"]').first
-    v.scroll_into_view_if_needed(); was = v.input_value(); b = v.bounding_box()
+    v.scroll_into_view_if_needed(); b = v.bounding_box()
     page.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2); page.mouse.down(); page.mouse.move(b["x"] + b["width"], b["y"] + b["height"] / 2, steps=10); page.mouse.up()
-    assert v.input_value() == was
+    assert float(v.input_value()) == 6
 
 
 def test_long_messages_stay_longer(site, page):
@@ -2773,8 +2771,9 @@ def test_pitch_is_two_numbers_you_drag(site, page):
     _calls(page, block_prefetch=True)
     box = page.locator('[data-v="bass:ct"]').bounding_box()
     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-    page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x, y - 20); page.mouse.move(x, y - 75)   # 3 px a cent
-    assert page.evaluate("__calls.filter(c=>c[0]==='api/stems/render').length") == 0     # nothing is asked while dragging
+    page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + 10, y); page.mouse.move(x + 40, y)   # 320 px for 200 cents
+    assert page.evaluate("__calls.filter(c=>c[0]==='api/stems/render').length") == 0 or page.evaluate('CRATE.MX.on')     # (asked for as it moves, while it plays)
+    assert not page.evaluate("JSON.parse(localStorage.getItem('dcStems')).slots.bass.ct")     # and nothing is kept
     page.mouse.up()
     page.wait_for_function("""() => {
         const p = CRATE.MX.slots.bass, key = CRATE.MX.info?.slots.bass?.semis;
@@ -2886,24 +2885,24 @@ def test_effects_are_numbers_in_selected_track_chain(site, page):
     page.click('[data-eqband="vocals:1"]')   # (flat by default: band 1 is a low cut; band 2 is the first bell, which has the Gain)
     box = page.locator('[data-v="vocals:eq8Gain"]').bounding_box()
     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
-    page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x, y - 30); page.mouse.move(x + 25, y - 30)   # up, then right: both mean more
+    page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + 9, y - 30); page.mouse.move(box["x"] + box["width"] * .75, y - 30)   # the fill is under the pointer; up and down is nothing
     page.wait_for_function("CRATE.MX.slots.vocals._c.eq8[1].gain.value>2")                 # heard while dragging
     page.mouse.up()
-    assert page.evaluate("CRATE.MX.slots.vocals.eq8[1].gain") == 7.5                            # 55 px of 220 for 24 dB
-    # a line under the number shows where it sits (from the middle for a ± value)
+    assert page.evaluate("CRATE.MX.slots.vocals.eq8[1].gain") == 7.5                            # three quarters of the way from -15 to 15
+    # the fill shows where it sits (from the middle for a ± value)
     assert page.evaluate("(()=>{const e=document.querySelector('[data-v=\"vocals:eq8Gain\"]');return [e.style.getPropertyValue('--a'),e.style.getPropertyValue('--w')]})()") == ["50.0%", "25.0%"]
     # ⇧ makes a drag five times finer
     _device(page,'other','rev')
     box = page.locator('[data-v="other:rev"]').bounding_box()
-    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    x, y = box["x"], box["y"] + box["height"] / 2
     page.keyboard.down("Shift"); page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x + 20, y); page.mouse.move(x + 60, y); page.mouse.up(); page.keyboard.up("Shift")
-    assert page.evaluate("Math.round(CRATE.MX.slots.other.rev*100)") == 4              # 60 px of 1500 for 100 %
+    assert page.evaluate("CRATE.MX.slots.other.rev*100") == pytest.approx(12 / box["width"] * 100, abs=.6)
     # a click lets you type the value; Enter sets it (inside its range), Esc leaves it
-    page.click('[data-v="other:rev"]')
+    page.click('[data-v="other:rev"] output')
     page.wait_for_selector('[data-v="other:rev"] input.trtype')
     page.keyboard.type("37"); page.keyboard.press("Enter")
     page.wait_for_function("Math.round(CRATE.MX.slots.other.rev*100)===37")
-    page.click('[data-v="other:rev"]')
+    page.click('[data-v="other:rev"] output')
     page.wait_for_selector('[data-v="other:rev"] input.trtype')
     page.keyboard.type("90"); page.keyboard.press("Escape")
     assert page.evaluate("Math.round(CRATE.MX.slots.other.rev*100)") == 37 and page.locator("input.trtype").count() == 0

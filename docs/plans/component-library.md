@@ -227,6 +227,10 @@ Left as they are, and why:
 
 ## Phase 2 (page)
 
+- **Sliders (since).** `TR.num` is a slider of its own now, in `static/mx-slider.js`: under the pointer, sideways only, wide in the
+  editors and opened over a number in a header. What makes it heard as it moves is `static/mx-live.js` (pitch and Tune: a stand-in, then
+  renders) and `static/mx-rooms.js` (the reverbs' rooms, made in a worker). `skNum` keeps `TR.numGestures`. The `TR.num` column below is
+  how it was.
 - **One number widget.** `TR.numGestures(root, A)` holds the drag number's gestures once (press, drag up or right with
   a 3 px threshold, a click that types a value 280 ms later so a double-click can still reset, double-click, arrow keys,
   Esc while dragging) and `TR.typeBox` the box a value is typed into. `TR.num` (on `#list`) and `skNum` (on the whole

@@ -209,7 +209,7 @@ body.mash .projbar{display:none}
 .mxtrim{width:170px;height:26px;display:block;background:#0c1422;border:1px solid #24364f;border-radius:5px;cursor:crosshair}
 .trnum{display:inline-flex;align-items:center;gap:4px;padding:2px 5px;border:1px solid var(--line);border-radius:4px;background:#0e1013;color:var(--mute);font-size:11px;white-space:nowrap;cursor:ns-resize;touch-action:none;user-select:none}
 .trnum output{font:11px ui-monospace,Menlo,monospace;color:var(--ink)}
-.trnum{position:relative;cursor:ew-resize}.trnum::after{content:"";position:absolute;left:var(--a,0);width:var(--w,0);bottom:0;height:2px;background:var(--trcol,var(--acc));opacity:.85;border-radius:1px;pointer-events:none}
+.trnum{position:relative;cursor:ew-resize;touch-action:pan-y}.trnum::after{content:"";position:absolute;left:var(--a,0);width:var(--w,0);bottom:0;height:2px;background:var(--trcol,var(--acc));opacity:.85;border-radius:1px;pointer-events:none}
 .trnum .trtype{width:44px;padding:0 2px;font:11px ui-monospace,Menlo,monospace;background:#000;color:var(--ink);border:1px solid var(--acc);border-radius:3px}
 .trnum:focus-visible{outline:1px solid var(--acc);outline-offset:1px}
 .trfx{grid-column:1/-1;display:flex;align-items:center;gap:5px;height:28px;min-width:0;color:var(--mute)}
@@ -429,7 +429,7 @@ body.mash .top>#mcbtn,body.mash .top>#midibtn,body.mash .acts>#mcbtn,body.mash .
 .trdock .trdev>.trtoggle,.trdock .trdev>b,.trdock .trfxlabel{font-size:13px;text-align:left;min-height:20px;flex:none}.trdock .trdev.mxoff>.trtoggle{color:var(--mute)}
 .trdock .trnum{min-height:28px;min-width:60px;display:flex;align-items:center;justify-content:space-between;font-size:14px;box-sizing:border-box}.trdock .trnum>span{font-size:12px}.trdock .trnum output{font-size:14px;white-space:nowrap}
 .trdock .brcontrols{display:flex;flex-direction:column;gap:5px;min-height:0}.trdock .brcontrols>.trdev{width:auto;padding:0;border:0;min-width:0;background:none}
-.trdock .brcontrols{display:grid;grid-template-columns:1fr 1fr 1fr;gap:3px 8px}.trdock .brcontrols .trnum{flex-direction:column;align-items:flex-start;justify-content:center;gap:0;min-height:38px}.trdock .brrow,.trdock .bradvanced{grid-column:1/-1}.bradvanced summary{font-size:12px;cursor:pointer}.bradvanced{overflow:auto}.trdock .brmod{max-height:130px;overflow:auto}
+.trdock .brcontrols{display:grid;grid-template-columns:1fr 1fr;gap:5px}.trdock .brrow,.trdock .bradvanced{grid-column:1/-1}.bradvanced summary{font-size:12px;cursor:pointer}.bradvanced{overflow:auto}.trdock .brmod{max-height:130px;overflow:auto}
 .trdock>.mxtrimbox,.trdock>.mxprm{margin:0;height:auto;box-sizing:border-box;border:0;box-shadow:none;background:none;overflow:auto}
 .trdock .mxshape,.trdock canvas.mxtrim.big{height:84px!important;display:block;width:100%}.trdock .mxtrimbar{min-height:36px}
 .trdock>.mxprm{align-content:flex-start;gap:10px;padding:8px;position:relative}.trdock .mxprm>b{flex-basis:100%}.trdock .mxprm input{min-height:32px;font-size:14px}.trdock .mxprm>.tbtn{min-height:30px;font-size:13px}.trsuggestions{display:flex;gap:6px;flex-wrap:wrap;max-height:120px;overflow:auto;flex-basis:100%}.trsuggestions[hidden]{display:none}
@@ -444,7 +444,7 @@ body.mash .top>#mcbtn,body.mash .top>#midibtn,body.mash .acts>#mcbtn,body.mash .
 .fxdrop{box-shadow:-3px 0 var(--acc)}.fxdrop.fxafter{box-shadow:3px 0 var(--acc)}.fxdragging{opacity:.55!important}.trordernotice{position:absolute;right:0;top:-20px;font-size:11px;background:var(--panel);padding:2px 6px;z-index:3}.fxannounce{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .eq8graph{display:block;width:100%;height:104px;background:#10151c;touch-action:none;border:1px solid var(--line);box-sizing:border-box}.eq8graph text{font:9px ui-monospace,monospace;fill:#9aa7b8;user-select:none}.eq8grid{fill:none;stroke:#293241;stroke-width:.6}.eq8curve{fill:none;stroke:#edb160;stroke-width:1.7}.eq8curve.bypassed{opacity:.4}.eq8point{cursor:move}.eq8point circle{fill:#121820;stroke:#8c98ab;stroke-width:1}.eq8point.enabled circle{fill:#d6a15c;stroke:#e7b979}.eq8point.enabled text{fill:#111}.eq8point.selected circle{stroke:#fff;stroke-width:2}.eq8point:focus{outline:none}.eq8point:focus circle{stroke:#fff;stroke-width:2}
 .eq8bands{display:flex;gap:4px;min-height:24px;align-items:center}.eq8bands button{width:29px;min-height:22px;padding:0;font-size:11px;position:relative}.eq8bands button::before{content:'';display:inline-block;width:4px;height:4px;margin-right:3px;border:1px solid #8994a7;border-radius:50%}.eq8bands button.enabled::before{background:var(--acc);border-color:var(--acc)}.eq8bands button.selected{outline:1px solid #dbe4ef;outline-offset:-1px}
-.eq8fields{display:flex;align-items:center;gap:4px;min-height:32px}.trdock .eq8fields .trnum{min-width:64px;flex-direction:column;align-items:flex-start;gap:0;padding:1px 4px;min-height:32px}.trdock .eq8fields .trnum:first-child{min-width:80px}.trdock .eq8fields .trnum>span{font-size:12px}.trdock .eq8fields .trnum output{font-size:14px}.eq8type{display:flex;flex-direction:column;font-size:12px;gap:0;min-width:92px;margin-left:5px}.eq8type select{font-size:12px;height:24px;max-width:98px;padding:0 2px}.eq8on{min-width:35px;min-height:28px!important;font-size:12px!important}.eq8on[aria-pressed=true]{border-color:var(--acc)}.eq8unavailable{font-size:12px;min-width:52px;color:var(--mute)}
+.eq8fields{display:flex;align-items:center;gap:4px;min-height:32px}.trdock .eq8fields .trnum>span{font-size:12px}.trdock .eq8fields .trnum output{font-size:14px}.eq8type{display:flex;flex-direction:column;font-size:12px;gap:0;min-width:92px;margin-left:5px}.eq8type select{font-size:12px;height:24px;max-width:98px;padding:0 2px}.eq8on{min-width:35px;min-height:28px!important;font-size:12px!important}.eq8on[aria-pressed=true]{border-color:var(--acc)}.eq8unavailable{font-size:12px;min-width:52px;color:var(--mute)}
 /* the Step Slicer's lane: a row a layer (its song at the left, its picture under the steps), the step cells over it */
 .mxsklane{position:relative;display:grid;grid-auto-rows:22px;gap:1px;padding:4px 0;box-sizing:border-box;background:#0e1013;outline:none}
 .mxsklane:focus-visible{outline:1px solid var(--acc);outline-offset:-1px}
@@ -487,19 +487,38 @@ body.mash .top>#mcbtn,body.mash .top>#midibtn,body.mash .acts>#mcbtn,body.mash .
 .mdock .mdchip{display:inline-flex;align-items:center;gap:3px}.mdock .mdchip input{width:46px}.mdock .mdalts{display:inline-flex;flex-wrap:wrap;align-items:center;gap:6px}
 .mxskl .skx{flex:none;margin-left:auto;width:14px;height:14px;min-width:0;padding:0;border:0;background:none;color:var(--mute);font-size:12px;line-height:14px;cursor:pointer;opacity:.6}.mxskl .skx:hover{opacity:1;color:var(--ink)}.mxskl .skx:disabled{opacity:.2;cursor:default}
 .rvtype{display:flex;flex-direction:column;font-size:12px;gap:0}.rvtype select{font-size:12px;height:24px;padding:0 2px}
-.trdock .rvtype{flex-direction:row;align-items:center;justify-content:space-between;gap:6px;min-height:28px;font-size:12px;box-sizing:border-box}.trdock .rvtype select{font-size:14px;height:24px;min-width:0}   /* (a worded value in a card: the drag numbers' row) */
-/* the effects dock fits one row at 1440 px whatever the track: the source cards stacked, the cards a little narrower, the EQ
-   narrower where there is a Duck too. Narrower than that, what does not fit goes on a second row; under 900 px one row
-   scrolls, a fade and an arrow at the edge that has more (TR.railEdges) */
-.trdock-fx>.trfxrail{gap:10px}.trdock-fx .trfxsource .trcards{flex-direction:column}.trdock-fx .trfxsource .trdev{width:136px}
-.trdock-fx .trdev{min-width:128px}.trdock-fx .brcontrols>.trdev{min-width:0}.trdock-fx .trdev[data-dev=breath]{width:276px}.trdock-fx .trdev[data-dev=rev]{width:172px}
-@media(max-width:1540px){.trdock-fx>.trfxrail:has([data-dev=duck]) .trdev[data-dev=eq]{width:374px;min-width:0}}
-@media(min-width:901px){.trdock-fx>.trfxrail{flex-wrap:wrap;overflow-x:visible}.trdock-fx .trfxgroup{flex:0 1 auto}.trdock-fx .trfxgroup:not(.trfxsource) .trcards{flex-wrap:wrap}}
+.trdock .rvtype{flex-direction:row;align-items:center;justify-content:space-between;gap:6px;min-height:28px;font-size:12px;box-sizing:border-box}.trdock .rvtype select{font-size:14px;height:24px;min-width:0}   /* (a worded value in a card: the sliders' row) */
+/* a track's values as sliders (static/mx-slider.js): the whole box is the track, the fill reaches the value, --e its end under the hand;
+   name and number lie on it. One that goes both ways fills from its middle. In an editor, and opened over a number (.trpull) */
+.trdock .trnum:not(.skfx .trnum),.trnum.trpull{--f:var(--fill,var(--trcol,var(--acc)));min-height:28px;min-width:96px;padding:0 9px;border:0;border-radius:7px;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;color:var(--ink2,var(--ink));contain:paint}
+.trdock .trnum:not(.skfx .trnum)>*,.trnum.trpull>*{position:relative;z-index:1}.trdock .trnum:not(.skfx .trnum)>span,.trnum.trpull>span{overflow:hidden;text-overflow:ellipsis}
+.trdock .trnum:not(.skfx .trnum)::after,.trnum.trpull::after{left:0;top:0;bottom:0;width:auto;right:0;height:auto;opacity:1;border-radius:0;background:color-mix(in srgb,var(--f) 58%,transparent);clip-path:inset(0 calc(100% - var(--a,0%) - var(--w,0%)) 0 var(--a,0%))}
+.trdock .trnum:not(.skfx .trnum)::before,.trnum.trpull::before{content:'';position:absolute;z-index:1;top:0;bottom:0;left:clamp(0px,calc(var(--e,0%) - 1px),calc(100% - 2px));width:2px;background:var(--lit,var(--f));opacity:.75;pointer-events:none}
+.trdock .trnum:not([style*="--e"])::before{display:none}.trdock .trnum.both:not(.skfx .trnum),.trnum.trpull.both{background-image:linear-gradient(90deg,transparent calc(var(--z,50%) - .5px),color-mix(in srgb,var(--ink) 30%,transparent) 0 calc(var(--z,50%) + .5px),transparent 0)}
+.trdock .trnum:not(.set,.skfx .trnum)::after{opacity:.5}
+.trdock .trnum:not(.skfx .trnum):hover::before,.trnum.trpull::before{opacity:1}
+.trnum output{font-variant-numeric:tabular-nums}.trdock .trnum:not(.skfx .trnum) output{cursor:text}.trdock .trnum[data-v] output:hover{text-decoration:underline dotted;text-underline-offset:3px}
+.trnum.busy output{animation:trbusy .7s ease-in-out infinite alternate}@keyframes trbusy{to{opacity:.35}}@media (prefers-reduced-motion:reduce){.trnum.busy output{animation:none;opacity:.6}}
+.trnum.trpull{position:fixed;z-index:60;height:30px;font-size:12px;background-color:var(--bg);box-shadow:0 0 0 1px var(--line),0 8px 26px rgba(8,10,15,.55);pointer-events:none}.trnum.trpull output{font:600 13px -apple-system,BlinkMacSystemFont,sans-serif}
+.trshield{position:fixed;inset:0;z-index:59;cursor:ew-resize}
+/* the effects dock: every card takes its share of the row, and lays its sliders side by side where it is wide. What does not fit goes on a
+   second row, where it is wide and low; under 900 px one row scrolls, a fade and an arrow at the edge that has more (TR.railEdges) */
+.trdock-fx>.trfxrail{gap:10px}.trdock-fx .trfxgroup{flex:none}.trdock-fx .trfxsource .trcards{flex-direction:column}
+.trdock-fx .trdev{flex-flow:row wrap;align-items:center;width:152px;min-width:0;flex:none}.trdock-fx .trdev>*{flex:1 1 130px;min-width:0}.trdock-fx .trdev>.fxgrip{flex:none}.trdock-fx .trfxsource .trdev{width:162px}
+.trdock-fx .trdev>:first-child:not(.fxgrip),.trdock-fx .trdev>.fxgrip+*,.trdock-fx [data-dev=eq]>:not(.fxgrip),.trdock-fx .trdev>.brcontrols{flex-basis:100%}
+.trdock-fx .brcontrols{display:grid;grid-template-columns:repeat(auto-fit,minmax(122px,1fr));gap:5px}.trdock-fx .brcontrols>.trdev{display:block;width:auto}
+.trdock-fx .trdev[data-dev=breath]{width:282px}.trdock-fx .trdev[data-dev=eq]{width:372px;max-width:620px}.trdock-fx .trdev[data-dev=rev]{width:168px}.trdock-fx .trdev:is([data-dev=harm],[data-dev=duck]){max-width:300px}
+.trdock-fx .eq8fields{gap:5px}.trdock-fx .eq8fields .trnum{min-width:0;flex:1 1 0;padding:0 8px}.trdock-fx .eq8fields .trnum>span{font-size:11.5px}.trdock-fx .eq8unavailable{text-align:center;opacity:.6}
+.eq8bands .eq8on::before{display:none}.trdock-fx .eq8bands .eq8on{width:34px;min-height:24px!important}.trdock-fx .eq8bands{gap:3px}.trdock-fx .eq8bands .tbtn{width:23px;font-size:10.5px}.trdock-fx .eq8bands .tbtn::before{margin-right:2px}.trdock-fx .eq8type{margin-left:auto;min-width:0}.trdock-fx .eq8type select{max-width:92px}
+/* one row from a 1440 px window on, for the tracks with the most cards too (those with a Duck) */
+@media(max-width:1560px){.trdock-fx>.trfxrail:has([data-dev=duck]) .trfxsource .trdev{width:148px}.trdock-fx>.trfxrail:has([data-dev=duck]) .trfxgroup:not(.trfxsource) .trdev:not([data-dev=eq],[data-dev=breath],[data-dev=rev],.brcontrols *){width:130px}
+ .trdock-fx>.trfxrail:has([data-dev=duck]) .trdev[data-dev=breath]{width:258px}.trdock-fx>.trfxrail:has([data-dev=duck]) .trdev[data-dev=eq]{width:332px}.trdock-fx>.trfxrail:has([data-dev=duck]) .trdev[data-dev=rev]{width:150px}.trdock-fx>.trfxrail:has([data-dev=duck]) .trdev>:is(.trnum,.rvtype){flex-basis:108px}.trdock-fx>.trfxrail:has([data-dev=duck]) .brcontrols{grid-template-columns:repeat(auto-fit,minmax(112px,1fr))}}
+@media(min-width:901px){.trdock-fx>.trfxrail{flex-wrap:wrap;overflow-x:visible}.trdock-fx .trfxgroup:not(.trfxsource){flex:1 1 auto}.trdock-fx .trfxgroup .trdev{flex:1 1 auto}.trdock-fx .trfxgroup .trdev[data-dev=rev]{flex-grow:1.6}.trdock-fx .trfxgroup:not(.trfxsource) .trcards{flex-wrap:wrap}}
 .trdock-fx.moreleft>.trfxrail{mask-image:linear-gradient(90deg,transparent,#000 48px)}.trdock-fx.moreright>.trfxrail{mask-image:linear-gradient(270deg,transparent,#000 48px)}
 .trdock-fx.moreleft.moreright>.trfxrail{mask-image:linear-gradient(90deg,transparent,#000 48px,#000 calc(100% - 48px),transparent)}
 .trdock-fx.moreleft::before,.trdock-fx.moreright::after{position:absolute;top:50%;transform:translateY(-50%);z-index:2;font-size:28px;line-height:1;color:var(--acc);pointer-events:none}
 .trdock-fx.moreleft::before{content:'‹';left:2px}.trdock-fx.moreright::after{content:'›';right:2px}
-input[type=range]{touch-action:none}body.vdragging,body.vdragging *{cursor:ns-resize!important;user-select:none}body.hdragging,body.hdragging *{cursor:ew-resize!important;user-select:none}
+input[type=range]{touch-action:pan-y;cursor:ew-resize}
 .sknum{min-width:48px;justify-content:center;cursor:ns-resize}.sknum::after{display:none}
 /* the Vocal Chopper (vcRow): its loops as chips, the joined vocal with its chops as highlighted sections, a piano roll
    of a row a chop under it, and the pitch wheel beside them */

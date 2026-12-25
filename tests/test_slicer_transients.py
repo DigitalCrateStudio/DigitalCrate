@@ -26,14 +26,14 @@ def test_a_step_slicer_has_transients(page):
 
 
 def test_transients_are_heard_as_they_are_dragged(page):
-    """Dragged down, before the pointer is let go, the layers' loops are already shaped."""
+    """Dragged to the left, before the pointer is let go, the layers' loops are already shaped."""
     sid = add_skipper(page)
     el = page.locator(f'[data-mxrow="{sid}"] .trh [data-v="{sid}:tenv"]')
     b = el.bounding_box()
     x, y = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
     page.mouse.move(x, y)
     page.mouse.down()
-    page.mouse.move(x, y + 120, steps=10)
+    page.mouse.move(x - 120, y, steps=10)
     page.wait_for_function(f"CRATE.MX.slots['{sid}'].loops.every(l=>l._buf&&l._buf!==l._raw)", timeout=5000)   # (before it is let go)
     page.mouse.up()
     assert page.evaluate(f"CRATE.MX.slots['{sid}'].tenv") < 100

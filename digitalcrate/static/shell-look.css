@@ -285,6 +285,7 @@ body.sh2.mash main .trbars{color:var(--mute);font-size:11.5px}
 body.sh2.mash main .trnum{border:0;border-radius:6px;padding:3px 7px;background:var(--wellc);box-shadow:var(--sink);color:var(--mute);font-size:11px}
 body.sh2.mash main .trnum output{font:600 11.5px -apple-system,BlinkMacSystemFont,"SF Pro Text",sans-serif;color:var(--ink)}
 body.sh2.mash main .trnum::after{background:var(--bars);left:calc(var(--a,0) + 0px);border-radius:0 0 6px 6px}
+body.sh2.mash main .trdock .trnum:not(.skfx .trnum){padding:0 9px}body.sh2.mash main .trdock .trnum:not(.skfx .trnum)::after{left:0;border-radius:0;background:color-mix(in srgb,var(--fill) 58%,transparent)}
 body.sh2.mash main .trk .mxwave,body.sh2.mash main .trk>.trwave,body.sh2.mash main .trk .mxsteps,body.sh2.mash main .mxrklane{background:var(--win);border-radius:8px;box-shadow:var(--sink)}
 body.sh2.mash main .trk>.trwave{height:58px}
 body.sh2.mash main .mxwave i{width:1px;background:var(--amb)}
@@ -300,7 +301,7 @@ body.sh2.mash main .trdock .trdev>.trtoggle,body.sh2.mash main .trdock .trdev>b,
 body.sh2.mash main .trdock .trdev.mxoff{opacity:1}
 body.sh2.mash main .trdock .trdev.mxoff>.trtoggle{color:var(--mute)}
 body.sh2.mash main .trdock .trnum{background:var(--bg);border-radius:7px}
-body.sh2.mash main .trdock .trnum>span{color:var(--mute)}
+body.sh2.mash main .trdock .trnum>span{color:var(--ink2)}
 body.sh2.mash main .trtoggle{gap:7px;color:var(--ink2);font-weight:700;letter-spacing:.1em}
 body.sh2.mash main .trtoggle::before{width:22px;height:12px;border:0;border-radius:999px;background:radial-gradient(circle at 6px 50%,#aab2c2 4px,transparent 4.6px) var(--field);box-shadow:inset 0 1px 2px rgba(10,13,19,.45)}
 body.sh2.mash main .trtoggle[aria-pressed=true]::before{background:radial-gradient(circle at 16px 50%,#f2f4f8 4px,transparent 4.6px) var(--fill)}

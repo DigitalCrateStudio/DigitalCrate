@@ -1586,7 +1586,7 @@ def test_density_and_transients_are_the_headers_drag_numbers_live_as_they_move(v
     page.mouse.down()
     counts = []
     for k in range(1, 25):
-        page.mouse.move(x, y + k * 7)
+        page.mouse.move(x - k * 7, y)
         page.wait_for_timeout(40)
         counts.append(page.evaluate(f"{P}.seq.filter(j=>j>=0).length"))
     page.mouse.up()
@@ -1797,7 +1797,7 @@ def test_a_drum_loops_transients_are_a_header_chip_heard_as_dragged(vpage):
     x, y = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
     page.mouse.move(x, y)
     page.mouse.down()
-    page.mouse.move(x, y + 120, steps=10)
+    page.mouse.move(x - 120, y, steps=10)
     page.wait_for_function(f"CRATE.MX.slots[{D}].tenv<100&&CRATE.MX.slots[{D}]._s&&CRATE.MX.slots[{D}]._s.src.buffer!==window._b0", timeout=5000)   # (before it is let go)
     page.mouse.up()
     if os.environ.get("PR_SHOTS"):

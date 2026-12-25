@@ -268,14 +268,15 @@ the track's name in the Live set. A mix saved before numbers is numbered when it
   Swipe sideways or drag the gray to pan. Hover over a waveform for **Loop** and **Whole song**. **Loops** and
   **Whole song** on the line above the first track change the view across the mixer; tracks open on their loops, and your choice is
   remembered. The white line follows playback.
-- **Pitch** takes semitones and cents, including on drums. Drag either number up or to the right for more, hold
-  **Shift** for a drag five times finer, click it to type a value, or focus it and press **↑ ↓**. Double-click to
-  reset. The line under a number shows where it sits in its range. The pitch changes when you let go. A track's
+- **Pitch** takes semitones and cents, including on drums. Drag either number sideways: a slider opens under your
+  hand. Hold **Shift** for a drag five times finer, click the number to type a value, or focus it and press the arrow
+  keys. **Esc** while dragging puts it back; double-click to reset. You hear the pitch as you move: at first a quick
+  stand-in, a little grainy, then the loop as it is rendered. A track's
   semitones move that track against the key; they don't change the mashup's key or the other tracks.
 
 ### Mixing and effects
 
-- **Effects:** open **FX** to edit the track's device cards. Numbers follow as you drag; Shift is finer, click to type, and double-click resets. Device power and editor selection are separate.
+- **Effects:** open **FX** to edit the track's device cards. Press a slider anywhere and its fill comes to the pointer and stays under it; only sideways counts. Shift is finer, Esc puts it back, click the number to type, double-click to reset. You hear each as it moves; where the part has to be rendered (Tune) the number pulses until it is ready. Device power and editor selection are separate.
 - **EQ Eight** has eight draggable numbered points over the actual response curve. Select a point or its numbered button, then edit Frequency, Gain, Q/Resonance, Type and On below. Bell and shelves use vertical gain; Low cut and High cut move horizontally and use resonance in dB. Shelf Q and cut Gain are unavailable. Shift-drag is finer; Escape cancels a drag. The whole EQ power keeps stored settings. Disabled bands stay selectable; selecting one does not turn it on. Opening the graph preserves legacy audio; the first actual edit carries its original filters into the eight-band state.
 - **Effect order:** drag a card's header grip, or focus it and press Alt+Left/Right. Spatial FX, Harmonics, EQ, Duck, Delay and Reverb can move; Source Even/Clean/Tune/Transients/Warble stays outside the chain. Untouched mixes keep their original Processing/parallel Sends routing. The first committed reorder puts Delay and Reverb into the track's chain as dry-plus-wet inserts; the cards then show **Effect order**. Bypassed devices keep their position. Order and EQ follow saves, snapshots, Layers and undo.
 - **Align to the drums** (a bass track's **⋯** menu, on by default) shifts the bass loop by up to ±8 ms and flips it when that makes its lows add to the first drums track's kick instead of cancelling; it is measured by itself whenever either part changes, the bass line's facts read `· aligned +2.1 ms, inverted`, and the Live set carries it in the rendered-effects form.
@@ -312,7 +313,7 @@ the track's name in the Live set. A mix saved before numbers is numbered when it
   new part keeps it; snapshots, saves, undo and the Ableton export carry it.
 - **Transients** (stem tracks) is Live's Transient Envelope: the loop's hits are found, and each sound fades out
   after its hit. **Envelope** at 100 (off) leaves the loop as it is; lower, each sound is shorter; at 0 only clicks
-  on the hits are left. It is heard when you let go. In the Ableton export it is the clip's own Transient Envelope
+  on the hits are left. In the Ableton export it is the clip's own Transient Envelope
   (Beats), which you can change in Live; with **effects rendered**, or on a clip with editable pitch areas (Complex
   Pro), it is rendered into the audio. Live finds its own hits, so it is close, not identical. On a **Step Slicer**
   it shapes each layer's whole loop before its chops are cut, so a chop keeps the fade of the hit it starts after;
@@ -337,7 +338,7 @@ the track's name in the Live set. A mix saved before numbers is numbered when it
 ### Spatial FX
 
 **Spatial FX** is a set of slow, obscuring effects on each track, set by hand like its reverb or delay. Click a
-track's **Spatial FX** device for its knobs; each is a number you drag, type or double-click to reset, and all of
+track's **Spatial FX** device for its knobs; each is a slider, and all of
 them start neutral, so a track sounds as it is until you set one:
 
 | Knob | What it does | Range |

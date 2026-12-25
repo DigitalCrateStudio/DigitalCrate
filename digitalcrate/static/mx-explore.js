@@ -134,5 +134,5 @@
  document.addEventListener('keydown',e=>{if(!T||!e.target.closest||!e.target.closest('.mxx')||e.metaKey||e.ctrlKey||e.altKey)return;const k=e.key,box=e.target.tagName==='SELECT',btn=e.target.tagName==='BUTTON';
   if(k==='Escape')close();else if(box)return;else if(k==='ArrowLeft')choose(T.sel-1);else if(k==='ArrowRight')choose(T.sel+1);else if(k==='Enter'&&!btn)keep();else return;
   e.preventDefault();e.stopImmediatePropagation()},true);
- return {heard,turn,held,lift,tick,frame,check,button,html,open,close,choose,keep,KINDS,drop:()=>{T=null;RUN.clear()},get now(){return T},get run(){return RUN},clock:()=>({t:AC.currentTime,t0:MX.t0,bar:barLen(),now:now()})};
+ return {heard,turn,held,ringing:p=>HELD.get(p._c)||[],lift,tick,frame,check,button,html,open,close,choose,keep,KINDS,drop:()=>{T=null;RUN.clear()},get now(){return T},get run(){return RUN},clock:()=>({t:AC.currentTime,t0:MX.t0,bar:barLen(),now:now()})};
 };

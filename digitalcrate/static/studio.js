@@ -2160,8 +2160,10 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
   // (one buffer per room, decay, extra pre-delay and sample rate, shared by every convolver that plays it: building a
   // long hall is a few hundred thousand draws, and a track's own reverb should not build what another already has)
   BL.IRS = new Map();
+  BL.irKey = (ctx, type, decay, extra) => [ctx.sampleRate, type, +decay || 0, +extra || 0].join('|');
+  BL.irOf = (type, decay) => { const R = BL.REVERBS[type] || BL.REVERBS.plate; return { R, T: Math.max(0.2, Math.min(8, +decay || R.decay)) }; };
   BL.makeIR = (ctx, type, decay, extra = 0) => {
-    const key = [ctx.sampleRate, type, +decay || 0, +extra || 0].join('|'), had = BL.IRS.get(key);
+    const key = BL.irKey(ctx, type, decay, extra), had = BL.IRS.get(key);
     if (had) { BL.IRS.delete(key); BL.IRS.set(key, had); return had; }
     const buf = BL.buildIR(ctx, type, decay, extra);
     BL.IRS.set(key, buf); if (BL.IRS.size > 12) BL.IRS.delete(BL.IRS.keys().next().value);
@@ -2169,32 +2171,8 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
   };
   // extra: a track's own pre-delay, ms, on top of the room's (the response starts that much later: silence first)
   BL.buildIR = (ctx, type, decay, extra = 0) => {
-    const R = BL.REVERBS[type] || BL.REVERBS.plate, T = Math.max(0.2, Math.min(8, +decay || R.decay)), sr = ctx.sampleRate,
-      off = Math.floor(Math.max(0, +extra || 0) * sr / 1000), n0 = Math.ceil((T * 1.25 + R.pre) * sr), n = n0 + off,
-      buf = ctx.createBuffer(2, n, sr), pre = Math.floor(R.pre * sr);
-    let seed = 1234567;
-    const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };   // the same room every time
-    const gauss = () => { let u = 0; for (let k = 0; k < 4; k++) u += rnd(); return (u - 2) * 1.2; };
-    for (let ch = 0; ch < 2; ch++) {
-      const d = buf.getChannelData(ch); let lp = 0, lp2 = 0;
-      // three bands of noise, each with its own decay: lows ring 15% longer, highs half as long (less for a bright plate)
-      const kL = Math.exp(-2 * Math.PI * 350 / sr), kH = Math.exp(-2 * Math.PI * 3500 / sr);
-      const tL = T * 1.15, tM = T, tH = T * (0.35 + 0.45 * R.bright), att = Math.floor(0.012 * sr);
-      for (let i = pre; i < n0; i++) {
-        const t = (i - pre) / sr, x = gauss();
-        lp = kL * lp + (1 - kL) * x; lp2 = kH * lp2 + (1 - kH) * x;
-        const low = lp, high = x - lp2, mid = lp2 - lp;
-        const e = b => Math.pow(10, -3 * t / b);                                   // -60 dB at each band's decay time
-        d[off + i] = (low * e(tL) * 1.6 + mid * e(tM) + high * e(tH) * R.bright) * Math.min(1, (i - pre) / att);
-      }
-      for (let k = 0; k < R.er; k++) {                                              // early reflections: a few discrete echoes
-        const at = pre + Math.floor((0.004 + rnd() * 0.05) * sr * (type === 'hall' ? 1.6 : 1));
-        if (at < n0) d[off + at] += (rnd() < 0.5 ? -1 : 1) * (0.9 - k * 0.08);
-      }
-    }
-    let e = 0; for (let ch = 0; ch < 2; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < n; i++) e += d[i] * d[i]; }
-    const g = 1 / Math.sqrt(e / 2 + 1e-12);                                         // the same loudness whatever its length
-    for (let ch = 0; ch < 2; ch++) { const d = buf.getChannelData(ch); for (let i = 0; i < n; i++) d[i] *= g; }
+    const { R, T } = BL.irOf(type, decay), d = ROOMS.ir(ctx.sampleRate, R, T, extra, type === 'hall'), buf = ctx.createBuffer(2, d[0].length, ctx.sampleRate);   // (static/mx-rooms.js)
+    d.forEach((x, ch) => buf.copyToChannel(x, ch));
     return buf;
   };
   BL.reverb = (ctx, out, set) => {
@@ -3956,33 +3934,8 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
   };
 
   // ---------------------------------------------------------------- the dark hall (mix/breath.hall_ir, the same arithmetic)
-  const HALL = { pre: 0.030, length: 6.5, onset: 0.09, bands: [[250, 6.0], [1000, 5.0], [3000, 3.2], [null, 1.6]], lp: 5500, hp: 90 };
-  BR.hallData = sr => {
-    const pre = Math.floor(HALL.pre * sr), n = Math.ceil((HALL.pre + HALL.length) * sr), m = n - pre, out = [new Float64Array(n), new Float64Array(n)];
-    const kk = f => Math.exp(-2 * Math.PI * f / sr), k1 = kk(250), k2 = kk(1000), k3 = kk(3000), klp = kk(HALL.lp), khp = kk(HALL.hp);
-    const one = (x, k) => { const y = new Float64Array(x.length); let v = 0; for (let i = 0; i < x.length; i++) { v = (1 - k) * x[i] + k * v; y[i] = v; } return y; };
-    for (let ch = 0; ch < 2; ch++) {
-      let s = (7654321 + 99991 * ch) >>> 0;
-      const x = new Float64Array(m);
-      for (let i = 0; i < m; i++) { let u = 0; for (let j = 0; j < 4; j++) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; u += s / 4294967296; } x[i] = (u - 2) * 1.2; }
-      const l1 = one(x, k1), l2 = one(x, k2), l3 = one(x, k3);
-      let y = new Float64Array(m);
-      for (let i = 0; i < m; i++) {
-        const t = i / sr, d = rt => Math.pow(10, -3 * t / rt);
-        y[i] = (l1[i] * d(6.0) + (l2[i] - l1[i]) * d(5.0) + (l3[i] - l2[i]) * d(3.2) + (x[i] - l3[i]) * d(1.6)) * (1 - Math.exp(-t / HALL.onset));
-      }
-      y = one(one(y, klp), klp);
-      for (let r = 0; r < 2; r++) { const l = one(y, khp); for (let i = 0; i < m; i++) y[i] -= l[i]; }
-      const f = Math.floor(0.5 * sr);
-      for (let i = 0; i < f; i++) y[m - f + i] *= Math.cos(Math.PI / 2 * i / (f - 1));
-      out[ch].set(y, pre);
-    }
-    let e = 0; for (const d of out) for (let i = 0; i < n; i++) e += d[i] * d[i];
-    const g = 1 / Math.sqrt(e / 2);
-    for (const d of out) for (let i = 0; i < n; i++) d[i] *= g;
-    return out;
-  };
-  const halls = new WeakMap();
+  BR.hallData = sr => ROOMS.hall(sr);   // (static/mx-rooms.js)
+  const halls = BR.halls = new WeakMap();   // (null: on its way, MASHUP.rooms)
   BR.hallIR = ctx => {
     if (!halls.has(ctx)) {
       const d = BR.hallData(ctx.sampleRate), b = ctx.createBuffer(2, d[0].length, ctx.sampleRate);
@@ -4017,8 +3970,9 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
   const HALL_OFF = 1.5;   // s at none before the convolver goes
   let built = 0, ticking = false;   // halls made this tick: one a tick (a mix loading with many gets them a beat apart)
   const hall = (s, want, t) => {
-    if (want && !s.cv && (!ticking || built < 1)) {
-      const cv = s.ctx.createConvolver(); cv.normalize = false; cv.buffer = BR.hallIR(s.ctx);
+    const ir = want && !s.cv && (!ticking || built < 1) && BR.hallIR(s.ctx);
+    if (ir) {
+      const cv = s.ctx.createConvolver(); cv.normalize = false; cv.buffer = ir;
       s.v[2].connect(cv); cv.connect(s.wet); s.cv = cv; built++;
     }
     if (want) s.cvOff = 0;
@@ -4481,82 +4435,8 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
     st: field('off', -24, 24, 1, 0, 'st', 'sync'),  // (±12 is the dial's own range: a sample track's Speed ×2 or :2 adds or takes 12 more)
     ct: field('ct', -100, 100, 1, 0, 'ct', 'sync'),  // (dealt up to a semitone either way: tune_ct keeps a song's named notes on the others')
   };
-  const signed = v => (v > 0 ? '+' : '') + v;
   const notes = ['1/4', '1/8', '3/16', '1/16'];
-  TR.fmt = (key, v) => {
-    if (TR.P[key].fmt) return TR.P[key].fmt(v);   // (a field that names its own values: an index, a note)
-    switch (TR.P[key].unit) {
-      case 'hz': return Math.round(v)+' Hz';
-      case 's': return v.toFixed(1) + ' s';
-      case 'ms': return Math.round(v) + ' ms';
-      case 'hc': return v >= BLEND.REV_HC ? 'off' : (v / 1000).toFixed(1) + ' kHz';   // (a track's reverb high cut)
-      case 'st': return signed(v) + ' st';
-      case 'ct': return signed(v) + ' ct';
-      case 'db': return (v > 0 ? '+' : '') + v.toFixed(1) + ' dB';
-      case 'cut': return v.toFixed(1) + ' dB';
-      case 'pct': return v + ' %';
-      case 'ms': return v + ' ms';
-      case 'wall': return v ? BREATH.say('wall', v / 100) : 'off';   // (Breath's wall: where its low-pass is)
-      case 'x': return BREATH.TIMES[v] + '×';   // (a Spatial FX track's speed or priority: one of the times offered)
-      case 'note': return notes[v];
-      case 'bars': { const b = BLEND.WOB.lens[v]; return b < 1 ? `1/${1 / b} bar` : `${b} bar${b > 1 ? 's' : ''}`; }   // (Warble's length)
-      case 'env': return v >= 100 ? 'off' : String(v);   // (Transients: 100 leaves the loop as it is)
-      default: return String(v);
-    }
-  };
-  const numberLabel = { st: 'semitones', ct: 'cents' };
-  const atRest = text => /^(0|off)(\s|$)/.test(text);   // a number showing 0 or off changes nothing
-  const paintNumber = (el, key, v, set) => {
-    const [id] = el.dataset.v.split(':'), text = set || !TR.P[key].mixed?.(H.part(id), id) ? TR.fmt(key, v) : 'mixed';
-    el.querySelector('output').textContent = text;
-    el.style.cssText = level(key, v);
-    el.setAttribute('aria-valuenow', v);
-    el.setAttribute('aria-valuetext', text);
-    el.classList.toggle('set', !atRest(text));
-    if (key === 'harm') el.closest('.trdev').classList.toggle('mxoff', H.MX.fx === false || v === 0);
-    if (key.startsWith('br')) el.closest('.trdev')?.classList.toggle('mxoff', v === TR.P[key].def);
-    if (key === 'tenv') el.closest('.trdev')?.classList.toggle('mxoff', v >= 100);
-  };
-  // where a value sits in its range, as a thin line under the number (from the middle for ± values)
-  const level = (key, v) => {
-    const spec = TR.P[key], f = clamp((v - spec.min) / (spec.max - spec.min), 0, 1) * 100;
-    if (spec.unit === 'note') return '';
-    const z = spec.min < 0 ? clamp(-spec.min / (spec.max - spec.min), 0, 1) * 100 : 0;
-    return `--a:${Math.min(z, f).toFixed(1)}%;--w:${Math.abs(f - z).toFixed(1)}%`;
-  };
-  TR.num = (id, key, label) => {
-    const p = H.part(id), spec = TR.P[key], v = spec.get(p, id), text = spec.mixed?.(p, id) ? 'mixed' : TR.fmt(key, v);   // (mixed: what it edits differs; an edit sets them all)
-    const name = numberLabel[key] || label;
-    return `<span class="trnum${atRest(text) ? '' : ' set'}" tabindex="0" role="spinbutton" aria-label="${name}" aria-valuemin="${spec.min}" aria-valuemax="${spec.max}" aria-valuenow="${v}" aria-valuetext="${text}" data-v="${id}:${key}" style="${level(key, v)}" title="${name}${spec.tip ? ` · ${spec.tip}` : ''} · drag up or right for more (hold ⇧ for fine) · click to type a value · ↑ ↓ step · double-click to reset">${label ? `<span>${label}</span>` : ''}<output>${text}</output></span>`;
-  };
-  TR.refresh = (root = document) => {
-    root.querySelectorAll('[data-v]').forEach(el => {
-      const [id, key] = el.dataset.v.split(':'), p = H.part(id);
-      if (p && TR.P[key]) paintNumber(el, key, TR.P[key].get(p, id));
-    });
-  };
-  const stepped = (spec, v) => clamp(Math.round(v / spec.step) * spec.step, spec.min, spec.max);
-  TR.set = (id, key, value) => {
-    const p = H.part(id), spec = TR.P[key];
-    if (!p || !spec || !Number.isFinite(value)) return;
-    const v = stepped(spec, value);
-    if (spec.after !== 'apply' && v === spec.get(p, id) && !spec.mixed?.(p, id)) return;
-    spec.put(p, id, v);
-    let pending;
-    if (spec.after === 'sync') {
-      H.pitch(id);
-      if (!H.isOS(id) || p.warp) {
-        p._loading = true;
-        pending = H.sync();
-      } else pending = H.refreshShot(id);
-    } else if (spec.after === 'fade') H.fade(id);   // (the loop cut again, as a fade is: heard on release)
-    else H.apply(id);
-    if(key.startsWith('eq8'))H.checkpoint();H.save();
-    H.mark();
-    TR.refresh();TR.eqPaint?.();
-    return pending;
-  };
-  // A drag number's gestures, shared by TR.num's numbers and the list numbers of the slicer, chopper and rack (skNum):
+  // The gestures of the list numbers of the slicer, chopper and rack (skNum; a track's values are sliders: static/mx-slider.js):
   // drag up or right for more (under 3 px of travel is a click), a click types a value (a moment later, so a
   // double-click still resets), a double-click resets, the arrow keys step, Esc while dragging puts it back. root takes
   // the pointer, key and double-click listeners. A says what a kind of number does with each: el(target) finds one;
@@ -4616,103 +4496,13 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
       A.reset(el);
     });
   };
-  // the box a number is typed into, in place of its output: Enter or leaving it closes it, done(text, true); Esc,
-  // done(text, false)
-  TR.typeBox = (el, value, mode, done) => {
-    const out = el.querySelector('output'), box = document.createElement('input');
-    box.type = 'text'; box.inputMode = mode; box.className = 'trtype'; box.value = value;
-    box.setAttribute('aria-label', el.getAttribute('aria-label'));
-    out.hidden = true; el.appendChild(box); box.focus(); box.select();
-    let closed = false;
-    const close = commit => {
-      if (closed) return;
-      closed = true;
-      const text = box.value;
-      box.remove(); out.hidden = false;
-      done(text, commit);
-    };
-    box.addEventListener('keydown', e => {
-      e.stopPropagation();
-      if (e.key === 'Enter') close(true);
-      else if (e.key === 'Escape') close(false);
-    });
-    box.addEventListener('blur', () => close(true));
-  };
   TR.init = hooks => {
     H = hooks;
     const list = $('list');
     menus(list);TR.eqControls(list);
     loopControls(list);
     viewControls(list);
-    const number = t => t.closest('[data-v]');
-    // type a value into a number: Enter or leaving the field sets it, Esc leaves it as it was
-    const type = (id, key) => {
-      const el = list.querySelector(`[data-v="${CSS.escape(id + ':' + key)}"]`), p = H.part(id), spec = TR.P[key];
-      if (!el || !p || el.querySelector('input')) return;
-      TR.typeBox(el, String(spec.get(p, id)), 'decimal', (text, commit) => {
-        const v = parseFloat(text.replace(',', '.').replace(/[^0-9.+-]/g, ''));
-        if (commit && Number.isFinite(v) && H.part(id) === p) TR.set(id, key, v);
-      });
-    };
-    // put back as it was before the drag (a number that applies as it moves)
-    const back = d => {
-      if (d.moved && d.spec.after === 'apply' && H.part(d.id) === d.p) {
-        d.spec.put(d.p, d.id, d.start);
-        H.apply(d.id);
-      }
-      TR.refresh();
-    };
-    TR.numGestures(list, {
-      el: number,
-      start: el => {
-        const [id, key] = el.dataset.v.split(':'), spec = TR.P[key], p = H.part(id);
-        if (!p || !spec) return null;
-        const v = spec.get(p, id);
-        return { id, key, spec, p,eqOriginal:p.eq8?.map(b=>({...b})), raw: v, start: v, v };
-      },
-      move: (d, dy, fine) => {
-        // the whole range takes 220 px (never finer than a step every 3 px); ⇧ is five times finer
-        const span = Math.max(220, 3 * (d.spec.max - d.spec.min) / d.spec.step) * (fine ? 5 : 1);
-        d.raw = clamp(d.raw + dy * (d.spec.max - d.spec.min) / span, d.spec.min, d.spec.max);
-        const v = stepped(d.spec, d.raw);
-        if (d.v === v) return;
-        d.v = v;
-        if (d.spec.after === 'apply' && H.part(d.id) === d.p) {
-          d.spec.put(d.p, d.id, v);
-          H.apply(d.id);
-        } else if ((d.spec.after === 'skip' || d.spec.after === 'fade' && !(Array.isArray(d.p.loops) && d.p.from === 'vocals')) && H.part(d.id) === d.p) {
-          // (a slicer's or a chopper's number, and a loop's Transients: heard as it moves, a frame at a time; kept as one step)
-          d.lv = true;
-          cancelAnimationFrame(d.raf || 0);
-          d.raf = requestAnimationFrame(() => { if (H.part(d.id) !== d.p) return; d.spec.put(d.p, d.id, d.v); if (d.spec.after === 'fade') (H.fadeLive || H.fade)(d.id); });
-        }
-        paintNumber(d.el, d.key, v, true);
-      },
-      drop: d => {
-        cancelAnimationFrame(d.raf || 0);
-        if (H.part(d.id) === d.p && d.lv && d.v === d.spec.get(d.p, d.id)) { if (d.spec.after === 'fade') H.fade(d.id); H.save(); H.mark(); TR.refresh(); }   // (put as it moved: the last as it is)
-        else if (H.part(d.id) === d.p) TR.set(d.id, d.key, d.v);
-        else back(d);
-      },
-      // a click types the value, but not a number that names its values (a note, a choice of times, Warble's lengths)
-      typeable: d => !['note', 'x', 'bars'].includes(d.spec.unit) && !d.spec.fmt,
-      type: d => type(d.id, d.key),
-      back: d => { cancelAnimationFrame(d.raf || 0); back(d); },
-      escape: (d, untype) => {
-        if(d.moved&&d.spec.after==='apply'&&H.part(d.id)===d.p){d.spec.put(d.p,d.id,d.start);H.apply(d.id)}
-        if(d.key.startsWith('eq8')){if(d.eqOriginal)d.p.eq8=d.eqOriginal;else delete d.p.eq8;H.apply(d.id)}untype();TR.refresh();TR.eqPaint();
-      },
-      keys: { ArrowUp: 1, ArrowDown: -1 },
-      step: (el, by) => {
-        const [id, key] = el.dataset.v.split(':'), spec = TR.P[key], p = H.part(id);
-        if (p && spec) TR.set(id, key, spec.get(p, id) + spec.step * by);
-      },
-      reset: el => {
-        const [id, key] = el.dataset.v.split(':'), spec = TR.P[key], p = H.part(id);
-        if (spec.reset) { if (p) { spec.reset(p, id); H.apply(id); H.checkpoint(); H.save(); H.mark(); TR.refresh(); } return; }
-        TR.set(id, key, spec.def);
-      },
-    });
+    TR.pace=MASHUP.slider(TR, H, list);   // TR.num and its kin: static/mx-slider.js
     // the track's reverb room: the mixer's, or one of its own (which takes that room's decay, as the mixer's menu does)
     list.addEventListener('change', e => {
       const sel = e.target.closest?.('[data-rvtype]'); if (!sel) return;
@@ -4738,6 +4528,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
     min, max, step, unit, after, def: key === 'decay' ? 0 : key === 'hc' ? BLEND.REV_HC : 0,
     get: p => BLEND.rvbRes(p.rvb, H.MX.reverb)[key],
     put: (p, id, v) => rvbPut(p, key, v),
+    room: (p, v) => BLEND.rvbRes(BLEND.rvbClean({ ...p.rvb, [key]: v }), H.MX.reverb),   // (what it would play with v)
   });
   Object.assign(TR.P, {
     g0: eqBand(0),
@@ -4752,8 +4543,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
     dly: percent('dly', 0.008),
     rev: percent('rev', 0.01),
     harm: { ...percent('harm', 0.01), get: p => Math.round(BLEND.harmAmt(p) * 100) },
-    // the track's own reverb (p.rvb: BLEND.rvbClean); unset, the mixer's. Decay and pre-delay make a new response, so a
-    // drag is heard when it lets go; the high cut is a filter, heard as it moves
+    // the track's own reverb (p.rvb: BLEND.rvbClean); unset, the mixer's. Decay and pre-delay make a new room (static/mx-rooms.js)
     rvdecay: { ...rvbField('decay', BLEND.RVB.decay, 0.1, 's', 'release'), reset: p => rvbPut(p, 'decay', null),
       tip: 'how long the reverb rings; unset, the mixer\'s (or the room\'s own when one is picked here). Double-click: the mixer\'s again' },
     rvpre: { ...rvbField('pre', BLEND.RVB.pre, 5, 'ms', 'release'), tip: 'a gap before the reverb starts, on top of the room\'s own: the dry sound stays in front' },
@@ -4767,13 +4557,13 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
       ...field('tamt', 0, 100, 1, 100, 'pct', 'sync'),
       get: p => Math.round((p.tune?.amt ?? 1) * 100),
       put: (p, id, v) => { (p.tune ||= { amt: 1, spd: 0, off: !(p.from === 'vocals' && Array.isArray(p.loops)) }).amt = v / 100; },  // (set while Tune is off: it stays off; a Vocal Chopper's is on until switched off)
-      tip: 'how far each note is pulled to the key: 100 % all the way. Renders the part again when you let go',
+      tip: 'how far each note is pulled to the key: 100 % all the way. Renders the part again as you move it',
     },
     tspd: {
       ...field('tspd', 0, 300, 5, 0, 'ms', 'sync'),
       get: p => p.tune?.spd ?? 0,
       put: (p, id, v) => { (p.tune ||= { amt: 1, spd: 0, off: !(p.from === 'vocals' && Array.isArray(p.loops)) }).spd = v; },
-      tip: 'how slowly a note is pulled, within a note: 0 is the hard, stepped sound; 50 to 150 ms keeps the voice\'s own movement. Renders the part again when you let go',
+      tip: 'how slowly a note is pulled, within a note: 0 is the hard, stepped sound; 50 to 150 ms keeps the voice\'s own movement. Renders the part again as you move it',
     },
     gduck: {
       ...field('gduck', 0, BLEND.GDUCK.max, 0.5, BLEND.GDUCK.db, 'cut'),
@@ -4796,7 +4586,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
       ...field('tenv', 0, 100, 1, 100, 'env', 'fade'),
       get: p => BLEND.tenvOf(p),
       put: (p, id, v) => { if (v >= 100) delete p.tenv; else p.tenv = v; },
-      tip: 'Live\'s Transient Envelope: each sound fades out after its hit, the sooner the lower. 100 leaves the loop as it is; 0 leaves clicks on the hits. Heard when you let go',
+      tip: 'Live\'s Transient Envelope: each sound fades out after its hit, the sooner the lower. 100 leaves the loop as it is; 0 leaves clicks on the hits',
     },
   });
   // Breath's knobs (in its menu on each track): 0..100 % of each, kept in the mix's breath, not on the part
@@ -4821,13 +4611,13 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
   const selectedBand=id=>TR.eqBands.get(id)||0;
   const bandOf=(p,id)=>BLEND.eq8(p)[selectedBand(id)];
   const editBand=(p,id,key,value)=>{const bands=BLEND.eq8(p);bands[selectedBand(id)][key]=value;p.eq8=bands};
-  for(const [key,prop,min,max,step,unit,def] of [['eq8Hz','hz',20,20000,1,'hz',1000],['eq8Gain','gain',-15,15,.5,'db',0],['eq8Q','q',.1,18,.1,'',1],['eq8Res','q',-12,24,.1,'db',BLEND.Q]])TR.P[key]={min,max,step,unit,def,after:'apply',get:(p,id)=>bandOf(p,id)[prop],put:(p,id,v)=>editBand(p,id,prop,v)};
+  for(const [key,prop,min,max,step,unit,def] of [['eq8Hz','hz',20,20000,1,'hz',1000],['eq8Gain','gain',-15,15,.5,'db',0],['eq8Q','q',.1,18,.1,'',1],['eq8Res','q',-12,24,.1,'db',BLEND.Q]])TR.P[key]={min,max,step,unit,def,after:'apply',log:key==='eq8Hz'||key==='eq8Q',get:(p,id)=>bandOf(p,id)[prop],put:(p,id,v)=>editBand(p,id,prop,v)};
   TR.eqHTML=id=>{
     const p=H.part(id),bands=BLEND.eq8(p),i=selectedBand(id),b=bands[i],cut=['lowpass','highpass'].includes(b.type),shelf=b.type.endsWith('shelf');
-    return `<svg class="eq8graph" data-eqgraph="${id}" viewBox="0 0 430 104" aria-label="Eight band EQ response"></svg><div class="eq8bands">${bands.map((b,i)=>`<button type="button" class="tbtn${b.on?' enabled':''}${i===selectedBand(id)?' selected':''}" data-eqband="${id}:${i}" aria-pressed="${i===selectedBand(id)}" title="Select band ${i+1}${b.on?'':' (off)'}">${i+1}</button>`).join('')}</div><div class="eq8fields">${TR.num(id,'eq8Hz','Frequency')}${cut?'<span class="eq8unavailable" title="Cut filters use frequency and resonance">Gain —</span>':TR.num(id,'eq8Gain','Gain')}${shelf?'<span class="eq8unavailable" title="Shelf filters do not use Q">Q —</span>':TR.num(id,cut?'eq8Res':'eq8Q',cut?'Resonance':'Q')}<label class="eq8type">Type<select data-eqtype="${id}" aria-label="Band type">${[['peaking','Bell'],['lowshelf','Low shelf'],['highshelf','High shelf'],['highpass','Low cut'],['lowpass','High cut']].map(([v,l])=>`<option value="${v}" ${v===b.type?'selected':''}>${l}</option>`).join('')}</select></label><button type="button" class="tbtn eq8on" data-eqon="${id}" aria-pressed="${b.on}">On</button></div>`;
+    return `<svg class="eq8graph" data-eqgraph="${id}" viewBox="0 0 430 104" aria-label="Eight band EQ response"></svg><div class="eq8bands">${bands.map((b,i)=>`<button type="button" class="tbtn${b.on?' enabled':''}${i===selectedBand(id)?' selected':''}" data-eqband="${id}:${i}" aria-pressed="${i===selectedBand(id)}" title="Select band ${i+1}${b.on?'':' (off)'}">${i+1}</button>`).join('')}<label class="eq8type"><select data-eqtype="${id}" aria-label="Band type">${[['peaking','Bell'],['lowshelf','Low shelf'],['highshelf','High shelf'],['highpass','Low cut'],['lowpass','High cut']].map(([v,l])=>`<option value="${v}" ${v===b.type?'selected':''}>${l}</option>`).join('')}</select></label><button type="button" class="tbtn eq8on" data-eqon="${id}" aria-pressed="${b.on}">On</button></div><div class="eq8fields">${TR.num(id,'eq8Hz','Frequency')}${cut?'<span class="eq8unavailable" title="Cut filters use frequency and resonance">Gain —</span>':TR.num(id,'eq8Gain','Gain')}${shelf?'<span class="eq8unavailable" title="Shelf filters do not use Q">Q —</span>':TR.num(id,cut?'eq8Res':'eq8Q',cut?'Resonance':'Q')}</div>`;
   };
   let eqPreview;
-  TR.eqPaint=()=>document.querySelectorAll('[data-eqgraph]').forEach(svg=>{
+  TR.eqPaint=only=>document.querySelectorAll('[data-eqgraph]').forEach(svg=>{if(only!=null&&svg.dataset.eqgraph!==only)return;
     const focused=document.activeElement?.getAttribute('data-eqpoint'),id=svg.dataset.eqgraph,p=H.part(id);if(!p)return;
     const bands=BLEND.eq8(p),width=430,height=104,left=28,right=421,top=8,bottom=84,nyq=Math.min(20000,H.AC.sampleRate/2),span=Math.log(nyq/20),x=hz=>left+Math.log(Math.max(20,hz)/20)/span*(right-left),y=db=>top+(15-db)/30*(bottom-top);
     if(!eqPreview)eqPreview=Array.from({length:8},()=>H.AC.createBiquadFilter());
@@ -4861,7 +4651,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
     });
     window.addEventListener('pointermove',e=>{
       const g=gesture;if(!g||e.pointerId!==g.ptr)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;g.x=e.clientX;g.y=e.clientY;g.dx+=dx*(e.shiftKey?.2:1);g.dy+=dy*(e.shiftKey?.2:1);g.moved ||= Math.abs(g.dx)+Math.abs(g.dy)>3;if(!g.moved)return;
-      const bands=BLEND.eq8(g.p),b=bands[g.index];b.hz=clamp(g.hz*Math.exp(g.dx/g.width*Math.log(Math.min(20000,H.AC.sampleRate/2)/20)),20,Math.min(20000,H.AC.sampleRate/2));if(!g.cut)b.gain=clamp(g.gain-g.dy/g.height*30,-15,15);g.p.eq8=bands;H.apply(g.id);H.mark();TR.refresh();TR.eqPaint();
+      const bands=BLEND.eq8(g.p),b=bands[g.index];b.hz=clamp(g.hz*Math.exp(g.dx/g.width*Math.log(Math.min(20000,H.AC.sampleRate/2)/20)),20,Math.min(20000,H.AC.sampleRate/2));if(!g.cut)b.gain=clamp(g.gain-g.dy/g.height*30,-15,15);g.p.eq8=bands;(g.go||(g.go=TR.pace(()=>{if(gesture!==g)return;H.apply(g.id);TR.refresh(document.querySelector('.trdock')||document);TR.eqPaint(g.id)}))).ask();
     });
     const finish=(e,cancel=false)=>{const g=gesture;if(!g||e.pointerId!=null&&e.pointerId!==g.ptr)return;gesture=null;if(cancel||e.type==='pointercancel'){if(g.original)g.p.eq8=g.original;else delete g.p.eq8;H.apply(g.id);H.mark()}else if(g.moved){H.checkpoint();H.save();H.mark()}TR.refresh();TR.eqPaint()};
     window.addEventListener('pointerup',finish);window.addEventListener('pointercancel',e=>finish(e,true));
@@ -5066,7 +4856,8 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
         H.save();
       } else if (fd && setFade(fd)) H.fade(fd.dataset.trfade.split(':')[0]);
     });
-    list.addEventListener('input', e => { const fd = e.target.closest('[data-trfade]'); if (fd) setFade(fd); });   // (heard on release)
+    let fading = null, fader;
+    list.addEventListener('input', e => { const fd = e.target.closest('[data-trfade]'); if (fd && setFade(fd)) { fading = fd.dataset.trfade.split(':')[0]; (fader ||= TR.pace(() => H.fadeLive?.(fading))).ask(); } });
     document.addEventListener('pointerdown', e => {
       const open = list.querySelector('.trk.open');
       if (!open || e.target.closest('.trmenu, [data-trmore]')) return;
@@ -5986,7 +5777,7 @@ window.MASHUP.main=function(){
  try{MX.favOnly=localStorage.getItem('dcMxFavOnly')==='1'}catch(e){MX.favOnly=false}  // ♥ next to 🎲 all: the dice deals from your favorites only (this browser's, not the mix's)
  function adopt(sv){const ids=sv.order&&sv.order.length?sv.order:[...new Set([...STEMS,...Object.keys(sv.slots||{})])];MX.order=ids;MX.roles=Object.fromEntries(ids.map(id=>[id,(sv.roles||{})[id]||((sv.slots||{})[id]||{}).stem||(STEMS.includes(id)?id:'other')]))}
  // undo: every saved change of the mixer is a step (a drag is one step); ⌘Z / ⌘⇧Z walk them
- const UN={u:[],r:[],cur:null,t:0,busy:false};
+ const UN={u:[],r:[],cur:null,t:0,busy:false,hold:false};  // (hold: a slider is under the hand; what it did is kept when it is let go)
  function undoNote(J){if(UN.busy)return;const o=JSON.parse(J);delete o.savedSig;delete o.snapsOf;delete o.name;const b1=beat1&&beat1.undoNote();if(b1)o.beat1=b1;const k=JSON.stringify(o),bare=x=>x.replace(/,"imp":\d+/g,'').replace(/,"align":\{[^}]*\}/g,'').replace(/,"ck":1/g,'').replace(/,"sub":-?[\d.]+/g,'');
   if(UN.cur===null){UN.cur=k;return}if(k===UN.cur)return;if(bare(k)===bare(UN.cur)){UN.cur=k;return}const now=performance.now();  // (a deal's record id arriving is not a step, nor how much sub-bass a loop has, measured as it is rendered)
   if(now-UN.t>600||!UN.u.length){UN.u.push(UN.cur);if(UN.u.length>100)UN.u.shift()}UN.t=now;UN.cur=k;UN.r=[];undoBtns()}
@@ -6013,7 +5804,7 @@ window.MASHUP.main=function(){
  const mixNow=()=>(renum(),{v:5,num:MX.num,numNext:MX.numNext,sel:MX.snapSel??undefined,loose:MX.loose||undefined,bpm:MX.bpm,key:MX.key,groove:MX.groove||'',grooveHits:MX.grooveHits||undefined,names:MX.names&&Object.keys(MX.names).length?MX.names:undefined,name:MX.name||'',savedSig:MX.savedSig||null,snapsOf:MX.snapsOf||null,fx:MX.fx!==false,reverb:MX.reverb,master:{on:MX.mast.on},glue:{on:MX.glue.on},duck:MX.duck||{},snaps:MX.snaps||[],trans:MX.trans||[],autoHold:MX.autoHold||8,breath:BREATH.saved(MX),order:MX.order,roles:MX.roles,slots:Object.fromEntries(MX.order.filter(s=>MX.slots[s]).map(s=>[s,slotNow(s,MX.slots[s])]))});
  // persist + record an undo step; returns the JSON (callers that send the mix use it, not a re-read of localStorage)
  let saveWarned=false;
- const save=()=>{explore?.check();let J;try{J=JSON.stringify(mixNow())}catch(e){console.warn('mixer save',e);return null}
+ const save=()=>{if(UN.hold)return null;explore?.check();let J;try{J=JSON.stringify(mixNow())}catch(e){console.warn('mixer save',e);return null}
   try{localStorage.setItem('dcStems',J)}catch(e){console.warn('mixer save',e);if(!saveWarned){saveWarned=true;toast("the browser wouldn't store the mixer (storage full?): Save in the name menu (⌘S) still works")}}
   undoNote(J);return J};
  // (derived: with TK's D fields, as sig() was before they were left out; only to tell a mix stored then: dirty())
@@ -6277,8 +6068,8 @@ window.MASHUP.main=function(){
   draw()}
  function startSrc(stem){const p=MX.slots[stem];if(!p||!p.buf||!MX.on||isOS(stem))return;const c=chain(stem),when=Math.max(AC.currentTime+0.03,MX.t0);stopSrc(stem,when);  // (the clock's start can lie ahead: play, or a snapshot switched to on a bar line)
   
-  const src=AC.createBufferSource(),g=AC.createGain(),al=BLEND.alignOn(p)&&role(stem)==='bass'?p.align:null,pol=al&&al.pol<0?-1:1,solo=soloSection(stem,p),map=solo&&sectionSpan(p,p._repeatPiece);
-  src.buffer=solo?TR.faded(solo,{...p,fadein:0,fadeout:0}):TR.faded(p.buf,p);src.loop=true;src.connect(g);g.connect(c.in);g.gain.setValueAtTime(0,when);g.gain.linearRampToValueAtTime(pol,when+0.012);  // (a section on its own: backwards and with its Transients as the whole is, not with the whole's fades)
+  const src=AC.createBufferSource(),g=AC.createGain(),al=BLEND.alignOn(p)&&role(stem)==='bass'?p.align:null,pol=al&&al.pol<0?-1:1,solo=soloSection(stem,p),own=p._try||p.buf,map=solo&&sectionSpan(p,p._repeatPiece);
+  src.buffer=solo?TR.faded(solo,{...p,fadein:0,fadeout:0}):TR.faded(own,p);src.loop=true;src.connect(g);g.connect(c.in);g.gain.setValueAtTime(0,when);g.gain.linearRampToValueAtTime(pol,when+0.012);  // (a section on its own: backwards and with its Transients as the whole is, not with the whole's fades)
   const d=p.buf.duration,span=solo?[0,solo.duration]:sectionSpan(p,p._repeatPiece),loop=span||[0,d],len=loop[1]-loop[0];
   let offset=p._sectionJump&&span?span[0]:loop[0]+(((when-MX.t0)%len)+len)%len;delete p._sectionJump;
   if(al&&al.ms)offset=loop[0]+((offset-loop[0]-al.ms/1000)%len+len)%len;  // (the bass later by ms: its loop starts that much earlier, circularly; inverted, g fades in to -1)
@@ -6320,6 +6111,8 @@ window.MASHUP.main=function(){
  let osT=null;const osLive=new Set(),voices=MASHUP.voice(osLive);
  // Explore: other ideas for a pattern, heard in the mix and in nothing that is saved: static/mx-explore.js
  // (var: the last mix is read back, and a save made, before this line has run)
+ // values heard while their slider moves: static/mx-live.js; the reverbs' rooms: static/mx-rooms.js
+ const numLive=MASHUP.live({MX,AC,TR,isOS,startSrc,loopOf:async(id,q)=>{const r=await api('api/stems/render',loopAsk(q,role(id),MX.bpm,MX.info||{}));return decode(url(r.url))},ringing:p=>explore.ringing(p)}),rooms=MASHUP.rooms({MX,AC,BL:BLEND,BR:BREATH,apply});
  var explore=MASHUP.explore({MX,AC,role,isRk,isSk,has,barLen:()=>barLenM(),slotNow,ideas:IDEAS.ideas,hpush,save,markSave,draw,refits,
   play,apply,rkChanged:(...a)=>rkChanged(...a),skChanged,skSel,skOrder,skEmpty,perPass:p=>skPerPass(p,skVarNow(p)),checkpoint:()=>{UN.t=-1e4},shut:id=>{if(TR.selected===id&&TR.editorOpen)TR.collapse()},label});
  // one hit of a one-shot: the piece you trimmed it to (the whole sample otherwise), 3 ms in and out so a cut never clicks
@@ -6333,7 +6126,7 @@ window.MASHUP.main=function(){
  const osPlay=(p,dry=p.buf,warped=p.wbuf,frac=1,r=0,tape=false)=>{let q;const wr=r&&warped&&!tape?p.wbufs?.[r]?.buf:null,ar=r&&!warped&&!tape?p.abufs?.[r]?.buf:null;
   if(wr)q={buf:wr,from:0,len:wr.duration,rate:1,out:wr.duration};
   else if(ar){const rate=2**(TR.semis(p.off||0,p)/12);q={buf:ar,from:0,len:ar.duration,rate,out:ar.duration/rate}}  // (an area's own render of your piece: shifted, as long as before)
-  else if(warped){const rate=2**(r/12);q={buf:warped,from:0,len:warped.duration,rate,out:warped.duration/rate}}
+  else if(warped){const rate=2**((r+(p._bend||0))/12);q={buf:warped,from:0,len:warped.duration,rate,out:warped.duration/rate}}
   else{const rate=2**((TR.semis(p.off||0,p)+r)/12),[a,b]=osTrim(p),d=dry.duration;q={buf:dry,from:a*d,len:(b-a)*d,rate,out:(b-a)*d/rate}}
   if(p.back){q.from=Math.max(0,q.buf.duration-q.from-q.len);q.buf=reversed(q.buf)}  // (never below 0: rounding left it a hair negative for a piece ending at the sample's end, and starting there throws)
   if(frac<1){q.len*=frac;q.out*=frac}
@@ -6353,7 +6146,7 @@ window.MASHUP.main=function(){
   if(o.cap)q.out=Math.min(q.out,o.cap);  // (a sound ringing into an area: this piece stops where the pitch changes)
   const fi=Math.min(q.out/2,Math.max(0.003,o.fi??(p.fin||0)/1000)),fo=Math.min(q.out/2,Math.max(0.003,o.fo??(p.fout||0)/1000));
   const v=voices.start(AC,p._c.in,q.buf,when,{offset:q.from,span:q.len,rate:q.rate,gain:o.v??1,
-   duration:q.out,loop:q.loop,fadeIn:fi,fade:fo});return hold>0?explore.held(p,v):v;
+   duration:q.out,loop:q.loop,fadeIn:fi,fade:fo});v.st=TR.semis(p.off||0,p);return hold>0?explore.held(p,v):v;
  }
  // a hit at step k starts at the pitch of the area it starts in, and is split wherever an area begins or ends while it
  // sounds (held or just ringing), so an area shifts the part of the sound that lies under it (on the
@@ -6527,7 +6320,7 @@ window.MASHUP.main=function(){
  }
  async function syncShot(id,p,dry,dryKey,key,bpm,owns){
   const accept=(warped,warpKey)=>acceptAudio(()=>osPlay(p,dry,warped),()=>BLEND.harmKind(p),owns,hc=>{
-   p.buf=dry;p._key=dryKey;p.wbuf=warped;p._wkey=warpKey;p._hc=hc;
+   delete p._bend;p.buf=dry;p._key=dryKey;p.wbuf=warped;p._wkey=warpKey;p._hc=hc;
    if(MX.on)chain(id);
    apply(id);
   });
@@ -6588,6 +6381,8 @@ window.MASHUP.main=function(){
    if(r&&!r.tune_pending){p._key=null;stop();sync();return}
    setTimeout(step,2500)};
   setTimeout(step,2500);draw()}
+ // what a stem track's loop is rendered from
+ const loopAsk=(p,kind,bpm,info)=>TR.bounceRq(p,{track:p.track,stem:kind,bar0:p.bar0,n:p.n,k:p.k||1,bpm,semis:TR.semis(p.semis||0,p),legacy:!!p.legacyLoop,cond:p.cond,tune:TR.tuneReq(p,MX.key||info.key),cut:p.cut&&p.cut.length?p.cut:undefined,xf:p.xf||undefined,pr:p.pr&&p.pr.length?p.pr:undefined,groove:gProf(p,info)},MX.key||info.key);
  async function syncPart(id,info,bpm,current){
   const p=MX.slots[id],kind=role(id),os=isOS(id);
   if(!has(p))return;
@@ -6604,7 +6399,7 @@ window.MASHUP.main=function(){
    load=async()=>({buf:await decode(conformKey?window.CRATE.conformURL(p.sample,conformKey,''):url(p.sample))});
    }
   }else{
-   const {track,bar0,n,cond}=p,k=p.k||1,legacy=!!p.legacyLoop;
+   const {track}=p;
    TR.load(track,kind).then(song=>{
     if(song&&MX.slots[id]===p&&p.track===track&&role(id)===kind)TR.paintWave(id);
    });
@@ -6612,7 +6407,7 @@ window.MASHUP.main=function(){
    const semis=TR.semis(p.semis,p);
    want=renderKey(p,bpm,semis,info);
    load=async()=>{
-    const rq=TR.bounceRq(p,{track,stem:kind,bar0,n,k,bpm,semis,legacy,cond,tune:TR.tuneReq(p,MX.key||info.key),cut:p.cut&&p.cut.length?p.cut:undefined,xf:p.xf||undefined,pr:p.pr&&p.pr.length?p.pr:undefined,groove:gProf(p,info)},MX.key||info.key);
+    const rq=loopAsk(p,kind,bpm,info);
     const r=await api('api/stems/render',rq);
     const buf=await decode(url(r.url));
     return {buf,sub:r.sub||0,whole:r.whole,pend:r.tune_pending?()=>api('api/stems/render',rq):null};
@@ -6646,7 +6441,7 @@ window.MASHUP.main=function(){
     await acceptAudio(()=>({buf}),()=>BLEND.harmKind(p),owns,hc=>{
      p.buf=buf;p._key=want;p._hc=hc;p._legacyHc=legacy;
      p._playingLoop={track:p.track,bar0:p.bar0,n:p.n,k:p.k,cut:p.cut||null};
-     p.sub=sub;initHarm(id);startSrc(id);
+     p.sub=sub;initHarm(id);numLive.done(p);startSrc(id);
     });
     if(pend&&owns())tunePoll(id,p,want,pend);
    }
@@ -7078,7 +6873,11 @@ window.MASHUP.main=function(){
  const dbv=v=>(v>0?'+':'')+(+v||0).toFixed(1)+' dB';
  // (replacing the list blurs a focused field, whose change handler may ask for another draw: that one waits its turn)
  let drawing=false,drawAgain=false;
- function draw(){if(drawing){drawAgain=true;return}drawing=true;const pcs=document.querySelector('.mxpcs'),pcTop=pcs?pcs.scrollTop:0,rail=document.querySelector('.trfxrail'),railLeft=rail?.scrollLeft||0;  // the piece list keeps its place: a change redraws it
+ // a slider under the hand (UN.hold): the tracks are drawn again when it rests, or is let go, never while it moves
+ let restT=0;
+ const drawRest=()=>{clearTimeout(restT);restT=setTimeout(()=>{restT=0;draw(true)},140)};
+ function holdDrag(on){UN.hold=on;if(!restT)return;if(on)drawRest();else{clearTimeout(restT);restT=0;draw()}}   // (told on with every move)
+ function draw(rest){if(UN.hold&&rest!==true){drawRest();return}if(drawing){drawAgain=true;return}drawing=true;const pcs=document.querySelector('.mxpcs'),pcTop=pcs?pcs.scrollTop:0,rail=document.querySelector('.trfxrail'),railLeft=rail?.scrollLeft||0;  // the piece list keeps its place: a change redraws it
   try{drawNow()}finally{drawing=false}
   if(railLeft){const rail=document.querySelector('.trfxrail');if(rail)rail.scrollLeft=railLeft}TR.railEdges();if(MX.ob)mxoPlace();  // (the opener stays under its button, which was just drawn again)
   if(MX.rename&&!document.activeElement?.matches?.('[data-mxrenin]')){const ri=L.querySelector('[data-mxrenin]');if(ri){ri.focus();ri.select()}}
@@ -7754,7 +7553,7 @@ window.MASHUP.main=function(){
  function resolveSel(){const w=MX._selWant;MX._selWant=null;try{MX.snapSel=w!=null&&MX.snaps[w]?w:BLEND.findSel()}catch(e){}}
  resolveSel();
  const beat1=MASHUP.beat1({MX,TR,api,role,has,isSk,skIsVC,VC_ALL,hpush,prFit,skChanged,save,markSave,sync,draw,play,checkpoint:()=>{UN.t=-1e4}});
- TR.init({one:t=>beat1.one(t),explore:id=>explore.button(id),kind:id=>kindOf(id),kdHas:id=>!!kdMap()[kindOf(id)],MX,AC,role:id=>vcPickPart(id)?'vocals':role(id),isOS,refreshShot,checkpoint:()=>{UN.t=0},openPitch:id=>{const range=TR.pitchRanges.get(id)||[0,prLen(id,MX.slots[id])];prOpen(id,...range,true)},editorHTML:(id,mode)=>mode==='fx'?TR.fxHTML(id):mode==='shape'?trimHTML(id):mode==='vary'?skVaryHTML(id):prHTML(id),part:id=>vcPickPart(id)||MX.slots[id],apply,sync,save,mark:markSave,draw,loop:(id,b,n)=>vcPickPart(id)?vcPickSet(id,b,n):setLoop(id,b,n),selectSection:repeatSection,moveSection:setCut,prOK,
+ TR.init({hold:holdDrag,live:d=>numLive.drag(d),room:d=>rooms.drag(d),one:t=>beat1.one(t),explore:id=>explore.button(id),kind:id=>kindOf(id),kdHas:id=>!!kdMap()[kindOf(id)],MX,AC,role:id=>vcPickPart(id)?'vocals':role(id),isOS,refreshShot,checkpoint:()=>{UN.t=0},openPitch:id=>{const range=TR.pitchRanges.get(id)||[0,prLen(id,MX.slots[id])];prOpen(id,...range,true)},editorHTML:(id,mode)=>mode==='fx'?TR.fxHTML(id):mode==='shape'?trimHTML(id):mode==='vary'?skVaryHTML(id):prHTML(id),part:id=>vcPickPart(id)||MX.slots[id],apply,sync,save,mark:markSave,draw,loop:(id,b,n)=>vcPickPart(id)?vcPickSet(id,b,n):setLoop(id,b,n),selectSection:repeatSection,moveSection:setCut,prOK,
   fadeLive:id=>{const q=MX.slots[id];if(!q)return;if(isSk(q)){if(!skIsVC(q))skTenvAll(q)}if(MX.on&&q._s)startSrc(id)},   /* (dragged: heard at once; its history step on release) */
   fade:id=>{hpush(id);save();markSave();if(isSk(MX.slots[id])){if(skIsVC(MX.slots[id]))sync();else skTenvAll(MX.slots[id])}   /* (a Vocal Chopper: its waveform made again, shaped on the server) */if(MX.on&&MX.slots[id]?._s)startSrc(id);draw()},  /* a fade changed: the loop again, faded so, from where it is */barTxt,area:prOpen,prLabels:id=>MX.info?.slots?.[id]?.pr,pitch:id=>{
   const p=MX.slots[id];
@@ -7940,27 +7739,21 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
   step:(el,by)=>{const vs=vals(el),i=Math.max(0,Math.min(vs.length-1,+el.dataset.skix+by));if(i!==+el.dataset.skix)commit(el,vs[i][0])},
   reset:el=>{const to=el.dataset.skdef;if(vals(el)[+el.dataset.skix][0]!==to)commit(el,to)}});
 })();
-// every slider follows vertical motion, as Live's knobs do: drag up for more, down for less (200 px for the whole range, ⇧ five times finer).
-// A click on the track still jumps there, the keys, the wheel and each slider's own double-click are left alone.
-// The play strip's sliders (.pbab, from A to B) also follow a sideways drag, the thumb staying under the pointer: a drag keeps the
-// direction it starts in.
-(()=>{let d=null;
+// every plain slider (a volume, a fade, a pad's tune) as the tracks' own (static/mx-slider.js): press it anywhere and the thumb comes to the
+// pointer and stays under it, taken by the thumb it does not jump; only sideways counts, Shift is five times finer, Esc puts it back. The keys,
+// the wheel and each slider's own double-click are left alone.
+(()=>{let d=null;const TH=6;   // (half a thumb: how far in from its ends the slider's own range is)
  const fire=(el,t)=>el.dispatchEvent(new Event(t,{bubbles:true}));
- const put=(d,v)=>{const el=d.el;v=Math.max(d.min,Math.min(d.max,d.step>0?d.min+Math.round((v-d.min)/d.step)*d.step:v));v=+v.toFixed(6);if(String(v)===el.value)return;el.value=v;fire(el,'input')};
+ const put=(d,f)=>{f=Math.max(0,Math.min(1,f));let v=d.min+f*(d.max-d.min);if(d.step>0)v=Math.min(d.max,d.min+Math.round((v-d.min)/d.step)*d.step);v=String(+v.toFixed(6));if(v!==d.el.value){d.el.value=v;fire(d.el,'input')}};
  document.addEventListener('mousedown',e=>{const el=e.target.closest&&e.target.closest('input[type=range]');if(el&&e.button===0&&!el.disabled)e.preventDefault()},true);
  document.addEventListener('pointerdown',e=>{const el=e.target.closest&&e.target.closest('input[type=range]');if(!el||e.button!==0||el.disabled)return;
-  const min=+el.min||0,max=el.max===''?100:+el.max,step=+el.step>0?+el.step:1,r=el.getBoundingClientRect();
-  d={el,id:e.pointerId,x:e.clientX,y:e.clientY,x0:e.clientX,y0:e.clientY,ew:!!el.closest('.pbab'),side:false,min,max,step,v0:+el.value,raw:+el.value,start:el.value,far:0,moved:false,r};
-  el.focus({preventScroll:true});try{el.setPointerCapture(e.pointerId)}catch(_){}});
- window.addEventListener('pointermove',e=>{if(!d||e.pointerId!==d.id)return;const dy=d.y-e.clientY,dx=e.clientX-d.x;d.y=e.clientY;d.far+=Math.abs(dy)+Math.abs(dx);d.x=e.clientX;
-  if(!d.moved){if(d.far<3)return;d.moved=true;d.side=d.ew&&Math.abs(e.clientX-d.x0)>Math.abs(e.clientY-d.y0);document.body.classList.add(d.side?'hdragging':'vdragging')}
-  d.raw=Math.max(d.min,Math.min(d.max,d.raw+(d.side?dx/Math.max(1,d.r.width-12):dy/200)*(d.max-d.min)/(e.shiftKey?5:1)));put(d,d.raw)});
- const end=e=>{if(!d||e.pointerId!==d.id)return;const c=d;d=null;document.body.classList.remove('vdragging','hdragging');
-  if(!c.moved&&e.type==='pointerup'){const r=c.r,th=6,f=Math.max(0,Math.min(1,(e.clientX-r.left-th)/Math.max(1,r.width-2*th)));const on=Math.abs(c.v0-c.min)/((c.max-c.min)||1);   // (a click on the thumb itself changes nothing)
-   if(Math.abs(f-on)*(r.width-2*th)>7){c.raw=c.min+f*(c.max-c.min);put(c,c.raw)}}
-  else if(c.moved&&e.type==='pointercancel'){c.el.value=c.start;fire(c.el,'input')}
-  if(c.el.value!==c.start)fire(c.el,'change')};
- window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end);
+  const min=+el.min||0,max=el.max===''?100:+el.max,r=el.getBoundingClientRect(),wide=Math.max(1,r.width-2*TH),at=r.left+TH+((+el.value-min)/((max-min)||1))*wide,held=Math.abs(e.clientX-at)<=TH+2;
+  d={el,id:e.pointerId,x:e.clientX,left:r.left+TH+(held?e.clientX-at:0),wide,min,max,step:+el.step>0?+el.step:1,start:el.value};
+  el.focus({preventScroll:true});try{el.setPointerCapture(e.pointerId)}catch(_){}if(!held)put(d,(e.clientX-d.left)/wide)});
+ window.addEventListener('pointermove',e=>{if(!d||e.pointerId!==d.id||e.clientX===d.x)return;if(e.shiftKey)d.left+=(e.clientX-d.x)*.8;d.x=e.clientX;put(d,(d.x-d.left)/d.wide)});
+ const end=(e,back)=>{if(!d||e.pointerId!=null&&e.pointerId!==d.id)return;const c=d;d=null;if(back&&c.el.value!==c.start){c.el.value=c.start;fire(c.el,'input')}if(!back&&c.el.value!==c.start)fire(c.el,'change')};
+ window.addEventListener('pointerup',e=>end(e));window.addEventListener('pointercancel',e=>end(e,true));
+ window.addEventListener('keydown',e=>{if(e.key==='Escape'&&d){end({},true);e.preventDefault();e.stopImmediatePropagation()}},true);
 })();
  // ---------- the Vocal Chopper: static/mx-chopper.js (set up above)
  // the pattern grid's gestures and the slicer's header: their listeners, here, after the chopper's
@@ -8005,7 +7798,7 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
  window.CRATE.PAT=PAT;window.CRATE.skGridEdit={move:(id,st,dr,ds,cp)=>skMove(id,new Set(st),dr,ds,cp),remove:(id,st)=>skRemove(id,new Set(st)),duplicate:(id,st)=>{skSetSel(id,new Set(st));skDuplicate(id)},
   resize:(id,st,k0,d)=>vcResize(id,new Set(st),k0,d),add:skAddAt,dbl:skToggleAt,
   copy:(id,st)=>{const g=skGrid(id);MX.skClip=PAT.copy(g.pat,new Set(st))},paste:(id,at)=>{if(MX.skClip&&MX.skClip.hits.length)skPaste(id,at)}};
- window.CRATE.TR=TRACKS;window.CRATE.explore=explore;window.CRATE.skTune=SKT;window.CRATE.mxSig=sig;window.CRATE.MX=MX;window.CRATE.mxState=state;window.CRATE.mxSave=save;window.CRATE.mxRoll=roll;window.CRATE.mxRollAll=rollAll;window.CRATE.mxPlay=play;window.CRATE.mxSync=sync;window.CRATE.lyPut=lyPut;window.CRATE.lyKey=lyKey;window.CRATE.mxRefreshSongs=refreshSongs;Object.assign(window.CRATE,{rkPlan,rkPasses,rackPads,rkComplete,rkSlice,rkStarter,skVarOut,skVarSig,skSetCond,skSetTrackVar,skLoops:vyLoops,acNow:()=>AC.currentTime,skPass:(id,k)=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?skPassOf(V,k):null},skPassInput:id=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?JSON.parse(JSON.stringify(V.V)):null},skSkipReq:id=>MX.slots[id]?skipReq(MX.slots[id]):null,mdAuto,mdSetPlen:(id,b)=>{const p=MX.slots[id];if(p&&mdSetPlen(p,b)){mdEdited(id);return true}return false},VC_RECORD:()=>VC_RECORD,vcStart:o=>{if(o!==undefined)VC_START=o||{};return JSON.parse(JSON.stringify(VC_START))},kdCapture,TK,tkF,kindOf,mxSnap:snap,lyPart,skipLoops,skFrom,skRun,skDens,skMelody,skDockPaint,vcKey,vcRelease,vcTuneToggle,vcWheelSet,vcPassOf,vcNote,vcSung,vcDebug,vcRetune,vcBake,vcChopBuf,vcAddAt,vcHit,vcCommit,vcMidi,vcChops,vcGen:(p,seed)=>GEN.fresh(p,seed),vcOwnStep,vcTarget,skIsVC,mdKnobMidi:v=>{const id=vcTarget();if(id){cancelAnimationFrame(vcSpring.r||0);vcWheelSet(id,Math.round(Math.max(0,Math.min(1,v))*7),true)}},skEmpty:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skEmpty(p,l):null},skOnChops:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skOnChops(p,l):null},skGen:(id,seed)=>{const p=MX.slots[id];return isSk(p)?GEN.fresh(p,seed):null},skOk,skDensify,GEN})}
+ window.CRATE.TR=TRACKS;window.CRATE.explore=explore;window.CRATE.mxLive=numLive;window.CRATE.skTune=SKT;window.CRATE.mxSig=sig;window.CRATE.MX=MX;window.CRATE.mxState=state;window.CRATE.mxSave=save;window.CRATE.mxRoll=roll;window.CRATE.mxRollAll=rollAll;window.CRATE.mxPlay=play;window.CRATE.mxSync=sync;window.CRATE.lyPut=lyPut;window.CRATE.lyKey=lyKey;window.CRATE.mxRefreshSongs=refreshSongs;Object.assign(window.CRATE,{rkPlan,rkPasses,rackPads,rkComplete,rkSlice,rkStarter,skVarOut,skVarSig,skSetCond,skSetTrackVar,skLoops:vyLoops,acNow:()=>AC.currentTime,skPass:(id,k)=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?skPassOf(V,k):null},skPassInput:id=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?JSON.parse(JSON.stringify(V.V)):null},skSkipReq:id=>MX.slots[id]?skipReq(MX.slots[id]):null,mdAuto,mdSetPlen:(id,b)=>{const p=MX.slots[id];if(p&&mdSetPlen(p,b)){mdEdited(id);return true}return false},VC_RECORD:()=>VC_RECORD,vcStart:o=>{if(o!==undefined)VC_START=o||{};return JSON.parse(JSON.stringify(VC_START))},kdCapture,TK,tkF,kindOf,mxSnap:snap,lyPart,skipLoops,skFrom,skRun,skDens,skMelody,skDockPaint,vcKey,vcRelease,vcTuneToggle,vcWheelSet,vcPassOf,vcNote,vcSung,vcDebug,vcRetune,vcBake,vcChopBuf,vcAddAt,vcHit,vcCommit,vcMidi,vcChops,vcGen:(p,seed)=>GEN.fresh(p,seed),vcOwnStep,vcTarget,skIsVC,mdKnobMidi:v=>{const id=vcTarget();if(id){cancelAnimationFrame(vcSpring.r||0);vcWheelSet(id,Math.round(Math.max(0,Math.min(1,v))*7),true)}},skEmpty:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skEmpty(p,l):null},skOnChops:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skOnChops(p,l):null},skGen:(id,seed)=>{const p=MX.slots[id];return isSk(p)?GEN.fresh(p,seed):null},skOk,skDensify,GEN})}
 // ---------- sliders: keep each one's fill (--a .. --b, see studio.css) in step with its value. The fill runs from the
 // minimum, or from zero when the range spans it (EQ, tune, dB), so "all the way down" and "0" both look off.
 {const paint=el=>{const mn=+el.min||0,mx=el.max===''?100:+el.max,v=+el.value,span=mx-mn||1,p=Math.max(0,Math.min(1,(v-mn)/span)),z=mn<0&&mx>0?(0-mn)/span:0;
@@ -8135,7 +7928,7 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
 // server that was not restarted) this file asks for them, in this order, and the Mashup starts once they are in (on the
 // tab it was on: a redraw while they load stores the tab it shows, which has no Mashup yet).
 {const base=((document.currentScript&&document.currentScript.src)||'').replace(/studio\.js(\?.*)?$/,'')||'studio/',
-  parts=['mx-open.js','mx-layers.js','mx-voice.js','mx-rack.js','mx-pattern.js','mx-generate.js','mx-ideas.js','mx-slicer.js','mx-grid.js','mx-chopper.js',
+  parts=['mx-rooms.js','mx-slider.js','mx-live.js','mx-open.js','mx-layers.js','mx-voice.js','mx-rack.js','mx-pattern.js','mx-generate.js','mx-ideas.js','mx-slicer.js','mx-grid.js','mx-chopper.js',
    'mx-melody.js','mx-variations.js','mx-explore.js','mx-beat1.js'];
  if(parts.every(f=>window.MASHUP[f.slice(3,-3)]))window.MASHUP.main();
  else{let tab=null;try{tab=localStorage.getItem('dcTab')}catch(e){}

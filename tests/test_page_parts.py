@@ -45,15 +45,15 @@ def _part(page, sid, field):
     return page.evaluate(f"CRATE.MX.slots[{json.dumps(sid)}][{json.dumps(field)}]")
 
 
-def _drag(page, sel, dy, steps=10, escape=False, shift=False):
-    """A press on the number, a move dy px up (in steps), then let go (or Esc first, still pressed)."""
+def _drag(page, sel, dx, steps=10, escape=False, shift=False):
+    """A press on the number, a move dx px to the right (in steps), then let go (or Esc first, still pressed)."""
     box = page.locator(sel).bounding_box()
     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
     page.mouse.move(x, y)
     page.mouse.down()
     if shift:
         page.keyboard.down("Shift")
-    page.mouse.move(x, y - dy, steps=steps)
+    page.mouse.move(x + dx, y, steps=steps)
     if escape:
         page.keyboard.press("Escape")
     if shift:
@@ -63,7 +63,7 @@ def _drag(page, sel, dy, steps=10, escape=False, shift=False):
 
 def _type(page, sel, text):
     """A click on the number, then the value typed into the box it opens, then Enter."""
-    page.click(sel)
+    page.click(f"{sel} output")
     page.fill(f"{sel} input", text, timeout=3000)
     page.press(f"{sel} input", "Enter")
 
@@ -71,30 +71,30 @@ def _type(page, sel, text):
 # ---------------------------------------------------------------- the drag number (TR.num)
 
 def test_the_drag_number_drags_steps_types_and_resets(pp):
-    """A stem track's cents (TR.num, -100 to 100 by 1): the whole range over 600 px (3 px a step, more than the 220 px
-    least), so 40 px up is 13 more; Esc while dragging puts it back; ↑ ↓ step by one and ← → do nothing; a click types a
-    value; a double-click resets to 0."""
+    """A stem track's cents (TR.num, -100 to 100 by 1): the slider it opens is 320 px wide, so 40 px is 25 more; Esc
+    while dragging puts it back; the arrows step by one; a click types a value; a double-click resets to 0."""
     page, sid = pp["page"], pp["ids"]["bass"]
     sel = f'[data-v="{sid}:ct"]'
     page.evaluate(f"TRACKS.set({json.dumps(sid)},'ct',0)")
     settle(page)
     _drag(page, sel, 40)
-    page.wait_for_function(f"CRATE.MX.slots[{json.dumps(sid)}].ct===13")
+    page.wait_for_function(f"CRATE.MX.slots[{json.dumps(sid)}].ct===25")
     settle(page)
     _drag(page, sel, 40, escape=True)
     page.wait_for_timeout(300)
-    assert _part(page, sid, "ct") == 13
-    assert page.inner_text(f"{sel} output") == "+13 ct"
+    assert _part(page, sid, "ct") == 25
+    assert page.inner_text(f"{sel} output") == "+25 ct"
     page.focus(sel)
     page.keyboard.press("ArrowUp")
-    assert _part(page, sid, "ct") == 14
+    assert _part(page, sid, "ct") == 26
     page.focus(sel)
     page.keyboard.press("ArrowRight")
+    assert _part(page, sid, "ct") == 27
     page.keyboard.press("ArrowLeft")
-    assert _part(page, sid, "ct") == 14
+    assert _part(page, sid, "ct") == 26
     page.focus(sel)
     page.keyboard.press("ArrowDown")
-    assert _part(page, sid, "ct") == 13
+    assert _part(page, sid, "ct") == 25
     settle(page)
     _type(page, sel, "-7,4")                                     # (a comma is a decimal point; the step rounds it)
     page.wait_for_function(f"CRATE.MX.slots[{json.dumps(sid)}].ct===-7")
@@ -113,9 +113,9 @@ def test_the_drag_number_shows_its_value_and_range(pp):
     el = page.locator(f'[data-v="{sid}:st"]')
     got = {a: el.get_attribute(a) for a in ("class", "tabindex", "role", "aria-label", "aria-valuemin", "aria-valuemax",
                                              "aria-valuenow", "aria-valuetext", "title")}
-    assert got == {"class": "trnum set", "tabindex": "0", "role": "spinbutton", "aria-label": "semitones", "aria-valuemin": "-24",
+    assert got == {"class": "trnum set both", "tabindex": "0", "role": "spinbutton", "aria-label": "semitones", "aria-valuemin": "-24",
                    "aria-valuemax": "24", "aria-valuenow": "3", "aria-valuetext": "+3 st",
-                   "title": "semitones · drag up or right for more (hold ⇧ for fine) · click to type a value · ↑ ↓ step · double-click to reset"}
+                   "title": "semitones · drag sideways (hold ⇧ for fine) · click the number to type a value · ↑ ↓ step · double-click to reset"}
     assert el.inner_html() == "<output>+3 st</output>"
     page.evaluate(f"TRACKS.set({json.dumps(sid)},'st',0)")
     settle(page)
@@ -143,7 +143,7 @@ def test_the_racks_numbers_are_the_same_drag_numbers(pp):
         page.keyboard.press("ArrowUp")
         page.wait_for_function("([id,f,v])=>Math.abs(CRATE.MX.slots[id][f]-v)<1e-9", arg=[rid, field, want + .05])
     assert _part(page, rid, "seed")                                    # (humanize draws its seed)
-    _drag(page, f'{head} [data-v="{rid}:rkdens"]', 66)                # (220 px the range: 30 more)
+    _drag(page, f'{head} [data-v="{rid}:rkdens"]', 60)                # (200 px the range: 30 more)
     page.wait_for_function("id=>CRATE.MX.slots[id].density===.95", arg=rid)
     _type(page, f'{head} [data-v="{rid}:rkrun0"]', "5")
     page.wait_for_function("id=>JSON.stringify(CRATE.MX.slots[id].run)==='[5,5]'", arg=rid)   # (the longest goes up with it)

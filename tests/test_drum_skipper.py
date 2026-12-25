@@ -477,22 +477,23 @@ def test_the_header_layers_length_and_step_are_drag_numbers_not_selects(page):
     assert sknum_val(page, "sklen", sid) == "2"
 
 
-def test_range_sliders_follow_vertical_drag_and_the_keys_still_work(page):
+def test_range_sliders_stay_under_the_pointer_and_the_keys_still_work(page):
     sid = add_skipper(page)
     sel = f'[data-mxdb="{sid}"]'
     v0 = float(page.locator(sel).input_value())
     x, y = _centre(page, sel)
-    page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x, y - 20, steps=8); page.mouse.up()
+    r = page.locator(sel).bounding_box(); at = lambda v: r["x"] + 6 + (v + 24) / 30 * (r["width"] - 12)          # (-24 to 6 dB)
+    page.mouse.move(at(v0) + 2, y); page.mouse.down(); page.mouse.move(at(3) + 2, y - 30, steps=8); page.mouse.up()
     up = float(page.locator(sel).input_value())
-    assert up > v0                                                                                # up: more (200 px is the whole 30 dB range)
-    assert abs((up - v0) - 20 / 200 * 30) < 1.0
-    x, y = _centre(page, sel)
-    page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x, y + 100, steps=8); page.mouse.up()
-    assert float(page.locator(sel).input_value()) < up                                            # down: less
-    dens = f'[data-v="{sid}:skdens"]'                                                               # (density: the header's drag number, down for less)
+    assert abs(up - 3) <= .5                                                                      # (held by its thumb: no jump, and up and down is nothing)
+    page.mouse.move(at(-12), y); page.mouse.down(); page.mouse.move(at(-12), y + 60); page.mouse.up()
+    assert abs(float(page.locator(sel).input_value()) + 12) <= .5                                 # pressed elsewhere it comes to the hand
+    page.mouse.move(at(-12), y); page.mouse.down(); page.mouse.move(at(0), y); page.keyboard.press("Escape"); page.mouse.up()
+    assert abs(float(page.locator(sel).input_value()) + 12) <= .5
+    dens = f'[data-v="{sid}:skdens"]'                                                               # (density: the header's drag number, left for less)
     d0 = dens_val(page, sid)
     x, y = _centre(page, dens)
-    page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x, y + 40, steps=5); page.mouse.up()
+    page.mouse.move(x, y); page.mouse.down(); page.mouse.move(x - 40, y, steps=5); page.mouse.up()
     assert dens_val(page, sid) < d0
     page.locator(sel).focus()
     before = float(page.locator(sel).input_value())

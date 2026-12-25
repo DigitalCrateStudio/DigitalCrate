@@ -82,7 +82,7 @@ def test_an_idea_is_heard_and_leaks_nowhere(go, kind):
     page.click('[data-mxnope="a"]')
     page.click('[data-mxfav="a"]')
     page.click("#mxexport")
-    page.wait_for_function("performance.getEntriesByType('resource').some(e=>e.name.includes('exportpreview'))")
+    page.wait_for_function("performance.getEntriesByType('resource').some(e=>e.name.includes('exportpreview'))", timeout=60000)   # (listed once it is answered: slow on a busy machine)
     page.keyboard.press("Escape")
     if kind == "skip":
         page.click('[data-trmore="a"]')

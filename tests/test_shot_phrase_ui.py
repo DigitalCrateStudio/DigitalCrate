@@ -10,7 +10,7 @@ PLAYED = LOOPS + " .skloops .on"
 
 def typed(page, key, value):
     """A drag number's value typed as a hand does: a click, the number, Enter."""
-    page.click(f'[data-v="os:{key}"]')
+    page.click(f'[data-v="os:{key}"] output')
     box = page.locator(f'[data-v="os:{key}"] input')
     box.fill(str(value))
     box.press("Enter")
