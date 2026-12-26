@@ -1174,7 +1174,6 @@ for making a mix at a desk, not for playing one live.
   ready. Space stops.
 - **Export audio** saves the mixtape as one file (WAV, 24-bit) in `Mixtapes`, in your Ableton samples folder, and shows it in
   Finder. It never replaces an earlier one: the next is called *2*. The same button stops it.
-- **Limits**, above the songs: how far any song may be moved, in tempo (up to 15%) and in key (up to 3 semitones).
 - **Beat 1:** joins line songs up by the first beat of the bar, and the app sometimes has it on the wrong beat. **Beat 1**, on a
   song's row and under its tempo and key at the picture, plays a few seconds with a click on every beat and a higher one on beat 1. If that
   isn't where you count one, **Earlier** and **Later** move it; **That's right** keeps it for the song, in every Mixtape. Songs the
@@ -1182,7 +1181,7 @@ for making a mix at a desk, not for playing one live.
 - **These two don't suit each other**, under **Fix**, keeps two songs apart. The next order you ask for won't put them together. The name's
   menu lists the pairs, and **Let them meet** undoes one.
 - **Tempo:** each song keeps its own. Around a join both move to a tempo between the two over 8 bars, and back. A song may also be
-  shifted a semitone (more, if **Limits** says so) where that undoes a clash, shown as *+1*.
+  shifted a semitone (more, if **Key ±** under **Weave** says so) where that undoes a clash, shown as *+1*.
 - **Keys:** Up and Down walk the joins, Space plays or stops, Left and Right move the join (⇧ changes its length), ⌘Z and ⇧⌘Z undo
   and redo, ⌘S saves.
 - **Copy as text** copies the running order. What isn't saved survives a reload, marked *Unsaved*.

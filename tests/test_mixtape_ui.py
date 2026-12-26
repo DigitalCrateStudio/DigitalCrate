@@ -1341,7 +1341,7 @@ def test_a_style_that_cannot_be_made_is_there_with_the_reason(make):
     assert b.is_disabled() and "Both songs have to be prepared for it" in b.inner_text() and pg.locator(".sh-menu button:has-text('EQ blend')").is_enabled()
 
 
-def test_who_moves_how_fast_and_how_far_songs_may_be_moved(make):
+def test_who_moves_and_how_fast(make):
     pg = shaping(make)
     pg.click(".mt-meet")
     assert pg.locator(".sh-menu .sh-on").all_inner_texts()[0].startswith("Both") and "8 bars" in pg.locator(".sh-menu .sh-on").all_inner_texts()[1]
@@ -1350,17 +1350,7 @@ def test_who_moves_how_fast_and_how_far_songs_may_be_moved(make):
     pg.click(".mt-meet")
     pg.click(".sh-menu button:has-text('At once')")
     assert shaped(pg) == [dict(a=1, b=2, moves="b", glide=0)]
-    pg.click("[data-mt=limits]")
-    assert pg.inner_text(".mt-limits").split("\n") == ["Tempo, at most", "4%", "Key, at most", "1 semitone"]
-    b = pg.locator(".mt-limits .sh-num >> nth=1").bounding_box()
-    pg.mouse.move(b["x"] + 5, b["y"] + 8)
-    pg.mouse.down()
-    pg.mouse.move(b["x"] + 5, b["y"] - 150, steps=5)
-    pg.mouse.up()
-    assert pg.evaluate("SHELL.mixtape.state.limits.key") == 3 and "3 semitones" in pg.inner_text(".mt-limits")
-    pg.keyboard.press("Escape")
-    pg.click("[data-mt=undo]")
-    assert pg.evaluate("SHELL.mixtape.state.limits.key") == 1         # one step for the drag
+    assert pg.locator("[data-mt=limits]").count() == 0                 # how far a song may be moved is asked under Weave
 
 
 def test_a_choice_that_is_what_was_suggested_is_no_change(make):

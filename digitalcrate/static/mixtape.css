@@ -127,7 +127,6 @@ body.sh2 .mt-gh.mt-ghr{bottom:auto}body.sh2 .mt-gh.mt-ghr b{top:50%;transform:tr
 body.sh2 .mt .mt-quiet{padding:0;font-size:12px;color:var(--mute);font-weight:500}body.sh2 .mt .mt-quiet:hover{color:var(--ink)}body.sh2 .mt .mt-facts{color:var(--ink2);font-weight:600}
 body.sh2 #mtoffer{margin-left:14px;color:var(--lit);font-weight:700}body.sh2 #mtoffer:hover{color:#fff}
 body.sh2 .mt-stylesm em{max-width:470px;overflow:hidden;text-overflow:ellipsis}body.sh2 .mt-stylesm button:disabled{color:var(--mute);background:none;cursor:default}body.sh2 .sh-menu.mt-stylesm{max-height:min(680px,90vh)}
-body.sh2 .mt-limits{display:grid;gap:10px;padding:8px 10px}body.sh2 .mt-limits label{display:flex;justify-content:space-between;gap:28px}
 /* one that is not there yet says only that */
 body.sh2 .mt-nojoin>:not(.mt-ht),body.sh2 .mt-nojoin .mt-ht>:not(b){display:none}body.sh2 .mt-nojoin .mt-ht{border:0;margin:auto;text-align:center}body.sh2 .mt-nojoin .mt-ht b{font-weight:500;color:var(--mute);white-space:normal}
 
