@@ -421,9 +421,6 @@ DRUM_FAMILIES = {"Soul & R&B", "Jazz", "Rock & Indie", "World", "Folk", "Pop"}
 
 def run(where="1=1", params=(), top=None, limit=None, redo=False):
     con = connect()
-    cols = {r[1] for r in con.execute("PRAGMA table_info(tracks)")}
-    if "drums_done" not in cols:
-        con.execute("ALTER TABLE tracks ADD COLUMN drums_done INTEGER")
     q = f"""SELECT * FROM tracks WHERE ({where}) AND COALESCE(policy,'source')='source'
             {'' if redo else 'AND drums_done IS NULL'}"""
     if top:

@@ -33,14 +33,7 @@ N_PCA = 64  # 32 -> 64 lifted held-out accuracy (held-out test)
 
 
 def _db():
-    con = connect()
-    con.execute("""CREATE TABLE IF NOT EXISTS events (ts REAL, path TEXT, sample_id TEXT, type TEXT,
-                   value REAL, context TEXT)""")
-    con.execute("CREATE INDEX IF NOT EXISTS events_path ON events(path)")
-    con.execute("CREATE TABLE IF NOT EXISTS embeddings (path TEXT PRIMARY KEY, clap BLOB)")
-    con.execute("""CREATE TABLE IF NOT EXISTS favorites (path TEXT PRIMARY KEY, sample_id TEXT,
-                   label TEXT, added_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
-    return con
+    return connect()
 
 
 def log_event(path, type_, value=None, sample_id=None, context=None):

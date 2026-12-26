@@ -230,9 +230,6 @@ def analysis():
     con, out = connect(), []
     running = {j["kind"] for j in activity() if j["running"]}
     for k, (label, done_q, total_q) in TASKS.items():
-        if k == "pads":
-            from .pads import _db as _pads_db
-            _pads_db()  # its columns
         if k == "sections":
             from .sections import available
             if not available():  # optional: only offered once All-In-One is installed
@@ -822,9 +819,9 @@ class Handler(SimpleHTTPRequestHandler):
                 from .shootout import manifest, votes, results
                 return self._json(dict(manifest(q.get("round")), votes=votes(), results=results()))
             if u.path == "/api/pairtest":
-                from .listening import pair_manifest, _db as listen_db
+                from .listening import pair_manifest
                 m = pair_manifest([g for g in q.get("excl", "").split("|") if g], new=q.get("new") == "1")
-                v = {r["trial"]: r["rating"] for r in listen_db().execute("SELECT * FROM pair_votes")}
+                v = {r["trial"]: r["rating"] for r in connect().execute("SELECT * FROM pair_votes")}
                 return self._json(dict(m, votes=v))
             if u.path == "/api/pairtest/results":
                 from .listening import pair_results

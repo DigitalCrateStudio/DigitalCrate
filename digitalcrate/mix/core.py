@@ -98,10 +98,7 @@ def trim_cache():
 
 
 def _db():
-    con = connect()
-    con.execute("""CREATE TABLE IF NOT EXISTS stem_events (ts REAL, kind TEXT, stem TEXT, track INTEGER, bar0 INTEGER,
-                   n INTEGER, x TEXT, y INTEGER, w REAL)""")
-    return con
+    return connect()
 
 
 def _fav_layers(con):

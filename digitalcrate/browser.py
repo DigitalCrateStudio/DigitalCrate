@@ -107,10 +107,7 @@ def write_browser(d, tags, parts, kits):
         print("takes:", str(e)[:100])
     padfound = []
     try:  # what the pad finder added ("new from the pad finder")
-        from .process import _via
-        cv = connect()
-        _via(cv)
-        padfound = [pos[r["id"]] for r in cv.execute("SELECT id FROM samples WHERE via='pads'") if r["id"] in pos]
+        padfound = [pos[r["id"]] for r in connect().execute("SELECT id FROM samples WHERE via='pads'") if r["id"] in pos]
     except Exception:
         pass
     grainy = []

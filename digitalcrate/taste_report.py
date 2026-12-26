@@ -91,19 +91,6 @@ def accuracy(con=None, folds=5, seeds=2):
                 **{f"auc_{m}": round(float(np.mean(v)), 3) if v else None for m, v in alone.items()})
 
 
-def _history(con):
-    con.execute("""CREATE TABLE IF NOT EXISTS taste_history (ts REAL, n_labels INTEGER, n_pos INTEGER, n_fav INTEGER,
-                   n_dislike INTEGER, auc REAL, quality_auc REAL)""")
-    have = {r[1] for r in con.execute("PRAGMA table_info(taste_history)")}
-    for c in ("auc_regression", "auc_trees", "se"):  # the two models on their own; se: the measurement's own wobble
-        if c not in have:
-            con.execute(f"ALTER TABLE taste_history ADD COLUMN {c} REAL")
-    # which model a row measured: rows listed here as "reco.taste" are the shared model's, the rest the earlier one's
-    # (a side table, so the history table itself stays as it was)
-    con.execute("CREATE TABLE IF NOT EXISTS taste_history_model (ts REAL PRIMARY KEY, model TEXT)")
-    return con
-
-
 NEW_ROWS = "ts IN (SELECT ts FROM taste_history_model WHERE model='reco.taste')"
 
 
@@ -259,7 +246,7 @@ def measure_soon(sig):
 
     def go():
         try:
-            con = _history(_db())
+            con = _db()
             acc = accuracy(con)
             if acc.get("auc") is not None:
                 con.execute("""INSERT INTO taste_history (ts, n_labels, n_pos, n_fav, n_dislike, auc, quality_auc,
@@ -297,7 +284,7 @@ _WORDS_T = {}
 
 
 def explain():
-    con = _history(_db())
+    con = _db()
     # what the earlier model learned is read from its last fit, served at once (a refit runs in the background)
     res, labels = _old_fit(None, wait=False)
     res = res or {}

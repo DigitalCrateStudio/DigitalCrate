@@ -52,14 +52,6 @@ def _get(url, pace=1.05):
     raise RuntimeError("MusicBrainz didn't answer")
 
 
-def _db(con):
-    con.execute("""CREATE TABLE IF NOT EXISTS mb (track_id INTEGER PRIMARY KEY, recordings TEXT, samples TEXT,
-                   artist_mbid TEXT, checked_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
-    con.execute("""CREATE TABLE IF NOT EXISTS mb_artist (name TEXT PRIMARY KEY, mbid TEXT, similar TEXT,
-                   checked_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
-    return con
-
-
 def _q(s):
     return (s or "").replace('"', "").strip()
 
@@ -93,7 +85,7 @@ def credits(artist, title, duration=None, max_recs=3):
 def run(limit=None, families=None, con=None):
     from tqdm import tqdm
     from .batches import _pool
-    con = _db(con or connect())
+    con = con or connect()
     rows, fam, promise = _pool(con)
     fams = set(families or RISKY)
     seen = {r[0] for r in con.execute("SELECT track_id FROM mb")}
@@ -119,7 +111,7 @@ def run(limit=None, families=None, con=None):
 
 def flagged(con=None):
     """track ids MusicBrainz says sample other recordings."""
-    con = _db(con or connect())
+    con = con or connect()
     return {r[0] for r in con.execute("SELECT track_id FROM mb WHERE samples != '[]'")}
 
 
@@ -141,7 +133,7 @@ def artist_mbid(name, con):
 
 def similar(name, con=None, refresh=False):
     """[{name, mbid, score, comment}] artists ListenBrainz listeners play alongside `name` (cached)."""
-    con = _db(con or connect())
+    con = con or connect()
     r = con.execute("SELECT similar FROM mb_artist WHERE name=?", (name.lower(),)).fetchone()
     if r and r[0] and not refresh:
         return json.loads(r[0])
@@ -160,7 +152,7 @@ def related_artists(n_seed=8, per=12, con=None):
     """Artists you don't have, that listeners pair with the artists whose samples you like most:
     [{name, because: [your artists], score}]."""
     from .related import track_weights
-    con = _db(con or connect())
+    con = con or connect()
     w = track_weights(con)
     by_artist = {}
     for r in con.execute("SELECT id, artist FROM tracks"):

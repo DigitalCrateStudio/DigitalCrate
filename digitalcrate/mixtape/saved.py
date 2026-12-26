@@ -19,13 +19,6 @@ class Changed(ValueError):
         self.at = at
 
 
-def _db():
-    con = connect()
-    con.execute("CREATE TABLE IF NOT EXISTS mixtapes (name TEXT PRIMARY KEY, state TEXT, updated_at TEXT)")
-    con.execute("CREATE TABLE IF NOT EXISTS mixtape_apart (a INTEGER, b INTEGER, apart INTEGER, at TEXT)")
-    return con
-
-
 def _apart(state):
     try:
         return {(min(p), max(p)) for p in (tuple(int(t) for t in p) for p in state.get("apart") or ()) if len(set(p)) == 2}
@@ -45,7 +38,7 @@ def _note_apart(con, before, now, at):
 def save(name, state, expected=None):
     """Store a Mixtape under name. expected: the updated_at it was opened with, None for a new one. When there is one by
     that name with another date, nothing is written: Changed. -> its new updated_at"""
-    with closing(_db()) as con:
+    with closing(connect()) as con:
         con.commit()
         con.execute("BEGIN IMMEDIATE")
         r = con.execute("SELECT updated_at, state FROM mixtapes WHERE name=?", (name,)).fetchone()
@@ -64,19 +57,19 @@ def save(name, state, expected=None):
 
 def saved():
     """[dict(name, songs: how many, updated_at)], newest first."""
-    with closing(_db()) as con:
+    with closing(connect()) as con:
         return [dict(r) for r in con.execute("SELECT name, coalesce(json_array_length(state, '$.songs'), 0) AS songs, updated_at "
                                              "FROM mixtapes ORDER BY updated_at DESC")]
 
 
 def load(name):
     """dict(state, updated_at), or None."""
-    with closing(_db()) as con:
+    with closing(connect()) as con:
         r = con.execute("SELECT state, updated_at FROM mixtapes WHERE name=?", (name,)).fetchone()
         return r and dict(state=json.loads(r["state"]), updated_at=r["updated_at"])
 
 
 def delete(name):
-    with closing(_db()) as con:
+    with closing(connect()) as con:
         con.execute("DELETE FROM mixtapes WHERE name=?", (name,))
         con.commit()

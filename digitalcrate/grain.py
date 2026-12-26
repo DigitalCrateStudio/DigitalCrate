@@ -43,15 +43,6 @@ def penalty(g):
     return float(1 - np.clip((g - 0.05) / 0.10, 0, 1) * 0.4)
 
 
-def _db():
-    con = connect()
-    cols = {r[1] for r in con.execute("PRAGMA table_info(samples)")}
-    for c in ("grain", "quality_raw"):
-        if c not in cols:
-            con.execute(f"ALTER TABLE samples ADD COLUMN {c} REAL")
-    return con
-
-
 def line(model):
     """The grain at which a cut sounds grainy: htdemucs_ft's grain reads higher for what sounds cleaner."""
     return GRAINY_FT if model == "htdemucs_ft" else GRAINY
@@ -69,7 +60,7 @@ def apply(con, sid, g, model=None):
 def run(redo=False):
     from .audio import decode
     from .memguard import breathe
-    con = _db()
+    con = connect()
     rows = con.execute(f"""SELECT s.id, s.path, s.start, s.kind, t.id tid, t.path tpath FROM samples s
                            JOIN tracks t ON t.id = s.track_id
                            WHERE s.rendered_from = 'other' AND s.parent_id IS NULL AND s.category != 'Percussion'
@@ -117,10 +108,7 @@ def recut(min_grain=GRAINY, model=None, limit=None):
     from .audio import decode, write_wav, to_mono48, clap_clip
     from .memguard import breathe
     model = model or C.DEMUCS_MODEL
-    con = _db()
-    cols = {r[1] for r in con.execute("PRAGMA table_info(samples)")}
-    if "recut" not in cols:
-        con.execute("ALTER TABLE samples ADD COLUMN recut TEXT")
+    con = connect()
     rows = con.execute("""SELECT s.*, t.path tpath FROM samples s JOIN tracks t ON t.id = s.track_id
                           WHERE s.rendered_from = 'other' AND s.grain >= ? AND s.parent_id IS NULL
                           AND (s.recut IS NULL OR s.recut != ?) ORDER BY t.id""", (min_grain, model)).fetchall()

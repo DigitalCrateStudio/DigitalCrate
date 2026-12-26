@@ -24,6 +24,7 @@ import numpy as np
 
 from . import config as C
 from .audio import PITCHES, camelot, pc_of
+from .db import connect
 
 AROUND = 16.0      # seconds of the song either side of the sample that vote
 MIN_SECS = 8.0     # less chord time than this in there: no opinion
@@ -226,20 +227,11 @@ def report(changes, rest, examples=20):
 
 # ------------------------------------------------------------------ apply and undo
 
-def _db():
-    from .recat import _db
-    con = _db()
-    con.execute("CREATE TABLE IF NOT EXISTS key_check (id TEXT PRIMARY KEY, key TEXT, scale TEXT, camelot TEXT, key_from TEXT, "
-                "to_key TEXT, to_scale TEXT, ts REAL)")
-    con.commit()
-    return con
-
-
 def apply(changes):
     """Make them all at once, each noted first. One whose key isn't what the dry run saw is skipped, and so is one saved work
     uses (looked up here too: the list may be an old one, or another copy's). A second run keeps the first note, so undo
     goes back to the key from before any check."""
-    con, done, now = _db(), Counter(), time.time()
+    con, done, now = connect(), Counter(), time.time()
     keep = used(con)
     with con:
         for c in changes:
@@ -262,7 +254,7 @@ def apply(changes):
 
 def undo():
     """Every key back as it was. One changed again since (another key than the check gave it) is left as it is."""
-    con, done = _db(), Counter()
+    con, done = connect(), Counter()
     with con:
         for r in con.execute("SELECT * FROM key_check").fetchall():
             n = con.execute("UPDATE samples SET key=?, scale=?, camelot=?, key_from=? WHERE id=? AND key=? AND scale=?",

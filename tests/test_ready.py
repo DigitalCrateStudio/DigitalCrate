@@ -69,12 +69,11 @@ def lib(tmp_path, monkeypatch):
     from digitalcrate.mix.render import CONTOUR_V
     from digitalcrate.mix.vclean import vclean_file
     leave = dict(stems=stems, tops=tops, groove=lambda c, r: meta(r["id"], groove=dict(v=VERSION)) and None, chords=lambda c, r: meta(r["id"], chords=["C"]) and None,
-                 pitch=file(f"vocals-f0v{CONTOUR_V}.npy"), sections=table("INSERT INTO sections VALUES (?)"), styles=table("INSERT INTO styles VALUES (?)"),
+                 pitch=file(f"vocals-f0v{CONTOUR_V}.npy"), sections=table("INSERT INTO sections(track_id) VALUES (?)"), styles=table("INSERT INTO styles(track_id) VALUES (?)"),
                  drums=table("UPDATE tracks SET drums_done=1 WHERE id=?"), mixtape=table("INSERT INTO mixed VALUES (?)"),
                  clean=lambda c, r: vclean_file(r["id"]).write_bytes(b"") and None)
     con = DB.connect()
-    for t in ("sections", "styles", "mixed"):
-        con.execute(f"CREATE TABLE {t} (track_id INTEGER PRIMARY KEY)")
+    con.execute("CREATE TABLE mixed (track_id INTEGER PRIMARY KEY)")
     con.commit()
     con.close()
     swap = lambda s: s._replace(make=step(s.name, leave[s.name]), can=lambda: True, **(dict(lacks=lambda c, r, m: not R._has(c, "mixed", r["id"])) if s.name == "mixtape" else {}))  # noqa: E731
@@ -122,7 +121,7 @@ def test_added_again_a_song_gets_only_what_it_lacks(lib):
 
 
 def test_songs_whose_stems_were_kept_before_are_brought_up_to_date(lib):
-    con = R._db(DB.connect())
+    con = DB.connect()
     I.catalogue([lib.folder / f"{n}.wav" for n in (1, 2, 3)])
     R.STEPS[0].make(con, R._row(con, 2))                              # prepared for Mashup, never mined
     assert R.imported(con) == [2]                                     # the songs that are only in the folder are not touched
@@ -169,7 +168,7 @@ def test_samples_only_leaves_the_rest_alone(lib, monkeypatch):
 
 def test_the_stems_on_file_are_used_instead_of_separating_again(lib):
     from digitalcrate.mix.prep import filed
-    con = R._db(DB.connect())
+    con = DB.connect()
     I.catalogue([lib.folder / "1.wav"])
     row = R._row(con, 1)
     assert filed(1, row["path"], SR) is None

@@ -47,8 +47,6 @@ def _newer(a, b):
 
 
 def _has(con, table, t):
-    if not con.execute("SELECT 1 FROM sqlite_master WHERE name=?", (table,)).fetchone():
-        return False
     return con.execute(f"SELECT 1 FROM {table} WHERE track_id=?", (t,)).fetchone() is not None
 
 
@@ -107,7 +105,7 @@ def _sections(con, row):
     from .audio import decode
     y = decode(row["path"])
     secs = SEC.analyze(y, SM.filed(row["id"], row["path"], y.shape[1]), name=f"t{row['id']}")
-    own = SEC._db()
+    own = connect()
     try:
         SEC.save(own, row["id"], secs)
     finally:
@@ -163,18 +161,10 @@ STEPS = (
     Step("pitch", "the vocals' pitch", yes, lambda con, r, m: bool(m) and _no_pitch(r["id"], m), _pitch),
     Step("sections", "sections", _can_sections, lambda con, r, m: not _has(con, "sections", r["id"]), _sections),
     Step("styles", "styles", yes, lambda con, r, m: not _has(con, "styles", r["id"]), _styles),
-    Step("drums", "drum hits", yes, lambda con, r, m: _source(r) and not ("drums_done" in r.keys() and r["drums_done"]), _drums),
+    Step("drums", "drum hits", yes, lambda con, r, m: _source(r) and not r["drums_done"], _drums),
     Step("mixtape", "tempo, key and waveform for the Mixtape", yes, lambda con, r, m: _no_mixtape(con, r), _mixtape))
 # (the slowest by far, and nothing waits for it: after everything else, for every song)
 CLEAN = Step("clean", "cleaned vocals", lambda: not os.environ.get("DIGITALCRATE_NO_VCLEAN"), lambda con, r, m: bool(m) and _unclean(r["id"], m), _clean)
-
-
-def _db(con):
-    con.execute("CREATE TABLE IF NOT EXISTS song_steps (track_id INTEGER, step TEXT, PRIMARY KEY(track_id, step))")  # (looked: nothing to make)
-    if "drums_done" not in {r[1] for r in con.execute("PRAGMA table_info(tracks)")}:
-        con.execute("ALTER TABLE tracks ADD COLUMN drums_done INTEGER")
-    con.commit()
-    return con
 
 
 def _row(con, t):
@@ -190,8 +180,6 @@ def lacking(con, row, steps=None, looked=None):
 
 
 def _looked(con):
-    if not con.execute("SELECT 1 FROM sqlite_master WHERE name='song_steps'").fetchone():
-        return set()
     return {(r[0], r[1]) for r in con.execute("SELECT track_id, step FROM song_steps")}
 
 
@@ -200,7 +188,6 @@ def _looked(con):
 def finish(con, row, steps=None):
     """Make what this song lacks of these steps (None: all but the slow cleaning). -> how many were made"""
     from . import percussion
-    _db(con)
     made = 0
     _share()
     for s in steps or STEPS:
@@ -260,7 +247,7 @@ def end(ids, build=True):
         from .build import build as page
         page()
         print("BUILD DONE", flush=True)
-    con = _db(connect())
+    con = connect()
     todo = [r for r in (_row(con, t) for t in ids) if r is not None and lacking(con, r, (CLEAN,))]
     if todo:
         _free()
@@ -302,7 +289,7 @@ def run(ids=None, vocals="roformer", separate="always", build=True, limit=None):
     from tqdm import tqdm
     from .memguard import yield_if_paused
     from .process import run as mine
-    con = _db(connect())
+    con = connect()
     ids = [r["id"] for r, _ in behind(con)][:limit] if ids is None else [int(t) for t in ids]
     if not ids:
         print("every song is ready for every tool", flush=True)

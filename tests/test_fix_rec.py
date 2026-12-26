@@ -94,10 +94,6 @@ def test_a_song_fold_hides_the_songs_mashup_and_collection_rows(tmp_path):
     p = tmp_path / "db.sqlite"
     con = sqlite3.connect(p)
     con.executescript(SCHEMA)
-    con.execute("""CREATE TABLE stem_events (ts REAL, kind TEXT, stem TEXT, track INTEGER, bar0 INTEGER, n INTEGER,
-                   x TEXT, y INTEGER, w REAL)""")
-    con.execute("""CREATE TABLE IF NOT EXISTS collection_items (collection TEXT, path TEXT, sample_id TEXT,
-                   added_at REAL)""")
     for t in (1, 2):
         con.execute("INSERT INTO tracks (id, path) VALUES (?, ?)", (t, f"{t}.mp3"))
         con.execute("INSERT INTO samples (id, track_id, path) VALUES (?,?,?)", (f"s{t}", t, f"Vocals/s{t}.wav"))
@@ -123,8 +119,6 @@ def test_new_songs_counts_mashup_as_touched():
     con = sqlite3.connect(":memory:")
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
-    con.execute("""CREATE TABLE stem_events (ts REAL, kind TEXT, stem TEXT, track INTEGER, bar0 INTEGER, n INTEGER,
-                   x TEXT, y INTEGER, w REAL)""")
     con.execute("INSERT INTO stem_events VALUES (1, 'save', 'vocals', 7, 0, 4, '[]', 1, 1)")
     train = E.Train(con, [], E.Fold("sample", "k0", [], []), "new_songs")
     assert not NewSongs().keep(train, E.Example(("sample", "x"), 1.0, group=7))
@@ -137,9 +131,6 @@ def _labels_db():
     con = sqlite3.connect(":memory:")
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
-    con.execute("CREATE TABLE IF NOT EXISTS events (ts REAL, path TEXT, sample_id TEXT, type TEXT, value REAL, context TEXT)")
-    con.execute("""CREATE TABLE IF NOT EXISTS favorites (path TEXT PRIMARY KEY, sample_id TEXT, label TEXT,
-                   added_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
     return con
 
 

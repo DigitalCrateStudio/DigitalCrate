@@ -148,7 +148,7 @@ def saved_parts(name):
     under it (so a part swapped out and back in between two saves isn't a new yes either)."""
     seen = set()
     try:
-        con = _mixes(_db())
+        con = _db()
         r = con.execute("SELECT state FROM stem_mixes WHERE name=?", (name,)).fetchone()
         if r:
             seen |= {it for _, it, _ in RL.mix_parts(dict(slots=(json.loads(r["state"]) or {}).get("slots") or {}))}
@@ -198,9 +198,3 @@ def outcomes(outs, mix=None, seen=None):
     except Exception as e:
         _warn("outcomes", e)
         return 0
-
-
-def _mixes(con):
-    con.execute("CREATE TABLE IF NOT EXISTS stem_mixes (name TEXT PRIMARY KEY, state TEXT, "
-                "updated_at TEXT DEFAULT CURRENT_TIMESTAMP)")
-    return con

@@ -458,8 +458,6 @@ def run(ids=(), files=(), category=None, top=5, variants=12, seed=None):
     import os, re
     from .db import connect
     con = connect()
-    con.execute("""CREATE TABLE IF NOT EXISTS variants (sample_id TEXT, idx INTEGER, technique TEXT,
-                   chain TEXT, seed INTEGER, path TEXT, PRIMARY KEY(sample_id, idx))""")
     srcs = [(Path(f), None, None) for f in files]
     if ids:
         q = ",".join("?" * len(ids))

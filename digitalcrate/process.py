@@ -166,7 +166,6 @@ def process_track(con, row, separate_mode="auto", verbose=False, vocals="demucs"
     """Mine one song. pads_only: an already-mined song, looked at again for pads only; its samples stay, new pads
     are added (unless they sound like one it already has)."""
     t0 = time.time()
-    _columns()
     policy = row["policy"] or classify_track(row["artist"], row["genre"], row["path"])
     y = decode(row["path"])
     if not pads_only and (y.shape[1] < C.SR * 8 or y.shape[1] > C.SR * MAX_DUR):
@@ -227,7 +226,7 @@ def process_track(con, row, separate_mode="auto", verbose=False, vocals="demucs"
             from . import sections as SEC
             if SEC.available():
                 secs = SEC.analyze(y, stems, name=f"t{row['id']}")
-                scon = SEC._db()
+                scon = connect()
                 try:
                     SEC.save(scon, row["id"], secs)
                 finally:
@@ -534,41 +533,10 @@ def run(where_sql="1=1", params=(), separate_mode="auto", limit=None, reprocess=
     print(f"done: {total} samples written")
 
 
-_COLUMNS = []
-
-
-def _columns():
-    """The columns a mined sample may fill (grain, chords...), added before the song's writes begin. They used to be
-    added on a second connection in the middle of them, which a new library answered with "database is locked"."""
-    if _COLUMNS:
-        return
-    from .grain import _db as gdb
-    from .pads import _db as pdb
-    for make in (gdb, pdb):
-        c = make()
-        c.commit()
-        c.close()
-    c = connect()
-    _via(c)
-    c.commit()
-    c.close()
-    _COLUMNS.append(1)
-
-
-def _via(con):
-    """samples.via = 'pads' for what the pad finder added (marked as it mines)."""
-    if "via" not in {r[1] for r in con.execute("PRAGMA table_info(samples)")}:
-        con.execute("ALTER TABLE samples ADD COLUMN via TEXT")
-    con.commit()
-
-
 def repads(limit=None):
     """Look at every already-mined song again for pads only (pads.find): new pads are added, nothing is removed.
     Songs mined with stems are separated again (their pads sit under drums); the rest use the mix. Resumable."""
     con = connect()
-    if "pads_done" not in {r[1] for r in con.execute("PRAGMA table_info(tracks)")}:
-        con.execute("ALTER TABLE tracks ADD COLUMN pads_done INTEGER")
-        con.commit()
     rows = con.execute("""SELECT * FROM tracks WHERE status='done' AND COALESCE(policy,'source')='source'
                           AND pads_done IS NULL AND id IN (SELECT track_id FROM samples)
                           ORDER BY separated, artist, album, path""").fetchall()

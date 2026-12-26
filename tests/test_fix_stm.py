@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from conftest import SR, tone
+from conftest import SR, tables, tone
 
 
 def _samples_db(path):
@@ -52,7 +52,7 @@ def test_a_moved_samples_notes_are_found_under_its_new_path(tmp_path):
     N._N["n"] = -1
     f = np.zeros(36, np.float32)
     f[0] = 1.0
-    N._tables(con)
+    tables(con, "sample_notes", "track_tuning")
     con.execute("INSERT INTO sample_notes VALUES ('Vocals/a.wav', ?, 0.0, 0.5)", (f.tobytes(),))
     con.commit()
     assert set(N.notes(con)) == {"Vocals/a.wav"}

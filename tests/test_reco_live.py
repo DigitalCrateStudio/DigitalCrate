@@ -6,6 +6,7 @@ import sqlite3
 import numpy as np
 import pytest
 
+from conftest import tables
 from digitalcrate import stems
 from digitalcrate.reco import eval as E
 from digitalcrate.reco import live
@@ -57,8 +58,7 @@ def test_anything_kept_clears_it():
 def test_it_reads_the_outcomes_and_the_legacy_log(tmp_path):
     con = sqlite3.connect(tmp_path / "r.sqlite")
     con.row_factory = sqlite3.Row
-    con.execute("""CREATE TABLE stem_events (ts REAL, kind TEXT, stem TEXT, track INTEGER, bar0 INTEGER, n INTEGER,
-                   x TEXT, y INTEGER, w REAL)""")
+    tables(con, "stem_events", "reco_impressions", "reco_outcomes")
     ev = [(NOW - 100, "reroll", "bass", 3, 0, 4), (NOW - 100, "save", "other", 4, 0, 4),
           (NOW - 90, "reroll", "other", 4, 0, 4), (NOW - 80, "dislike", "drums", 9, 0, 4)]
     con.executemany("INSERT INTO stem_events VALUES (?,?,?,?,?,?,'[]',0,1)", ev)
@@ -115,8 +115,7 @@ def _ev_db(path, n=240, seed=0):
     rng = np.random.default_rng(seed)
     con = sqlite3.connect(path)
     con.row_factory = sqlite3.Row
-    con.execute("""CREATE TABLE stem_events (ts REAL, kind TEXT, stem TEXT, track INTEGER, bar0 INTEGER, n INTEGER,
-                   x TEXT, y INTEGER, w REAL)""")
+    tables(con, "stem_events", "reco_impressions", "reco_outcomes")
     rows = []
     for i in range(n):
         stem, track = M.STEMS[i % 4], int(rng.integers(1, 30))
@@ -224,7 +223,7 @@ def test_scores_come_from_the_shared_model_and_fall_back(monkeypatch, tmp_path):
 
 
 def test_one_impression_per_served_ranking(tmp_path):
-    con = sqlite3.connect(tmp_path / "i.sqlite")
+    con = tables(sqlite3.connect(tmp_path / "i.sqlite"), "reco_impressions")
     con.row_factory = sqlite3.Row
     d = {f"s{i}.wav": float(i) for i in range(80)}
     payload = dict(score=d, discover={k: -v for k, v in d.items()}, disliked=["s79.wav"], policy="reco.taste")
@@ -271,7 +270,7 @@ def test_the_taste_page_reads_the_harness(tmp_path, monkeypatch):
     live.set_setting("samples", "old")
     assert TR.recommenders()[0]["splits"][0]["rows"][0]["model"] == "taste"
     # the history row of the model in use, from the harness run
-    con = TR._history(sqlite3.connect(tmp_path / "h.sqlite"))
+    con = tables(sqlite3.connect(tmp_path / "h.sqlite"), "taste_history", "taste_history_model")
     con.row_factory = sqlite3.Row
     assert TR._new_history(con, (100, 20, 20, 3))
     assert not TR._new_history(con, (100, 20, 20, 3))                       # once

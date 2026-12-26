@@ -205,7 +205,7 @@ def test_old_scout_previews_are_pruned(monkeypatch, tmp_path):
     d.mkdir()
     monkeypatch.setattr(Y, "DIR", d)
     con = sqlite3.connect(tmp_path / "s.sqlite")
-    monkeypatch.setattr(Y, "_db", lambda: sqlite3.connect(tmp_path / "s.sqlite"))
+    monkeypatch.setattr(Y, "connect", lambda: sqlite3.connect(tmp_path / "s.sqlite"))
     con.execute("CREATE TABLE yt_scout (id TEXT PRIMARY KEY, status TEXT, created_at TEXT)")
     old, new = "datetime('now', '-20 days')", "datetime('now', '-2 days')"
     for vid, st, at in (("old_skip123", "skipped", old), ("old_add1234", "ingested", old), ("old_filt123", "filtered", old),

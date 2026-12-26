@@ -28,8 +28,6 @@ def _library(path, star=True, seed=0):
     con = sqlite3.connect(path)
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
-    con.execute("""CREATE TABLE stem_events (ts REAL, kind TEXT, stem TEXT, track INTEGER, bar0 INTEGER, n INTEGER,
-                   x TEXT, y INTEGER, w REAL)""")
     heard, far = [], []
     for t in range(1, 13):
         con.execute("INSERT INTO tracks (id, path, artist, title, genre) VALUES (?,?,?,?,?)",
