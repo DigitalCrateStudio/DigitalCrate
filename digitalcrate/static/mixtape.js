@@ -5,7 +5,7 @@
 // ST is what is saved, what undo steps through and what every call sends: {v, name, songs, aside, joins, semis, limits}. Any
 // change to it goes through change(), which asks for the plan again. PLAN is the last answer; one to an older question is dropped.
 (function(){
-const SH=window.SHELL,C=window.CRATE;if(!SH||!SH.show||!SH.mixPics||!SH.mixOrders||!window.BEAT1)return;
+const SH=window.SHELL,C=window.CRATE;if(!SH||!SH.show||!SH.mixPics||!SH.mixOrders||!SH.mixSound||!SH.mixLine||!window.BEAT1)return;
 const {mk,I,at,upper,openMenu,closeMenu,placeOf,place}=SH,B=document.body;
 {const css=document.createElement('link');css.rel='stylesheet';css.href='studio/mixtape.css';document.head.append(css)}
 const wait=ms=>new Promise(r=>setTimeout(r,ms)),many=(n,w)=>`${n.toLocaleString()} ${w}${n===1?'':'s'}`,dec=x=>String(Math.round(x*10)/10);
@@ -16,6 +16,13 @@ async function call(path,body,once,signal){let r;const o=body?{method:'POST',bod
   catch(e){if(signal&&signal.aborted)throw e;if(once||k>=2)throw new Error('The server did not answer.');await wait(400*3**k)}}
  let j=null;try{j=await r.json()}catch(e){}
  if(!r.ok||!j||j.error)throw Object.assign(new Error(j&&j.error?upper(String(j.error)):'The server could not do that.'),{changed:!!(j&&j.changed)});return j}
+
+// What nobody waits for yet (the next join, the other styles, the place under the pointer) is asked for one at a time, whatever it is, and let finish: the server
+// makes it to the end whether anyone still listens or not, so another beside it only takes the computer's time away from the sound. One that is not wanted
+// any more by its turn is not asked for
+let SPARE=Promise.resolve();
+function spare(path,body,signal){const run=SPARE.then(()=>{if(signal&&signal.aborted)throw new Error('');return call(path,{...body,ahead:true})});SPARE=run.catch(()=>{});return run}
+const elsewhere=()=>!!SH.sounds&&SH.sounds().some(x=>!x.startsWith('Mixtape'));   // (a mashup, a sketch or a sample sounds: nothing is made ahead beside it)
 
 // ================= the state, its undo and its draft =================
 const fill=s=>({v:1,name:'',songs:[],aside:[],joins:[],semis:{},apart:[],...s,limits:{tempo:4,key:1,mode:'meet',bpm:null,...(s&&s.limits)}});
@@ -132,25 +139,25 @@ const wayOf=(k,joins)=>k+JSON.stringify({...ST,joins}),keepWay=(w,r)=>{WAYS.dele
 async function fetched(r,signal){let u=FILES.get(r.key);if(u)FILES.delete(r.key);else{const f=await fetch(r.url,{signal}).catch(()=>null);if(!f||!f.ok)throw new Error('The audio of this join did not arrive.');const x=await f.blob();u=FILES.get(r.key)||URL.createObjectURL(x)}shelve(r.key,u);return u}
 function prepare(k,early){const was=READY.get(k);if(was&&was.rev===REV&&was.s!=='bad'&&(early||was.s==='ready'||was.s==='asked'&&!was.early))return was.p;if(was&&was.s==='asked'&&was.rev!==REV)was.ac.abort();
  const [a,b]=k.split('>').map(Number),e={rev:REV,s:'asked',early:!!early,ac:new AbortController()};READY.set(k,e);
- e.p=(async()=>{const way=wayOf(k,ST.joins),had=WAYS.get(way),r=had&&FILES.has(had.key)?had:await call('preview',{state:ST,a,b,...(early?{ahead:true}:{})},false,e.ac.signal);if(!r.url){e.s='none';return e}
+ e.p=(async()=>{const way=wayOf(k,ST.joins),had=WAYS.get(way),r=had&&FILES.has(had.key)?had:await (early?spare('preview',{state:ST,a,b},e.ac.signal):call('preview',{state:ST,a,b},false,e.ac.signal));if(!r.url){e.s='none';return e}
   const u=await fetched(r,e.ac.signal);if(e.rev===REV)keepWay(way,r);Object.assign(e,{s:'ready',u,secs:r.secs,over:r.over||[0,0],from:r.from,view:r.view});seen(k,e.rev,r);if(k===CUR)lit();return e})();
  e.p.catch(()=>{e.s='bad'});return e.p}
 // a request nobody waits for any more is let go of: the browser keeps only a few open, and the plan needs one
 const letGo=f=>READY.forEach((e,k)=>{if(e.s==='asked'&&f(e,k)){READY.delete(k);e.ac.abort()}});
-function ahead(){clearTimeout(aheadT);aheadT=setTimeout(async()=>{const o=order();if(!here()||!o.length||HEAR&&HEAR.k===ALL)return;const k=HEAR&&HEAR.k||(o.includes(CUR)?CUR:o[0]),two=[k,nextOf(k)],n=++aheadN;
+function ahead(){clearTimeout(aheadT);aheadT=setTimeout(async()=>{const o=order();if(!here()||LINEUP||elsewhere()||!o.length||HEAR&&HEAR.k===ALL)return;const k=HEAR&&HEAR.k||(o.includes(CUR)?CUR:o[0]),two=[k,nextOf(k)],n=++aheadN;
  letGo((e,x)=>e.early&&(e.rev!==REV||!two.includes(x)));for(const x of two)if(x&&n===aheadN&&here()&&JOINS.has(x))await Promise.resolve(prepare(x,true)).catch(()=>{});if(n===aheadN)others(k)},250)}  // (one that fails says so when it is asked for)
 // the other ways the row under the picture has from this song into the next, made while this one is heard
 let OTHERS=null;
 function others(k){const sig=k+REV;if(KNOWN!==REV||!JOINS.has(k)||OTHERS&&OTHERS.sig===sig)return;noOthers();const o=OTHERS=Object.assign(new AbortController(),{sig}),[a,b]=k.split('>').map(Number),now=nowOf(k).blend;
  waysOf(k).forEach(async x=>{if(x===now)return;const joins=inWay(k,x),way=wayOf(k,joins);if(WAYS.has(way)&&FILES.has(WAYS.get(way).key))return;
-  try{const r=await call('preview',{state:{...ST,joins},a,b,ahead:true},false,o.signal);if(!r.url)return;await fetched(r,o.signal);if(OTHERS===o)keepWay(way,r)}catch(e){}})}
+  try{const r=await spare('preview',{state:{...ST,joins},a,b},o.signal);if(!r.url)return;await fetched(r,o.signal);if(OTHERS===o)keepWay(way,r)}catch(e){}})}
 function noOthers(){if(OTHERS){OTHERS.abort();OTHERS=null}}
 // ---------- its picture: asked for by itself, as it is there long before the sound; an answer with the sound brings it too
 const VIEWS=new Map();let viewC=null,viewT=0,viewBad='';
 function seen(k,rev,r){if(!r.view)return;VIEWS.delete(k);VIEWS.set(k,{rev,k,key:r.key,view:r.view,secs:r.secs,over:r.over||[0,0],from:r.from});for(const x of VIEWS.keys()){if(VIEWS.size<=24)break;VIEWS.delete(x)}if(k===CUR)look2()}
 function look2(){if(HAND)return;const k=CUR,v=VIEWS.get(k);viewBad='';if(!v){PIC.set(null)}else PIC.set(framed(v))  // (of an older order: it stays until the new one is there)
  q('.mt-kb').hidden=!!(v&&v.view.lanes);q('.mt-kv').hidden=!(v&&!v.view.lanes&&[v.view.a,v.view.b].some(x=>x.voice&&x.voice.length));$pic.classList.toggle('mt-late',!v&&!!k);if(k&&(!v||v.rev!==REV)){if(viewC&&viewC.k===k&&viewC.rev===REV)return;if(viewC)viewC.abort();clearTimeout(viewT);const c=viewC=Object.assign(new AbortController(),{k,rev:REV});
-  viewT=setTimeout(async()=>{if(!JOINS.has(k)||!here()){if(viewC===c)viewC=null;return}const [a,b]=k.split('>').map(Number);try{const r=await call('preview',{state:ST,a,b,view:true},false,c.signal);if(viewC===c)viewC=null;if(c.rev===REV)seen(k,c.rev,r)}
+  viewT=setTimeout(async()=>{if(!JOINS.has(k)||!here()||LINEUP){if(viewC===c)viewC=null;return}const [a,b]=k.split('>').map(Number);try{const r=await call('preview',{state:ST,a,b,view:true},false,c.signal);if(viewC===c)viewC=null;if(c.rev===REV)seen(k,c.rev,r)}
    catch(e){if(viewC===c)viewC=null;if(!c.signal.aborted&&k===CUR&&!VIEWS.has(k)){viewBad=e.message;pane()}}},40)}}
 const framed=v=>{const j=JOINS.get(v.k)||{};return {...v,meet:j.tempo&&j.tempo.meet,bars:j.bars,clutter:j.clutter}};
 function stop(){turn++;PANEL1.quiet();if(!HEAR)return;const a=HEAR.a,k=HEAR.k;HEAR=null;letGo((e,x)=>x===k&&!e.early);if(a){a.onended=a.onerror=null;a.pause()}lit()}
@@ -173,40 +180,24 @@ async function follow(k){const h=HEAR,n=++flow;if(!h||h.k!==k||h.s==='bad')retur
 async function hearFrom(t){if(!CUR)return;if(HEAR&&HEAR.k===ALL&&HEAR.a){const v=PIC.data,j=HEAR.a.plan.joins.find(j=>pair(j.a,j.b)===CUR);if(v&&j){HEAR.a.currentTime=j.from+t-v.over[0];return}}if(!HEAR||HEAR.s!=='play')await play(CUR);if(HEAR&&HEAR.a)HEAR.a.currentTime=Math.max(0,SH.mixPics.across(PIC.data&&PIC.data.view,HEAR.view,t))}
 const toggleJoin=k=>{if(HEAR&&HEAR.k===k&&HEAR.s!=='bad')stop();else play(k)};
 {const _stop=stopAll;stopAll=function(){stop();return _stop.apply(this,arguments)}}  // anything else that starts to play stops the join
-// ---------- all of it, from start to end. It comes in pieces (/whole, whole.py), each fetched as the one before it plays, and they are put end to end on
-// the page's own clock. Changed while it plays, the old one goes on until the new one is there
-const ALL='*',EARLY=.032;
+// ---------- all of it, from start to end or from any place (mixtape-sound.js). Changed while it plays, the old one goes on until the new one is there
+const ALL='*';
 // the same place in another layout of the Mixtape, by the joins both have. p, q: {length, joins [{a, b, from, to}]}
 function carry(t,p,q){const at=new Map(q.joins.map(j=>[pair(j.a,j.b),j])),l=[[0,0]];p.joins.forEach(j=>{const k=at.get(pair(j.a,j.b));if(k)[[j.from,k.from],[j.to,k.to]].forEach(x=>{const y=l[l.length-1];if(x[0]>y[0]&&x[1]>y[1])l.push(x)})});const z=l[l.length-1];l.push([Math.max(p.length,z[0]+.01),Math.max(q.length,z[1]+.01)]);
  const n=Math.max(1,l.findIndex(x=>x[0]>=t)),[a,b]=[l[n-1],l[n]];return Math.max(0,Math.min(q.length,a[1]+(t-a[0])/(b[0]-a[0])*(b[1]-a[1])))}
-// where the sound of c (from its start) is most like that of b from sample e on: [the sample, how alike they are]
-function meetAt(b,e,c,lap){const sr=b.sampleRate,m=Math.round(2*EARLY*sr),n=Math.round(lap*sr)-m,mono=(b,a,n)=>{const x=new Float32Array(n);for(let c=0;c<b.numberOfChannels;c++){const d=b.getChannelData(c);for(let i=0;i<n;i++)x[i]+=d[a+i]||0}return x},x=mono(b,e,n),y=mono(c,0,n+m);
- let px=0,py=0,best=[m>>1,0],top=-9;for(let i=0;i<n;i++){px+=x[i]*x[i];py+=y[i]*y[i]}for(let k=0;k<m;k++){let r=0;for(let i=0;i<n;i++)r+=x[i]*y[k+i];r/=Math.sqrt(px*py+1e-9);const v=r-.05*Math.abs(k/(m/2)-1);if(v>top){top=v;best=[k,Math.max(0,Math.min(1,r))]}py+=y[k+n]*y[k+n]-y[k]*y[k]}return best}
-function allOf(plan,state,on){const P=plan.pieces,bufs=new Map(),live=new Set();let n=0,t0=0,at0=0,still=true,till=Infinity;
- const of=t=>{const k=P.findIndex(p=>t<p.end);return k<0?P.length-1:k},time=()=>still?at0:Math.max(0,Math.min(plan.length,till,AC.currentTime-t0));
- const get=k=>{if(!bufs.has(k)){const q=(async()=>{const r=await call('whole',{state,piece:k,key:P[k].key,songs:plan.songs}),f=await fetch(r.url).catch(()=>null);if(!f||!f.ok)throw new Error('The sound of this Mixtape did not arrive.');return AC.decodeAudioData(await f.arrayBuffer())})();q.catch(()=>bufs.delete(k));bufs.set(k,q)}return bufs.get(k)};
- const hush=()=>{live.forEach(({src,g})=>{src.onended=null;try{g.gain.cancelScheduledValues(0);g.gain.setTargetAtTime(0,AC.currentTime,.008);src.stop(AC.currentTime+.05)}catch(e){}});live.clear()};
- // piece k from second `off` of its sound, at `when`; end: when the next one is to take over
- function sound(me,k,b,when,off,end,fade){const src=AC.createBufferSource(),g=AC.createGain(),x={src,g};src.buffer=b;src.connect(g).connect(AC.destination);if(fade)g.gain.setValueCurveAtTime(fade,when,plan.fade);src.start(when,off);live.add(x);const last=k===P.length-1;
-  if(!last){g.gain.setValueAtTime(1,end+.1);g.gain.linearRampToValueAtTime(0,end+.14)}src.onended=()=>{live.delete(x);if(last&&me===n)on.end()};[...bufs.keys()].forEach(i=>{if(i<k-1||i>k+1)bufs.delete(i)});if(!last)next(me,k,b,x,off+end-when,end)}
- async function next(me,k,b,x,from,end){till=P[k].end;const late=setTimeout(()=>{if(me===n){at0=P[k].end;still=true;on.wait(true)}},Math.max(0,end-AC.currentTime)*1000);
-  let c;try{c=await get(k+1)}catch(e){clearTimeout(late);if(me===n)on.bad(e);return}if(me!==n){clearTimeout(late);return}const p=P[k+1],long=p.end-p.at;
-  if(AC.currentTime>end-.05){clearTimeout(late);const w=Math.max(end+.15,AC.currentTime+.05);t0=w-p.at;still=false;till=p.end;sound(me,k+1,c,w,p.lead,w+long);on.wait(false);return}
-  clearTimeout(late);const [o,r]=meetAt(b,Math.round(from*b.sampleRate),c,plan.lap),u=new Float32Array(33),d=new Float32Array(33);for(let i=0;i<33;i++){const w=i/32,e=Math.sqrt((1-w)**2+w*w+2*r*w*(1-w));u[i]=w/e;d[i]=(1-w)/e}
-  x.g.gain.cancelScheduledValues(AC.currentTime);x.g.gain.setValueCurveAtTime(d,end,plan.fade);x.src.stop(end+plan.fade+.01);till=Infinity;
-  const src=AC.createBufferSource(),g=AC.createGain(),y={src,g},last=k+1===P.length-1;src.buffer=c;src.connect(g).connect(AC.destination);g.gain.setValueCurveAtTime(u,end,plan.fade);src.start(end,o/c.sampleRate);live.add(y);const z=end+long;
-  if(!last){g.gain.setValueAtTime(1,z+.1);g.gain.linearRampToValueAtTime(0,z+.14)}src.onended=()=>{live.delete(y);if(last&&me===n)on.end()};
-  setTimeout(()=>{if(me!==n)return;bufs.delete(k-1);bufs.delete(k);if(!last)next(me,k+1,c,y,o/c.sampleRate+long,z)},Math.max(0,end-AC.currentTime)*1000+300)}
- async function start(t){const me=++n,k=of(t=Math.max(0,Math.min(plan.length-.1,t)));hush();still=true;at0=t;on.wait(true);try{const b=await get(k);if(me!==n)return;if(AC.state!=='running')await AC.resume();if(me!==n)return;const p=P[k],when=AC.currentTime+.05;t0=when-t;still=false;till=Infinity;sound(me,k,b,when,p.lead+t-p.at,when+p.end-t);on.wait(false)}catch(e){if(me===n)on.bad(e)}}
- return {plan,ready:t=>get(of(t)),start,pause(){n++;hush();still=true;bufs.clear()},get currentTime(){return time()},set currentTime(t){start(t)}}}
 const asked=async()=>{const state=JSON.parse(J());return [await call('whole',{state}),state]};
-function begin(h,plan,state,n){h.rev=REV;h.keys=plan.pieces.map(p=>p.key)+'';return allOf(plan,state,{wait:w=>{if(n===turn&&HEAR===h&&h.a){h.s=w?'wait':'play';lit();if(!w)tick()}},end:()=>{if(n===turn)stop()},bad:e=>{if(n===turn)badAll(e)}})}
+// STAND: the player of the Mixtape as it is, kept while it stays so: the next click has nothing to ask first
+let STAND=null;
+function soundOf(p,state){const of={state,songs:p.songs};return SH.mixSound.player(p,{piece:async(k,ahead)=>(await (ahead?spare:call)('whole',{...of,piece:k,key:p.pieces[k].key})).url,
+ stretch:async(t,ahead)=>{const r=await (ahead?spare:call)('whole',{...of,from:+t.toFixed(3),secs:10});return r.url||r.dropped?r:null}})}
+async function standing(){if(STAND&&STAND.rev===REV)return STAND;const rev=REV,[p,state]=await asked(),s={rev,a:soundOf(p,state)};if(rev===REV)STAND=s;return s}
+function begin(h,a,n,rev){const on=()=>n===turn&&HEAR===h&&h.a===a;h.rev=rev;h.keys=a.plan.pieces.map(p=>p.key)+'';h.a=a;a.on={wait:w=>{if(on()){h.s=w?'wait':'play';lit();if(!w)tick()}},end:()=>{if(on())stop()},bad:e=>{if(on())badAll(e)}};a.loop=repeats(a.plan)}
 function badAll(e){const t=HEAR&&HEAR.a?HEAR.a.currentTime:0;stop();say(e.message,[['Try again',()=>{say('');playAll(t)}],['OK',()=>say('')]],true)}
 async function playAll(t=0){hush();stop();const n=turn;if(ST.songs.length<2)return;const h=HEAR={k:ALL,s:'wait'};lit();if(AC.state!=='running')AC.resume();
- try{const [p,state]=await asked();if(n!==turn)return;h.a=begin(h,p,state,n);h.a.start(typeof t==='function'?t(p):t)}catch(e){if(n===turn)badAll(e)}}
+ try{const s=await standing();if(n!==turn)return;begin(h,s.a,n,s.rev);h.a.start(typeof t==='function'?t(h.a.plan):t)}catch(e){if(n===turn)badAll(e)}}
 let flowAll=0;
-async function followAll(){const h=HEAR,n=++flowAll,t=turn;h.rev=REV;try{const [p,state]=await asked();if(n!==flowAll||HEAR!==h||!h.a)return;if(p.pieces.map(x=>x.key)+''===h.keys)return;h.next=true;lit();const old=h.a,to=()=>carry(old.currentTime,old.plan,p),a=begin(h,p,state,t);
-  for(let k=0;k<3;k++)await a.ready(to());if(n!==flowAll||HEAR!==h)return;h.next=false;const at=to();old.pause();h.a=a;a.start(at)}
+async function followAll(){const h=HEAR,n=++flowAll,t=turn,rev=h.rev=REV;try{const [p,state]=await asked();if(n!==flowAll||HEAR!==h||!h.a)return;if(p.pieces.map(x=>x.key)+''===h.keys){STAND={rev,a:h.a};return}h.next=true;lit();const old=h.a,to=()=>carry(old.currentTime,old.plan,p),a=soundOf(p,state);
+  for(let k=0;k<3;k++)await a.ready(to());if(n!==flowAll||HEAR!==h)return;h.next=false;const at=to();old.on={};old.pause();begin(h,a,t,rev);STAND={rev,a};a.start(at)}
  catch(e){if(n===flowAll&&HEAR===h){h.next=false;lit();toast(`The change is not to be heard: ${e.message}`)}}}
 const laid=()=>({length:LAID.secs,joins:LAID.joins});
 const toggleAll=()=>{if(HEAR&&HEAR.k===ALL)stop();else playAll()};
@@ -228,9 +219,10 @@ function show(k){const r=el.querySelector(`[data-join="${k}"]`);if(!r)return;r.s
 // ================= the place =================
 const CHEV='<svg class="sh-dn" viewBox="0 0 8 8" width="8" height="8" aria-hidden="true"><path d="M1 2.4h6L4 6.4z" fill="currentColor"/></svg>';
 const el=mk(`<section id="mixtape" class="mt" aria-label="Mixtape" hidden>
- <header class="mt-top mt-card"><div class="mt-head"><input id="mtname" class="mt-name" type="text" placeholder="Untitled" aria-label="Name of the Mixtape" title="Click to name it" spellcheck="false" autocomplete="off" maxlength="80"><button data-mt="menu" class="mt-ic" aria-haspopup="menu" title="Open, new, delete" aria-label="Open, new, delete">${CHEV}</button><span class="mt-sum"></span><span class="mt-fit" hidden></span><span class="mt-un" hidden>Unsaved</span><button data-mt="all" class="mt-btn mt-all" title="Play the whole Mixtape. Click the picture under it to start anywhere">${I.play}${I.stop}<i class="mt-spin"></i><b></b></button><span class="mt-at"></span><button data-mt="thisone" class="mt-btn mt-this" hidden></button><button data-mt="check" class="mt-quiet mt-check" title="Songs whose first beat of the bar isn’t certain: listen to each for a moment, one after the other" hidden></button><span class="sh-sp"></span>
+ <header class="mt-top mt-card"><div class="mt-head"><input id="mtname" class="mt-name" type="text" placeholder="Untitled" aria-label="Name of the Mixtape" title="Click to name it" spellcheck="false" autocomplete="off" maxlength="80"><button data-mt="menu" class="mt-ic" aria-haspopup="menu" title="Open, new, delete" aria-label="Open, new, delete">${CHEV}</button><span class="sh-well mt-views" role="radiogroup" aria-label="View"><button data-mt="vlist" role="radio" title="The songs in a list, and one transition at a time, large">Transitions</button><button data-mt="vline" role="radio" title="The whole mix from start to end: click anywhere to play from there">Timeline</button></span><span class="mt-sum"></span><span class="mt-fit" hidden></span><span class="mt-un" hidden>Unsaved</span><button data-mt="all" class="mt-btn mt-all" title="Play the whole Mixtape. Click the picture under it to start anywhere">${I.play}${I.stop}<i class="mt-spin"></i><b></b></button><span class="mt-at"></span><button data-mt="thisone" class="mt-btn mt-this" hidden></button><button data-mt="unloop" class="mt-btn mt-this" title="A stretch marked in the Timeline is played again and again. Click to stop repeating" hidden>Repeating: stop</button><button data-mt="check" class="mt-quiet mt-check" title="Songs whose first beat of the bar isn’t certain: listen to each for a moment, one after the other" hidden></button><span class="sh-sp"></span>
    <button data-mt="undo">Undo</button><button data-mt="redo">Redo</button><button data-mt="copy" title="Artist, title, tempo and key of each song">Copy as text</button><button data-mt="send" title="The whole Mixtape as one WAV file">Export audio</button><button data-mt="save" class="mt-btn">Save</button></div>
   <div class="mt-note" role="alert" hidden></div><div class="mt-tape" role="img" aria-label="The whole Mixtape: every song as long as it plays, and where they overlap" hidden></div></header>
+ <section class="mt-line2 mt-card" aria-label="Timeline" hidden></section>
  <div class="mt-body"><section class="mt-side mt-card" aria-label="The songs in order"><div class="mt-tools"><button data-mt="add" class="mt-btn" aria-expanded="false">Add songs</button><button data-mt="suggest" class="mt-btn">Suggest an order</button><button data-mt="orders" class="mt-btn" aria-expanded="false" title="Several orders of these songs, best first, to look at and hear before you choose">Other orders</button><button data-mt="weave" class="mt-btn" aria-haspopup="dialog" title="Pick songs by tempo. Voice, music, bass and drums then change hands one at a time, all the way through, so one song always runs under the next">Weave</button><span class="mt-stat" role="status"></span><button data-mt="wipe" class="mt-wipe" title="Take every song out of the list">Clear</button></div>
    <div class="mt-scroll"><div class="mt-list"></div></div></section>
   <section class="mt-pane mt-card" aria-label="The selected join" hidden><div class="mt-hd"><button data-mt="hear" class="mt-play mt-big">${I.play}${I.stop}<i class="mt-spin"></i></button><span class="sh-well mt-ways"><span class="mt-styles" role="radiogroup" aria-label="Style"></span><button data-mt="more" class="mt-more" aria-haspopup="menu" title="Every way to go from one song into the next">More${CHEV}</button></span>
@@ -312,7 +304,8 @@ function layOut(L=ST.songs){const own=L===ST.songs;if(own)HEARD.clear();const ou
   if(j){pre={j,from:to-n,to,into:j.into_s};out.joins.push({k:pair(j.a,j.b),a:j.a,b:j.b,from:to-n,to,word:j.word,say:`${nameOf(j.a).title} into ${nameOf(j.b).title}, ${j.word}`,hand:j.hand,bars:j.bars,at:{voice:j.voice,music:j.music,swap:j.swap,drums:j.drums}});if(j.on&&j.tempo.meet)out.tempo.push([to-n,j.tempo.meet],[to,j.tempo.meet])}else{pre=null;out.tempo.push([to,null])}t=to});
  out.secs=t;return out}
 let LAID={songs:[],joins:[]};
-function tape(){const parted=LAID.joins.some(j=>(JOINS.get(j.k)||{}).blend==='weave'),on=ST.songs.length>2||parted;LAID.woven=parted;$tape.classList.toggle('mt-woven',parted);$tape.hidden=!on;if(!on)return;const [a,b]=(CUR||'').split('>').map(Number);LAID.songs.forEach(s=>{s.shape=SHAPES.get(s.id);s.hue=s.id===a?'a':s.id===b?'b':''});LAID.joins.forEach(j=>j.cur=j.k===CUR);TAPE.set(LAID)}
+function tape(){if(LOOK)return;   // (another order is looked at: that is what the strip shows)
+ const parted=LAID.joins.some(j=>(JOINS.get(j.k)||{}).blend==='weave'),on=(ST.songs.length>2||parted)&&!LINEUP;LAID.woven=parted;$tape.classList.toggle('mt-woven',parted);$tape.hidden=!on;if(!on)return;const [a,b]=(CUR||'').split('>').map(Number);LAID.songs.forEach(s=>{s.shape=SHAPES.get(s.id);s.hue=s.id===a?'a':s.id===b?'b':''});LAID.joins.forEach(j=>j.cur=j.k===CUR);TAPE.set(LAID)}
 let late=false;  // something to draw came during a drag
 function draw(){if(DRAG&&DRAG.on){late=true;return}LAID=layOut();el.classList.toggle('mt-blank',!all().length);
  const n=ST.songs.length,w=all().filter(waits).length,k=focusKey(),top=$scroll.scrollTop;
@@ -352,7 +345,7 @@ function focusKey(){const e=document.activeElement;if(!e||!$list.contains(e))ret
 
 // ---------- the selected join: its line, its pane, and what sounds
 function lit(){ORD.marks();el.querySelectorAll('.mt-join').forEach(r=>{const k=r.dataset.join,h=HEAR&&HEAR.k===k?HEAR.s:'';r.classList.toggle('mt-cur',k===CUR);r.classList.toggle('mt-on',h==='play');r.classList.toggle('mt-wait',h==='wait');r.classList.toggle('mt-err',h==='bad')});
- const [a,b]=(CUR||'').split('>');$list.querySelectorAll('.mt-song').forEach(r=>{r.classList.toggle('mt-sa',r.dataset.id===a);r.classList.toggle('mt-sb',r.dataset.id===b)});const h=HEAR&&HEAR.k===ALL?HEAR:null,e=btn('all');['on','wait'].forEach(c=>e.classList.toggle('mt-'+c,!!h&&h.s===(c==='on'?'play':'wait')));set(e.querySelector('b'),!h?'Play all':h.s==='wait'?'Preparing':'Stop');if(!h)set(q('.mt-at'),'');else set(q('.mt-at'),h.a?`${at(h.a.currentTime)} / ${at(h.a.plan.length)}${h.next?' · preparing the change':''}`:'');if(!h)btn('thisone').hidden=true;tape();look2();pane()}
+ const [a,b]=(CUR||'').split('>');$list.querySelectorAll('.mt-song').forEach(r=>{r.classList.toggle('mt-sa',r.dataset.id===a);r.classList.toggle('mt-sb',r.dataset.id===b)});const h=HEAR&&HEAR.k===ALL?HEAR:null,e=btn('all');['on','wait'].forEach(c=>e.classList.toggle('mt-'+c,!!h&&h.s===(c==='on'?'play':'wait')));set(e.querySelector('b'),!h?'Play all':h.s==='wait'?'Preparing':'Stop');if(!h)set(q('.mt-at'),'');else set(q('.mt-at'),h.a?`${at(h.a.currentTime)} / ${at(h.a.plan.length)}${h.next?' · preparing the change':''}`:'');if(!h)btn('thisone').hidden=true;tape();if(LINEUP)lineUp();look2();pane()}
 const cap=id=>{const m=nameOf(id),s=SONGS.get(id);return `<i></i><b>${esc(m.title)}</b><span>${esc(m.artist)}</span>${s?`<button class="mt-quiet mt-facts" data-mt="facts" data-song="${id}" aria-haspopup="menu" title="${esc(keyOf(s,' to '))}${yourKey(s)?', as you corrected it':''}. Click if the key or beat 1 is wrong">${esc([tempoOf(s,' → '),keyShort(s).replace('Unclear','Key unclear')].filter(Boolean).join(' · '))}</button>${beatBtn(s).replace('data-mt=',`${s.beat1&&sureOf(s)?'hidden ':''}data-mt=`)}`:''}`};
 function pane(){const k=CUR,j=JOINS.get(k);$pane.hidden=ST.songs.length<1||!$add.hidden||ORD.on;const o=order();set(q('.mt-no'),j?`Transition ${o.indexOf(k)+1} of ${o.length}`:'');$pane.classList.toggle('mt-nojoin',!j);const h=HEAR&&HEAR.k===k?HEAR:null,s=h?h.s:'',v=VIEWS.get(k),f=h&&s==='play'?h:v;
  if(!j){set(q('.mt-say'),'');set(q('.mt-t'),'');set(q('.mt-ht b'),ST.songs.length<2?'Add another song to hear how the two join':all().some(waits)?'The joins show here as the songs are read':'Working out how they join');q('.mt-ht b').mtH=null;return}
@@ -366,14 +359,37 @@ function pane(){const k=CUR,j=JOINS.get(k);$pane.hidden=ST.songs.length<1||!$add
 let doing='';  // what is going on with it, while something is: said in the place of the reason
 const html=(e,h)=>{if(e.mtH!==h){e.mtH=h;e.innerHTML=h}};
 let raf=0;
-function tick(){cancelAnimationFrame(raf);if(!HEAR||HEAR.s!=='play'||HEAR.order||!here())return;if(HEAR.k===ALL){tickAll(HEAR);raf=requestAnimationFrame(tick);return}const t=HEAR.a.currentTime,j=LAID.joins.find(j=>j.k===HEAR.k);PIC.at(SH.mixPics.across(HEAR.view,PIC.data&&PIC.data.view,t));if(j)TAPE.at(j.from+(t-HEAR.over[0])*((j.to-j.from)/(HEAR.over[1]-HEAR.over[0]||1)||1));set(q('.mt-t'),`${at(t)} / ${at(HEAR.secs)}`);raf=requestAnimationFrame(tick)}
+function tick(){cancelAnimationFrame(raf);if(!HEAR||HEAR.s!=='play'||HEAR.order||!here())return;if(HEAR.k===ALL){tickAll(HEAR);raf=requestAnimationFrame(tick);return}const t=HEAR.a.currentTime,j=LAID.joins.find(j=>j.k===HEAR.k);if(LINEUP){const j=lined().joins.find(j=>pair(j.a,j.b)===HEAR.k);if(j)LINE.at(Math.max(0,j.from+t-HEAR.over[0]));raf=requestAnimationFrame(tick);return}PIC.at(SH.mixPics.across(HEAR.view,PIC.data&&PIC.data.view,t));if(j)TAPE.at(j.from+(t-HEAR.over[0])*((j.to-j.from)/(HEAR.over[1]-HEAR.over[0]||1)||1));set(q('.mt-t'),`${at(t)} / ${at(HEAR.secs)}`);raf=requestAnimationFrame(tick)}
 
 // the join it has come to is the one that is shown, until you look at another
-function tickAll(h){const t=h.a.currentTime,p=h.a.plan,off=j=>Math.max(j.from-t,t-j.to,0),j=p.joins.reduce((a,b)=>off(b)<=off(a)?b:a),k=!h.stay&&off(j)<=8&&pair(j.a,j.b);if(k&&k!==h.at&&JOINS.has(k)&&!HAND&&!(DRAG&&DRAG.on)){h.at=k;if(k!==CUR){CUR=k;lit()}}
- TAPE.at(carry(t,p,laid()));const c=p.joins.find(j=>pair(j.a,j.b)===CUR),v=PIC.data,x=c&&v?v.over[0]+t-c.from:-1;PIC.at(v&&x>=0&&x<=v.secs?x:null);set(q('.mt-at'),`${at(t)} / ${at(p.length)}${h.next?' · preparing the change':''}`);
+function tickAll(h){const t=h.a.currentTime,p=h.a.plan;if(LINEUP)LINE.at(carry(t,p,lined()));const off=j=>Math.max(j.from-t,t-j.to,0),j=p.joins.reduce((a,b)=>off(b)<=off(a)?b:a),k=!h.stay&&!LINEUP&&off(j)<=8&&pair(j.a,j.b);if(k&&k!==h.at&&JOINS.has(k)&&!HAND&&!(DRAG&&DRAG.on)){h.at=k;if(k!==CUR){CUR=k;lit()}}
+ if(!LINEUP){TAPE.at(carry(t,p,laid()));const c=p.joins.find(j=>pair(j.a,j.b)===CUR),v=PIC.data,x=c&&v?v.over[0]+t-c.from:-1;PIC.at(v&&x>=0&&x<=v.secs?x:null)}set(q('.mt-at'),`${at(t)} / ${at(p.length)}${h.next?' · preparing the change':''}`);
  const n=p.joins.find(j=>j.to>t&&JOINS.has(pair(j.a,j.b))),b=btn('thisone');b.hidden=!n;if(n){h.near=pair(n.a,n.b);const x=n.from<=t?'Change this transition':'Change the next transition';if(b.textContent!==x)b.textContent=x;const w=`${nameOf(n.a).title} into ${nameOf(n.b).title}${n.from>t?`, in ${at(n.from-t)}`:', now'}`;if(b.title!==w)b.title=w}}
+// ================= the Timeline: all of it, large (mixtape-timeline.js) =================
+// Another view of the same Mixtape: nothing of it lives there but what is in view, the line and the stretch that repeats. LINEUP: it is the one shown.
+// FROM: where everything lies, as the server has it ({rev, r}); until it says so, or without it, as the strip has it
+let LINEUP=(()=>{try{return localStorage.getItem('dcMixView')==='timeline'}catch(e){return false}})(),FROM=null,fromless=false,asking=-1,LINED={length:0,joins:[]};
+const lined=()=>LINED,$line=q('.mt-line2'),LINE=SH.mixLine($line,{
+ play:t=>{const p=LINED;if(HEAR&&HEAR.k===ALL&&HEAR.a)HEAR.a.currentTime=carry(t,p,HEAR.a.plan);else playAll(x=>carry(t,p,x))},stop:()=>stop(),
+ near:t=>nearTo(t),
+ loop:l=>{btn('unloop').hidden=!l;if(HEAR&&HEAR.k===ALL&&HEAR.a)HEAR.a.loop=repeats(HEAR.a.plan)},select:k=>pick(k),open:k=>edit(k),walk:d=>{walk(d);const j=LINED.joins.find(j=>pair(j.a,j.b)===CUR);if(j)LINE.show(j.from-4,j.to+4)},
+ waves:async(ids,fine)=>{const r=await call(`waves?ids=${ids.join(',')}${fine?`&rate=1000&from=${fine[0]}&to=${fine[1]}`:''}`),un=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0));return new Map(Object.entries(r.waves||{}).map(([i,w])=>[+i,{rate:w.rate,from:w.from||0,bands:w.bands.map(un)}]))}});
+// a place that will likely be played next, made ready: where the pointer rests, and where the line stands
+const nearTo=async t=>{if(ST.songs.length<2||elsewhere()||KNOWN!==REV||HEAR&&(HEAR.k!==ALL||!HEAR.a)||!HEAR&&SH.sounds().length)return;try{const p=LINED,a=HEAR?HEAR.a:(await standing()).a;if(LINEUP)a.near(carry(t,p,a.plan))}catch(e){}};let nearT=0;
+// the stretch that repeats, in the times of plan p
+function repeats(p){const l=LINE.loop;return l&&l.map(t=>carry(t,LINED,p))}
+function lineUp(){clearTimeout(nearT);if(!HEAR)nearT=setTimeout(()=>{if(LINEUP&&here()&&!HEAR)nearTo(LINE.head)},700);btn('unloop').hidden=!LINE.loop;LINE.state(HEAR&&!HEAR.order&&HEAR.s!=='bad'?HEAR.s:'');$line.hidden=false;const n=ST.songs.length;if(KNOWN===REV&&n>1&&!fromless&&!(FROM&&FROM.rev===REV)&&asking!==REV)askLine();
+ if(n>1&&FROM&&FROM.rev!==REV&&!fromless)return;   // (as it was, until the new one is there)
+ const r=n>1&&FROM&&!fromless?FROM.r:null,at=new Map(LAID.songs.map(s=>[s.id,s])),[a,b]=(CUR||'').split('>').map(Number),was=LINED;
+ const songs=(r?r.songs.map(s=>({id:s.track,from:s.from,to:s.to,map:s.map,loud:s.loud})):LAID.songs.map(s=>({id:s.id,from:s.from,to:s.to,map:[[s.from,s.a],[s.to,s.b]]}))).map(s=>{const m=nameOf(s.id),f=SONGS.get(s.id);return {...s,title:m.title,by:m.artist,facts:f?[tempoOf(f,' → '),keyShort(f).replace('Unclear','')].filter(Boolean).join(' · '):'',shape:SHAPES.get(s.id),secs:(at.get(s.id)||{}).b,hue:s.id===a?'a':s.id===b?'b':''}});
+ const joins=(r?r.joins:LAID.joins).filter(j=>JOINS.has(pair(j.a,j.b))).map(j=>{const k=pair(j.a,j.b),x=JOINS.get(k);return {k,a:j.a,b:j.b,from:j.from,to:j.to,word:x.word,bars:x.bars,say:`${nameOf(j.a).title} into ${nameOf(j.b).title}, ${x.word}`,cur:k===CUR}});
+ LINED={length:r?r.length:LAID.secs||0,joins};const now=LINED;LINE.set({key:JSON.stringify([r?REV:0,now.length,joins.map(j=>[j.k,j.from,j.to])]),length:now.length,songs,joins,bars:r&&r.bars||[],n},was.length?t=>carry(t,was,now):null)}
+async function askLine(){const rev=asking=REV;try{const r=await call('timeline',{state:ST});if(rev!==REV)return;if(!r.songs||!r.length)throw 0;FROM={rev,r}}catch(e){if(rev!==REV)return;fromless=true}finally{if(asking===rev)asking=-1}if(LINEUP&&here())lineUp()}
+// from one view to the other: what plays goes on, and so does everything else
+function viewTo(on){if(on===LINEUP)return;LINEUP=on;try{localStorage.setItem('dcMixView',on?'timeline':'transitions')}catch(e){}closeMenu();if(on){aheadN++;noOthers();letGo(e=>e.early);if(!$add.hidden)addOpen(false);if(ORD.on)ordersOpen(false);PANEL1.close();if(PIC.near)PIC.closer(false)}views();draw();if(on)LINE.opened();else ahead();tick()}
+function views(){$line.hidden=!LINEUP;q('.mt-body').hidden=LINEUP;[['vlist',!LINEUP],['vline',LINEUP]].forEach(([k,on])=>{btn(k).classList.toggle('sh-on',on);btn(k).setAttribute('aria-checked',on)})}
 // this transition, to be changed: its picture, with what can be held lit up. While all of it plays, the picture stays with it (stay) and the change is heard as it plays
-function edit(k){if(!JOINS.has(k))return;if(!$add.hidden)addOpen(false);if(ORD.on)ordersOpen(false);if(HEAR&&HEAR.k===ALL)HEAR.stay=true;pick(k);PIC.show()}
+function edit(k){if(!JOINS.has(k))return;if(LINEUP)viewTo(false);if(!$add.hidden)addOpen(false);if(ORD.on)ordersOpen(false);if(HEAR&&HEAR.k===ALL)HEAR.stay=true;pick(k);PIC.show()}
 
 // ================= every song there is, to tick some of: adding to the list, and what to weave =================
 // has(s): it can't be ticked, it is there already; said(P): what is said of the ticks; lo, hi: the range of tempos, where there is one
@@ -595,7 +611,7 @@ function facts(b){const id=+b.dataset.song,s=SONGS.get(id);if(!s)return;const no
  openMenu(b,[{head:`The key of ${nameOf(id).title}`},...near.map(([t,note])=>({t,note:`${note}: often mixed up`,act:()=>keyIs(id,t)})),...(yourKey(s)?[{t:'As it was found',note:'Take your correction back',act:()=>keyIs(id,null)}]:[]),{sep:1},box,...(s.beat1?[{sep:1},{t:'Beat 1',note:'Hear where its bars start, and move it if it is wrong',act:()=>beatOpen(id,b.closest('.mt-ca')?'mt-ca':'mt-cb')}]:[])],{cls:'mt-keysm'})}
 
 // ================= clicks and keys =================
-const DO={menu,orders:()=>ordersOpen(!ORD.on),edit:b=>edit(b.closest('[data-join]').dataset.join),thisone:()=>{if(HEAR&&HEAR.near)edit(HEAR.near)},length:lengths,beat:b=>{const c=b.closest('.mt-cap'),id=+b.dataset.song;if(PANEL1.now&&PANEL1.now.id===id)PANEL1.close();else beatOpen(id,c?c.matches('.mt-ca')?'mt-ca':'mt-cb':'')},check:()=>{const ids=unsure();if(ids.length)beatOpen(ids[0],'',{ids,i:0})},facts,fix:fixes,more:moreStyles,blend:b=>way(CUR,b.dataset.b),why:b=>{const w=q('.mt-because');w.hidden=!w.hidden;b.setAttribute('aria-expanded',!w.hidden);if(!w.hidden)w.scrollIntoView({block:'nearest'})},retry:b=>retry([+b.closest('[data-id]').dataset.id]),undo:()=>step(true),redo:()=>step(false),copy,save:()=>save(),suggest,weave:weaveOpen,wshut:()=>$dlg.close(),wall:WV.all,wnone:WV.none,wgo:weaveGo,wipe,all:toggleAll,send,add:()=>addOpen($add.hidden),shut:()=>addOpen(false),clear:ADD.none,put:addPicked,again:b=>(b.closest('.mt-dlg')?WV:ADD).find(0),anybpm:()=>{anyTempo(true);WV.find(0)},
+const DO={menu,vlist:()=>viewTo(false),vline:()=>viewTo(true),unloop:()=>LINE.key({key:'Escape'},()=>{}),orders:()=>ordersOpen(!ORD.on),edit:b=>edit(b.closest('[data-join]').dataset.join),thisone:()=>{if(HEAR&&HEAR.near)edit(HEAR.near)},length:lengths,beat:b=>{const c=b.closest('.mt-cap'),id=+b.dataset.song;if(PANEL1.now&&PANEL1.now.id===id)PANEL1.close();else beatOpen(id,c?c.matches('.mt-ca')?'mt-ca':'mt-cb':'')},check:()=>{const ids=unsure();if(ids.length)beatOpen(ids[0],'',{ids,i:0})},facts,fix:fixes,more:moreStyles,blend:b=>way(CUR,b.dataset.b),why:b=>{const w=q('.mt-because');w.hidden=!w.hidden;b.setAttribute('aria-expanded',!w.hidden);if(!w.hidden)w.scrollIntoView({block:'nearest'})},retry:b=>retry([+b.closest('[data-id]').dataset.id]),undo:()=>step(true),redo:()=>step(false),copy,save:()=>save(),suggest,weave:weaveOpen,wshut:()=>$dlg.close(),wall:WV.all,wnone:WV.none,wgo:weaveGo,wipe,all:toggleAll,send,add:()=>addOpen($add.hidden),shut:()=>addOpen(false),clear:ADD.none,put:addPicked,again:b=>(b.closest('.mt-dlg')?WV:ADD).find(0),anybpm:()=>{anyTempo(true);WV.find(0)},
  hear:()=>toggleJoin(CUR),closer:()=>PIC.closer(!PIC.near),next:()=>{const k=nextOf(CUR);if(k){play(k);show(k)}},play:b=>toggleJoin(b.closest('[data-join]').dataset.join),remove:b=>remove(+b.closest('[data-id]').dataset.id)};
 el.addEventListener('click',e=>{const n=e.target.closest('[data-mtnote]');if(n){NOTE.acts[+n.dataset.mtnote][1]();return}
  const b=e.target.closest('[data-mt]');if(b){if(!b.disabled)DO[b.dataset.mt](b);return}const l=e.target.closest('.mt-line');if(l)pick(l.closest('[data-join]').dataset.join)});
@@ -611,6 +627,8 @@ window.addEventListener('keydown',e=>{if(!here()||e.isComposing)return;const t=e
  if(typing(t)){if(mod&&key==='s'&&!e.shiftKey&&!e.altKey){own();if(t===$name)rename();saveKey()}else if(key==='escape'&&t===$q){own();addOpen(false)}return}
  if(on('.mt-long')&&!mod&&(e.key==='ArrowUp'||e.key==='ArrowDown'||e.key==='Enter')){own();if(e.key==='Enter')longType();else nudge('end',e.key==='ArrowUp'?1:-1);return}
  if(on('.mt-long')&&!mod&&!e.altKey&&/^\d$/.test(e.key)){own();longType(e.key);return}  // (typed over the number, not a style)
+ if(LINEUP&&e.key===' '&&(!HEAR||HEAR.s==='bad')&&SH.mashupPlays?.()){own();SH.stopAll();spaceDown=true;return}
+ if(LINEUP&&!mod&&!document.querySelector('.sh-menu')&&!(t.tagName==='BUTTON'&&t!==clicked&&(e.key===' '||e.key==='Enter'))&&LINE.key(e,own)){if(e.key===' ')spaceDown=true;return}
  if(mod&&!e.altKey){if(key==='z'){own();step(!e.shiftKey)}else if(key==='s'&&!e.shiftKey){own();saveKey()}return}
  if(key==='escape'){own();if(HAND)PIC.cancel();else if(DRAG)dragEnd(false);else if(document.querySelector('.sh-menu'))closeMenu();else if(!$add.hidden)addOpen(false);else if(ORD.on)ordersOpen(false);else if(PIC.near)PIC.closer(false);return}
  if(e.key==='Tab')clicked=null;const up=e.key==='ArrowUp';if(up||e.key==='ArrowDown'){const g=on('.mt-grip');
@@ -624,11 +642,12 @@ window.addEventListener('keydown',e=>{if(!here()||e.isComposing)return;const t=e
 window.addEventListener('keyup',e=>{if(e.key!==' '||!spaceDown)return;spaceDown=false;e.preventDefault();e.stopImmediatePropagation()},true);  // (a focused button would act on the release)
 
 // ================= coming and going =================
+views();
 let was=false;
 function sync(){const now=here();if(now===was)return;was=now;el.hidden=!now;if(!now){clearTimeout(walkT);aheadN++;noOthers();if(HEAR&&HEAR.a){flow++;flowAll++;HEAR.next=false}else stop();letGo(()=>true);   // (what sounds goes on, with its Stop in the top bar; what was only being made is dropped)
- if(viewC)viewC.abort();viewC=null;clearTimeout(againT);PIC.cancel();PANEL1.close();dragEnd(false);closeMenu();if($dlg.open)$dlg.close();return}know();draw();judge();sent(true);tick()}
+ if(viewC)viewC.abort();viewC=null;clearTimeout(againT);PIC.cancel();PANEL1.close();dragEnd(false);closeMenu();if($dlg.open)$dlg.close();return}know();draw();judge();sent(true);LINE.opened();tick()}
 new MutationObserver(sync).observe(B,{attributes:true,attributeFilter:['data-shp']});  // (the frame writes where it is there, whichever way it went)
 sync();
-SH.mixtape={stop,get heard(){if(!HEAR||HEAR.s==='bad')return null;return HEAR.k===ALL?ST.name:HEAR.k.split('>').map(i=>nameOf(+i).title).join(' into ')},get state(){return ST},get plan(){return PLAN},get hearing(){return HEAR},get sending(){return SENT},carry,meetAt,get current(){return CUR},get picture(){return PIC},get tape(){return TAPE},get orders(){return ORD},get beat(){return PANEL1.now},
- get settled(){return KNOWN===REV&&!BUSY&&!HAND&&(!CUR||(VIEWS.get(CUR)||{}).rev===REV)},get ready(){return [...READY].filter(([k])=>file(k)).map(([k])=>k)}};  // (for the tests and the console)
+SH.mixtape={stop,get heard(){if(!HEAR||HEAR.s==='bad')return null;return HEAR.k===ALL?ST.name:HEAR.k.split('>').map(i=>nameOf(+i).title).join(' into ')},get state(){return ST},get plan(){return PLAN},get hearing(){return HEAR},get sending(){return SENT},carry,meetAt:SH.mixSound.meetAt,get line(){return LINE},get timeline(){return LINEUP},get current(){return CUR},get picture(){return PIC},get tape(){return TAPE},get orders(){return ORD},get beat(){return PANEL1.now},
+ get settled(){return KNOWN===REV&&!BUSY&&!HAND&&(LINEUP||!CUR||(VIEWS.get(CUR)||{}).rev===REV)},get ready(){return [...READY].filter(([k])=>file(k)).map(([k])=>k)}};  // (for the tests and the console)
 })();

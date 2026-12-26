@@ -15,6 +15,7 @@ from .extract import find_candidates, measure
 from .db import connect
 from . import models
 from .policy import classify_track, sample_dir
+from .vocab import MOOD_PROMPTS, SUBTYPE_PREFIX  # noqa: F401  (read from here by most)
 
 # ---------------------------------------------------------------- CLAP vocab
 
@@ -57,30 +58,6 @@ VOICE_MIN = -5.5      # voice_scores below this: an instrument, whatever the voi
 VOICE_SONG = 0.5      # how much the song's other clips count
 UNVOICED = ("texture", "field", "bass")   # not what an instrument that was taken for a voice is
 
-MOOD_PROMPTS = {
-    "dark": "dark, ominous music",
-    "melancholic": "sad, melancholic, mournful music",
-    "ethereal": "ethereal, angelic, heavenly sound",
-    "warm": "warm, soft, analog sound",
-    "eerie": "eerie, haunting, ghostly sound",
-    "dreamy": "dreamy, hazy, blurred sound",
-    "euphoric": "euphoric, uplifting, rave music",
-    "lofi": "lo-fi, dusty, degraded old recording",
-    "cold": "cold, metallic, industrial sound",
-    "soulful": "soulful r&b singing",
-    "hypnotic": "hypnotic, repetitive, minimal",
-    "dubby": "dub techno, echo and reverb chords",
-    "nocturnal": "night time city, rain at night",
-    "pastoral": "pastoral, organic, acoustic, forest",
-    "bright": "bright, shiny, clear sound",
-}
-
-SUBTYPE_PREFIX = {
-    ("Vocals", "Phrases"): "VoxPhrase", ("Vocals", "Chops"): "VoxChop",
-    ("Vocals", "Spoken"): "VoxSpoken", ("Vocals", "Choir & Group"): "VoxChoir",
-    "Vocal Atmospheres": "VoxAtmos", "Pads & Atmospheres": "Pad", "Strings & Orchestral": "Strings", "Chords & Keys": "Keys",
-    "Melodies & Leads": "Melody", "Textures & Field": "Texture", "Bass & Sub": "Bass",
-}
 KIND_SUBTYPE = {"loop": "Loops", "free": "Free", "oneshot": "One-Shots", "phrase": "Free"}
 
 

@@ -12,12 +12,12 @@ The music is what is left of the song without the other three, so nothing of it 
 itself. The parts of a song go through one stretcher together, which keeps them in phase: added up again they are as loud as the
 song stretched whole (stretched one by one they are not).
 """
-from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
 from .. import config as C
 from . import numbers as N
+from .work import CORES, Pool
 
 PARTS = ("voice", "music", "bass", "drums")
 FILES = dict(voice="vocals", bass="bass", drums="drums")
@@ -34,14 +34,14 @@ def there(*feats):
 def read(track, path, start, end):
     import soundfile as sf
     from .preview import read_part
-    whole, out = read_part(path, start, end), {}
-    n, at, folder = whole.shape[1], int(round(start * C.SR)), C.DATA_DIR / "stems" / f"t{int(track)}"
+    n, at, folder = int(round((end - start) * C.SR)), int(round(start * C.SR)), C.DATA_DIR / "stems" / f"t{int(track)}"
     if not (folder / "drums.flac").is_file():
         raise OSError(f"the parts of song {track} are gone")
-    for part, name in FILES.items():
+
+    def one(name):
         y, f = np.zeros((2, n), np.float32), folder / f"{name}.flac"
         if f.is_file():                                        # (a song nobody sings in has no voice to read)
-            with sf.SoundFile(f) as s:
+            with CORES.one(), sf.SoundFile(f) as s:
                 if s.samplerate != C.SR:
                     raise OSError(f"{f.name} of song {track} is not at {C.SR} Hz")
                 lo, hi = max(0, at), min(len(s), at + n)
@@ -49,7 +49,10 @@ def read(track, path, start, end):
                     s.seek(lo)
                     x = s.read(hi - lo, dtype="float32", always_2d=True).T
                     y[:, lo - at:lo - at + x.shape[1]] = x[:2] if len(x) > 1 else x
-        out[part] = y
+        return y
+    with Pool(len(FILES) + 1) as pool:           # (each has to be unpacked from its start)
+        song, got = pool.submit(read_part, path, start, end), {part: pool.submit(one, name) for part, name in FILES.items()}
+        whole, out = song.result(), {part: y.result() for part, y in got.items()}
     out["music"] = whole - out["voice"] - out["bass"] - out["drums"]
     return np.concatenate([out[p] for p in PARTS])
 
@@ -222,24 +225,30 @@ def mix(p):
     n = p["a"].shape[1]
     t, R = np.arange(n) / C.SR, N.STEMS[p["join"]["blend"]]
     G, out, at = gains(p, t), np.zeros((2, n), np.float32), 2 * PARTS.index("drums")
-    with ThreadPoolExecutor(2) as both:                        # (their filters are most of the work)
-        kits = list(both.map(lambda q: _drums(p, p["ab"[q]][at:at + 2], bool(q)) if G["drums"][q].any() else None, (0, 1)))
-    for q, who in enumerate("ab"):
-        for i, part in enumerate(PARTS):
-            y, g = p[who][2 * i:2 * i + 2], G[part][q].astype(np.float32)
-            if not g.any():
-                continue
-            if part == "drums":
-                y = kits[q]
-            if part == "music" and not q and p.get("round") is not None:
-                a, b = (float(seconds(p, x * p["join"]["hand"]["of"])) for x in R["closes"])
-                y = _pass(y, "highpass", _sweep(p, _steps(n), [(a, 15), (b, 2500)]), 2)
-            out += y * g
-    if p.get("round") is not None:                             # (the new song's bars that go round: in, opening, and gone where its own begin)
-        s, b = p["over"][0], float(seconds(p, R["opens"][1] * p["join"]["hand"]["of"]))
-        y = _pass(p["round"], "lowpass", _sweep(p, _steps(n), [(s, 220), (b, 21000)]), 2)
-        out += y * bridge_level(p, t).astype(np.float32)
-    return out
+    with Pool(2) as both:                                      # (their filters are most of the work)
+        kits = list(both.map(lambda q: _kit(p, p["ab"[q]][at:at + 2], bool(q)) if G["drums"][q].any() else None, (0, 1)))
+    with CORES.one():
+        for q, who in enumerate("ab"):
+            for i, part in enumerate(PARTS):
+                y, g = p[who][2 * i:2 * i + 2], G[part][q].astype(np.float32)
+                if not g.any():
+                    continue
+                if part == "drums":
+                    y = kits[q]
+                if part == "music" and not q and p.get("round") is not None:
+                    a, b = (float(seconds(p, x * p["join"]["hand"]["of"])) for x in R["closes"])
+                    y = _pass(y, "highpass", _sweep(p, _steps(n), [(a, 15), (b, 2500)]), 2)
+                out += y * g
+        if p.get("round") is not None:                             # (the new song's bars that go round: in, opening, and gone where its own begin)
+            s, b = p["over"][0], float(seconds(p, R["opens"][1] * p["join"]["hand"]["of"]))
+            y = _pass(p["round"], "lowpass", _sweep(p, _steps(n), [(s, 220), (b, 21000)]), 2)
+            out += y * bridge_level(p, t).astype(np.float32)
+        return out
+
+
+def _kit(p, y, new):
+    with CORES.one():
+        return _drums(p, y, new)
 
 
 def bridge_level(p, t):

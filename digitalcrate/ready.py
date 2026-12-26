@@ -108,12 +108,8 @@ def _no_pitch(t, m):
     return "vocals" in m["stems"] and not _newer(_dir(t) / f"vocals-f0v{CONTOUR_V}.npy", _dir(t) / "vocals.flac")
 
 
-@lru_cache(1)
 def _can_sections():
-    if find_spec("allin1") is None:         # (asking this takes no time; loading it does)
-        return False
-    from .sections import available
-    return available()
+    return find_spec("allin1") is not None  # (looked up, not loaded: the app asks this for a page, and it takes a gigabyte with it)
 
 
 def _sections(con, row):
@@ -308,6 +304,8 @@ def behind(con):
 
 # What a minute of music takes: seconds of work, and MB kept. The sizes are those of a real library. The seconds of samples, drums and the
 # Mixtape were measured on four-minute songs (an M4 with 16 GB, in use meanwhile); the rest are estimates, the cleaning's from an M4 Pro
+# (a figure is no reason to load a model: whether sections can be made is only looked up, here)
+made = lambda s: find_spec("allin1") is not None if s.name == "sections" else s.can()  # noqa: E731
 COST = dict(samples=(25, 8.5), stems=(22, 14.7), groove=(1, 0), chords=(1, 0), tops=(5, 4.2), pitch=(3, 0), sections=(10, 0), styles=(1, 0),
             drums=(3, 1.1), mixtape=(5, 0.1), clean=(90, 4.3))
 ROFORMER = 40          # seconds more, where the vocals are separated by it and not by demucs
@@ -321,7 +319,7 @@ def cost(songs, vocals="roformer"):
     """songs: [(its seconds or None, the names of what it lacks)] -> dict(songs, secs: until every tool can use them, clean: the seconds after
     that to clean their vocals, gb). vocals: the engine that separates them (a mining run's is the quicker demucs)"""
     secs = clean = mb = 0.0
-    after = {s.name for s in (*STEPS, CLEAN) if s.name in OF_STEMS and s.can()}
+    after = {s.name for s in (*STEPS, CLEAN) if s.name in OF_STEMS and made(s)}
     for dur, names in songs:
         names = {*names, *after} if "stems" in names else names
         m = dur / 60 if dur else TYPICAL
@@ -335,7 +333,7 @@ def cost(songs, vocals="roformer"):
 
 def both(durations, vocals="roformer"):
     """What songs not imported yet cost, by what is made of them: every tool, or samples only."""
-    every = ["samples", *(s.name for s in (*STEPS, CLEAN) if s.can())]
+    every = ["samples", *(s.name for s in (*STEPS, CLEAN) if made(s))]
     return {k: cost([(d, names) for d in durations], vocals) for k, names in (("all", every), ("samples", ["samples"]))}
 
 

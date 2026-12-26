@@ -31,7 +31,7 @@ from .preview import SR
 from .score import MODES
 from .timeline import Tempo, timeline
 from .weave import weave as weave_of
-from .work import Failed, Reader, Renders
+from .work import CORES, Dropped, Failed, Pool, Reader, Renders
 
 MOST = 200             # songs in a Mixtape
 PAGE = 1000            # songs in one answer of the song list
@@ -535,7 +535,11 @@ def _judge(state, known=None):
     known = known or _know(state["songs"] + state["aside"])
     on = known[4], known[2], known[3]
     key = json.dumps([state[k] for k in ("songs", "aside", "joins", "semis", "limits", "apart")], sort_keys=True)
-    return _PLANS.get(key, on) or _PLANS.put(key, on, _Judged(state, known))
+    got = _PLANS.get(key, on)
+    if got is None:
+        with CORES.one():
+            got = _PLANS.get(key, on) or _PLANS.put(key, on, _Judged(state, known))
+    return got
 
 
 def _asked(J, before):
@@ -567,7 +571,8 @@ def suggest(req):
     places = {t: i for i, t in enumerate(_kept(req, state, feats))}
     if not feats:
         return dict(state=state, plan=_asked(_judge(state, known), before))
-    got = order_of(feats, _limits(state), places=places, joins=_between(state["joins"], feats), semis=state["semis"], apart=state["apart"])
+    with CORES.one():
+        got = order_of(feats, _limits(state), places=places, joins=_between(state["joins"], feats), semis=state["semis"], apart=state["apart"])
     left = {x["track"] for x in got["not_placed"]}
     order = got["order"] + [t for t in state["songs"] if t not in feats]
     state = dict(state, songs=order, aside=[t for t in state["aside"] + state["songs"] if t in left or t not in feats and t not in order])
@@ -592,8 +597,9 @@ def orders(req):
     if len(feats) < 2:
         return dict(orders=[], now=now, notes=["there have to be two songs, read, to put in an order"])
     key, on = json.dumps([n, len(head)] + [state[k] for k in ("songs", "aside", "joins", "semis", "limits", "apart")], sort_keys=True), (known[4], known[2], known[3])
-    got = _ORDERS.get(key, on) or _ORDERS.put(key, on, orders_of(feats, _limits(state), now=[t for t in state["songs"] if t in feats], n=n, places={t: i for i, t in enumerate(head)},
-                                                                joins=_between(state["joins"], feats), semis=state["semis"], apart=state["apart"]))
+    with CORES.one():
+        got = _ORDERS.get(key, on) or _ORDERS.put(key, on, orders_of(feats, _limits(state), now=[t for t in state["songs"] if t in feats], n=n, places={t: i for i, t in enumerate(head)},
+                                                                    joins=_between(state["joins"], feats), semis=state["semis"], apart=state["apart"]))
     waits, left, out = [t for t in state["songs"] if t not in feats], {x["track"] for x in got["not_placed"]}, []
     for x in got["orders"]:
         songs = x["order"] + waits
@@ -614,7 +620,8 @@ def weave(req):
         runs = runs[:-1] + [runs[-1] + [t]] if t in feats else runs + [[]]
     for r in runs:
         if len(r) > 1:
-            got, no = weave_of(feats, r, _limits(state), state["semis"], _between(state["joins"], r), keep)
+            with CORES.one():
+                got, no = weave_of(feats, r, _limits(state), state["semis"], _between(state["joins"], r), keep)
             made, left = made + got, left + no
     done = {(j["a"], j["b"]) for j in made}
     state = dict(state, joins=[j for j in state["joins"] if (int(j["a"]), int(j["b"])) not in done] + made)
@@ -793,12 +800,18 @@ def preview(req):
 
 def _render(f, p, trim):
     """The join blended as the engine says, at LEVEL and under PEAK, into f. p: preview.sides()'s."""
+    if f.exists():
+        return
+    y = P.mix(p)
+    with CORES.one():
+        _finish(f, y, trim)
+
+
+def _finish(f, y, trim):
     import soundfile as sf
     from ..master import _true_peak
     from ..mix.core import _cache_output
-    if f.exists():
-        return
-    y = P.mix(p) * np.float32(10 ** (trim / 20))
+    y = y * np.float32(10 ** (trim / 20))
     n = int(0.02 * SR)
     y[:, :n] *= np.linspace(0, 1, n, dtype=np.float32)                 # (it starts and stops in the middle of a song)
     y[:, -n:] *= np.linspace(1, 0, n, dtype=np.float32)
@@ -812,11 +825,9 @@ def _render(f, p, trim):
 
 # ------------------------------------------------------------------ all of it as sound (whole.py)
 
-def _pieces(state, first=None):
-    """first: only so many songs from the start; 0: as many as are read. -> (the run judged, its timeline, the state judged, [piece: with its key], the dB that bring it to LEVEL)"""
+def _laid(state, first=None):
+    """first: only so many songs from the start; 0: as many as are read. -> (the state judged, the run that is, [ids])"""
     songs = state["songs"]
-    if len(songs) < 2:
-        raise ValueError("a Mixtape needs two songs to be played through")
     known = _know(songs + state["aside"])
     if first is not None:                                              # (the rest is still being read: what is there can be heard)
         n = first or next((i for i, t in enumerate(songs) if t in known[2]), len(songs))
@@ -827,7 +838,14 @@ def _pieces(state, first=None):
     for t in songs:
         if t not in J.feats:
             raise ValueError(f"{_name(t)} can't be played: {known[3].get(t) or 'it is not read yet'}")
-    run = J.runs[0]
+    return J, J.runs[0]
+
+
+def _pieces(state, first=None):
+    """first: as in _laid. -> (the state judged, its run and timeline, [piece: with its key], the dB that bring it to LEVEL)"""
+    if len(state["songs"]) < 2:
+        raise ValueError("a Mixtape needs two songs to be played through")
+    J, run = _laid(state, first)
     x, T, _ = run
     at = [_clip(J, run, n) for n in range(len(x["joins"]))]
     trim = LEVEL - max(s["loudness"] + s["gain"] for s in x["songs"])
@@ -859,10 +877,10 @@ def _make(J, run, p, trim, now=True):
             return
         taken = p["join"] is not None and bool(x["joins"][p["join"]]["hand"])
         get = lambda t, a, b: parts.read(t, keycheck.song_file(J.rows[t]["path"]), a, b) if taken else P.read_part(keycheck.song_file(J.rows[t]["path"]), a, b)
-        y = H.tame(H.sound(x, T, J.feats, p, get) * np.float32(10 ** (trim / 20)), PEAK)
+        y = H.sound(x, T, J.feats, p, get)
         f.parent.mkdir(parents=True, exist_ok=True)
-        with _cache_output(f) as tmp:
-            sf.write(tmp, y.T, SR, subtype="PCM_24")
+        with CORES.one(), _cache_output(f) as tmp:
+            sf.write(tmp, H.tame(y * np.float32(10 ** (trim / 20)), PEAK).T, SR, subtype="PCM_24")
         cachecap.soon(f.parent, CACHE_GB * 2 ** 30)
     try:
         RENDERS.get(p["key"], make, now=now)
@@ -872,13 +890,67 @@ def _make(J, run, p, trim, now=True):
     return f
 
 
+# Short stretches: _NEAR: the files of the last few; _REST: the one asked for last where the pointer only rests
+NEAR_KEPT, NEAR_S = 40, (1.0, 30.0)
+_NEAR, _REST, _NEAR_LOCK = OrderedDict(), [None], threading.Lock()
+
+
+def _near(J, run, got, trim, t, secs, ahead):
+    """A short stretch from second t on, at once: cut from its piece where that is made, else worked out by itself (whole.near)."""
+    import soundfile as sf
+    x, T, _ = run
+    q = H.near(x, T, got, t, secs)
+    n = next(i for i, p in enumerate(got) if (p["join"], p["song"]) == (q["join"], q["song"]) and p["at"] - 1e-6 <= q["at"] < p["end"] or p["at"] >= q["at"])
+    home, early = got[n], H.lead(q)
+    f = _folder() / f"{home['key']}.wav"
+    made = q["at"] >= home["at"] and f.is_file()
+    key = "near-" + _digest([home["key"], round(q["at"] - home["at"], 4), round(q["end"] - q["at"], 4), made])
+    out, need = _folder() / f"{key}.wav", int(round((q["end"] - q["at"] + early + H.LAP) * SR))
+
+    def make():
+        if out.exists():
+            return
+        if ahead and _REST[0] != key:
+            raise Dropped
+        if made:
+            with sf.SoundFile(f) as s:
+                s.seek(int(round((q["at"] - early - (home["at"] - H.lead(home))) * SR)))
+                y = s.read(need, dtype="float32", always_2d=True).T
+        else:
+            taken = q["join"] is not None and bool(x["joins"][q["join"]]["hand"])
+            y, cut = H.nearby(x, T, J.feats, q, _sound({t: r["path"] for t, r in J.rows.items()}, J.stamps, taken))
+            with CORES.one():
+                y = H.tame(y * np.float32(10 ** (trim / 20)), PEAK)[:, cut:cut + need]
+        out.parent.mkdir(parents=True, exist_ok=True)
+        sf.write(out.with_suffix(".part"), y.T, SR, subtype="PCM_24", format="WAV")
+        out.with_suffix(".part").replace(out)
+        with _NEAR_LOCK:
+            _NEAR[key] = out
+            old = [_NEAR.popitem(last=False)[1] for _ in range(len(_NEAR) - NEAR_KEPT)]
+        for o in old:
+            o.unlink(missing_ok=True)
+    if ahead:
+        _REST[0] = key
+    try:
+        RENDERS.get(key, make, now=not ahead)
+    except Failed as e:
+        if isinstance(e.args[0], Dropped):
+            return dict(dropped=True)
+        raise ValueError("this place could not be made into sound: " + ("a file can't be read" if isinstance(e.args[0], (subprocess.CalledProcessError, OSError)) else "something went wrong")) from e
+    return dict(at=round(q["at"], 6), end=round(q["end"], 6), lead=early, key=key, url=out.relative_to(C.LIB_ROOT).as_posix(), exact=made)
+
+
 def whole(req):
     """Where the pieces of the whole Mixtape lie, in seconds, and its joins; and with piece: that one as a file. While songs
-    are still being read it goes as far as the first of them. songs: how many that is, to be sent along with piece."""
-    first = req.get("songs") or 0
-    if isinstance(first, bool) or not isinstance(first, int) or first < 0:
-        raise ValueError("how many songs of the Mixtape are played should be a whole number")
+    are still being read it goes as far as the first of them. songs: how many that is, to be sent along with piece. from, secs: a short
+    stretch from any second on instead (_near)."""
+    first = _first(req)
+    t, secs = req.get("from"), req.get("secs", 10)
+    if t is not None and any(isinstance(v, bool) or not isinstance(v, (int, float)) or not np.isfinite(v) for v in (t, secs)):
+        raise ValueError("from where, and for how long, should be seconds")
     J, run, got, trim = _pieces(_state(req), first)
+    if t is not None:
+        return _near(J, run, got, trim, float(t), float(np.clip(secs, *NEAR_S)), bool(req.get("ahead")))
     n = req.get("piece")
     if n is None:
         T = run[1]
@@ -890,6 +962,46 @@ def whole(req):
     if req.get("key") not in (None, p["key"]):
         raise ValueError("the Mixtape has changed since it began to play")
     return dict(key=p["key"], url=_make(J, run, p, trim, not req.get("ahead")).relative_to(C.LIB_ROOT).as_posix())
+
+
+def _first(req):
+    first = req.get("songs") or 0
+    if isinstance(first, bool) or not isinstance(first, int) or first < 0:
+        raise ValueError("how many songs of the Mixtape are played should be a whole number")
+    return first
+
+
+def lines(req):
+    """Where every song, join and bar line of the Mixtape lies, in its seconds, without any sound. songs: as in whole."""
+    state = _state(req)
+    if not state["songs"]:
+        return dict(length=0.0, songs=[], joins=[], bars=[], tempo=[])
+    J, (x, T, _) = _laid(state, _first(req))
+    top = max(s["loudness"] + s["gain"] for s in x["songs"])
+    return dict(pictures.lines(T), length=T["length"], tempo=[[round(s, 3), round(v, 2)] for _, s, v in T["tempo"]],
+                loud=[round(10 ** ((s["loudness"] + s["gain"] - top) / 20), 3) for s in x["songs"]])
+
+
+def waves(req):
+    """The waveforms of songs, close up, each on its own seconds: ids=1,2. rate: columns a second, 100, or 1000 for a few bars. from, to: only those seconds
+    of the song. A song that can't be drawn is left out."""
+    ids = list(dict.fromkeys(_ids([v for v in str(req.get("ids") or "").split(",") if v.strip()])))[:12]
+    try:
+        rate, lo, hi = int(req.get("rate") or 100), float(req.get("from") or 0), float(req.get("to") or 1e6)
+    except ValueError:
+        raise ValueError("rate, from and to should be numbers") from None
+    if rate not in pictures.CLOSER or not (np.isfinite(lo) and np.isfinite(hi)):
+        raise ValueError("a waveform comes at 100 or 1000 columns a second")
+    rows, feats, *_ = _know(ids)
+
+    def one(t):
+        try:
+            return pictures.closer(t, rows[t]["path"], feats[t], rate, lo, hi)
+        except (subprocess.CalledProcessError, OSError, ValueError) as e:
+            print(f"mixtape: no waveform of song {t}: {e}", flush=True)
+    with Pool(2) as pool:
+        got = list(pool.map(one, feats))
+    return dict(waves={str(t): w for t, w in zip(feats, got) if w})
 
 
 # One at a time is saved as audio. OUT: how far that one is: {id, done, of (pieces), path, name, fault, stop}
@@ -999,4 +1111,4 @@ def delete(req):
 
 
 CALLS = {("GET", "songs"): songs, ("GET", "read"): reading, ("GET", "shapes"): shapes, ("POST", "beat1"): beat1, ("POST", "listen"): listen, ("POST", "key"): key, ("POST", "fix"): fix, ("GET", "list"): saved_list, ("POST", "read"): read, ("POST", "suggest"): suggest, ("POST", "orders"): orders,
-         ("POST", "plan"): plan, ("POST", "preview"): preview, ("POST", "weave"): weave, ("POST", "whole"): whole, ("GET", "render"): render, ("POST", "render"): render, ("POST", "open"): open_, ("POST", "save"): save, ("POST", "delete"): delete}
+         ("POST", "plan"): plan, ("POST", "preview"): preview, ("POST", "weave"): weave, ("POST", "whole"): whole, ("POST", "timeline"): lines, ("GET", "waves"): waves, ("GET", "render"): render, ("POST", "render"): render, ("POST", "open"): open_, ("POST", "save"): save, ("POST", "delete"): delete}

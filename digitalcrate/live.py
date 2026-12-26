@@ -47,7 +47,7 @@ def new_rows(since_min, known=()):
 
 def _new_rows(con, since_min, known=()):
     from .browser import _pack_env, _ops_label
-    from .process import MOOD_PROMPTS
+    from .vocab import MOOD_PROMPTS
     t0 = datetime.fromtimestamp(max(0, int(since_min) - 1) * 60, timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
     known = set(known)
     rows = [r for r in con.execute("""SELECT s.*, t.artist, t.title, t.album, t.genre, t.processed_at, t.path AS tpath

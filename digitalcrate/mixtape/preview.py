@@ -14,7 +14,6 @@ until the first bend, and drifts out of phase with it after: so it is always sta
 leaves is stretched forward from there; the one that comes in is stretched backwards, from its untouched end to its start.
 """
 import subprocess
-from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
@@ -22,6 +21,7 @@ from .. import config as C, keycheck
 from . import numbers as N, parts
 from .blends import _curve, _halves, edges, levels, swap_bar, sweep, together  # noqa: F401  (together: asked for here too)
 from .timeline import Tempo, timeline
+from .work import CORES, Pool
 
 SR = C.SR
 LEAD = 0.35            # seconds the engine is fed before the first sound that is kept, and after the last
@@ -40,11 +40,12 @@ def read_part(path, start, end):
     MP3s, and the bar lines were measured on the whole file."""
     a, n = int(round(start * SR)), int(round((end - start) * SR))
     lo = max(0, a)
-    cmd = ["ffmpeg", "-v", "error", "-nostdin", "-i", str(path), "-map", "0:a:0", "-af", f"aresample={SR},atrim=start_sample={lo}:end_sample={a + n}",
+    cmd = ["ffmpeg", "-v", "error", "-nostdin", "-threads", "1", "-i", str(path), "-map", "0:a:0", "-af", f"aresample={SR},atrim=start_sample={lo}:end_sample={a + n}",
            "-f", "f32le", "-acodec", "pcm_f32le", "-ac", "2", "-ar", str(SR), "-"]
     y = np.zeros((2, 0), np.float32)
     if a + n > 0:
-        y = np.frombuffer(subprocess.run(cmd, capture_output=True, check=True).stdout, np.float32).reshape(-1, 2).T
+        with CORES.one():
+            y = np.frombuffer(subprocess.run(cmd, capture_output=True, check=True).stdout, np.float32).reshape(-1, 2).T
     out = np.zeros((2, n), np.float32)
     y = y[:, :n - (lo - a)]
     out[:, lo - a:lo - a + y.shape[1]] = y
@@ -159,7 +160,6 @@ def onto(get, S, T, t0, t1, side, held=True, semis=0, whole=False, alone=None):
     whole: process all of it, seam or no seam. alone: the set's second up to which (out) or from which (in) nothing else is
     heard and the tempo rests: there the recording may run a few ms off the line, which nobody can hear, rather than be
     stretched to follow it."""
-    from ..stretch import repitch
     n = int(round((t1 - t0) * SR))
     # the beats around the stretch, carried on at the speed they end with
     lo, hi = t0 - LEAD - 0.05, t1 + LEAD + 0.05
@@ -174,6 +174,13 @@ def onto(get, S, T, t0, t1, side, held=True, semis=0, whole=False, alone=None):
         a = float(at(np.array((t0 + t1) / 2))) - (t1 - t0) / 2
         return get(a, a + n / SR)[:, :n], None
     y = get(s[0], s[-1] + 0.1)
+    with CORES.one():
+        return _onto(y, t, s, rate, off, n, t0, side, held, semis, whole, alone)
+
+
+def _onto(y, t, s, rate, off, n, t0, side, held, semis, whole, alone):
+    """onto(), once the song is read. t, s: the beats, in the set's seconds and the song's; rate, off: how fast it is between them, and how far from its own."""
+    from ..stretch import repitch
     speed = 2.0 ** (semis / 12)                                      # (a key shift is played faster, like tape, and what that
     if semis:                                                        # does to the tempo is taken back by the stretch below)
         y = repitch(y, semis)
@@ -247,16 +254,16 @@ def _untouched(t, s, speed, off, side, alone=None):
 
 # ------------------------------------------------------------------ the two sides of a join
 
-def place(state, feats, a, b, glide=N.GLIDE, around=N.AROUND, span=None):
+def place(state, feats, a, b, glide=N.GLIDE, around=N.AROUND, span=None, T=None):
     """Where the join a -> b lies on the timeline, from `around` bars before the first glide to as many after the last. glide: its
     length in bars. span: seconds before and after the overlap instead (a float, or a pair), or bars of the line (an int), whatever
-    the glide. -> dict(secs, sr; at: the set's second the clip starts at; over: (start, end) of the overlap in the clip;
+    the glide; less than nothing: from inside the overlap. T: the timeline, where it is known. -> dict(secs, sr; at: the set's second the clip starts at; over: (start, end) of the overlap in the clip;
     swap: (start, end) of the plain crossfade's bass swap; turn: of a recipe's, up to its line (either is
     None where the old song's bass leaves with it); phrase: the line where a recipe's halves meet; join; bars: the overlap's; beat: seconds;
     line: [[second in the clip, bpm]]; and by song, dict(a, b): beats, every beat's second in the clip; lines: [[second in the clip,
     the song's bar, from 0]]; heard: (from, to) in the clip; songs: dict(track, count, semis, gain, S, X, pieces: beats_of, rests: onto's alone))"""
     a, b = int(a), int(b)
-    T = timeline(state, feats, glide)
+    T = T or timeline(state, feats, glide)
     n = next(i for i, j in enumerate(T["joins"]) if (j["a"], j["b"]) == (a, b))
     jt, join = T["joins"][n], next(j for j in state["joins"] if (int(j["a"]), int(j["b"])) == (a, b))
     line = Tempo([(k, v) for k, _, v in T["tempo"]])
@@ -309,13 +316,13 @@ def song_second(p, side, t):
     return v - v0[k] + s0[k]
 
 
-def sides(state, feats, a, b, get=None, glide=N.GLIDE, around=N.AROUND, span=None, whole=False, pitch=None):
+def sides(state, feats, a, b, get=None, glide=N.GLIDE, around=N.AROUND, span=None, whole=False, pitch=None, T=None):
     """The two songs of the join a -> b, each on the timeline and at its gain. get(track, from, to): a song's sound
     (from_library; its parts, parts.read, for a join that is made of them: it has a hand). whole: process everything. pitch: "held" or "follows", over the join's own.
     -> what place() returns, and a, b: (2, n) float32, or (8, n) in parts; seams: dict(a, b): where processing ends or starts; round: the bars that go round (parts.bridge), or None"""
     a, b = int(a), int(b)
     get = get or from_library({a: 1, b: 1})
-    p = place(state, feats, a, b, glide, around, span)
+    p = place(state, feats, a, b, glide, around, span, T)
     held = (pitch or p["join"]["tempo"].get("pitch") or "held") != "follows"
     t0, n_all, out, seams = p["at"], int(round(p["secs"] * SR)), {}, {}
 
@@ -323,7 +330,7 @@ def sides(state, feats, a, b, get=None, glide=N.GLIDE, around=N.AROUND, span=Non
         x, (lo, hi) = p["songs"][name], p["heard"][name]
         z, seam = onto(rounds(lambda u, v, t=x["track"]: get(t, u, v), x["pieces"]), x["S"], x["X"], t0 + lo, t0 + hi, side, held, x["semis"], whole, x["rests"])
         return _place(z * x["gain"], int(round(lo * SR)), n_all), None if seam is None else seam - t0
-    with ThreadPoolExecutor(2) as both:                        # (the stretcher is most of the work, and lets other threads run)
+    with Pool(2) as both:                        # (the stretcher is most of the work, and lets other threads run)
         for name, got in {name: both.submit(one, name, side) for name, side in (("a", "out"), ("b", "in"))}.items():
             out[name], seams[name] = got.result()
     again = parts.bridge(p, lambda u, v: get(b, u, v)) if p["join"].get("hand") and p["join"].get("bridge") else None
@@ -466,12 +473,17 @@ def mix(p, blend=None, bass=None):
     blend: slow (a recipe of numbers.BLENDS), xfade, filter, echo, cut or fade (None: the join's); bass: whether the low end changes hands in the middle."""
     if in_parts(p, blend):
         return parts.mix(p)
+    with CORES.one():
+        return _mix(p, blend, bass)
+
+
+def _mix(p, blend, bass):
     a, b, win, rings = p["a"], p["b"], handover(p, blend, bass), 0
     blend, (s, e) = _asked(p, blend, bass)[0], p["over"]
     if blend in N.BLENDS:
         a, b = _recipe(p, blend, win)
     elif blend == "filter":
-        i, j = int(s * SR), int(e * SR)
+        i, j = max(0, int(s * SR)), min(a.shape[1], int(e * SR))
         hz = _sweep(p, (i + np.arange(0, j - i, STEP)) / SR)
         a, b = a.copy(), b.copy()
         a[:, i:j], b[:, i:j] = _pass(a[:, i:j], "highpass", hz), _pass(b[:, i:j], "lowpass", hz)

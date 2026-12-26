@@ -2,7 +2,7 @@
    and sunk edges). Three cards: the whole of it, its songs, the selected join. Every class starts with mt-, every rule is under body.sh2. */
 /* the two songs of a join, each a hue in three steps (low, mid, high), and a voice */
 body.sh2{--mta1:#2a818c;--mta2:#6bb9bd;--mta3:#cfebea;--mtb1:#6350cf;--mtb2:#9f94ee;--mtb3:#e0dbfd;--mtvox:#eda84c;--mtw1:#e0a045;--mtw2:#6aa3f5;--mtw3:#5cc094;--mtw4:#d987b3;--mtw5:#a58bf0;--mtw6:#d8705f}
-body.sh2 .sh-place:has(>.mt:not([hidden])){overflow:hidden;background:none;box-shadow:none;border-radius:0}
+body.sh2 .sh-place:has(>.mt:not([hidden])){overflow:hidden;background:var(--bg);box-shadow:none;border-radius:0}
 body.sh2 .mt{height:100%;display:flex;flex-direction:column;gap:10px;color:var(--ink2)}
 body.sh2 .mt[hidden],body.sh2 .mt [hidden]{display:none!important}
 body.sh2 .mt-card{background:linear-gradient(var(--card),var(--card2)) var(--card);border-radius:12px;box-shadow:var(--hlc),var(--cdr)}
@@ -29,6 +29,23 @@ body.sh2 .mt .mt-all{display:grid;grid-template-columns:14px auto;gap:7px;align-
 body.sh2 .mt-at{margin-left:-8px;color:var(--mute);font-variant-numeric:tabular-nums}
 body.sh2 .mt-now{position:absolute;left:0;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--amb);pointer-events:none;will-change:transform}body.sh2 .mt-tape .mt-now{top:15px;bottom:26px}
 
+/* the other view: all of it, large */
+body.sh2 .mt:has(>.mt-line2:not([hidden])) .mt-head :is(.mt-at,.mt-this){display:none}   /* (said and done in its own bar) */
+body.sh2 .mt-head:has(.mt-all:is(.mt-on,.mt-wait)) .mt-check{display:none}@media (max-width:1420px){body.sh2 .mt-head:has(.mt-all:is(.mt-on,.mt-wait)) :is(.mt-sum,.mt-un){display:none}}   /* (the head keeps its one line when it plays) */
+body.sh2 .mt-views button{white-space:nowrap}body.sh2 .mt-name+.mt-ic+.mt-views{margin-left:-6px}
+body.sh2 .mt-line2{flex:1;min-height:0;display:flex;flex-direction:column;padding:0 16px 14px;overflow:hidden}
+body.sh2 .mt-lbar{display:flex;align-items:center;gap:14px;padding:12px 0 10px;flex:none;white-space:nowrap;min-height:38px}body.sh2 .mt .mt-lat{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums;min-width:52px}body.sh2 .mt-lbn{color:var(--mute);font-variant-numeric:tabular-nums;min-width:62px;margin-left:-6px}
+body.sh2 .mt-lsel{display:flex;align-items:center;gap:14px;min-width:0;padding-left:14px;border-left:1px solid var(--line)}body.sh2 .mt-lname{overflow:hidden;text-overflow:ellipsis;color:var(--ink);font-weight:600}body.sh2 .mt-lsel .mt-btn{flex:none}
+body.sh2 .mt-lzoom{display:flex;align-items:center;gap:8px;flex:none}body.sh2 .mt .mt-lzoom .mt-ic{font-size:17px;font-weight:600;color:var(--ink)}body.sh2 .mt .mt-lzoom button:disabled{color:var(--faint);background:none}
+body.sh2 .mt-lpic{position:relative;flex:1;min-height:180px;border-radius:9px;background:var(--win);box-shadow:var(--sink);overflow:hidden;cursor:pointer;touch-action:none;user-select:none;-webkit-user-select:none}body.sh2 .mt-lpic[data-z=ruler]{cursor:text}body.sh2 .mt-lpic.mt-pan{cursor:grabbing}
+body.sh2 .mt-lpic canvas{position:absolute;inset:0;width:100%;height:100%}body.sh2 .mt-lpic::before{content:'';position:absolute;left:0;right:0;top:0;height:38px;background:rgba(255,255,255,.035)}
+body.sh2 .mt-lpic .mt-now{top:0;bottom:26px;z-index:2}body.sh2 .mt-lhov{position:absolute;left:0;top:0;bottom:26px;width:1px;background:rgba(255,255,255,.4);pointer-events:none}
+body.sh2 .mt-lwait{position:absolute;left:0;top:44px;z-index:3;display:flex;align-items:center;gap:8px;padding:4px 12px 4px 8px;border-radius:999px;background:var(--amb);color:#17130b!important;font-size:12px;pointer-events:none}body.sh2 .mt-lwait .mt-spin{display:block;width:11px;height:11px;border-radius:50%;border:2px solid rgba(23,19,11,.3);border-top-color:#17130b;animation:mt-turn .8s linear infinite}
+body.sh2 .mt-lloop{position:absolute;top:0;height:17px;display:flex;align-items:center;justify-content:space-between;border-radius:4px;background:var(--fill);pointer-events:none;overflow:hidden}body.sh2 .mt .mt-lloop b{color:#fff;font-size:11px;padding-left:7px;white-space:nowrap}body.sh2 .mt .mt-lloop button{pointer-events:auto;width:17px;height:17px;padding:0;display:grid;place-items:center;color:#fff}body.sh2 .mt-lloop .sh-i{width:9px;height:9px}body.sh2 .mt-lloop.mt-tiny b{display:none}body.sh2 .mt-lloop.mt-tiny{justify-content:center}
+body.sh2 .mt .mt-lback{position:absolute;right:12px;top:48px;z-index:3}body.sh2 .mt .mt-lback.mt-lleft{right:auto;left:12px}
+body.sh2 .mt-lnone{position:absolute;inset:0;display:grid;place-items:center;margin:0;color:var(--mute)}
+body.sh2 .mt-lscroll{flex:none;height:10px;margin-top:9px;border-radius:5px;background:var(--wellc);box-shadow:var(--sink);cursor:pointer;touch-action:none}body.sh2 .mt-lscroll i{display:block;height:10px;border-radius:5px;background:var(--raise);box-shadow:var(--hl)}body.sh2 .mt-lscroll.mt-lall{opacity:.4;cursor:default}
+body.sh2 .mt-line2.mt-on .mt-lbar .mt-play .sh-i:first-child,body.sh2 .mt-line2.mt-wait .mt-lbar .mt-play .sh-i{display:none}body.sh2 .mt-line2.mt-on .mt-lbar .mt-play .sh-i+.sh-i,body.sh2 .mt-line2.mt-wait .mt-lbar .mt-spin{display:block}
 /* the songs at the left, the join at the right; one over the other where there is no room */
 body.sh2 .mt-body{flex:1;min-height:0;display:grid;grid-template:minmax(0,1fr)/minmax(0,2fr) minmax(0,3fr);gap:10px}
 body.sh2 .mt-blank .mt-body:not(:has(.mt-add:not([hidden]))){grid-template-columns:minmax(0,1fr)}

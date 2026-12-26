@@ -130,6 +130,7 @@ class Stand:
             self.songs[i] = dict(id=i, artist=artist, title=title + (f" {k + 1}" if k else ""), album="An Album", secs=200.0 + 7 * i, bpm=bpm, a=a, b=b, ref=i == 7)
         self.calls, self.hold, self.held, self.fail, self.done, self.clock, self.secs = [], set(), [], {}, [], 0, 6.0
         self.queued, self.salt, self.order, self.over, self.no_parts, self.no_view = [], "", None, (.3, .7), {6, 9}, False
+        self.old = set()     # what it does not know yet
         self.taken = False   # the songs are prepared: joins can be made of their parts
         self.asking, self.shift = 0, {}   # how many second opinions are out; {id: seconds its bars moved by}
         self.planned, self.keyed = [], {}   # the joins last asked about; {id: the key the user says it is in}
@@ -161,6 +162,9 @@ class Stand:
         u = urlparse(route.request.url)
         what = u.path.split("/api/mixtape/")[1]
         body = json.loads(route.request.post_data) if route.request.method == "POST" else None
+        what = "stretch" if what == "whole" and body.get("from") is not None else what
+        if what in self.old:   # (a server from before it)
+            return route.fulfill(status=404, json={"error": "unknown"}) if what != "stretch" else route.fulfill(json=self.do_whole({k: v for k, v in body.items() if k != "from"}, {}))
         what = "view" if what == "preview" and body.get("view") else "listen" if what == "beat1/listen" else what   # (held and failed by itself)
         if what in ("plan", "suggest", "weave"):
             self.planned = body["state"]["joins"]
@@ -400,17 +404,40 @@ class Stand:
         i = body["piece"]
         return dict(key=key[i], url=f"/api/mixtape/part/{i}.wav?n={n}")
 
+    def do_stretch(self, body, q):
+        """A stretch from any second on (Addition 6): the same sound as the pieces, a few ms off the clock again."""
+        n, t = len(body["state"]["songs"]) - 1, body["from"]
+        return dict(at=t, end=min(t + self.LONG, n * self.PIECE), lead=min(.032, t), key=f"s{t}", url=f"/api/mixtape/part/cut-{int(t * 1000)}.wav?n={n}")
+
+    LONG = 3.0
+
+    def do_timeline(self, body, q):
+        """Where everything lies, as whole's pieces have it: 4 seconds a transition, and a bar every half second."""
+        ids = [i for i in body["state"]["songs"] if i not in self.unread and i not in self.bad]
+        n = len(ids) - 1
+        into, out = [0.0] + [i * self.PIECE + 1 for i in range(n)], [i * self.PIECE + 3 for i in range(n)] + [n * self.PIECE]
+        return dict(length=n * self.PIECE, songs=[{"track": i, "from": a, "to": b, "map": [[a, 0.0], [b, (b - a) * 20]]} for i, a, b in zip(ids, into, out)],
+                    joins=[{"a": a, "b": b, "from": i * self.PIECE + 1, "to": i * self.PIECE + 3} for i, (a, b) in enumerate(zip(ids, ids[1:]))], bars=[k / 2 for k in range(int(n * self.PIECE * 2))], tempo=[])
+
+    def do_waves(self, body, q):
+        from base64 import b64encode
+        return dict(waves={i: dict(rate=100, secs=30.0, bands=[b64encode(bytes(np.random.default_rng(int(i) + z).integers(40, 250, 3000).astype(np.uint8))).decode() for z in range(3)]) for i in q["ids"][0].split(",")})
+
     def do_part(self, body, q):
-        i, n, sr = int(self.file), int(q["n"][0]), 44100
+        cut, n, sr = self.file.removeprefix("cut-"), int(q["n"][0]), 44100
+        i, long = int(cut), self.PIECE + .15 + .032
         rng = np.random.default_rng(5)
         y = np.convolve(rng.normal(0, 1, int((n * self.PIECE + 2) * sr)), np.ones(12) / 12, "same") * .2
         a = int((i * self.PIECE - (.032 if i else 0)) * sr) + 90 * i
+        if cut != self.file:
+            t, long = i / 1000, self.LONG + .15 + .032
+            a = int(max(0, t - .032) * sr) + 200
         b = io.BytesIO()
         with wave.open(b, "wb") as w:
             w.setnchannels(1)
             w.setsampwidth(2)
             w.setframerate(sr)
-            w.writeframes((np.clip(y[a:a + int((self.PIECE + .15 + .032) * sr)], -1, 1) * 32000).astype("<i2").tobytes())
+            w.writeframes((np.clip(y[a:a + int(long * sr)], -1, 1) * 32000).astype("<i2").tobytes())
         return b.getvalue()
 
     def do_render(self, body, q):
@@ -571,7 +598,7 @@ def test_a_page_built_before_it_gets_it_as_served(base):
     """The frame's script loads it, as it does its other parts: nothing about it is written in the page."""
     page = urllib.request.urlopen(base + "Browser.html").read().decode()
     assert "mixtape" not in page and page.count("studio/shell.js") == 1
-    assert "'beat1.js','mixtape-view.js','mixtape-orders.js','mixtape.js'" in urllib.request.urlopen(base + "studio/shell.js").read().decode()
+    assert "'beat1.js','mixtape-view.js','mixtape-orders.js','mixtape-sound.js','mixtape-timeline.js','mixtape.js'" in urllib.request.urlopen(base + "studio/shell.js").read().decode()
     for f, kind in (("mixtape.js", "javascript"), ("mixtape-orders.js", "javascript"), ("mixtape-view.js", "javascript"), ("beat1.js", "javascript"), ("beat1.css", "css"), ("mixtape.css", "css")):
         r = urllib.request.urlopen(base + "studio/" + f)
         assert r.status == 200 and kind in r.headers["Content-Type"]
@@ -751,11 +778,13 @@ def test_a_song_is_dragged_to_another_place_and_nothing_else_moves(make):
 
 def test_a_song_goes_into_not_placed_and_back(make):
     pg = make(songs=[1, 2, 3])
+    settled(pg)                                                     # (a line that comes in between would move the rows)
     a = pg.locator('.mt-song[data-id="2"]').bounding_box()
     pg.mouse.move(a["x"] + 90, a["y"] + 15)
     pg.mouse.down()
     pg.mouse.move(a["x"] + 90, a["y"] + 40, steps=3)
-    b = pg.locator(".mt-aside").bounding_box()                     # (empty, it shows while a song is held)
+    pg.wait_for_selector(".mt-aside:visible")                      # (empty, it shows while a song is held)
+    b = pg.locator(".mt-aside").bounding_box()
     pg.mouse.move(b["x"] + 90, b["y"] + 25, steps=3)
     pg.mouse.up()
     assert order(pg) == [1, 3] and aside(pg) == [2] and "You left it out" in pg.inner_text(".mt-aside")
@@ -830,6 +859,33 @@ def test_the_next_join_is_prepared_ahead_and_walks_down_the_list(make):
     pg.click("[data-mt=next]")
     playing(pg, "3>4")
     assert pg.is_disabled("[data-mt=next]")
+
+
+def test_what_nobody_waits_for_is_made_one_at_a_time(make):
+    """The next join, the other styles, the place under the pointer: never two at once, however fast things are changed, and none for the Timeline but its own."""
+    stand = Stand()
+    stand.hold = {"preview", "other", "stretch"}
+    pg = make(songs=[1, 2, 3, 4], stand=stand, size=(1440, 900))
+    settled(pg)
+    ahead = lambda: [w for w, _ in stand.held if w in ("preview", "other", "stretch")]  # noqa: E731
+    until(pg, lambda: len(ahead()) == 1)
+    for key in ("ArrowDown", "Shift+ArrowLeft", "ArrowRight", "ArrowDown", "ArrowLeft"):
+        pg.keyboard.press(key)
+        pg.wait_for_timeout(350)
+        assert len(ahead()) == 1, key
+    n = len(stand.calls)
+    pg.click("[data-mt=vline]")
+    pg.wait_for_function("SHELL.mixtape.line.data&&SHELL.mixtape.line.data.length")
+    for t in (2, 5, 9):
+        pg.mouse.move(*there(pg, t))
+        pg.wait_for_timeout(250)
+    assert len(ahead()) == 1                                         # (the one asked for before is let finish first)
+    stand.hold = set()
+    while stand.held:
+        stand.release()
+    until(pg, lambda: stand.of("stretch"))
+    pg.wait_for_timeout(300)
+    assert not [b for w, b, _ in stand.calls[n:] if w in ("preview", "other", "view")]
 
 
 def test_one_that_is_not_ready_says_it_is_being_prepared_and_a_failure_is_told(make):
@@ -964,7 +1020,7 @@ def test_every_transition_shows_how_it_is_changed(make):
     b, (a, z) = pg.locator(".mt-pic").bounding_box(), pg.evaluate("(p=>[(p.data.over[0]-p.left)*p.scale,(p.data.over[1]-p.left)*p.scale])(SHELL.mixtape.picture)")
     for x, y, says in (((a + z) / 2, 45, "Drag to move"), (z + 1, 160, "Drag for length · click to play"), (z + 60, 45, "Drag for length"), (z - 20, b["height"] - 60, "Drag to slide this song · click to play"), (40, 150, "Click to play from here")):
         pg.mouse.move(b["x"] + x, b["y"] + y)
-        assert pg.inner_text(".mt-does") == says and pg.is_visible(".mt-does")
+        assert pg.inner_text(".mt-pic .mt-does") == says and pg.is_visible(".mt-pic .mt-does")
     pg.mouse.move(b["x"] + z + 60, b["y"] + 45)                       # held by its words, too
     pg.mouse.down()
     pg.mouse.move(b["x"] + z + 60 - 3.2 * (z - a), b["y"] + 45, steps=6)    # (a bar is wide in this picture)
@@ -976,7 +1032,7 @@ def test_every_transition_shows_how_it_is_changed(make):
     pg.click(".sh-menu button:has-text('24 bars')")
     assert shaped(pg)[0]["bars"] == 24
     pg.mouse.move(5, 5)
-    assert not pg.is_visible(".mt-does")
+    assert not pg.is_visible(".mt-pic .mt-does")
 
 
 def test_the_one_that_plays_or_comes_next_is_one_click_away(make):
@@ -995,19 +1051,18 @@ def test_the_one_that_plays_or_comes_next_is_one_click_away(make):
 
 def test_other_orders_are_looked_at_heard_and_used(make):
     stand = Stand()
-    stand.hold = {"orders"}
+    stand.hold = {"orders", "preview"}
     pg = make(songs=[3, 1, 7, 2, 4], stand=stand, size=(1440, 900))
     settled(pg)
     fit = pg.inner_text(".mt-fit")
     assert re.fullmatch(r"Fit \d+", fit) and "can’t hear whether two styles" in pg.get_attribute(".mt-fit", "title")
     pg.click("[data-mt=orders]")
-    until(pg, lambda: held(stand, "orders"))
+    until(pg, lambda: held(stand, "orders") and held(stand, "preview"))
     assert not pg.is_visible(".mt-pane") and "Working out" in pg.inner_text(".mt-onote") or "Looking" in pg.inner_text(".mt-onote")
-    stand.release()                                                   # the best one comes first, by itself
+    stand.release(held(stand, "orders")[0])                           # the best one comes first, by itself
     pg.wait_for_function("document.querySelectorAll('.mt-ord').length===2")
-    stand.hold = set()
     until(pg, lambda: held(stand, "orders"))
-    stand.release()
+    stand.release(held(stand, "orders")[0])
     pg.wait_for_function("document.querySelectorAll('.mt-ord').length>3")
     rows = pg.locator(".mt-ord")
     assert [b["n"] for b in stand.of("orders")] == [1, 6]
@@ -1018,6 +1073,12 @@ def test_other_orders_are_looked_at_heard_and_used(make):
     rows.nth(1).hover()                                               # pointed at: the list and the strip show it, and nothing is changed
     shown = lambda: [int(x) for x in pg.eval_on_selector_all(".mt-songs .mt-song", "l=>l.map(e=>e.dataset.id)")]  # noqa: E731
     assert shown() == [1, 7, 2, 4, 3] and pg.eval_on_selector_all(".mt-moved", "l=>l.map(e=>e.dataset.id)") == ["3"] and order(pg) == was
+    assert pg.evaluate("SHELL.mixtape.tape.data.songs.map(s=>s.id)") == [1, 7, 2, 4, 3]
+    stand.hold = set()                                                # the sound of a join comes just now: it draws nothing over it
+    assert held(stand, "preview")
+    while stand.held:
+        stand.release()
+    pg.wait_for_function("SHELL.mixtape.ready.length>0")
     assert pg.evaluate("SHELL.mixtape.tape.data.songs.map(s=>s.id)") == [1, 7, 2, 4, 3]
     pg.mouse.move(700, 20)
     assert shown() == was and len(stand.of("plan")) == calls
@@ -1038,6 +1099,191 @@ def test_other_orders_are_looked_at_heard_and_used(make):
     assert not pg.is_visible("#mtoffer")                             # (its Undo would take back a step too many)
     pg.keyboard.press("Escape")
     assert not pg.is_visible(".mt-ords") and pg.is_visible(".mt-pane")
+
+
+# --------------------------------------------------------------------------------------------- the Timeline
+
+def tap(pg):
+    """HEARD: how loud what goes out is, block by block: [[second of the clock, level], ...]"""
+    pg.evaluate("""()=>{const a=window.TAP=AC.createScriptProcessor(1024,1,1),z=AC.createGain();z.gain.value=0;window.HEARD=[];const c=AudioNode.prototype.connect;
+        a.onaudioprocess=e=>{const x=e.inputBuffer.getChannelData(0);let s=0;for(const v of x)s+=v*v;HEARD.push([AC.currentTime,Math.sqrt(s/x.length)])};c.call(a,z);c.call(z,AC.destination);
+        AudioNode.prototype.connect=function(d,...r){if(d===AC.destination&&this!==z)c.call(this,a);return c.call(this,d,...r)}}""")
+
+
+def timeline(make, *songs, **more):
+    pg = make(songs=list(songs or (1, 2, 3, 4, 5)), size=(1440, 900), **more)
+    settled(pg)
+    pg.click("[data-mt=vline]")
+    pg.wait_for_function("SHELL.mixtape.line.data&&SHELL.mixtape.line.data.length&&SHELL.mixtape.settled")
+    pg.wait_for_timeout(120)
+    return pg
+
+
+def there(pg, t, y=200):
+    """the point of the picture where second t is"""
+    b = pg.locator(".mt-lpic").bounding_box()
+    return b["x"] + pg.evaluate("t=>SHELL.mixtape.line.spot(t)", t), b["y"] + y
+
+
+def sounds_from(pg, t, by=.6):
+    pg.wait_for_function("([t,by])=>(h=>h&&h.k==='*'&&h.s==='play'&&h.a.currentTime>=t-.02&&h.a.currentTime<t+by)(SHELL.mixtape.hearing)", arg=[t, by])
+
+
+def test_the_timeline_shows_all_of_it_and_a_click_anywhere_plays_from_there(make):
+    pg = timeline(make)
+    d = pg.evaluate("(({length,songs,joins,bars})=>({length,songs:songs.map(s=>[s.id,s.from,s.to]),joins:joins.map(j=>j.k),bars:bars.length}))(SHELL.mixtape.line.data)")
+    assert d == dict(length=16, songs=[[1, 0, 3], [2, 1, 7], [3, 5, 11], [4, 9, 15], [5, 13, 16]], joins=["1>2", "2>3", "3>4", "4>5"], bars=32)
+    assert not pg.is_visible(".mt-body") and not pg.is_visible(".mt-tape") and silent(pg)
+    for t in (9.3, 2.1, 14.4, .5):                                    # playing or not, forward or back: there, at once
+        pg.mouse.click(*there(pg, t))
+        sounds_from(pg, t)
+        assert abs(pg.evaluate("SHELL.mixtape.line.head") - t) < .7 and pg.evaluate("SHELL.mixtape.hearing.a.sources") <= 3
+    pg.keyboard.press("Space")
+    at = pg.evaluate("SHELL.mixtape.line.head")
+    assert silent(pg) and pg.is_visible(".mt-lpic .mt-now")            # the line stays where it was, and it goes on from there
+    pg.keyboard.press("Space")
+    sounds_from(pg, at)
+    pg.wait_for_selector("#shplays:visible")
+    pg.click("#shplays button")
+    assert silent(pg)
+
+
+def test_a_place_that_is_not_ready_says_so_there_and_a_stretch_comes_before_the_piece(make):
+    stand = Stand()
+    stand.hold = {"whole", "stretch"}
+    pg = make(songs=[1, 2, 3, 4, 5], stand=stand, size=(1440, 900))
+    settled(pg)
+    pg.click("[data-mt=vline]")
+    pg.wait_for_function("SHELL.mixtape.line.data&&SHELL.mixtape.line.data.length===16&&SHELL.mixtape.settled")
+    tap(pg)
+    x, y = there(pg, 9.3)
+    pg.mouse.click(x, y)
+    until(pg, lambda: held(stand, "whole"))
+    stand.release()                                                   # where the pieces lie
+    until(pg, lambda: held(stand, "stretch"))
+    b = pg.locator(".mt-lwait").bounding_box()
+    assert "Getting it ready" in pg.inner_text(".mt-lwait") and abs(b["x"] - x) < 30 and pg.evaluate("SHELL.mixtape.hearing.s") == "wait"
+    stand.release(held(stand, "stretch")[0])                          # the piece is still being made: it plays all the same
+    sounds_from(pg, 9.3)
+    assert not pg.is_visible(".mt-lwait")
+    until(pg, lambda: held(stand, "whole"))
+    stand.hold = set()
+    while stand.held:
+        stand.release()
+    pg.evaluate("window.LOG=[];window.T=setInterval(()=>{const h=SHELL.mixtape.hearing;if(h&&h.a)LOG.push([AC.currentTime,h.a.currentTime,h.s])},20)")
+    pg.wait_for_function("SHELL.mixtape.hearing.a.currentTime>13", timeout=15000)          # and goes over into it, and on, without a gap
+    log = pg.evaluate("clearInterval(T)||LOG")
+    assert {x[2] for x in log} == {"play"} and max(abs((b[1] - a[1]) - (b[0] - a[0])) for a, b in zip(log, log[1:])) < .03
+    loud = [v for t, v in pg.evaluate("HEARD") if log[0][0] + .2 < t < log[-1][0] - .1]
+    assert len(loud) > 60 and min(loud) > .75 * float(np.median(loud)) and max(loud) < 1.35 * float(np.median(loud)), (min(loud), max(loud))
+
+
+def test_the_pointer_that_rests_makes_its_place_ready(make):
+    pg = timeline(make)
+    x, y = there(pg, 10.6)
+    pg.mouse.move(x, y)
+    until(pg, lambda: [b for b in pg.stand.of("stretch") if abs(b["from"] - 9.6) < .1])
+    assert all(b["ahead"] is True for b in pg.stand.of("stretch")) and silent(pg)
+    pg.wait_for_timeout(300)
+    pg.stand.hold = {"stretch", "whole"}
+    pg.mouse.click(x, y)
+    sounds_from(pg, 10.6)                                              # nothing had to be asked for first
+
+
+def test_a_server_without_it_still_plays_from_anywhere(make):
+    stand = Stand()
+    stand.old = {"timeline", "waves", "stretch"}
+    pg = make(songs=[1, 2, 3, 4], stand=stand, size=(1440, 900))
+    settled(pg)
+    pg.click("[data-mt=vline]")
+    pg.wait_for_function("SHELL.mixtape.line.data&&SHELL.mixtape.line.data.length>100")
+    n = pg.evaluate("SHELL.mixtape.line.data.length")
+    pg.mouse.click(*there(pg, n * .6))
+    pg.wait_for_function("(h=>h&&h.s==='play'&&h.a.currentTime>4)(SHELL.mixtape.hearing)")
+    assert abs(pg.evaluate("SHELL.mixtape.line.head") - n * .6) < n * .1
+
+
+def test_closer_further_sideways_and_after_the_line(make):
+    pg = timeline(make)
+    line = "SHELL.mixtape.line"
+    x, y = there(pg, 6)
+    pg.mouse.move(x, y)
+    pg.keyboard.down("Meta")
+    for _ in range(6):
+        pg.mouse.wheel(0, -120)
+    pg.keyboard.up("Meta")
+    pg.wait_for_function(f"{line}.scale>250")
+    assert abs(there(pg, 6)[0] - x) < 2                                # what is under the pointer stays there
+    until(pg, lambda: pg.stand.of("waves") or [c for c in pg.stand.calls if c[0] == "waves"])
+    pg.wait_for_function(f"{line}.waves>0")
+    pg.mouse.click(x, y)
+    sounds_from(pg, 6)
+    pg.wait_for_function(f"{line}.left>6.5", timeout=15000)            # the line goes out at the right: a page is turned
+    left = pg.evaluate(f"{line}.left")
+    pg.mouse.wheel(-3000, 0)                                           # looking elsewhere: it no longer goes along
+    pg.wait_for_selector(".mt-lback:visible")
+    assert not pg.evaluate(f"{line}.following") and pg.evaluate(f"{line}.left") < left
+    pg.click(".mt-lback")
+    pg.wait_for_function(f"{line}.following&&{line}.spot({line}.head)>0&&{line}.spot({line}.head)<1400")
+    pg.keyboard.press("0")
+    pg.wait_for_function(f"{line}.left===0&&Math.abs({line}.spot(16)-document.querySelector('.mt-lpic').clientWidth)<2")
+    pg.wait_for_timeout(100)
+    n = pg.evaluate(f"{line}.paints")
+    pg.wait_for_timeout(700)
+    assert pg.evaluate(f"{line}.paints") - n <= 1 and pg.evaluate("SHELL.mixtape.hearing.s") == "play"          # playing alone draws nothing
+
+
+def test_a_stretch_is_marked_along_the_ruler_and_repeats(make):
+    pg = timeline(make)
+    (x0, y), (x1, _) = there(pg, 5.1, 25), there(pg, 6.9, 25)
+    pg.mouse.move(x0, y)
+    pg.mouse.down()
+    pg.mouse.move(x1, y, steps=6)
+    pg.mouse.up()
+    assert pg.evaluate("SHELL.mixtape.line.loop") == [5, 7] and "Repeats 4 bars" in pg.inner_text(".mt-lloop") and silent(pg)     # to the bars
+    pg.keyboard.press("Space")
+    sounds_from(pg, 5)
+    pg.evaluate("window.LOG=[];window.T=setInterval(()=>{const h=SHELL.mixtape.hearing;if(h&&h.a)LOG.push([AC.currentTime,h.a.currentTime])},15)")
+    pg.wait_for_timeout(5200)
+    log = pg.evaluate("clearInterval(T)||LOG")
+    assert min(t for _, t in log) > 4.9 and max(t for _, t in log) < 7.05
+    turns = [a[0] for a, b in zip(log, log[1:]) if b[1] < a[1] - 1]
+    assert len(turns) >= 2 and all(abs(b - a - 2) < .05 for a, b in zip(turns, turns[1:])) and pg.evaluate("SHELL.mixtape.hearing.a.sources") <= 5      # in time
+    pg.click("[data-mt=vlist]")                                        # it goes on in the other view, which says so
+    assert pg.evaluate("SHELL.mixtape.hearing.s") == "play" and pg.is_visible("[data-mt=unloop]")
+    pg.click("[data-mt=unloop]")
+    assert not pg.is_visible("[data-mt=unloop]") and pg.evaluate("SHELL.mixtape.hearing.a.loop") is None
+    pg.wait_for_function("SHELL.mixtape.hearing.a.currentTime>8", timeout=8000)
+
+
+def test_a_transition_is_selected_there_and_opened_and_what_plays_goes_on(make):
+    pg = timeline(make)
+    pg.mouse.click(*there(pg, 1.5))
+    sounds_from(pg, 1.5)
+    b = pg.locator(".mt-lpic").bounding_box()
+    x, y = pg.evaluate("SHELL.mixtape.line.markSpot('3>4')")
+    pg.mouse.click(b["x"] + x, b["y"] + y)
+    assert pg.evaluate("SHELL.mixtape.current") == "3>4" and "Transition 3 of 4: Low Tide into Copper Wire" in pg.inner_text(".mt-lname") and pg.evaluate("SHELL.mixtape.hearing.s") == "play"
+    was = pg.evaluate("window.OLD=SHELL.mixtape.hearing.a;OLD.currentTime")
+    steps = pg.is_enabled("[data-mt=undo]")
+    pg.click("[data-l=open]")
+    drawn(pg, "3>4")
+    assert pg.is_visible(".mt-body") and not pg.is_visible(".mt-line2") and pg.evaluate("SHELL.mixtape.hearing.a===OLD&&!!OLD.playing") and pg.evaluate("OLD.currentTime") >= was
+    pg.keyboard.press("Shift+ArrowLeft")                               # changed there while it plays
+    assert shaped(pg)[0]["a"] == 3 and pg.is_enabled("[data-mt=undo]") and not steps
+    pg.click("[data-mt=vline]")
+    pg.wait_for_function("SHELL.mixtape.hearing.a!==OLD&&SHELL.mixtape.hearing.s==='play'")
+    pg.keyboard.press("Meta+z")                                        # the same undo in both
+    assert shaped(pg) == []
+    pg.keyboard.press("ArrowUp")
+    assert pg.evaluate("SHELL.mixtape.current") == "2>3" and shaped(pg) == []
+    pg.keyboard.press("ArrowRight")                                    # (moves the line here, not the transition)
+    pg.keyboard.press("2")
+    assert shaped(pg) == []
+    pg.reload()
+    pg.wait_for_function("window.SHELL&&SHELL.ready&&SHELL.mixtape")
+    pg.click("#shtop [data-sh=mixtape]")
+    assert pg.is_visible(".mt-line2")                                  # the view is kept
 
 
 # --------------------------------------------------------------------------------------------- the pictures
@@ -2424,9 +2670,7 @@ def test_a_woven_one_is_drawn_by_parts_and_every_change_can_be_dragged(make):
 
 def test_all_of_it_plays_through_with_no_seam_and_follows_a_change(make):
     pg = woven(make)
-    pg.evaluate("""()=>{const a=window.TAP=AC.createScriptProcessor(1024,1,1),z=AC.createGain();z.gain.value=0;window.HEARD=[];const c=AudioNode.prototype.connect;
-        a.onaudioprocess=e=>{const x=e.inputBuffer.getChannelData(0);let s=0;for(const v of x)s+=v*v;HEARD.push([AC.currentTime,Math.sqrt(s/x.length)])};c.call(a,z);c.call(z,AC.destination);
-        AudioNode.prototype.connect=function(d,...r){if(d===AC.destination&&this!==z)c.call(this,a);return c.call(this,d,...r)}}""")
+    tap(pg)
     pg.click("[data-mt=all]")
     pg.wait_for_function("SHELL.mixtape.hearing&&SHELL.mixtape.hearing.s==='play'")
     assert pg.inner_text("[data-mt=all] b") == "Stop" and pg.is_visible(".mt-tape .mt-now")
@@ -2463,7 +2707,7 @@ def test_sound_that_is_late_is_waited_for_and_one_that_fails_says_so(make):
     pg.evaluate("window.SEEN=[]")
     pg.click("[data-mt=all]")
     pg.wait_for_function("SHELL.mixtape.hearing&&SHELL.mixtape.hearing.s==='play'")
-    pg.stand.hold.add("whole")
+    pg.stand.hold |= {"whole", "stretch"}
     pg.evaluate("SHELL.mixtape.hearing.a.currentTime=9")
     pg.wait_for_function("SHELL.mixtape.hearing.s==='wait'")
     assert pg.inner_text("[data-mt=all] b") == "Preparing"
@@ -2472,7 +2716,9 @@ def test_sound_that_is_late_is_waited_for_and_one_that_fails_says_so(make):
         pg.stand.release()
     pg.wait_for_function("SHELL.mixtape.hearing.s==='play'&&SHELL.mixtape.hearing.a.currentTime>9.1")
     pg.click("[data-mt=all]")
-    pg.stand.fail["whole"] = "“Salt” can't be played: its file can't be found"
+    pg.stand.fail["whole"] = pg.stand.fail["stretch"] = "“Salt” can't be played: its file can't be found"
+    pg.click('.mt-join[data-join="1>2"] .mt-line')
+    pg.keyboard.press("Shift+ArrowLeft")                               # (another Mixtape: nothing of the one before is kept)
     pg.click("[data-mt=all]")
     pg.wait_for_selector(".mt-note.mt-bad")
     assert "its file can't be found" in pg.inner_text(".mt-note") and pg.evaluate("SHELL.mixtape.hearing") is None

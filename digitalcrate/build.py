@@ -7,7 +7,7 @@ import numpy as np
 
 from . import config as C
 from .db import connect
-from .process import MOOD_PROMPTS
+from .vocab import MOOD_PROMPTS
 
 CATS = ["Vocals", "Vocal Atmospheres", "Pads & Atmospheres", "Chords & Keys",
         "Melodies & Leads", "Textures & Field", "Bass & Sub", "Percussion", "Strings & Orchestral"]

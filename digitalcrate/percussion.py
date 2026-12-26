@@ -25,6 +25,7 @@ from .audio import decode, write_wav, to_mono48, PITCHES, envelope64, sample_id
 from .analyze import track_tempo_key, SourceFeat, bar_starts
 from .db import connect
 from . import models
+from .vocab import LOOP_SUBTYPES, ONE_SHOT_SUBTYPES, PREFIX, SUBTYPES  # noqa: F401  (read from here by most)
 
 SR = C.SR
 HOP = 256
@@ -40,12 +41,6 @@ PERC_PROMPTS = {
 }
 PK = list(PERC_PROMPTS)
 
-ONE_SHOT_SUBTYPES = ["Kick", "Snare", "Rim & Clap", "Hat Closed", "Hat Open", "Ride", "Crash", "Tom", "Hand Drum",
-                     "Shaker & Tamb", "Wood & Metal", "Orchestral", "Kick + Hat", "Kick + Snare", "Snare + Hat",
-                     "Kick + Cymbal", "Snare + Cymbal", "Perc + Hat", "Other Combos"]
-LOOP_SUBTYPES = ["Breaks", "Full Kit", "Tops", "Percussion Loops"]
-SUBTYPES = ONE_SHOT_SUBTYPES + LOOP_SUBTYPES
-PREFIX = {s: s.replace(" + ", "").replace(" & ", "").replace(" ", "") for s in SUBTYPES}
 CAP = dict(pure=3, combo=2, Breaks=3, **{"Full Kit": 3, "Tops": 2, "Percussion Loops": 2})
 
 _sep = None

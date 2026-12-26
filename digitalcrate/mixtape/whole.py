@@ -5,6 +5,7 @@ past its end: the next one is moved to where the two are most alike (meet), and 
 
     pieces(x, T, feats, clip)     where they lie: [dict(at, end: seconds of the Mixtape, join: which, or None; song: which)]
     sound(x, T, feats, piece, get)    one of them -> (2, n) float32, from its lead to LAP past its end
+    near(x, T, got, t, secs)      a short stretch from second t on, to be heard while its piece is made; nearby() its sound, laid out as a piece's
     meet(a, b)                    where b takes over from a: (samples into b, how alike they are)
     tame(y, most)                 no peak over that, by turning down a moment around it
     write(out, files)             the pieces' files as one, a little at a time; louder(f, out, gain): and that much louder
@@ -17,6 +18,7 @@ from .timeline import Tempo
 
 FADE = 0.03            # seconds over which one piece takes over from the other
 LEAD, LAP = 0.032, 0.15        # seconds a piece has of what comes before it, and after
+NEAR, PAD = 4.0, 0.8   # the least seconds of a short stretch, and what is worked out around it so that filters and tame() have come to rest
 SOLO = 25.0            # seconds a song is by itself between two joins from which that is a piece of its own
 
 
@@ -81,15 +83,51 @@ def over(n, r):
     return (1 - w) / even, w / even
 
 
-def sound(x, T, feats, piece, get):
-    t0, t1 = piece["at"] - lead(piece), min(piece["end"] + LAP, T["length"])
+def sound(x, T, feats, piece, get, early=None, lap=LAP):
+    t0, t1 = piece["at"] - (lead(piece) if early is None else early), min(piece["end"] + lap, T["length"])
     if piece["join"] is not None:
         j = T["joins"][piece["join"]]
-        return P.mix(P.sides(x, feats, j["a"], j["b"], get, span=(j["start"]["sec"] - t0, t1 - j["end"]["sec"])))
+        return P.mix(P.sides(x, feats, j["a"], j["b"], get, span=(j["start"]["sec"] - t0, t1 - j["end"]["sec"]), T=T))
     s, line = T["songs"][piece["song"]], Tempo([(k, v) for k, _, v in T["tempo"]])
     S, X, turns = P.beats_of(s, line, T["tempo"][0][1])
     y, _ = P.onto(P.rounds(lambda a, b: get(s["track"], a, b), turns), S, X, t0, t1, "out", True, s["semis"], False, t1)
     return y * np.float32(10 ** (float(next(v.get("gain") or 0 for v in x["songs"] if v["track"] == s["track"])) / 20))
+
+
+def near(x, T, got, t, secs):
+    """got: pieces(). -> dict(at, end, join, song): what to make for the seconds from t on. It ends where its piece does; so close to the end of one
+    it is taken from the next, where only the song they share is heard, else it starts a little before t."""
+    t = float(np.clip(t, 0, T["length"] - 0.05))
+    k = next((i for i, p in enumerate(got) if t < p["end"]), len(got) - 1)
+    p, at = got[k], t
+    if p["end"] - t < NEAR and k + 1 < len(got):
+        if p["join"] is None or t > T["joins"][p["join"]]["end"]["sec"] + 0.1:
+            p = got[k + 1]
+        else:
+            at = max(p["at"], p["end"] - NEAR)
+    return dict(at=at, end=min(p["end"], max(at + NEAR, t + secs)), join=p["join"], song=p["song"])
+
+
+def nearby(x, T, feats, q, get):
+    """The sound of near()'s stretch, tamed later: (2, n) from its lead - PAD to LAP + PAD past its end (nearer at the ends of the Mixtape), and the samples to cut
+    off the front."""
+    t0, t1 = q["at"] - lead(q), min(q["end"] + LAP, T["length"])
+    u0, u1 = max(0.0, t0 - PAD), min(t1 + PAD, T["length"])
+    n = q["join"]
+    if n is not None:
+        j, e = T["joins"][n], x["joins"][n]
+        s, z = j["start"]["sec"], j["end"]["sec"]
+        if u0 >= z and j["on"] or u1 <= s:                                    # (one song alone after all)
+            n, q = None, dict(q, join=None, song=n + (u0 >= z))
+        else:
+            # (what goes by the bars and echoes before it is made from where those begin)
+            back = s - 30 if e["blend"] == "echo" or e.get("bridge") or e["hand"] and not j["on"] else u0
+            a0, a1 = max(0.0, min(u0, back, max(s, z - 0.5) if z > s else s)), max(u1, min(s + 0.5, T["length"]), z + 0.05 if back < u0 else 0)
+            y = P.mix(P.sides(x, feats, j["a"], j["b"], get, span=(s - a0, a1 - z), T=T))
+            i = int(round((u0 - a0) * SR))
+            return y[:, i:i + int(round((u1 - u0) * SR))], int(round((t0 - u0) * SR))
+    y = sound(x, T, feats, dict(q, at=u0, end=u1), get, 0.0, 0.0)
+    return y, int(round((t0 - u0) * SR))
 
 
 def tame(y, most):
@@ -100,7 +138,10 @@ def tame(y, most):
     if np.abs(y).max(initial=0.0) <= top * 10 ** (-3 / 20):              # (between samples it is a few dB more at the most)
         return y
     n = -(-y.shape[1] // step)
-    peak = np.array([np.abs(resample_poly(y[:, max(0, i * step - 32):(i + 1) * step + 32], 4, 1, axis=1)).max(initial=0.0) for i in range(n)])
+    # (only where it is loud: elsewhere nothing comes near)
+    loud = maximum_filter1d(np.pad(np.abs(y).max(0), (0, n * step - y.shape[1])), 65, mode="constant").reshape(n, step).max(1) > top * 10 ** (-3 / 20)
+    peak = np.zeros(n)
+    peak[loud] = [np.abs(resample_poly(y[:, max(0, i * step - 32):(i + 1) * step + 32], 4, 1, axis=1)).max(initial=0.0) for i in np.flatnonzero(loud)]
     if peak.max() <= top:
         return y
     w = int(0.5 * SR / step)

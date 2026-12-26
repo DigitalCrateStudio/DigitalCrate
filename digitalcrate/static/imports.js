@@ -31,7 +31,7 @@ window.IMPORTS=(()=>{
  const then=new Set();
  document.addEventListener('change',e=>{const t=e.target,v=t.name==='imwhat'?t.value:t.dataset&&t.dataset.immenu!=null?t.value:null;if(!v)return;made[0]=v;try{localStorage.setItem(KEY,v)}catch(x){}paint();then.forEach(f=>f(v))});
  window.addEventListener('storage',e=>{if(e.key===KEY){paint();then.forEach(f=>f(what()))}});       // (chosen in the frame, or in another window)
- const know=async own=>{if(COST.all)return;try{const r=await fetch('api/import'+(own?'?own=1':''));if(r.ok){Object.assign(COST,await r.json());paint()}}catch(e){}};
+ const know=async own=>{if(COST.all)return;for(let k=0;k<4&&!COST.all;k++){if(k)await new Promise(r=>setTimeout(r,1500*k));try{const r=await fetch('api/import'+(own?'?own=1':''));if(r.ok){Object.assign(COST,await r.json());paint()}}catch(e){}}};
  return {what,choice,menu,said,time,size,know,on:f=>then.add(f),COST}})();
 
 // ---------- the library page's dialog: a link, a file or a folder

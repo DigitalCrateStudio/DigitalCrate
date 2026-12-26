@@ -28,6 +28,12 @@ LABELS = {"intro": "intro", "verse": "verse", "chorus": "chorus", "bridge": "bri
           "solo": "solo", "break": "break", "outro": "outro"}
 
 
+def installed():
+    """Is All-In-One there? Only looked up: loading it is for what runs it."""
+    from importlib.util import find_spec
+    return find_spec("allin1") is not None
+
+
 def available():
     try:
         from ._natten import install

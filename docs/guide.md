@@ -1193,6 +1193,11 @@ for making a mix at a desk, not for playing one live.
 - **The whole mixtape as a strip:** once a join is made of parts, the strip above the songs has a row each for voice, music, bass and drums, and a
   color for each song. Drag a white line to change where that part goes over. A click on the strip plays from there; the mark under a
   join selects it, to be changed.
+- **Timeline**, beside the name, shows the whole mix from start to end instead of the list; **Transitions** goes back. It is the same mixtape, and
+  what plays goes on. Click anywhere to play from there, and Space to stop and go on from the line. ⌘ and scroll, or pinch, goes closer, down to single
+  bars; scroll, or drag, moves along; **Whole mix** shows all of it. Drag along the ruler to repeat a stretch, from bar to bar: it goes on repeating
+  while you change a transition in the other view, until you stop it. The marks at the foot are the transitions: click one to select it, and
+  **Open in Transitions** to change it.
 - **Play all** plays the mixtape from start to finish. A click anywhere on the strip plays from there, and a change to a join is heard as soon as it is
   ready. Space stops. It goes on when you go to another place. If a mashup is still playing when you come here, Space stops that first.
 - **Export audio** saves the mixtape as one file (WAV, 24-bit) in `Mixtapes`, in your Ableton samples folder, and shows it in
@@ -1205,7 +1210,8 @@ for making a mix at a desk, not for playing one live.
   menu lists the pairs, and **Let them meet** undoes one.
 - **Tempo:** each song keeps its own. Around a join both move to a tempo between the two over 8 bars, and back. A song may also be
   shifted a semitone (more, if **Key ±** under **Weave** says so) where that undoes a clash, shown as *+1*.
-- **Keys:** Up and Down walk the joins, Space plays or stops, Left and Right move the join (⇧ changes its length), ⌘Z and ⇧⌘Z undo
+- **Keys:** Up and Down walk the joins, Space plays or stops, Left and Right move the join (⇧ changes its length; in the Timeline they move the
+  line by a bar, ⇧ by eight, and + − 0 go closer, further and back to the whole mix), ⌘Z and ⇧⌘Z undo
   and redo, ⌘S saves.
 - **Copy as text** copies the running order. What isn't saved survives a reload, marked *Unsaved*.
 

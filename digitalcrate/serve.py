@@ -232,8 +232,8 @@ def analysis():
     running = {j["kind"] for j in activity() if j["running"]}
     for k, (label, done_q, total_q) in TASKS.items():
         if k == "sections":
-            from .sections import available
-            if not available():  # optional: only offered once All-In-One is installed
+            from .sections import installed
+            if not installed():  # optional: only offered once All-In-One is installed
                 continue
         if k == "ready":
             from .ready import behind, free_gb, FULL_GB, imported, offers

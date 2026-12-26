@@ -19,7 +19,7 @@ SUBTYPES = {
     "Textures & Field": ["Loops", "Free", "One-Shots"],
     "Bass & Sub": ["Loops", "Free", "One-Shots"],
 }
-from .percussion import SUBTYPES as _PS
+from .vocab import SUBTYPES as _PS
 SUBTYPES["Percussion"] = _PS
 
 
@@ -32,12 +32,12 @@ def overrides():
 
 
 def new_path(row, cat, sub):
-    from .process import SUBTYPE_PREFIX
+    from .vocab import SUBTYPE_PREFIX
     old = Path(row["path"])
     if old.parts[0] == "Edits":
         return Path("Edits") / cat / old.name
     if cat == "Percussion":
-        from .percussion import PREFIX
+        from .vocab import PREFIX
         base = Path("_Reference") if old.parts[0] == "_Reference" else Path()
         pref = PREFIX[sub] + (f"-Loop{row['bars']}" if row["kind"] == "loop" and row["bars"] else "")
         return base / cat / sub / (pref + "_" + old.name.split("_", 1)[1])

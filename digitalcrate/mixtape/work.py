@@ -1,10 +1,64 @@
-"""What the Mixtape does behind the page: READER reads songs one after the other, RENDERS makes the previews."""
+"""What the Mixtape does behind the page: READER reads songs one after the other, RENDERS makes the previews; and CORES, which every heavy piece of
+work goes through, so that all of it together never takes more of the processor than there is to spare: what plays needs its share."""
 import threading
 import traceback
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from contextvars import ContextVar, copy_context
 
 from .. import memguard, quiet
 
 AWAY = 5.0         # seconds between two looks at whether it may go on
+
+
+JOB = ContextVar("job", default=None)      # what the work on this thread is for: a job of RENDERS, or PICTURE; None: somebody waits for it
+PICTURE = dict(level=2)
+
+
+class Cores:
+    """At most so many pieces of heavy work at a time, wherever they come from, each on one core: PLAYING of them while anything plays, else QUIET. What is
+    waited for goes first, then what is prepared ahead, then pictures. Never held by one that waits for another thread's work."""
+    PLAYING, QUIET = 2, 4
+
+    def __init__(self):
+        self._c, self._on, self._line, self._n, self._mine = threading.Condition(), 0, [], 0, threading.local()
+
+    def _rank(self, x):
+        job, n = x
+        return (0 if job is None else job["level"] if "level" in job else 0 if job["now"] else 1), n
+
+    @contextmanager
+    def one(self):
+        if getattr(self._mine, "on", False):       # (part of a piece that has its core)
+            yield
+            return
+        with self._c:
+            self._n += 1
+            me = JOB.get(), self._n
+            self._line.append(me)
+            while self._on >= (self.PLAYING if quiet.now() else self.QUIET) or min(self._line, key=self._rank) is not me:
+                self._c.wait(0.5)                  # (it looks again by itself: something may have begun to play, or stopped)
+            self._line.remove(me)
+            self._on += 1
+            self._c.notify_all()
+        self._mine.on = True
+        try:
+            yield
+        finally:
+            self._mine.on = False
+            with self._c:
+                self._on -= 1
+                self._c.notify_all()
+
+
+CORES = Cores()
+
+
+class Pool(ThreadPoolExecutor):
+    """Threads that work for the same job as the one that asks them."""
+
+    def submit(self, fn, /, *a, **k):
+        return super().submit(copy_context().run, fn, *a, **k)
 
 
 class Reader:
@@ -109,10 +163,16 @@ class Failed(Exception):
     pass
 
 
+class Dropped(Exception):
+    """It wasn't wanted any more by the time it was its turn."""
+
+
 class Renders:
     """At most MOST at once, each key once however many ask. What is wanted now goes before what is prepared ahead, the last
-    asked for first; and no more than AHEAD are prepared ahead at a time, so there is always room for one that is wanted now."""
+    asked for first; and no more than AHEAD are prepared ahead at a time, so there is always room for one that is wanted now. Fewer while
+    anything plays (WHILE): CORES has less for them then, and each holds a lot of memory."""
     MOST, AHEAD = 4, 3     # (three at once are done in a third of the time; more than that gain nothing)
+    WHILE = 2, 1
 
     def __init__(self):
         self._c, self._jobs, self._n, self._threads = threading.Condition(), {}, 0, 0
@@ -143,23 +203,27 @@ class Renders:
             self._c.wait_for(lambda: not any(j["now"] for j in self._jobs.values()), most)
 
     def _pick(self):
-        todo = [(k, j) for k, j in self._jobs.items() if not j["runs"]]
+        todo, (most, ahead) = [(k, j) for k, j in self._jobs.items() if not j["runs"]], self.WHILE if quiet.now() else (self.MOST, self.AHEAD)
+        if len(self._jobs) - len(todo) >= most:
+            return None
         now = [x for x in todo if x[1]["now"]]
         if now:
             return max(now, key=lambda x: x[1]["at"])
-        return min(todo, key=lambda x: x[1]["at"]) if todo and len(self._jobs) - len(todo) < self.AHEAD else None
+        return min(todo, key=lambda x: x[1]["at"]) if todo and len(self._jobs) - len(todo) < min(ahead, self.AHEAD) else None
 
     def _run(self):
         while True:
             with self._c:
                 while (got := self._pick()) is None:
-                    self._c.wait()
+                    self._c.wait(1.0 if any(not j["runs"] for j in self._jobs.values()) else None)      # (there may be more room by then)
                 key, job = got
                 job["runs"] = True
+            JOB.set(job)
             try:
                 job["make"]()
             except Exception as e:
-                traceback.print_exc()
+                if not isinstance(e, Dropped):
+                    traceback.print_exc()
                 job["wrong"] = e
             with self._c:
                 del self._jobs[key]

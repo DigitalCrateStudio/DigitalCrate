@@ -4,13 +4,14 @@
     shape(f, bands)               a whole song, a column a bar
     peaks(track, path)            a song's waveform in three bands, worked out once and kept in _data/mixtape/peaks
     part_peaks(track, path)       the same of its parts (parts.PARTS), for a join that is made of them
+    lines(T)                      a whole Mixtape: where its songs, joins and bars lie
+    closer(track, path, f, ...)   a song's waveform by itself, for close up
 
 Nothing about a join is worked out here: where everything lies is preview.place()'s, the blend's curves are preview.volumes(),
 lows() and handover(), which the sound is made with. A waveform is the song's own, read off at the second of it that is heard.
 """
 import subprocess
 import threading
-from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
@@ -18,6 +19,8 @@ from .. import config as C, keycheck
 from ..sections import LABELS
 from . import numbers as N, parts as X, preview as P
 from .features import DIR
+from .timeline import Tempo
+from .work import CORES, JOB, PICTURE, Pool
 
 RATE = 50              # columns a second in a join's picture
 FINE = 200             # ... and in what is kept of a song (a column is the highest of the four or so it covers)
@@ -27,6 +30,8 @@ LOUD = (1.0, 3.0, -3.0)       # dB against its song's loudness drawn at full hei
 COLUMN = 2             # seconds of a column where a song has no bars
 PART_FULL = dict(voice=0.3, music=0.24, bass=0.24, drums=0.42)     # the peak of a part drawn at full height, for a song at web.LEVEL
 PART_FINE = 100        # columns a second kept of a song's parts
+CLOSER, FINEST = (100, 1000), 1000       # columns a second a song can be had at by itself, and the most that is kept of it
+MAP = 0.005            # seconds a song's map onto the Mixtape may be off
 CLOSE = 0.004          # how far a drawn curve may be from the real one (0..1)
 
 _LOCKS, _LOCK = {}, threading.Lock()
@@ -44,8 +49,9 @@ def part_peaks(tid, path):
     def measure(src):
         y = X.read(tid, src, 0.0, _length(src))
         h = C.SR // PART_FINE
-        y = np.abs(y[:, :y.shape[1] // h * h]).reshape(len(X.PARTS), 2, -1, h).max((1, 3))
-        return np.round(255 * np.sqrt(np.clip(y, 0, 1))).astype(np.uint8)
+        with CORES.one():
+            y = np.abs(y[:, :y.shape[1] // h * h]).reshape(len(X.PARTS), 2, -1, h).max((1, 3))
+            return np.round(255 * np.sqrt(np.clip(y, 0, 1))).astype(np.uint8)
     return _kept(tid, path, f"{int(tid)}-parts.npz", measure, C.DATA_DIR / "stems" / f"t{int(tid)}" / "meta.json")
 
 
@@ -69,7 +75,11 @@ def _kept(tid, path, name, measure, *also):
                     return d["peaks"]
         except (OSError, ValueError, KeyError):
             pass
-        x = measure(keycheck.song_file(path))
+        was = JOB.set(JOB.get() or PICTURE)
+        try:
+            x = measure(keycheck.song_file(path))
+        finally:
+            JOB.reset(was)
         f.parent.mkdir(parents=True, exist_ok=True)
         tmp = f.with_suffix(".part")
         with open(tmp, "wb") as o:
@@ -78,11 +88,16 @@ def _kept(tid, path, name, measure, *also):
         return x
 
 
-def _measure(src):
+def _measure(src, fine=FINE):
+    with CORES.one():
+        return _measured(src, fine)
+
+
+def _measured(src, fine):
     from scipy.signal import butter, sosfilt
-    y = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", str(src), "-map", "0:a:0", "-f", "f32le", "-ac", "1", "-ar", str(SR), "-"],
+    y = np.frombuffer(subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-threads", "1", "-i", str(src), "-map", "0:a:0", "-f", "f32le", "-ac", "1", "-ar", str(SR), "-"],
                                      capture_output=True, check=True).stdout, np.float32)
-    h, lo, hi = SR // FINE, N.CUT_HZ[1], N.SHELF_HZ
+    h, lo, hi = SR // fine, N.CUT_HZ[1], N.SHELF_HZ
     y, out = np.pad(y, (0, -len(y) % h)), []
     for f, kind in ((lo, "low"), ((lo, hi), "band"), (hi, "high")):
         out.append(np.abs(sosfilt(butter(2, f, btype=kind, fs=SR, output="sos"), y)).reshape(-1, h).max(1))
@@ -95,7 +110,7 @@ def view(p, feats, paths, trim=0.0):
     """p: preview.place()'s. paths: {track: its file}. trim: dB the whole preview is turned up by. -> what the page draws, every time in
     seconds into the preview"""
     ids = [p["songs"][k]["track"] for k in "ab"]
-    with ThreadPoolExecutor(2) as pool:                # (the first time each has to be read)
+    with Pool(2) as pool:                # (the first time each has to be read)
         waves = list(pool.map(lambda t: peaks(t, paths[t]), ids))
     t = _times(p)
     out = {k: _side(p, k, feats[i], w, trim) for k, i, w in zip("ab", ids, waves)}
@@ -116,7 +131,7 @@ def _lanes(p, ids, paths, trim, t):
     H, G, out, around = p["join"]["hand"], X.gains(p, t), [], p["join"].get("bridge")
     if around:                                         # (the new song's bars that go round, in the place of its own music)
         G["music"] = G["music"][0], np.maximum(G["music"][1], X.bridge_level(p, t))
-    with ThreadPoolExecutor(2) as pool:
+    with Pool(2) as pool:
         waves = list(pool.map(lambda i: part_peaks(i, paths[i]), ids))
     at = np.arange(int(np.ceil(round(p["secs"] * RATE, 2)))) / RATE
     for n, part in enumerate(X.PARTS):
@@ -246,3 +261,58 @@ def _rows(f):
     mid = 10 ** ((np.array(R["bands"][1], float) - LOUD[1]) / 20)
     row = lambda x: np.round(99 * np.clip(np.array(x, float), 0, 1)).astype(int).tolist()
     return dict(voice=row(R["voice"]), music=row(mid), bass=row(R.get("deep") or np.ones(len(mid))), drums=row(R["drums"]))
+
+
+# ------------------------------------------------------------------ all of it, close up
+
+def lines(T):
+    """T: timeline.timeline()'s. -> songs [{track, from, to, map: [[second, second of the song]]}]: straight between the points, two at one second where the
+    song jumps (bars that go round); joins [{a, b, from, to}]; bars: every bar line, as the ear counts them"""
+    line, zero, songs, bars = Tempo([(k, v) for k, _, v in T["tempo"]]), T["tempo"][0][1], [], []
+    for n, s in enumerate(T["songs"]):
+        S, X, pieces = P.beats_of(s, line, zero)
+        at = []
+        for s0, s1, v0 in pieces:
+            i = np.flatnonzero((S >= v0 - 1e-6) & (S <= v0 + s1 - s0 + 1e-6))
+            at += _straight(X[i], S[i] - v0 + s0)
+        songs.append(dict(track=s["track"], **{"from": s["start"]["sec"], "to": s["end"]["sec"]}, map=[[round(float(a), 3), round(float(b), 3)] for a, b in at]))
+        # (the bars are the old song's until the new one comes in, and then its)
+        end = T["joins"][n]["start"]["sec"] - 0.05 if n < len(T["joins"]) else np.inf
+        own = [m for m in s["markers"] if m[0] is not None and m[3] < end]
+        every = max(1, int(round(1 / s["count"]))) if s["count"] < 1 else 1               # (a song at half the line's count: its bars are two of the ear's)
+        for m in own:
+            if m[0] % every == 0 and (not bars or m[3] > bars[-1] + 0.05):               # (where bars go round, one line is the last of them and the first)
+                bars.append(round(m[3], 3))
+    return dict(songs=songs, joins=[{"a": j["a"], "b": j["b"], "from": j["start"]["sec"], "to": j["end"]["sec"]} for j in T["joins"]], bars=bars)
+
+
+def _straight(t, y):
+    """The fewest of these points whose straight lines stay within MAP of all of them: [(t, y)]"""
+    keep, todo = {0, len(t) - 1}, [(0, len(t) - 1)]
+    while todo:
+        i, j = todo.pop()
+        if j - i < 2:
+            continue
+        off = np.abs(y[i:j + 1] - np.interp(t[i:j + 1], [t[i], t[j]], [y[i], y[j]]))
+        k = int(off.argmax())
+        if off[k] > MAP:
+            keep.add(i + k)
+            todo += [(i, i + k), (i + k, j)]
+    return [(t[i], y[i]) for i in sorted(keep)]
+
+
+def closer(tid, path, f, rate=100, lo=0.0, hi=1e6):
+    """-> dict(rate, secs, from: the second of the song it begins at, bands: [low, mid, high]: base64 of a byte a column: its height for a song at web.LEVEL,
+    as in a join's picture)"""
+    import base64
+    from .web import LEVEL
+    if rate <= 100:
+        w, fine = peaks(tid, path), FINE
+    else:
+        w, fine = _kept(tid, path, f"{int(tid)}-fine.npz", lambda src: _measure(src, FINEST)), FINEST
+    k = fine // rate
+    n = w.shape[1] // k
+    i, j = max(0, min(n, int(np.floor(lo * rate)))), max(0, min(n, int(np.ceil(min(hi, 1e5) * rate))))
+    w = w[:, i * k:max(i, j) * k].reshape(3, -1, k).max(2)
+    top = (w / 255) ** 2 * 10 ** ((LEVEL - f["loudness"]) / 20) / np.array(FULL)[:, None]
+    return {"rate": rate, "secs": round(f["duration"], 3), "from": round(i / rate, 3), "bands": [base64.b64encode(np.round(255 * np.minimum(1, b)).astype(np.uint8).tobytes()).decode() for b in top]}

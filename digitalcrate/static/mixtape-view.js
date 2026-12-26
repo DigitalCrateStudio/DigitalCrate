@@ -197,5 +197,5 @@ const N=56;
 function small(p,from,to){const n=p.bands.length;if(!n)return '';const d=['',''];for(let i=0;i<N;i++){const t=(i+.5)/N*p.secs;let q=0,z=n-1;while(q<z){const m=q+z+1>>1;p.at[m]<=t?q=m:z=m-1}
   const h=Math.max(1,Math.max(...p.bands[q])/255*22);d[t>=from&&t<=to?0:1]+=`M${i*2} ${((24-h)/2).toFixed(1)}h1.3v${h.toFixed(1)}h-1.3z`}
  return `<svg class="mt-sm" viewBox="0 0 ${N*2} 24" preserveAspectRatio="none" aria-hidden="true"><path class="mt-skip" d="${d[1]}"/><path d="${d[0]}"/></svg>`}
-SH.mixPics={joinPic,tapePic,small,across};
+SH.mixPics={joinPic,tapePic,small,across,ink};
 })();
