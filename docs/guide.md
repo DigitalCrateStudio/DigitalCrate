@@ -1103,25 +1103,62 @@ your last choices are kept. **⇩ save the Live set…** then asks where to save
 for making a mix at a desk, not for playing one live.
 
 - **Add songs** searches your whole music folder, mined or not. A new song is read once in the background, a few seconds each: its
-  tempo, bars, keys and loudness.
-- **Suggest an order** finds the smoothest one. A song that can't fit without being sped up or slowed down more than 4% goes to
+  tempo, bars, keys and loudness. Each song shows its tempo, as far as it is known: one that was never read or prepared has none yet.
+  **Clear**, at the right above the songs, empties the list, and is one step to undo.
+- **Suggest an order** finds the smoothest one. A song that can't fit without being sped up or slowed down past the limit (4%, unless you change it) goes to
   **Not placed**, with the reason; drag it up to use it anyway. Drag any song to move it. Nothing else moves.
 - **Between two songs** is one word: **Easy**, **Works**, **Rough**, or **Off the beat** when their tempos can't be matched. A join
   you select is drawn large, the old song above and the new one below on the same bar lines, lows, mids and highs in three
-  shades. What the blend turns down is faint. **Closer** shows four bars, to compare single hits. A click plays from there.
+  shades. What the blend turns down is faint. The glass at the
+  picture's corner shows four bars, to compare single hits. A click plays from there.
 - **Shaping a join:** drag the shaded overlap to move it (4 bars at a time, ⌥ for one), its right edge for the length, the new
-  song's wave to slide it by itself, or the dashed line to change where the bass changes hands. Under the picture are three
-  styles to choose from, the suggested one first, with the rest under **More styles**: slow blend, crossfade, filter sweep, echo
-  out, cut and long fade. A join you changed says so, and **Suggest again** takes it back. **Suggest an order** keeps what you
+  song's wave to slide it by itself, or the dashed line to change where the bass changes hands. Its length is also the number
+  under the picture: drag it up or down, or click it to type. **Suggest an order** keeps what you
   shaped as long as the two songs stay neighbors.
+- **Styles made of whole songs:** *Slow blend*, *Crossfade*, *Filter sweep*, *EQ blend* (highs, then mids, then lows change hands), *Bass
+  swap* (both play in full, the bass goes from one to the other on a line), *Loop* (a few bars of the old song go round under the
+  new one), *Echo out*, *Cut* and *Long fade*.
+- **Styles made of their parts:** for two songs whose stems are kept, voice, music, bass and drums change hands one by one, and never
+  two voices or two basses at once. *Stem transition* (drums, bass, music, voice, with the drums narrowed until the bass lands),
+  *Vocal swap* (the new voice over the old music), *Acapella* (the old voice over the new music), *Chord loop* (a few bars of the
+  new song that fit go round first, for two songs whose chords clash), *Breakdown* (the old beat stops before the new one starts: the one
+  for tempos that don't meet) and *Drop swap* (the old song's build, the new song's drop). The picture has a row for each part; drag
+  the dashed line in a row to change where that part goes over. A style that can't be made of two songs is gray and says why.
+- **Trying another style:** the styles stand beside **Play**, the suggested one first, with the rest under **More**. Click one, or press 1 to 4, and the
+  music goes on in it from the same place. While you listen to a join, the others in the row are made ready, so that a swap is heard at once. A style
+  you shaped is found again as you left it. The line under them says why it suits the two songs.
+- **Leaving a part out:** click a row's name (**Voice**, **Music**, **Bass**, **Drums**) at the picture: *Both*, *Only* one of
+  the two, or *Neither*. It holds for this join, and stays when you choose another style made of parts.
+- **Fix** is for a join that sounds wrong: say what you hear (the chords clash, it comes in too early or too late, a voice is cut off, too much at
+  once) and it changes one thing and says which. The same again goes a step further. **Start over**, there too, goes back to what was suggested.
+- **A song's tempo and key**, by its name at the picture, are a button, for when the app has the key wrong: the keys it is most often mistaken for come
+  first, then all 24. What you choose is kept for that song in every Mixtape, and the join is worked out again. **As it was found** takes it back.
+- **Why**, under the picture, has the reasons in full, and what the colors mean.
+- **Meets at**, on the picture's tempo line: who moves (both, or one of the two all the way) and over how many bars, or at once on the line.
+- **Weave** asks which songs first. Set a range under **Tempo** (drag *From* and *to* up or down, or click one to type) and the list
+  shows only the songs in it; tick some, or all of them. The songs already in your list are ticked from the start, and those outside the range don't count. What
+  you ticked becomes the list: in the order it had, or, when some of it is new, in the smoothest one. New songs are read first. It then
+  sets up every join at once so the songs run into each other: the new song's music comes in under the old
+  one, the old music goes, then the drums change (narrowed until the bass lands), then the bass, and the voices last, one after the
+  other. Where the chords of the two clash, the music of both is left out for a while: voice, bass and drums carry the join, and the new song's chords come in once the
+  old voice and bass are gone. The joins are placed to follow close on each other, so there is nearly always something of the next song on its way in. It
+  replaces joins you shaped yourself, and all of it, the songs you picked included, is one step to undo. Two songs whose tempos are too far apart, or that have no stems yet, keep the join they had,
+  and it says which.
+- **The whole mixtape as a strip:** once a join is made of parts, the strip above the songs has a row each for voice, music, bass and drums, and a
+  color for each song. Drag a white line to change where that part goes over. Click a join to select it, or double-click to play from there.
+- **Play all** plays the mixtape from start to finish. While it plays, a click on the strip goes there, and a change to a join is heard as soon as it is
+  ready. Space stops.
+- **Export audio** saves the mixtape as one file (WAV, 24-bit) in `Mixtapes`, in your Ableton samples folder, and shows it in
+  Finder. It never replaces an earlier one: the next is called *2*. The same button stops it.
+- **Limits**, above the songs: how far any song may be moved, in tempo (up to 8%) and in key (up to 3 semitones).
 - **Beat 1:** joins line songs up by the first beat of the bar, and the app sometimes has it on the wrong beat. **Beat 1**, on a
-  song's row and by its name at the picture, plays a few seconds with a click on every beat and a higher one on beat 1. If that
+  song's row and under its tempo and key at the picture, plays a few seconds with a click on every beat and a higher one on beat 1. If that
   isn't where you count one, **Earlier** and **Later** move it; **That's right** keeps it for the song, in every Mixtape. Songs the
   app isn't sure of get a quiet **Check beat 1** in the first minutes, and the count at the top walks through them.
-- **Keep these apart:** for two songs that don't suit each other. The next order you ask for won't put them together. The name's
+- **These two don't suit each other**, under **Fix**, keeps two songs apart. The next order you ask for won't put them together. The name's
   menu lists the pairs, and **Let them meet** undoes one.
 - **Tempo:** each song keeps its own. Around a join both move to a tempo between the two over 8 bars, and back. A song may also be
-  shifted a semitone where that undoes a clash, shown as *+1*.
+  shifted a semitone (more, if **Limits** says so) where that undoes a clash, shown as *+1*.
 - **Keys:** Up and Down walk the joins, Space plays or stops, Left and Right move the join (⇧ changes its length), ⌘Z and ⇧⌘Z undo
   and redo, ⌘S saves.
 - **Copy as text** copies the running order. What isn't saved survives a reload, marked *Unsaved*.

@@ -103,8 +103,8 @@ LEAST_BARS = 8         # never shorter by itself
 ALL_THROUGH = 0.8, 0.7, 0.5    # both sing in so much of it, or the keys cost so much and the chords rub in so many of its bars: strongly, all the way
 SHAKY = 0.5            # two beat grids, the worse of them trusted less than this: better not to lean on them
 JUMP = 0.25            # a step in energy the transition should make something of
-LENGTH = dict(slow=32, xfade=32, filter=16)    # the most bars each blend takes by itself. The ones without bars: echo, cut, fade
-FITS = (4, 8, 16, 24, 32, 48)  # the lengths a hand may choose
+LENGTH = dict(slow=32, xfade=32, filter=16, eq=32, bassline=32, loop=16, stems=32, vocal=32, acapella=32, chords=32, quiet=8, drop=8, weave=48)    # the most bars each blend takes by itself. The ones without bars: echo, cut, fade
+FITS = (4, 8, 16, 24, 32, 48, 64)  # the lengths a hand may choose
 STAY = 4               # bars a song is by itself between its two joins at the least, when you shape them
 AGAINST = 0.4          # the key cost from which the keys are against it
 # The blends made by recipe, as data (docs/plans/mixtape-transitions.md). For the new song and the old one: its level, a bell
@@ -115,6 +115,46 @@ BLENDS = dict(slow=dict(      # (by ear: better without any EQ but the bass chan
     swap=2,
     new=dict(level=((0, None), (1 / 8, -12), (1 / 4, -5), ("swap", -2), (1 / 2, 0), (1, 0)), mid=((0, 0), (1, 0)), high=((0, 0), (1, 0))),
     old=dict(level=((0, 0), ("swap", 0), (1 / 2, -3), (3 / 4, -5), (7 / 8, -12), (1, None)), mid=((0, 0), (1, 0)), high=((0, 0), (1, 0)))))
+_FLAT = dict(mid=((0, 0), (1, 0)), high=((0, 0), (1, 0)))
+# Each band changes hands at a line of its own: the highs a quarter in, the mids in the middle, the lows with the bass. One song always has it in full
+BLENDS["eq"] = dict(swap=2,
+    new=dict(level=((0, None), (1 / 8, -6), (1 / 4, 0), (1, 0)), mid=((0, -10), (3 / 8, -10), (5 / 8, 0), (1, 0)), high=((0, -10), (1 / 8, -10), (3 / 8, 0), (1, 0))),
+    old=dict(level=((0, 0), (3 / 4, 0), (7 / 8, -6), (1, None)), mid=((0, 0), (3 / 8, 0), (5 / 8, -10), (1, -10)), high=((0, 0), (1 / 8, 0), (3 / 8, -10), (1, -10))))
+# Both are full for the middle half, and the low end goes from one to the other in a beat, on the phrase line
+BLENDS["bassline"] = dict(swap=0.25, new=dict(_FLAT, level=((0, None), (1 / 8, -6), (1 / 4, 0), (1, 0))), old=dict(_FLAT, level=((0, 0), (3 / 4, 0), (7 / 8, -6), (1, None))))
+BLENDS["loop"] = BLENDS["slow"]        # (a few bars of the old song go round under it)
+# The blends made of the songs' parts (parts.py), for songs that are prepared. Where each part changes hands, along the overlap (0 its start, 1 its
+# end): one place: old and new change on that line; two: they cross between them; four: the old one leaves from, to, the new one comes from, to.
+# clash: the music where their chords do. bare: there they are both without it: the old one's leaves, voice, bass and drums carry the join, and the
+# new one's comes over so many bars (back) once nothing of the old one with a pitch is left. One voice and one bass at a time, always. By ear, on one long mix of four songs: a voice, a bass
+# and a kit each change at once, on a line; only the music crosses.
+STEMS = dict(
+    stems=dict(voice=3 / 4, music=(1 / 4, 3 / 4), clash=(7 / 16, 9 / 16), bass=1 / 2, drums=1 / 4, squeeze=True),
+    vocal=dict(voice=1 / 4, music=(1 / 2, 3 / 4), bass=3 / 4, drums=3 / 4),
+    acapella=dict(voice=1, music=(0, 1 / 4), bass=1 / 4, drums=1 / 4),
+    loop=dict(voice=(0, 0, 1 / 2, 1 / 2), music=(0, 1 / 16, 1 / 8, 1 / 4), bass=1 / 2, drums=3 / 4, thin=(1 / 4, 1 / 2)),
+    bassline=dict(voice=1 / 2, music=(3 / 4, 1, 0, 1 / 4), clash=(7 / 16, 9 / 16), bass=1 / 2, drums=(3 / 4, 1, 0, 1 / 4), kick=True),
+    chords=dict(voice=3 / 4, music=(1 / 4, 3 / 8, 1, 1), bass=3 / 4, drums=1 / 2, closes=(1 / 16, 3 / 8), opens=(3 / 16, 3 / 8)),
+    quiet=dict(voice=(0, 0, 1, 1), music=(1 / 2, 1, 0, 1 / 2), bass=(0, 0, 1, 1), drums=(0, 0, 1, 1)),
+    drop=dict(voice=1, music=1, bass=1, drums=1),
+    weave=dict(voice=11 / 12, music=(1 / 6, 1 / 2, 0, 1 / 3), bare=dict(voice=7 / 8, music=(1 / 4, 1 / 2), back=4), bass=2 / 3, drums=1 / 2, squeeze=True))
+# A Mixtape woven from end to end (weave.py): every join is as long as both songs have room for, and each follows close on the one before. What is held
+# against a place for one: each length; so many bars of a song by itself (free: that are not, at the front of the Mixtape: first) and each more;
+# a bar without drums, without bass, without a voice; a new beat that doesn't land with its bass; a voice cut in its line; the new voice kept out; how
+# much of the new song is left out; chords that rub; and where they do, so that the music is out: that by itself, each bar of it, each of those nobody sings in
+WEAVE = dict(lengths={48: 0.0, 32: 0.15, 24: 0.35, 16: 0.7}, free=8, first=16, alone=0.012, drums=0.5, bass=0.4, voice=0.15, land=0.4, cut=0.25, kept_out=0.1,
+             skip=0.15, rub=1.0, bare=(0.2, 0.03, 0.04))
+WHOLE = ("loop", "bassline")   # those of them that can be made of whole songs too (BLENDS)
+VOICE_NEAR = 4, 0.05   # the voices change within so many bars of their place, where no line is cut; what each bar away from it counts
+# Where the drums change before the bass: a high-pass climbs over both kits from so many bars before that (hz: at the change, and by the end), a
+# low-pass comes down to meet it (then: how far along; low), and they are turned up as they narrow (lift, dB). On the last beat the highs and the
+# body are back, on the bass's line the kick. least: bars there must be between the two. By ear, step by step
+SQUEEZE = dict(before=4, hz=(200.0, 800.0), then=0.25, low=1800.0, body=150.0, lift=8.0, least=4)
+MADE_OF = dict(bass=0.5, drums=0.5), dict(music=0.7, voice=0.3), dict(drums=0.7, music=0.3)      # what makes a song's lows, mids and highs, about
+DROP = dict(bars=4, full=0.7, gone=0.35)       # a drop: drums and bass there in full for so many bars, after as many without one of them
+NO_DRUMS = 0.15        # a bar with less than this of its drums has none
+ROUND_BARS = 4         # the new song's chords that go round
+ROUND_FITS = 0.2, 0.15 # they may rub this much against the old song's at the most, and so much less than the songs do as they lie
 SWEEP = ((0, 20), (1 / 4, 200), (3 / 4, 4000), (1, 20000))     # the filter handoff's one cutoff (Hz) along the overlap, straight on a log scale:
                        # slow where the voices and chords are
 ECHO = dict(bars=4, low=-6.0, wet=0.35, feedback=0.7, dull=4500.0)     # the echo out: over its last bars the old song's lows sink by so many dB and
@@ -122,7 +162,8 @@ ECHO = dict(bars=4, low=-6.0, wet=0.35, feedback=0.7, dull=4500.0)     # the ech
 CUT_HZ = (10.0, 180.0) # the low cut that changes the bass over: open, and shut. Two 12 dB stages of Live's EQ Eight
 BELL_HZ, BELL_Q = 670.0, 0.5   # the mids (180 Hz to 2.5 kHz)
 SHELF_HZ = 2500.0      # the highs
-GLIDE = 8              # bars before and after an overlap over which the tempo moves
+GLIDE = 8              # bars before and after an overlap over which the tempo moves ...
+GLIDES = (0, 4, 8, 16, 32)     # ... or as many as you choose (0: at once, on the line)
 AROUND = 4             # bars heard before the first glide and after the last in a preview
 EDGE = 0.05            # of a filter handoff at either end is a fade: what the filter leaves there comes and goes without a click
 XFADE_SWAP = 1         # bars the bass takes to change hands in the plain crossfade, in the middle
@@ -161,3 +202,6 @@ ODD = 0.25             # a bar of another length inside a stretch: from there on
 SKIPPED = 0.4          # what leaving out the most of a song costs its stretch (a mix of whole songs)
 STRAYS = 0.06          # a stretch is worse by this much for each % its tempo strays within it
 SURE = dict(here=1.0, near=0.85, song=0.7, guess=0.5, file=0.35, you=1.0)      # how far to trust a key, by where it was read
+# A minor key whose fifth is a major chord (features._by_fifth): how far that chord counts for the key; the least of the song it takes; how much of it
+# may be heard as minor; how much of the song the key's other chords take; and by how much the key must fit better than any without it
+FIFTH = dict(counts=0.9, least=0.15, wavers=0.25, rest=0.3, clear=0.1)

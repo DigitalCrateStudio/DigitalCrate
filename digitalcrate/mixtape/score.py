@@ -18,7 +18,7 @@ import numpy as np
 from ..audio import camelot, key_label
 from . import choose, numbers as N
 from .blends import band_gains, swap_bar, thin_cost, worst_dip
-from . import clutter, steady
+from . import clutter, parts, places, steady
 from .features import long_bars, stretch
 
 DS = np.arange(-2 * N.KEY_MOST, 2 * N.KEY_MOST + 1)      # the next song's semitones less this one's
@@ -175,7 +175,7 @@ class Table:
         self.heard, self.tunes = [_heard(s) for s in self.songs], [clutter.tunes(s) for s in self.songs]
         self.regions = _regions(n, self.outs, self.most), _regions(n, self.ins, self.most)
         self._place()
-        self.shaped, self._known = {}, {}
+        self.shaped, self._known, self._ends = {}, {}, {}
         for j in joins:
             i, k = self.at.get(int(j["a"])), self.at.get(int(j["b"]))
             if i is not None and k is not None and self.slot[i, k] >= 0 and (j.get("bars") or j.get("out") is not None and j.get("into") is not None):
@@ -263,6 +263,9 @@ class Table:
         """One join on the bars you chose, or as long as you chose (bars alone: where it goes best at that length)."""
         A, B, on = self.songs[a], self.songs[b], bool(self.matches[a, b])
         bars, loop = j.get("bars") or 16, j.get("loop") or None
+        if j.get("blend") == "loop" and loop is None and j.get("loop") is not False and on and bars >= 2 * N.LOOP_BARS[-1]:
+            L = next(x for x in N.LOOP_BARS if bars % x == 0 and bars >= 2 * x)      # (its first bars go round, wherever you put it)
+            loop = {"side": "a", "from": int(j.get("out") or 0), "bars": L, "times": bars // L}
         where = j.get("out") is not None and j.get("into") is not None
         if not where:
             if not on:
@@ -288,6 +291,12 @@ class Table:
 
     def _keep(self, a, b, o, r):
         """The join a -> b on these two stretches and no others."""
+        self.on[a, b], self.off[a, b], key, thin = self._price(a, b, o, r)
+        self.shaped[a, b] = o, r, key, thin
+
+    def _price(self, a, b, o, r):
+        """What the join a -> b costs on these two stretches, [ds]: on the beat, off it, the keys, and what is guessed of its holes, its chords and
+        its beat."""
         only = lambda x: {k: v[0, 0] for k, v in _regions(1, [[x]], 1).items()}
         on, off, key = self._costs(only(o), only(r), float(self.k[a, b]), self.cuts[a, b], self.bar[a])
         k = float(self.k[a, b])
@@ -297,9 +306,8 @@ class Table:
         flow = self._flows(a, b, dict(out=o["bar"], into=r["bar"], bars=int(max(1, min(o["bars"], r["bars"] * k))), bars_b=int(r["bars"]), loop=None), k) if self.matches[a, b] else (0.0,)
         thin = thin + flow[0] + (rubs[0] if rubs else np.zeros(len(DS)))
         tune = N.TUNING[1] * max(0, self.off_tune[a, b] - N.TUNING[0]) / (50 - N.TUNING[0])
-        self.on[a, b] = on + self.hand[a, b] + self.energy[a, b] + self.apart[a, b] + tune + thin if self.matches[a, b] else np.inf
-        self.off[a, b] = off + self.offbase[a, b] + self.energy[a, b] + self.apart[a, b]
-        self.shaped[a, b] = o, r, key, thin
+        return (on + self.hand[a, b] + self.energy[a, b] + self.apart[a, b] + tune + thin if self.matches[a, b] else np.full(len(DS), np.inf),
+                off + self.offbase[a, b] + self.energy[a, b] + self.apart[a, b], key, thin)
 
     def _long_enough(self, a, b, bars):
         """The two stretches that go best together among those at least so long, else the longest there are."""
@@ -337,16 +345,22 @@ class Table:
         can = bool(self.matches[a, b] and np.isfinite(lean))
         first = self._as(a, b, ds, lean, want, "slow" if can else "fade", can)
         T = [self.songs[i]["tempo"]["trust"] for i in (a, b)]
+        taken = parts.there(self.songs[a], self.songs[b])
         facts = dict(old=bool(self.beat[a]), new=bool(self.beat[b]), meets=can, trust=min(T), sing=first["sing"], by_hand=self.by_hand[a] or self.by_hand[b],
-                     clash=first["ck"] > N.AGAINST or first["cc"] >= N.CLUTTER_SAID, strong=self._all_through(first, ds), jump=abs(float(self.estep[a, b])) > N.JUMP)
+                     clash=first["ck"] > N.AGAINST or first["cc"] >= N.CLUTTER_SAID, strong=self._all_through(first, ds), jump=abs(float(self.estep[a, b])) > N.JUMP,
+                     parts=taken, **(self._chances(a, b, first, ds) if taken else {}))
         styles = choose.styles(facts)
         if styles[0][0] == avoid and avoid in ("echo", "cut") and styles[1][0] != "fade":
             styles[:2] = styles[1::-1]
         filt = self._as(a, b, ds, lean, want, "filter", can) if can and "filter" in dict(styles) else None
         if styles[0][0] == "filter" and filt["cth"] >= max(N.THIN_SAID, first["cth"]):       # (it leaves thin songs hollow in the middle)
             styles = [("slow", "the filter sweep would leave the middle hollow"), *(x for x in styles if x[0] != "slow")]
-        blend = want.get("blend") if want.get("blend") in OFF_BEAT or can else None
-        blend = blend or styles[0][0]
+        cant = {} if taken else {x: "both songs have to be prepared for it" for x in N.STEMS if x not in N.WHOLE}
+        if not can:
+            cant.update({x: "their beats would have to meet for it" for x in (*N.BLENDS, *N.STEMS, "xfade", "filter") if x not in cant and x != "quiet"})
+        blend = want.get("blend") if want.get("blend") in OFF_BEAT or can or want.get("blend") == "quiet" else None
+        refused = want.get("blend") if want.get("blend") in cant else None
+        blend = styles[0][0] if refused or not blend else blend
         if blend not in [x for x, _ in styles]:
             styles.append((blend, choose.PLAIN.get(blend, "one down as the other comes up")))
         every = {x: first if x == "slow" and can else filt if x == "filter" and can else self._as(a, b, ds, lean, want, x, can) for x, _ in styles if x != blend}
@@ -357,6 +371,10 @@ class Table:
         ce, cs = float(self.energy[a, b]), float(self.apart[a, b])
         ctu = float(N.TUNING[1] * max(0, self.off_tune[a, b] - N.TUNING[0]) / (50 - N.TUNING[0])) if on else 0.0
         ck *= 1 if on or not self.cuts[a, b] else N.CUT_KEY
+        moves = want.get("moves") if not over else None
+        if blend == "drop" and not want.get("bpm") and not want.get("moves"):      # (it lands at its own speed)
+            ma, mb, _, late = self._meet(a, b, xa, xb, dict(want, moves="a"))
+            moves = None if late else "a"
         ct = J["base"]
         why = [dict(what="tempo", cost=ct, say=self._say_tempo(a, b, ma, mb, xa, xb, k, on, blend)),
                dict(what="key", cost=ck, say=_say_key(ka, kb, far, min(o["harmony"], r["harmony"]), on or not self.cuts[a, b])),
@@ -374,17 +392,22 @@ class Table:
             why.append(dict(what="clutter", cost=cc, say=_say_clutter(clutter.where(rubs[1][ds]), place["bars"])))
         if cs:
             why.append(dict(what="style", cost=cs, say="the styles are far apart"))
+        if refused:
+            why.append(dict(what="limit", cost=0.0, say=f"the one you chose can't be made: {cant[refused]}"))
         if J["told"]:
             why.append(dict(what="bass", cost=0.0, say=J["told"]))
-        if over:
+        if over and not want.get("bpm"):
+            why.append(dict(what="limit", cost=0.0, say=f"the {'first' if want['moves'] == 'a' else 'second'} can't go all the way to the other's tempo inside its limit, so they meet halfway instead"))
+        elif over:
             why.append(dict(what="limit", cost=0.0, say=f"{float(want['bpm']):.1f} bpm would take one of them past its limit, so they meet halfway instead"))
         for x in why:
             x["cost"] = round(x["cost"], 3)
             x["size"] = "small" if x["what"] in ("bass", "limit") else size(x["cost"], N.SIZES)      # (facts, not faults)
         why.sort(key=lambda x: -x["cost"])
         played = lambda m: float(np.exp(m / 100))
-        return dict(a=self.ids[a], b=self.ids[b], on=on, word=J["word"], chosen=want.get("blend") is not None, cost=round(total, 3), blend=blend,
+        return dict(a=self.ids[a], b=self.ids[b], on=on, word=J["word"], chosen=want.get("blend") is not None and not refused, cost=round(total, 3), blend=blend,
                     bass=J["bass"], style=self.style[a][b], dip=dip, clutter=clutter.where(rubs[1][ds], rubs[2]) if rubs else None, **place, count=k if on else 1.0,
+                    glide=int(want["glide"]) if on and want.get("glide") is not None else None, moves=(moves or "both") if on else None, cant=cant,
                     styles=[dict(blend=x, bars=every[x]["place"]["bars"], word=every[x]["word"], say=say) for x, say in styles],
                     tempo=dict(a=round(pa * played(xa), 2) if self.beat[a] else None,
                                b=round(pb * played(xb), 2) if self.beat[b] else None,
@@ -404,6 +427,11 @@ class Table:
         """(this song's change at the join, the next one's, the cost, whether the tempo you set was past a limit)"""
         gap = float(self.gap[a, b])
         ma, mb, lean = (float(v) for v in meet(gap, xa, xb, self.cap_out[a], self.cap_in[b]))
+        if not want.get("bpm") and want.get("moves") in ("a", "b") and self.matches[a, b] and np.isfinite(lean):      # (one of them does all of it)
+            m = gap + xb if want["moves"] == "a" else xa
+            if abs(m) <= self.cap_out[a] and abs(m - gap) <= self.cap_in[b]:
+                return m, m - gap, float(bend(m - xa) + bend(m - gap - xb)), False
+            return ma, mb, lean, True
         if not want.get("bpm") or not self.matches[a, b]:
             return ma, mb, lean, False
         m = float(lp(want["bpm"])) - float(lp(self._paces(a, b)[0]))              # (a meeting tempo you set: it stands, inside the limits)
@@ -422,7 +450,14 @@ class Table:
         """The join a -> b with this blend: where it lies and what it costs. want: what you set of its place (own: its bass too).
         -> dict(o, r: the stretches; place; on; total; dip; rubs, _clutter()'s; ck, cc, cth: what keys, chords and a hole cost; sing; bass; told)"""
         on, k, shaped = can and blend not in OFF_BEAT, float(self.k[a, b]), (a, b) in self.shaped
-        if shaped:
+        spot = None if shaped and want.get("out") is not None else self._spot(a, b, ds, blend, want, k, on)
+        costs = float(self.on[a, b, ds]), float(self.off[a, b, ds])
+        if spot:
+            shaped = blend == "drop"
+            o, r = spot
+            *costs, key, guess = (float(x[ds]) for x in self._price(a, b, o, r))
+            ck = key
+        elif shaped:
             o, r, key, guess = self.shaped[a, b]
             ck, guess = float(key[ds]), float(guess[ds])
         else:
@@ -431,17 +466,25 @@ class Table:
             ck, slot = float(self._keys(a, b)[w, ds]), self.slot[a, b]
             q = int(min(o["voice"] or 0, r["voice"] or 0) > N.SINGING or ck > N.AGAINST or self.by_hand[a] or self.by_hand[b])
             guess = float(self.thin[slot, w] + self.hold[q][slot, w]) + (float(self.busy[q][slot, w, ds - self.shifts[0]]) if ds in self.shifts else 0.0)
-        total = (float(self.on[a, b, ds]) + lean) if on else float(self.off[a, b, ds])
+        total = costs[0] + lean if on else costs[1]
         base = lean + float(self.hand[a, b]) if on else N.FREELY[blend] if can else float(self.offbase[a, b])
         total += 0.0 if on else base - float(self.offbase[a, b])      # (what the beats cost: nothing is held against a blend that needs none)
         sing = min(o["voice"] or 0, r["voice"] or 0) > N.SINGING
-        place = self._bars(a, o, r, k, on, blend, sing or ck > N.AGAINST or self.by_hand[a] or self.by_hand[b], want, shaped)
+        taken = blend in N.STEMS and parts.there(self.songs[a], self.songs[b]) and (on or blend == "quiet")
+        place = self._bars(a, o, r, k, on, blend, (sing or ck > N.AGAINST) and not taken or self.by_hand[a] or self.by_hand[b], want, shaped)
         place.update(out_s=self.songs[a]["bars"][place["out"]] if on else place["out_s"], into_s=r["start"])
         own = want if want.get("own") else {}
-        bass = bool(own.get("bass", on and blend in ("slow", "xfade")))
-        place["swap"], told = self._swap(a, b, place, k, own) if on and bass else (None, None)
+        bass = bool(own.get("bass", on and (blend in N.BLENDS or blend == "xfade" or taken)))
+        place["swap"], told = self._swap(a, b, place, k, own) if on and bass and not taken else (None, None)
+        place.update(hand=None, bridge=None, voice=None, music=None, drums=None, mute=None)
+        if taken:
+            told = self._take(a, b, ds, place, k, blend, own, ck)
+            off_ = 1 - (N.CUT_KEY + (1 - N.CUT_KEY) * (0 if not on else parts.pitched(place["hand"], place["bars"])))
+            total -= ck * off_ + (N.VOICES * (o["voice"] or 0) * (r["voice"] or 0)) + (self._too_short(o, r, k, a) if blend == "drop" and on else 0.0)
+            ck, sing, total = ck * (1 - off_), False, max(0.0, total)
         dip, rubs = (self._dip(a, b, place, k, blend), self._clutter(a, b, place, k, blend)) if on else (None, None)
         # (the place is final now: what was reckoned for all of them, exactly)
+        dip = None if taken and (blend == "quiet" or place["hand"].get("bare") or place["mute"]) else dip      # (there it is what was asked for)
         cth, cc = float(thin_cost(dip["level"], dip["high"])) if dip else 0.0, float(rubs[0][ds]) if rubs else 0.0
         hold, whose = self._flows(a, b, place, k, blend) if on else (0.0, None)
         total += cth + cc + hold - guess if on else 0.0
@@ -529,7 +572,7 @@ class Table:
         go, come = (loop if loop and loop["side"] == s else None for s in "ab")
         x = _beat_at(self.beats[a], _out_bars(dict(bar=p["out"], bars=n, natural=n, loop=go), n), N.HOLD_AFTER)
         y = _beat_at(self.beats[b], _in_bars(dict(bar=p["into"], bars=p["bars_b"], natural=p["bars_b"], loop=come), n + N.HOLD_AFTER, k))
-        s, whose = steady.heard(x, y, *(g[:, 1] for g in band_gains(blend, n, after=N.HOLD_AFTER)))
+        s, whose = steady.heard(x, y, *(g[:, 1 if not p.get("hand") else 2] for g in self._through(blend, p, n, N.HOLD_AFTER)))
         most, at = steady.worst(s)
         at = int(at)
         new = float((whose * s)[at:at + N.HOLD_BARS].sum()) > 0.5 * float(s[at:at + N.HOLD_BARS].sum())
@@ -543,9 +586,9 @@ class Table:
         go, come = (loop if loop and loop["side"] == s else None for s in "ab")
         X = clutter.bars_of(self.tunes[a], _out_bars(dict(bar=p["out"], bars=n, natural=n, loop=go), n))
         Y = clutter.bars_of(self.tunes[b], _in_bars(dict(bar=p["into"], bars=p["bars_b"], natural=p["bars_b"], loop=come), n, k))
-        both = clutter.together(X, Y, *(g[:, 1] for g in band_gains(blend, n)))
+        both = clutter.together(X, Y, *(g[:, 1] for g in self._through(blend, p, n)))
         rubs = np.stack([clutter.rub(X, Y, int(d)) for d in DS]) * both
-        return clutter.cost(clutter.worst(rubs)), rubs, clutter.tunes_at_once(X, Y) * both
+        return clutter.cost(clutter.worst(rubs)), rubs, clutter.tunes_at_once(X, Y) * both * (not p.get("hand"))
 
     def _dip(self, a, b, p, k, blend="slow"):
         """How thin one join gets, reckoned bar by bar -> dict(level, high: dB under the songs either side, for DIP_BARS bars or
@@ -558,7 +601,7 @@ class Table:
         go, come = (loop if loop and loop["side"] == s else None for s in "ab")
         P, before = _going(X, dict(bar=p["out"], bars=n, natural=n, loop=go), n)
         Q, after, _ = _coming(Y, dict(bar=p["into"], bars=p["bars_b"], natural=p["bars_b"], loop=come), n, k)
-        old, new = band_gains(blend, n, p.get("swap", "usual"), N.DIP_AFTER)
+        old, new = self._through(blend, p, n, N.DIP_AFTER, p.get("swap", "usual"))
         A, B = P * old, Q * new
         level, at = worst_dip(_db(A.sum(1) + B.sum(1)), np.array(before[0]), np.array(after[0]))
         high, at2 = worst_dip(_db(A[:, 2] + B[:, 2]), np.array(before[1]), np.array(after[1]))
@@ -569,6 +612,127 @@ class Table:
         side = "b" if i >= swap_bar(n) - 1 else "a"
         who = side if under["ab".index(side)] > N.QUIET else "b" if under[1] > N.QUIET else None
         return dict(level=round(float(level), 1), high=round(float(high), 1), bar=i, who=who, highs=bool(q))
+
+    @staticmethod
+    def _through(blend, p, n, after=0, swap="usual"):
+        """What gets through of each song's lows, mids and highs, bar by bar: blends.band_gains(), or by the parts it is made of."""
+        return parts.band_gains(p["hand"], n, after) if p.get("hand") else band_gains(blend, n, swap, after)
+
+    # -------------------------------------------------------------- joins made of the songs' parts (parts.py), and places for them (places.py)
+
+    def _found(self, i, end):
+        """What there is at one end of a song: dict(drops, quiet)."""
+        if (i, end) not in self._ends:
+            f = self.songs[i]
+            self._ends[i, end] = dict(drops=places.drops(f, end), quiet=places.quiet(f, end))
+        return self._ends[i, end]
+
+    def _chances(self, a, b, first, ds):
+        """For choose.styles(): drop (a build in the first, a drop in the second, and that one not slower), quiet (the first's drums are gone for a
+        while), round (its bars can go round), bridge (chords of the second fit where the two songs' don't), sings: (the first, the second)."""
+        A, o, r = self.songs[a], first["o"], first["r"]
+        p, can = first["place"], first["on"]
+        return dict(drop=bool(can and self._found(a, "out")["drops"] and self._found(b, "in")["drops"] and self.gap[a, b] >= -0.5), quiet=bool(self._found(a, "out")["quiet"]),
+                    round=bool(can and any(places.rounds(A, n, True) is not None for n in N.LOOP_BARS)), bridge=bool(can and p["bars"] and self._bridge(a, b, ds, p, float(self.k[a, b]))),
+                    sings=((o["voice"] or 0) > N.SILENT, (r["voice"] or 0) > N.SILENT))
+
+    def _spot(self, a, b, ds, blend, want, k, on):
+        """The two stretches a blend that needs a place of its own goes over, or None: where the others do."""
+        if blend not in ("drop", "loop", "quiet") or self.songs[a]["rows"] is None or self.songs[b]["rows"] is None:
+            return None
+        A, B, taken = self.songs[a], self.songs[b], parts.there(self.songs[a], self.songs[b])
+        w = int(self.which[0 if on else 1][a, b, ds])
+        o, r = self.outs[a][w // self.most], self.ins[b][w % self.most]
+        flat = lambda x, rs: x if not x["loop"] else next((y for y in rs if not y["loop"]), x)       # (no bars that go round already)
+        o, r = flat(o, self.outs[a]), flat(r, self.ins[b])
+        if blend == "drop":
+            if not on:
+                return None
+            d, e = (next((x for x, _ in self._found(i, end)["drops"]), None) or places.full(self.songs[i], end) for i, end in ((a, "out"), (b, "in")))
+            if d is None or e is None:
+                return None
+            n = int(min(want.get("bars") or N.LENGTH["drop"], d, e * k))
+            m = max(1, int(round(n / k)))
+            return (stretch(A, d - n, n, "end"), stretch(B, e - m, m, "start")) if n >= 1 else None
+        if blend == "loop":
+            n = int(want.get("bars") or N.LENGTH["loop"])
+            for L in N.LOOP_BARS:
+                at = places.rounds(A, L, taken) if on and n % L == 0 and n > L else None
+                if at is not None:
+                    n = min(n, max(L, int(r["bars"] * k) // L * L))
+                    x = stretch(A, at, L, "end")
+                    return dict(x, bars=n, loop={"from": at, "bars": L} if n > L else None), r
+            return None
+        got = next((q for q in self._found(a, "out")["quiet"]), None)
+        n = int(want.get("bars") or N.LENGTH["quiet"])
+        return (stretch(A, got[0], min(got[1], n), "end"), r) if got and min(got[1], n) >= 8 else None
+
+    def _take(self, a, b, ds, p, k, blend, own, ck):
+        """The bars each part of a join changes on, into its place. -> what to say of it, or None"""
+        n, mute = p["bars"], [x for x in parts.MUTES if x in (own.get("mute") or ())]
+        p["mute"] = mute or None
+        if not n:                                              # (off the beat: shares of it, not bars)
+            p["hand"] = parts.lines(blend, None, mute=mute)
+            return None
+        A, B = (self.songs[i]["rows"]["voice"] for i in (a, b))
+        loop = lambda s: p["loop"] if p["loop"] and p["loop"]["side"] == s else None
+        sung = None
+        if A is not None and B is not None:
+            at = lambda V, i: V[i] if 0 <= i < len(V) else 0.0
+            old, new = played(p["out"], n, loop("a")), played(p["into"], p["bars_b"], loop("b"))
+            sung = [at(A, i) for i in old] + [0.0], [at(B, new[min(len(new) - 1, int(i / k))]) for i in range(n)] + [0.0]
+        yours = {x: own.get("swap" if x == "bass" else x) for x in parts.PARTS}
+        if blend == "chords" and "b music" not in mute:
+            p["bridge"] = self._bridge(a, b, ds, p, k, True)
+        p["hand"] = parts.lines(blend, n, blend != "weave" and ck > N.AGAINST, sung, yours, mute)
+        if blend == "weave" and self.clashes(a, b, ds, dict(p, hand=parts.lines(blend, n, voices=sung)), k, ck)[0]:
+            p["hand"] = parts.lines(blend, n, True, sung, yours, mute)
+        p.update(swap=parts.at(p["hand"]["bass"]), **{x: parts.at(p["hand"][x]) for x in ("voice", "music", "drums")})
+        if blend == "drop" and not (self._found(a, "out")["drops"] and self._found(b, "in")["drops"]):
+            return "no build and drop were found in both, so it changes on a phrase line: put it where you hear them"
+        if p["hand"].get("bare"):
+            x = int(round(p["hand"]["bare"][1] - p["hand"]["bare"][0]))
+            return f"their chords clash, so the music is out for {x} bar{'' if x == 1 else 's'}: voice, bass and drums carry it over"
+        if blend == "loop" and not p["loop"]:
+            return "no bars of the first were found that go round well there, so it plays on"
+        return None
+
+    def clashes(self, a, b, ds, p, k, ck=None):
+        """Is the music of the two better not heard at once in this join, over many bars? By their keys (ck, or worked out for this place) or by their chords,
+        bar by bar. -> (that, what the chords cost)"""
+        if ck is None:
+            only = lambda x: {i: v[0, 0] for i, v in _regions(1, [[x]], 1).items()}
+            o, r = stretch(self.songs[a], p["out"], p["bars"], "end"), stretch(self.songs[b], p["into"], p["bars_b"], "start")
+            ck = float(self._costs(only(o), only(r), k, self.cuts[a, b], self.bar[a])[2][ds])
+        rubs = self._clutter(a, b, p, k, "weave")
+        cost = float(rubs[0][ds]) if rubs else 0.0
+        return ck > N.AGAINST or cost >= N.CLUTTER_SAID, cost
+
+    def _bridge(self, a, b, ds, p, k, any_=False):
+        """The bars of the second song whose chords go best under the first where the two overlap: dict(from, bars), or None: none do, or none are needed.
+        any_: the best there are, whatever they are like."""
+        X, Y = self.tunes[a], self.tunes[b]
+        if X is None or Y is None:
+            return None
+        n, m = int(p["bars"]), N.ROUND_BARS
+        loop = p["loop"] if p["loop"] and p["loop"]["side"] == "a" else None
+        old = clutter.bars_of(X, played(p["out"], n, loop))[0]
+        heard, best = old[:max(1, 3 * n // 4)], None           # (its voice and bass are there so long)
+        for s in range(p["into"], min(len(Y["chord"]) - m, p["into"] + 64) + 1, 1 if n < 8 else 4):
+            chord, mid = Y["chord"][s:s + m], Y["mid"][s:s + m]
+            if (chord == clutter.NONE).any() or mid.min() < 0.25 * np.median(Y["mid"]):
+                continue
+            rubs = float(clutter.CLASH[heard, clutter.up(chord, int(DS[ds]))[(np.arange(len(heard)) / k).astype(int) % m]].mean())
+            if best is None or rubs < best[0] - 1e-6:
+                best = rubs, s
+        if best is None:
+            return None
+        lie = float(clutter.CLASH[heard, clutter.up(clutter.bars_of(Y, [p["into"] + int(i / k) for i in range(len(heard))])[0], int(DS[ds]))].mean())
+        return {"from": int(best[1]), "bars": m} if any_ or best[0] <= N.ROUND_FITS[0] and best[0] <= lie - N.ROUND_FITS[1] else None
+
+    def _too_short(self, o, r, k, a):
+        """What was held against a short overlap, where there is none to hear."""
+        return float(np.interp(min(o["bars"], r["bars"] * k) * self.bar[a], [x for x, _ in N.SHORT], [y for _, y in N.SHORT]))
 
     def _swap(self, a, b, p, k, want):
         """The bar of the overlap on which the bass has changed hands (None: it doesn't: the old song's leaves with it), and what

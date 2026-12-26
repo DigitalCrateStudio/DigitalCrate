@@ -218,8 +218,8 @@ def timeline(state, feats, glide=N.GLIDE):
             room = hi - lo
             if B is not None and (room < -1e-6 or A.early):
                 problems.append(dict(track=int(A.s["track"]), say=f"{title(A)} starts to go out before it has come in: move one of its joins"))
-            g = max(0.0, min(A.bar * glide, room / 2 if B is not None else room))
-            a, z = lo + (g if pts and n and lo > A.at else 0.0), hi - (g if on else 0.0)
+            g0, g1 = (max(0.0, min(A.bar * (glide if x is None or x.get("glide") is None else x["glide"]), room / 2 if B is not None else room)) for x in (js[n], j))
+            a, z = lo + (g0 if pts and n and lo > A.at else 0.0), hi - (g1 if on else 0.0)
             if z >= a:
                 A.glides = a - lo, hi - z
                 if A.drifts and a > lo and pts:      # (leaving the join: its own tempo, and less

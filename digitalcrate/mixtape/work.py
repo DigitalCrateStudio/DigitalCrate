@@ -115,8 +115,8 @@ class Failed(Exception):
 
 class Renders:
     """At most MOST at once, each key once however many ask. What is wanted now goes before what is prepared ahead, the last
-    asked for first; and only one is prepared ahead at a time, so there is always room for one that is wanted now."""
-    MOST = 2
+    asked for first; and no more than AHEAD are prepared ahead at a time, so there is always room for one that is wanted now."""
+    MOST, AHEAD = 4, 3     # (three at once are done in a third of the time; more than that gain nothing)
 
     def __init__(self):
         self._c, self._jobs, self._n, self._threads = threading.Condition(), {}, 0, 0
@@ -151,7 +151,7 @@ class Renders:
         now = [x for x in todo if x[1]["now"]]
         if now:
             return max(now, key=lambda x: x[1]["at"])
-        return min(todo, key=lambda x: x[1]["at"]) if len(todo) == len(self._jobs) and todo else None
+        return min(todo, key=lambda x: x[1]["at"]) if todo and len(self._jobs) - len(todo) < self.AHEAD else None
 
     def _run(self):
         while True:

@@ -2,7 +2,7 @@
 
     place(state, feats, a, b, ...)   -> where everything in it lies, on one clock: no sound yet
     sides(state, feats, a, b, ...)   -> that, and the two songs' stretches (a, b: (2, n))
-    mix(p, blend, bass)              -> (2, n): the two blended; another blend costs nothing but this
+    mix(p, blend, bass)              -> (2, n): the two blended; another blend costs nothing but this (one made of the songs' parts: parts.py)
     volumes, lows, handover          the blend as curves, those mix() uses: what a picture of it draws
 
 A song that bends keeps its pitch or lets it follow, as the join says. Held: one Signalsmith Stretch follows the tempo line
@@ -14,11 +14,12 @@ until the first bend, and drifts out of phase with it after: so it is always sta
 leaves is stretched forward from there; the one that comes in is stretched backwards, from its untouched end to its start.
 """
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
 
 from .. import config as C, keycheck
-from . import numbers as N
+from . import numbers as N, parts
 from .blends import _curve, _halves, edges, levels, swap_bar, sweep, together  # noqa: F401  (together: asked for here too)
 from .timeline import Tempo, timeline
 
@@ -87,8 +88,7 @@ def rounds(get, pieces):
         return get
 
     def read(a, b):
-        n = int(round((b - a) * SR))
-        out = np.zeros((2, n), np.float32)
+        n, out = int(round((b - a) * SR)), None
         f0, f1 = (int(v * SR) for v in ROUND)
         for k, (s0, s1, v0) in enumerate(pieces):
             i = int(round((v0 - a) * SR))                              # where the piece starts and ends in what is asked for
@@ -98,6 +98,7 @@ def rounds(get, pieces):
             if hi <= lo:
                 continue
             y = get(s0 + (lo / SR + a - v0), s0 + (lo / SR + a - v0) + (hi - lo) / SR)[:, :hi - lo]
+            out = np.zeros((len(y), n), np.float32) if out is None else out
             p, q = i - f0, i - f1
             if k and q > lo and p < n:                                 # the fade from the piece before
                 e = min(q, n)
@@ -107,7 +108,7 @@ def rounds(get, pieces):
                 y = y.copy()
                 y[:, :e - lo] = ((1 - w) * x + w * z) / np.sqrt((1 - w) ** 2 + w ** 2 + 2 * r * w * (1 - w))
             out[:, lo:hi] = y
-        return out
+        return get(a, b) * 0 if out is None else out
     return read
 
 
@@ -210,7 +211,7 @@ def onto(get, S, T, t0, t1, side, held=True, semis=0, whole=False, alone=None):
 
 
 def _cut(y, a, b):
-    out = np.zeros((2, b - a), np.float32)
+    out = np.zeros((len(y), b - a), np.float32)
     lo, hi = max(0, a), min(y.shape[1], b)
     out[:, lo - a:hi - a] = y[:, lo:hi]
     return out
@@ -218,7 +219,7 @@ def _cut(y, a, b):
 
 def _place(z, at, n):
     """z starting at sample `at` of n."""
-    out = np.zeros((2, n), np.float32)
+    out = np.zeros((len(z), n), np.float32)
     a, b = max(0, at), min(n, at + z.shape[1])
     if b > a:
         out[:, a:b] = z[:, a - at:b - at]
@@ -279,7 +280,7 @@ def place(state, feats, a, b, glide=N.GLIDE, around=N.AROUND, span=None):
         lines[name] = [[m[3] - t0, m[0]] for m, z in zip(song["markers"], song["markers"][1:] + [None])
                        if m[0] is not None and lo - 1e-6 <= m[3] <= hi + 1e-6 and not (z and z[1] < m[1])]
         heard[name] = lo - t0, hi - t0
-        songs[name] = dict(track=song["track"], count=song["count"], semis=song["semis"], gain=gains.get(song["track"], 1.0), S=S, X=X, pieces=pieces, rests=rests)
+        songs[name] = dict(track=song["track"], count=song["count"], semis=song["semis"], gain=gains.get(song["track"], 1.0), S=S, X=X, pieces=pieces, rests=rests, bars=feats[song["track"]]["bars"])
     mid, half = (k0 + k1) / 2, 2.0 * N.XFADE_SWAP
     half = min(half, (k1 - k0) / 2)
     per = (k1 - k0) / join["bars"] if jt["on"] else 4.0               # (beats of the line in a bar of the first song)
@@ -291,7 +292,7 @@ def place(state, feats, a, b, glide=N.GLIDE, around=N.AROUND, span=None):
         """The bass swap over so many bars, up to its line; from the start when that is where it is."""
         z = max(k0 + where * per, k0 + min(bars, join["bars"]) * per)
         return z - min(bars, join["bars"]) * per, z
-    turn = (mid - half, mid + half) if not jt["on"] else None if where is None else window(N.BLENDS["slow"]["swap"])
+    turn = (mid - half, mid + half) if not jt["on"] else None if where is None else window(N.BLENDS.get(join["blend"], N.BLENDS["slow"])["swap"])
     swap = (mid - half, mid + half) if not jt["on"] or where == usual else None if where is None else window(N.XFADE_SWAP)
     at = lambda k: line.sec(k) + zero - t0
     return dict(secs=t1 - t0, sr=SR, at=t0, over=(jt["start"]["sec"] - t0, jt["end"]["sec"] - t0), swap=swap and tuple(map(at, swap)),
@@ -310,19 +311,23 @@ def song_second(p, side, t):
 
 def sides(state, feats, a, b, get=None, glide=N.GLIDE, around=N.AROUND, span=None, whole=False, pitch=None):
     """The two songs of the join a -> b, each on the timeline and at its gain. get(track, from, to): a song's sound
-    (from_library). whole: process everything. pitch: "held" or "follows", over the join's own.
-    -> what place() returns, and a, b: (2, n) float32; seams: dict(a, b): where processing ends or starts"""
+    (from_library; its parts, parts.read, for a join that is made of them: it has a hand). whole: process everything. pitch: "held" or "follows", over the join's own.
+    -> what place() returns, and a, b: (2, n) float32, or (8, n) in parts; seams: dict(a, b): where processing ends or starts; round: the bars that go round (parts.bridge), or None"""
     a, b = int(a), int(b)
     get = get or from_library({a: 1, b: 1})
     p = place(state, feats, a, b, glide, around, span)
     held = (pitch or p["join"]["tempo"].get("pitch") or "held") != "follows"
     t0, n_all, out, seams = p["at"], int(round(p["secs"] * SR)), {}, {}
-    for name, side in (("a", "out"), ("b", "in")):
+
+    def one(name, side):
         x, (lo, hi) = p["songs"][name], p["heard"][name]
         z, seam = onto(rounds(lambda u, v, t=x["track"]: get(t, u, v), x["pieces"]), x["S"], x["X"], t0 + lo, t0 + hi, side, held, x["semis"], whole, x["rests"])
-        out[name] = _place(z * x["gain"], int(round(lo * SR)), n_all)
-        seams[name] = None if seam is None else seam - t0
-    return dict(p, **out, seams=seams)
+        return _place(z * x["gain"], int(round(lo * SR)), n_all), None if seam is None else seam - t0
+    with ThreadPoolExecutor(2) as both:                        # (the stretcher is most of the work, and lets other threads run)
+        for name, got in {name: both.submit(one, name, side) for name, side in (("a", "out"), ("b", "in"))}.items():
+            out[name], seams[name] = got.result()
+    again = parts.bridge(p, lambda u, v: get(b, u, v)) if p["join"].get("hand") and p["join"].get("bridge") else None
+    return dict(p, **out, seams=seams, round=again)
 
 
 # ------------------------------------------------------------------ blends
@@ -384,8 +389,16 @@ def _asked(p, blend, bass):
 
 def handover(p, blend=None, bass=None):
     """The seconds between which the bass changes hands, or None: it doesn't."""
+    if in_parts(p, blend):
+        at = parts.at(p["join"]["hand"]["bass"])
+        return tuple(float(parts.seconds(p, x)) for x in (at, at))
     blend, bass = _asked(p, blend, bass)
     return None if not bass or blend in ("cut", "echo", "filter") else p["turn"] if blend in N.BLENDS else p["swap"]
+
+
+def in_parts(p, blend=None):
+    """Is this join made of the songs' parts?"""
+    return bool(p["join"].get("hand")) and blend in (None, p["join"]["blend"])
 
 
 def _halfway(p):
@@ -396,6 +409,8 @@ def _halfway(p):
 
 def volumes(p, t, blend=None):
     """(old, new): the gain the blend gives each song at seconds t."""
+    if in_parts(p, blend):
+        return parts.level(p, t)
     blend, (s, e) = _asked(p, blend, None)[0], p["over"]
     x = np.clip((t - s) / max(e - s, 1e-3), 0, 1)
     if blend in ("cut", "echo"):
@@ -412,6 +427,8 @@ def volumes(p, t, blend=None):
 def lows(p, t, blend=None, bass=None):
     """(old, new): how much of each song's low end (at LOW_HZ) the blend's filters let through at seconds t, 0..1."""
     from ..mixfx import EQ_LP_Q_DB, biquad
+    if in_parts(p, blend):
+        return parts.gains(p, t)["bass"]
     t, win = np.asarray(t, float), handover(p, blend, bass)
 
     def through(kind, hz, stages):
@@ -447,6 +464,8 @@ def _recipe(p, blend, turn):
 def mix(p, blend=None, bass=None):
     """The two sides blended -> (2, n) float32, not limited: two mastered songs can add up past full scale.
     blend: slow (a recipe of numbers.BLENDS), xfade, filter, echo, cut or fade (None: the join's); bass: whether the low end changes hands in the middle."""
+    if in_parts(p, blend):
+        return parts.mix(p)
     a, b, win, rings = p["a"], p["b"], handover(p, blend, bass), 0
     blend, (s, e) = _asked(p, blend, bass)[0], p["over"]
     if blend in N.BLENDS:

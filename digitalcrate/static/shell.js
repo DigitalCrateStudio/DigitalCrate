@@ -64,17 +64,17 @@ const upper=s=>s.replace(/^[a-z]/,c=>c.toUpperCase());
 let MENU=null;
 function closeMenu(){if(!MENU)return;const m=MENU;MENU=null;m.el.remove();m.by&&m.by.setAttribute('aria-expanded','false');m.off&&m.off()}
 SH.closeMenu=closeMenu;
-// a menu under (or over) the button that asked for it. items: {t text, note, on, act, head, sep} or an element
+// a menu under (or over) the button that asked for it. items: {t text, note, on, act, off: can't be chosen, head, sep} or an element
 function openMenu(by,items,{cls='',width=0}={}){const was=MENU&&MENU.by===by;closeMenu();if(was)return;
  const el=mk(`<div class="sh-menu ${cls}" role="menu"></div>`);
  items.forEach(it=>{if(it instanceof Element){el.append(it);return}if(it.sep){el.append(mk('<hr>'));return}if(it.head){el.append(mk(`<div class="sh-mh">${esc(it.head)}</div>`));return}
-  const b=mk(`<button role="menuitemradio" aria-checked="${!!it.on}" class="${it.on?'sh-on':''}"><span>${esc(it.t)}</span>${it.note?`<em>${esc(it.note)}</em>`:''}</button>`);b.onclick=()=>{closeMenu();it.act()};el.append(b)});
+  const b=mk(`<button role="menuitemradio" aria-checked="${!!it.on}" class="${it.on?'sh-on':''}"${it.off?' disabled':''}><span>${esc(it.t)}</span>${it.note?`<em>${esc(it.note)}</em>`:''}</button>`);b.onclick=()=>{closeMenu();it.act()};el.append(b)});
  B.append(el);if(width)el.style.width=width+'px';const r=by.getBoundingClientRect(),h=el.offsetHeight,w=el.offsetWidth;
  el.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left-10))+'px';el.style.top=(r.bottom+6+h<innerHeight?r.bottom+6:Math.max(8,r.top-6-h))+'px';
  by.setAttribute('aria-expanded','true');MENU={el,by};return el}
 document.addEventListener('pointerdown',e=>{if(MENU&&!MENU.el.contains(e.target)&&!(MENU.by&&MENU.by.contains(e.target)))closeMenu()},true);
 window.addEventListener('keydown',e=>{if(!MENU)return;if(e.key==='Escape'){const b=MENU.by;closeMenu();b&&b.focus&&b.focus({preventScroll:true});e.preventDefault();e.stopImmediatePropagation();return}
- if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;const bs=[...MENU.el.querySelectorAll('button')];if(!bs.length)return;const k=bs.indexOf(document.activeElement);
+ if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;const bs=[...MENU.el.querySelectorAll('button:not(:disabled)')];if(!bs.length)return;const k=bs.indexOf(document.activeElement);
  bs[(k+(e.key==='ArrowDown'?1:-1)+bs.length)%bs.length].focus();e.preventDefault();e.stopImmediatePropagation()},true);
 const PROXY=new Set();
 const stand=(real,el,sync)=>{el.shReal=real;real.shProxy=el;real.classList.add('sh-real');real.tabIndex=-1;el.shSync=sync;PROXY.add(el);sync();return el};

@@ -3,6 +3,7 @@
     view(p, feats, paths, trim)   a join: both songs' waveforms on the preview's clock, before the blend, and the blend as curves
     shape(f, bands)               a whole song, a column a bar
     peaks(track, path)            a song's waveform in three bands, worked out once and kept in _data/mixtape/peaks
+    part_peaks(track, path)       the same of its parts (parts.PARTS), for a join that is made of them
 
 Nothing about a join is worked out here: where everything lies is preview.place()'s, the blend's curves are preview.volumes(),
 lows() and handover(), which the sound is made with. A waveform is the song's own, read off at the second of it that is heard.
@@ -15,7 +16,7 @@ import numpy as np
 
 from .. import config as C, keycheck
 from ..sections import LABELS
-from . import numbers as N, preview as P
+from . import numbers as N, parts as X, preview as P
 from .features import DIR
 
 RATE = 50              # columns a second in a join's picture
@@ -24,6 +25,8 @@ SR = 20000             # Hz it is read at (FINE goes into it a whole number of t
 FULL = (0.5, 0.7, 0.45)      # the peak drawn at full height in the lows, mids and highs, for a song at web.LEVEL
 LOUD = (1.0, 3.0, -3.0)       # dB against its song's loudness drawn at full height in a whole song's picture, the same three
 COLUMN = 2             # seconds of a column where a song has no bars
+PART_FULL = dict(voice=0.3, music=0.24, bass=0.24, drums=0.42)     # the peak of a part drawn at full height, for a song at web.LEVEL
+PART_FINE = 100        # columns a second kept of a song's parts
 CLOSE = 0.004          # how far a drawn curve may be from the real one (0..1)
 
 _LOCKS, _LOCK = {}, threading.Lock()
@@ -33,8 +36,30 @@ _LOCKS, _LOCK = {}, threading.Lock()
 
 def peaks(tid, path):
     """The highest the song's lows, mids and highs reach, FINE times a second -> (3, n) uint8, the square root of 0..1."""
-    st = keycheck.song_file(path).stat()
-    on, f = np.array([st.st_mtime_ns, st.st_size]), C.DATA_DIR / DIR / "peaks" / f"{int(tid)}.npz"
+    return _kept(tid, path, f"{int(tid)}.npz", _measure)
+
+
+def part_peaks(tid, path):
+    """The highest each of its parts reaches, PART_FINE times a second -> (4, n) uint8, the square root of 0..1."""
+    def measure(src):
+        y = X.read(tid, src, 0.0, _length(src))
+        h = C.SR // PART_FINE
+        y = np.abs(y[:, :y.shape[1] // h * h]).reshape(len(X.PARTS), 2, -1, h).max((1, 3))
+        return np.round(255 * np.sqrt(np.clip(y, 0, 1))).astype(np.uint8)
+    return _kept(tid, path, f"{int(tid)}-parts.npz", measure, C.DATA_DIR / "stems" / f"t{int(tid)}" / "meta.json")
+
+
+def _length(src):
+    import soundfile as sf
+    try:
+        return sf.info(str(src)).duration
+    except Exception:                                  # (a kind of file soundfile can't open)
+        return float(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(src)], capture_output=True, text=True, check=True).stdout)
+
+
+def _kept(tid, path, name, measure, *also):
+    st = [f.stat() for f in (keycheck.song_file(path), *also)]
+    on, f = np.array([v for x in st for v in (x.st_mtime_ns, x.st_size)]), C.DATA_DIR / DIR / "peaks" / name
     with _LOCK:
         lock = _LOCKS.setdefault(str(f), threading.Lock())
     with lock:                                         # (two who ask at once: worked out once)
@@ -44,7 +69,7 @@ def peaks(tid, path):
                     return d["peaks"]
         except (OSError, ValueError, KeyError):
             pass
-        x = _measure(keycheck.song_file(path))
+        x = measure(keycheck.song_file(path))
         f.parent.mkdir(parents=True, exist_ok=True)
         tmp = f.with_suffix(".part")
         with open(tmp, "wb") as o:
@@ -77,10 +102,40 @@ def view(p, feats, paths, trim=0.0):
     for what, curves in (("level", P.volumes(p, t)), ("bass", P.lows(p, t))):
         for k, y in zip("ab", curves):
             out[k][what] = _points(t, y)
+    if P.in_parts(p):
+        out["lanes"] = _lanes(p, ids, paths, trim, t)
     # (the line may count two of the first song's beats as one, for the sake of a song before it: here it is as that song counts)
     swap, T = P.handover(p), np.array(p["line"]) / [1, p["songs"]["a"]["count"]]
     tempo = [[0.0, _tempo(T, 0.0)], *(x for x in T if 0 < x[0] < p["secs"]), [p["secs"], _tempo(T, p["secs"])]]
     return dict(rate=RATE, **out, swap=swap and [_s(v) for v in swap], tempo=[[_s(s), round(float(v), 2)] for s, v in tempo])
+
+
+def _lanes(p, ids, paths, trim, t):
+    """Each part of both songs: {part, a, b: dict(peaks: a column each, level: how loud the join makes it, as points), at: the second it
+    changes hands, squeeze: (from, to) where the drums are narrowed, or None}"""
+    H, G, out, around = p["join"]["hand"], X.gains(p, t), [], p["join"].get("bridge")
+    if around:                                         # (the new song's bars that go round, in the place of its own music)
+        G["music"] = G["music"][0], np.maximum(G["music"][1], X.bridge_level(p, t))
+    with ThreadPoolExecutor(2) as pool:
+        waves = list(pool.map(lambda i: part_peaks(i, paths[i]), ids))
+    at = np.arange(int(np.ceil(round(p["secs"] * RATE, 2)))) / RATE
+    for n, part in enumerate(X.PARTS):
+        lane = dict(part=part, at=_s(X.seconds(p, X.at(H[part]))))
+        for q, k in enumerate("ab"):
+            lo, hi = p["heard"][k]
+            s = P.song_second(p, k, at)
+            if around and q and part == "music":
+                s = np.where((at >= p["over"][0]) & (at < p["over"][1]), X.bridge_second(p, at), s)
+            i, on, top, w = np.floor(s * PART_FINE).astype(int), (at + 1 / RATE > lo) & (at < hi), np.zeros(len(at)), waves[q][n]
+            for j in range(PART_FINE // RATE):
+                ok = on & (i + j >= 0) & (i + j < len(w))
+                top[ok] = np.maximum(top[ok], w[(i + j)[ok]])
+            top = (top / 255) ** 2 * p["songs"][k]["gain"] * 10 ** (trim / 20) / PART_FULL[part]
+            lane[k] = dict(peaks=np.round(255 * np.minimum(1, top)).astype(int).tolist(), level=_points(t, G[part][q]))
+        out.append(lane)
+    got = X.squeeze(p)
+    out[-1]["squeeze"] = got and [_s(got[0]), _s(got[-1])]
+    return out
 
 
 def _s(v):
@@ -142,6 +197,10 @@ def _times(p):
     """The seconds a blend's curves are read at: close together where they move."""
     (s, e), win = p["over"], P.handover(p)
     t = [np.linspace(s, e, 400), np.array([0.0, s - 0.005, s, s + 0.005, e, p["secs"]])] + ([np.linspace(*win, 60)] if win else [])
+    if P.in_parts(p):                                  # (the parts change on a line: both sides of each)
+        t += [float(X.seconds(p, b)) + np.array([-X.CUT_S, -X.CUT_S / 2, 0.0]) for v in X.PARTS for b in p["join"]["hand"][v]]
+        if p.get("bars") is None:
+            t += [X.own_line(p) + np.array([-X.CUT_S, 0.0])]
     return np.unique(np.clip(np.concatenate(t), 0, p["secs"]))
 
 
@@ -176,4 +235,14 @@ def shape(f, bands=None):
     t, voice = np.arange(0, dur, 0.05), _voice(f)
     return dict(secs=dur, bars=len(at) if f["rows"] is not None else 0, bands=cols, at=at, parts=[
         {"from": a, "to": b, "name": x} for a, b, x in _runs(t, lambda s: _parts(f, s), dur)],
-        voice=None if voice is None else [[a, b] for a, b, _ in _runs(t, voice, dur)])
+        voice=None if voice is None else [[a, b] for a, b, _ in _runs(t, voice, dur)], rows=_rows(f))
+
+
+def _rows(f):
+    """How much there is of a song's voice, music, bass and drums in every bar, 0..99, for a picture of a whole woven Mixtape; None: not known."""
+    R = f["rows"]
+    if R is None or not f.get("prepared") or not R.get("bands") or R.get("voice") is None:
+        return None
+    mid = 10 ** ((np.array(R["bands"][1], float) - LOUD[1]) / 20)
+    row = lambda x: np.round(99 * np.clip(np.array(x, float), 0, 1)).astype(int).tolist()
+    return dict(voice=row(R["voice"]), music=row(mid), bass=row(R.get("deep") or np.ones(len(mid))), drums=row(R["drums"]))

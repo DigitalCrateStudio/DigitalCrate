@@ -19,7 +19,7 @@ for _f in (Path(os.environ.get("DIGITALCRATE_CONFIG", Path(__file__).resolve().p
         continue
     _REAL |= {Path(str(_cfg[k])).expanduser() for k in ("music", "library", "found_sounds", "ableton_samples", "mashups")
               if _cfg.get(k)}
-for _k in ("LIBRARY", "MUSIC", "FOUND", "ABLETON_SAMPLES", "MASHUPS"):
+for _k in ("LIBRARY", "MUSIC", "FOUND", "ABLETON_SAMPLES", "MASHUPS", "MIXTAPES"):
     os.environ[f"DIGITALCRATE_{_k}"] = str(_SCRATCH / _k.lower())
 (_SCRATCH / "digitalcrate.toml").write_text("")
 os.environ["DIGITALCRATE_CONFIG"] = str(_SCRATCH / "digitalcrate.toml")  # exists, so ~/.config's is never read either
