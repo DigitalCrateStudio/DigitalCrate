@@ -791,12 +791,10 @@ async function pollJobs(){const el=$('jobs');if(!el||$('modal').hidden){clearInt
  el.innerHTML=js.slice(-3).reverse().map(j=>`<div class="prov"><b>${esc(j.target)}</b> — ${j.running?'running…':j.ok?'<span style="color:var(--acc)">done</span>':'stopped'}
   <div class="meta" style="white-space:pre-wrap">${j.tail.map(esc).join('\n')}</div>${!j.running&&j.ok&&j.tracks?`<button class="pill" onclick="location.hash='tracks=${j.tracks}';location.reload()">show the new samples →</button>`:''}</div>`).join('')}
 $('addsrc').onclick=()=>{if(!SERVED){alert('needs the local server');return}
- modal(`<h2 style="margin:0">Add a source</h2><div class="sub">A YouTube (or other) URL, an audio file path, or a folder path. It is downloaded / cataloged, mined for vocals, pads and textures (and optionally percussion), then the library is rebuilt.</div>
+ modal(`<h2 style="margin:0">Add a source</h2><div class="sub">A YouTube (or other) URL, an audio file path, or a folder path. It is downloaded or cataloged and prepared for every tool in one go: samples, drum hits, stems, words. Then the library is rebuilt.</div>
  <input id="srcIn" placeholder="https://www.youtube.com/watch?v=…   or   /path/to/song.mp3   or   /path/to/folder" style="width:100%">
- <label class="sub"><input type="checkbox" id="srcDrums"> also mine percussion (slower)</label>
- <label class="sub"><input type="checkbox" id="srcStems" checked> stems for Mashup</label>
  <div class="edrow"><button id="srcGo" class="pill">start</button><button data-close>close</button></div><div id="jobs"></div>`);
- $('srcGo').onclick=async()=>{const t=$('srcIn').value.trim();if(!t)return;await fetch('api/ingest',{method:'POST',body:JSON.stringify({target:t,drums:$('srcDrums').checked,mashup:$('srcStems').checked})});$('srcIn').value='';pollJobs()};
+ $('srcGo').onclick=async()=>{const t=$('srcIn').value.trim();if(!t)return;await fetch('api/ingest',{method:'POST',body:JSON.stringify({target:t})});$('srcIn').value='';pollJobs()};
  pollJobs();clearInterval(jobTimer);jobTimer=setInterval(pollJobs,2500)};
 $('expbtn').onclick=()=>{if(!SERVED){alert('needs the local server');return}
  const scope=st.tab==='F'?'favorites':'list',ids=st.tab==='F'?[...FAV.keys()]:filtered().slice(0,500).map(i=>S[i][F.path]);

@@ -182,7 +182,9 @@ def process_track(con, row, separate_mode="auto", verbose=False, vocals="demucs"
     do_sep = separate_mode == "always" or (separate_mode == "auto" and clean_frac < 0.9)
     stems, feats = None, None
     if do_sep:
-        stems = models.separate(y)
+        from .stems import filed
+        kept = filed(row["id"], row["path"], y.shape[1])      # (a song prepared before it is mined)
+        stems = kept or models.separate(y)
         if vocals != "demucs":
             stems["vocals"] = models.roformer_vocals(row["path"], y.shape[1], vocals)
         feats = {k: SourceFeat(v, hpss=k in ("vocals", "other")) for k, v in stems.items()}
@@ -475,7 +477,8 @@ def duplicate_of(con, row):
 
 
 def run(where_sql="1=1", params=(), separate_mode="auto", limit=None, reprocess=False, verbose=True,
-        vocals="demucs", include_reference=False, order_by="artist, album, path", mashup=False):
+        vocals="demucs", include_reference=False, order_by="artist, album, path", mashup=False, after=None):
+    """after(con, row): what else is done for each song once it is mined (ready.finish: all the other tools need)."""
     con = connect()
     status_clause = "" if reprocess else "AND status IN ('new','error')"
     if not include_reference:
@@ -515,6 +518,8 @@ def run(where_sql="1=1", params=(), separate_mode="auto", limit=None, reprocess=
             total += process_track(con, row, separate_mode, verbose, vocals, mashup=mashup)
             from .styles import tag_mined
             tag_mined(con, row)
+            if after:
+                after(con, row)
         except KeyboardInterrupt:
             raise
         except Exception as e:

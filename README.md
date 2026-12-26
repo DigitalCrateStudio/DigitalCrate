@@ -60,8 +60,7 @@ models.
 4. **Sketch.** Press **A** to add samples to the **Sketch** at the foot of the window, or open a ready-made kit from
    **Sketches**. They play in one key and tempo. **Open in Live** sends the sketch to Ableton.
 5. **Take one to Live.** Drag a row into Live by the grip at its left edge.
-6. **Try Mashup.** It needs songs prepared as stems. Tick **Also prepare them for Mashup** in **Import**,
-   *Your music folder*, or run `digitalcrate stems`. Then open **Mashup**, deal parts with the die, keep a mix with **+ Snapshot**,
+6. **Try Mashup.** Every song you import is ready for it. Open **Mashup**, deal parts with the die, keep a mix with **+ Snapshot**,
    and write it out with **⇩ Ableton**.
 
 **How it works**, where the app shows it, explains a feature in place.

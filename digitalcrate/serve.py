@@ -40,7 +40,7 @@ _SLOW = {}   # the takes groups, by library size
 _STATS = {}  # the Activity page's library stats ("s": one dict, swapped whole, so a reader never sees half of it)
 
 
-LABELS = dict(pads="pads", grain="separation grain", stems="stems for Mashup", sections="song sections",
+LABELS = dict(ready="everything every tool needs", pads="pads", grain="separation grain", stems="stems for Mashup", sections="song sections",
               styles="styles", lyrics="words", loops="sustain loops", process="mining", drums="drums",
               ytscout="scout", ingest="adding a source", reco="measuring recommenders")
 
@@ -189,7 +189,7 @@ def activity():
         ps = subprocess.run(["ps", "-axo", "pid=,etime=,command="], capture_output=True, text=True).stdout
         for l in ps.splitlines():
             pid, et, cmd = l.strip().split(None, 2)
-            if "python" in cmd.split()[0].rsplit("/", 1)[-1].lower() and "digitalcrate" in cmd and re.search(r"digitalcrate\W+(process|firstrun|drums|scout|build|ingest|transform|mangle|lyrics|styles|embed|beats|credits|reloop)\b|process import run|\.build import", cmd) \
+            if "python" in cmd.split()[0].rsplit("/", 1)[-1].lower() and "digitalcrate" in cmd and re.search(r"digitalcrate\W+(process|ready|firstrun|drums|scout|build|ingest|transform|mangle|lyrics|styles|embed|beats|credits|reloop)\b|process import run|\.build import", cmd) \
                     and int(pid) not in mine and "grep" not in cmd:
                 out.append(dict(id="pid" + pid, kind="terminal", target=cmd[-160:], running=True, elapsed=et, external=True))
     except Exception:
@@ -198,6 +198,7 @@ def activity():
 
 
 TASKS = {  # library-wide analyses the Processing page can start: (label, SQL for done, SQL for total)
+    "ready": ("Bring the songs you imported before up to date: all that any tool needs of them", None, None),
     "sections": ("Find song sections (intro, verse, chorus, break, outro)", "SELECT COUNT(*) FROM sections",
                  "SELECT COUNT(*) FROM tracks WHERE status='done' AND id IN (SELECT track_id FROM samples)"),
     "pads": ("Sort real pads (1-2 chords, still) from strings & orchestral passages",
@@ -236,6 +237,11 @@ def analysis():
             from .sections import available
             if not available():  # optional: only offered once All-In-One is installed
                 continue
+        if k == "ready":
+            from .ready import behind, imported
+            total = len(imported(con))
+            out.append(dict(task=k, label=label, done=total - len(behind(con)), total=total, running=k in running))
+            continue
         try:
             done = con.execute(done_q).fetchone()[0]
         except Exception:  # its table doesn't exist until the first run
@@ -252,8 +258,8 @@ def analysis():
     return out
 
 
-def start_ingest(target, drums, mashup=True):
-    return start_job("ingest", [target] + (["--drums"] if drums else []) + ([] if mashup else ["--no-mashup"]), target)
+def start_ingest(target):
+    return start_job("ingest", [target], target)
 
 
 def _tail(f, n=65536):
@@ -641,6 +647,7 @@ class Handler(SimpleHTTPRequestHandler):
                 txt = f.read_text(errors="ignore") if f.is_file() else ""
                 steps = re.findall(r"^STEP (\d)/4 (.+)$", txt, re.M)
                 st["job"]["step"] = [int(steps[-1][0]), steps[-1][1]] if steps else None
+                st["job"]["open"] = "BUILD DONE" in txt  # (the library can be used: what is left goes on behind it)
             return self._json(st)
         page, _, query = self.path.partition("?")
         if page in ("/", "/setup", "/Browser.html") and (page == "/setup" or not app.configured()
@@ -1287,8 +1294,7 @@ class Handler(SimpleHTTPRequestHandler):
                     if any(j["running"] and j["kind"] in ("firstrun", "process", "terminal") for j in activity()):
                         return self._json({"error": "a mining run is already going; stop it first"}, 409)
                     f = save_batch(plan)
-                    args = ["--ids-file", str(f)] + (["--words"] if req.get("words", True) else []) \
-                        + (["--build"] if req.get("build", True) else []) + (["--mashup"] if req.get("mashup") else [])
+                    args = ["--ids-file", str(f), "--everything"]
                     label = f"{plan['n']} songs · {plan['mode']} · {plan['artists']} artists"
                     return self._json({"job": start_job("process", args, label)})
             elif self.path == "/api/activity/pause":
@@ -1322,7 +1328,7 @@ class Handler(SimpleHTTPRequestHandler):
             elif self.path == "/api/activity/stop":
                 return self._json({"stopped": stop_job(req["id"])})
             elif self.path == "/api/ingest":
-                return self._json({"job": start_ingest(req["target"], bool(req.get("drums")), bool(req.get("mashup", True)))})
+                return self._json({"job": start_ingest(req["target"])})
             elif self.path == "/api/export":
                 from .export import export, favorites_paths, kit_paths
                 scope = req.get("scope")

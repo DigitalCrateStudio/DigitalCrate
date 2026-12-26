@@ -9,7 +9,7 @@ New to it? The [3-minute video](../README.md) at the top of the README shows the
 
 ## Contents
 
-- [First session](#first-session)
+- [First session](#first-session) · [Importing](#importing)
 - [Browse](#browse) · [Sketchpad](#sketchpad) · [Drum lane](#drum-lane) · [Chords](#chords) · [Chop](#chop) ·
   [Drum Racks from songs](#drum-racks-from-songs) · [Drum check](#drum-check)
 - [Mixtape](#mixtape): whole songs in the best order, one running into the next
@@ -38,10 +38,28 @@ New to it? The [3-minute video](../README.md) at the top of the README shows the
 4. **Sketch.** **Add to sketch** (A) puts it in the [Sketchpad](#sketchpad), in the tray at the foot of the window;
    **Sketches** has ready-made kits. **Open in Live** writes the sketch for Ableton, or drag a single row into Live by
    its grip.
-5. **Mashup.** Prepare some songs (tick **Also prepare them for Mashup** in **Import**, *Your music folder*, or run
-   `digitalcrate stems`), then open **Mashup** and see [getting started](#getting-started).
-6. **More music.** **Import** takes a link or a file, mines more of your music folder, and has [Scout](#scout), which
-   finds new sources on YouTube.
+5. **Mashup.** Every song you import is ready for it: open **Mashup** and see [getting started](#getting-started).
+6. **More music.** **Import** takes a link, a file or a folder, mines more of your music folder, and has [Scout](#scout), which
+   finds new sources on YouTube. One import makes [all that any tool needs](#importing).
+
+## Importing
+
+However a song comes in (a link, a file, a folder, your music folder, or Scout's **Add source**), one import prepares it for
+every tool. There is nothing to tick, and nothing to prepare later:
+
+- **Samples**, tagged, with the words of the vocals, and **drum hits and loops** for Drum Racks.
+- **Stems** at full length, with hats and cymbals by themselves, and the song's bars, chords, groove, tuning and sections:
+  Mashup, the samplers and the Mixtape's joins use these. A song without a steady 4/4 has nothing to line up, so it gives
+  samples only.
+- **For the Mixtape**, the tempo and key it starts and ends with, and its waveform.
+- **For the Vocal Chopper**, the vocals' pitch, and the vocals cleaned of backing voices and echo. The cleaning is the
+  slowest step. It runs last, when everything else can already be used.
+
+You can stop or pause it at any time: it goes on where it was. Adding a song again makes only what it lacks. A step that
+fails doesn't cost the song the others, and is tried again the next time.
+
+**Songs you imported before** may lack some of this. **Import**, *Library analysis*, **Bring the songs you imported before up to
+date** makes what is missing, using the stems they have (`digitalcrate ready`; `ready --list` says what is missing).
 
 ## Browse
 
@@ -158,18 +176,16 @@ tempo and key. It's a prototype. See the [Mashup plan](plans/stems.md).
 
 ### Getting started
 
-- **Prepare songs first.** `digitalcrate stems` separates the sources of your favorites plus some random mined songs
-  (a few minutes a song, about 65 MB each) and keeps their stems. Reference-only artists are never used. Hip-hop gives
+- **Songs you [import](#importing) are ready for Mashup.** For songs mined before that, `digitalcrate stems` separates the sources
+  of your favorites plus some random mined songs (a few minutes a song, about 65 MB each) and keeps their stems. Reference-only artists are never used. Hip-hop gives
   vocals only.
   - `digitalcrate stems --new-artists --random 100` takes songs by artists Mashup has nothing from yet, one song an
     artist.
   - `digitalcrate stems "/path/to/album" "/path/to/another"` takes every mined song under those folders, as after an
     ingest.
   - Open **songs prepared for Mashup** to put a song's stem straight into a track.
-- **Mining for Mashup too:** in **Import**, *Your music folder*, **Also prepare them for Mashup** keeps each mined song's stems
-  as well. It uses the separation mining already makes: about 80 MB and a minute more a song. A song with no drums,
-  which mining leaves whole, is separated for Mashup too, about 2 minutes more. Songs with no steady 4/4 are left
-  out. From the command line: `digitalcrate process … --mashup`.
+- Songs with no steady 4/4 are left out: there is nothing to line up. From the command line, `digitalcrate process … --mashup`
+  keeps the stems of the songs it mines, and `process … --everything` makes all an import makes.
 - **Keys within a song:** a long piece can pass through several keys. Each prepared song has a chord for every bar
   and a key for each stretch, and a part is shifted by the key of its own bars (the track shows it). Songs prepared
   earlier get this from `digitalcrate stems --chords-only` (about a second a song).
@@ -1311,9 +1327,8 @@ In **Import**. Finds new music to sample on YouTube. Nothing enters the library 
   YouTube at the best one.
 - **More like this** on a good find listens through its channel and searches built from its title and artist, with titles
   that promise what you're after ("acapella", "drone") first.
-- **Add source** downloads and mines it, and also prepares its stems for Mashup when it has a steady 4/4 (an
-  acapella or a drone is mined but left out of Mashup). Turn off **Stems for Mashup** at the top to skip
-  that (`ingest --no-mashup` from the command line).
+- **Add source** downloads it and prepares it for every tool ([Importing](#importing)). An acapella or a drone without a steady
+  4/4 gives samples but is left out of Mashup.
 - Dismissing one and **Add source** both teach the ranking: closer to what you added, further from what you dismissed.
 - **Dig deeper** repeats a search further down YouTube's results.
 - The daily run deletes the previews of finds over 14 days old that you skipped or added (or that were filtered out);
@@ -1405,6 +1420,8 @@ track.
 - **Vocal Chopper:** with a Vocal Chopper selected in Mashup, **A W S E D F T G Y H U J K O L P ;** play its chops from
   C3 up (Live's computer keyboard: **Z X** octave, **C V** velocity), MIDI notes from C3 (60) up play them too, and
   pitch bend and the mod wheel turn its wheel. **⌘A** over its waveform selects every chop.
+- **Sample Chops:** with a Sample Chops track selected in Mashup, **1 2 3 4 · Q W E R · A S D F · Z X C V** play its
+  sixteen chops, top row first. With **Record** on, what you play is written into its lane.
 
 ## How it works
 
@@ -1473,7 +1490,7 @@ flowchart LR
 scan [--root DIR]                  catalog the music folder
 scout                              rank tracks for sample-worthy material
 process [filters]                  --artist A --match S --genre G --all --top N [--for vocals|pads|rnb]
-                                   --drum-only --reprocess --mashup --words --build
+                                   --drum-only --reprocess --mashup --words --build --everything
 drums --top N                      mine percussion
 build                              moods, compatibility, kits, folder views, Browser.html
 serve [--port 8765] · open · app   the app
@@ -1482,7 +1499,8 @@ status                             how many tracks are in each state
 trash [--empty]                    deleted samples
 taste                              how well the taste model predicts you (reco eval --task sample_taste --quick)
 reco eval [--task T] [--quick]     every recommender on held-out data (read-only); reco eval --show, reco log
-ingest URL|FILE|FOLDER [--drums]   add a source and mine it (--no-mashup: don't keep its stems for Mashup)
+ingest URL|FILE|FOLDER …           add sources and prepare them for every tool (--samples-only: just cut samples)
+ready [--list] [--limit N]         bring songs imported before up to date: whatever a tool still needs of them
 export --favorites|--kit K|--ids … [--rack] [--key Fm --bpm 124]
 backup [--install] [--restore ZIP]
 ytscout "query" [--mode voice|pads|guided]   also --more VIDEO_ID, --auto (the daily finds)

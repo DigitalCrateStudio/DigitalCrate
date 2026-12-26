@@ -51,8 +51,25 @@ CAP = dict(pure=3, combo=2, Breaks=3, **{"Full Kit": 3, "Tops": 2, "Percussion L
 _sep = None
 
 
+AGAIN = None         # {the drums: their pieces}, one song's, when another step is about to split the same drums (ready.finish: Tops, then
+#                      the drum hits; a minute a song); None: nothing is kept
+AGAIN_MAX = 8 * 60   # seconds: a longer song's pieces are too much to hold (0.13 GB a minute)
+
+
 def drumsep(drums):
     """Split a drum stem into kick/snare/toms/hh/ride/crash (mono arrays)."""
+    if AGAIN is None or drums.shape[1] > AGAIN_MAX * SR:
+        return _split(drums)
+    from hashlib import blake2b
+    key = drums.shape, blake2b(np.ascontiguousarray(drums, np.float32)).digest()
+    out = AGAIN.pop(key, None)
+    AGAIN.clear()
+    if out is None:
+        out = AGAIN[key] = _split(drums)
+    return out
+
+
+def _split(drums):
     with tempfile.TemporaryDirectory(dir=str(C.DATA_DIR)) as tmp:  # (removed on a failure too: the stem is ~100 MB)
         out = _drumsep(drums, tmp)
     n = drums.shape[1]
@@ -191,7 +208,8 @@ def process_track(con, row, verbose=True):
     t0 = time.time()
     y = decode(row["path"])
     tk = track_tempo_key(y)
-    stems = models.separate(y)
+    from .stems import filed
+    stems = filed(row["id"], row["path"], y.shape[1]) or models.separate(y)
     drums = stems["drums"]
     mixdb = _rmsdb(y.mean(0))
     rel = {k: _rmsdb(v.mean(0)) - mixdb for k, v in stems.items()}

@@ -1,12 +1,12 @@
 """Add new sources from anywhere: a YouTube (or other yt-dlp-supported) URL, a single audio file, or a folder.
 
-    python -m digitalcrate ingest "https://www.youtube.com/watch?v=..."   [--drums] [--vocals demucs|roformer]
+    python -m digitalcrate ingest "https://www.youtube.com/watch?v=..."   [--vocals demucs|roformer]
     python -m digitalcrate ingest "/path/to/song.mp3"
     python -m digitalcrate ingest "/path/to/folder"
     python -m digitalcrate ingest "/path/to/folder one" "/path/to/folder two"     (mined together, one rebuild)
 
 Downloads go to <found_sounds>/YouTube (see digitalcrate.toml). Files/folders are catalogued in place (not copied).
-Everything then runs through the normal pipeline (vocals/pads, optional percussion) and the library is rebuilt.
+Each song then gets everything any tool needs of it (ready.py): samples, drum hits, stems, words and the rest; the library is rebuilt.
 """
 import json
 import re
@@ -97,9 +97,9 @@ def audio_files(target):
     return [p]
 
 
-def ingest(targets, drums=False, vocals="roformer", separate="always", rebuild=True, reprocess=False, mashup=True):
-    """Mine one or more sources together (URLs, files, folders), rebuilding the library once at the end. mashup: also
-    keep each song's stems for Mashup, from the separation mining makes anyway (songs without a steady 4/4 are left out)."""
+def ingest(targets, vocals="roformer", separate="always", rebuild=True, everything=True):
+    """Add one or more sources together (URLs, files, folders) and make all that any tool needs of them (ready.py), rebuilding the
+    library once at the end. A song that was added before gets only what it lacks. everything=False: its samples, and no more."""
     if isinstance(targets, (str, Path)):
         targets = [targets]
     ids = []
@@ -121,19 +121,20 @@ def ingest(targets, drums=False, vocals="roformer", separate="always", rebuild=T
     ids = [i for i in ids if pol[i] != "reference"]
     if not ids:
         return
-    where = f"id IN ({','.join(str(i) for i in ids)})"
-    from .process import run as prun
-    log(f"mining vocals / pads / textures from {len(ids)} track(s)…")
-    prun(where, (), separate, None, True, verbose=True, vocals=vocals, mashup=mashup)
-    if drums:
-        from .percussion import run as drun
-        log("mining percussion…")
-        drun(where, (), None, None, redo=True)
-    n = con.execute(f"SELECT COUNT(*) FROM samples WHERE track_id IN ({','.join(str(i) for i in ids)})").fetchone()[0]
-    log(f"{n} samples from the new source(s)")
-    if rebuild:
-        log("rebuilding library views and browser…")
-        from .build import build
-        build()
-    log("INGEST TRACKS " + ",".join(str(i) for i in ids))
+    listed = ",".join(str(i) for i in ids)
+    if everything:
+        from .ready import run
+        log(f"preparing {len(ids)} track(s) for every tool…")
+        run(ids, vocals=vocals, separate=separate, build=rebuild)
+    else:
+        from .process import run as prun
+        log(f"mining vocals / pads / textures from {len(ids)} track(s)…")
+        prun(f"id IN ({listed})", (), separate, None, True, verbose=True, vocals=vocals)
+        if rebuild:
+            log("rebuilding library views and browser…")
+            from .build import build
+            build()
+    n = con.execute(f"SELECT COUNT(*) FROM samples WHERE track_id IN ({listed})").fetchone()[0]
+    log(f"{n} samples from the source(s)")
+    log("INGEST TRACKS " + listed)
     log("INGEST DONE")

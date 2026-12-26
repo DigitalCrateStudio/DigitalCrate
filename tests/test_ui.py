@@ -396,12 +396,13 @@ def test_taste_and_activity_pages_render(site, browser):
     for path in ("taste", "activity", "setup"):
         pg.goto(site["base"] + path)
         pg.wait_for_timeout(1500)
-        if path == "activity":  # what preparing for Mashup does and costs, behind a ?
-            assert pg.is_hidden("#mashhelp")
-            pg.click("#mashq")
-            assert pg.is_visible("#mashhelp") and "80 MB" in pg.inner_text("#mashhelp")
-            pg.check("#mashup")
-            assert "about 16.0 GB" in pg.evaluate("mashNote(200)")
+        if path == "activity":  # one import makes everything: nothing to tick, what it makes and costs behind a ?
+            assert pg.locator("main input[type=checkbox]").count() == 0 and pg.is_hidden("#allhelp")
+            pg.click("#allq")
+            assert pg.is_visible("#allhelp") and "Vocal Chopper" in pg.inner_text("#allhelp") and "MB" in pg.inner_text("#allhelp")
+            assert "GB of disk" in pg.evaluate("cost(200)")
+            pg.wait_for_selector("#tasks [data-task=ready]", timeout=60000)
+            assert pg.inner_text("#tasks").startswith("Bring the songs you imported before up to date")
         if path == "taste":  # every recommender's measurement, and the switch between models
             pg.wait_for_selector("text=How well each recommender predicts you", timeout=60000)
             assert pg.locator("[data-reco]").count() == 10   # (stemfit has three choices: new, chords, old)

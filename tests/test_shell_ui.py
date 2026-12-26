@@ -254,13 +254,13 @@ CENSUS = {
     'tab G': '''
         #galc''',
     'tab Y': '''
-        #ytauto | #ytgo | #ytn | #ytq | #ytsk | #ytstems | [ytmode] | [ytp]''',
+        #ytauto | #ytgo | #ytn | #ytq | #ytsk | [ytmode] | [ytp]''',
     'dialog #refbtn': '''
         #refGo | #refIn | [close]''',
     'dialog #mybtn': '''
         #myGo | #myIn | #myfile | [close]''',
     'dialog #addsrc': '''
-        #srcDrums | #srcGo | #srcIn | #srcStems | [close]''',
+        #srcGo | #srcIn | [close]''',
     'dialog #expbtn': '''
         #expConf | #expGo | #expMidi | #expName | #expRack | [close]''',
     'dialog #midibtn': '''

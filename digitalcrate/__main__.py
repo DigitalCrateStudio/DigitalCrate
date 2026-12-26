@@ -13,7 +13,7 @@ from . import config as C
 # Jobs that load the big audio models (CLAP, Demucs, Whisper…: several GB each) take a slot first, so clicking
 # around never runs five copies at once and fills memory. Two slots: one for what you start (mining, ingest, scout),
 # one for library passes, so a long pass never holds up your scouting. A job waiting for its slot says so in its log.
-FOREGROUND = {"process", "firstrun", "drums", "ingest", "ytscout", "shootout", "mangle", "transform"}
+FOREGROUND = {"process", "ready", "firstrun", "drums", "ingest", "ytscout", "shootout", "mangle", "transform"}
 BACKGROUND_PASSES = {"sections", "pads", "styles", "lyrics", "grain", "stems", "drumcheck", "filecheck", "keycheck"}
 _SLOT = None
 
@@ -96,6 +96,8 @@ def main():
     p.add_argument("--words", action="store_true", help="transcribe the new vocal samples' words before rebuilding")
     p.add_argument("--mashup", action="store_true",
                    help="also keep each song's stems for Mashup (about 80 MB and a minute more a song)")
+    p.add_argument("--everything", action="store_true",
+                   help="make all that any tool needs of each song (stems, drum hits, words…; see `ready`), then rebuild the page")
     p.add_argument("--separate", choices=["auto", "always", "never"], default="auto",
                    help="auto: separate stems unless the track is already drumless")
     p.add_argument("--reprocess", action="store_true")
@@ -195,11 +197,15 @@ def main():
     dr.add_argument("--top", type=int, help="N best drum tracks (acoustic genres, drums present; capped per album)")
     dr.add_argument("--limit", type=int); dr.add_argument("--redo", action="store_true")
     ig = sub.add_parser("ingest", help="add YouTube URLs, audio files or folders (one or more) and mine them")
-    ig.add_argument("target", nargs="+"); ig.add_argument("--drums", action="store_true")
+    ig.add_argument("target", nargs="+")
     ig.add_argument("--vocals", choices=["demucs", "roformer", "bleedless"], default="roformer")
     ig.add_argument("--separate", choices=["auto", "always", "never"], default="always")
     ig.add_argument("--no-build", action="store_true")
-    ig.add_argument("--no-mashup", action="store_true", help="don't keep the songs' stems for Mashup")
+    ig.add_argument("--samples-only", "--no-mashup", dest="samples_only", action="store_true", help="only cut samples: nothing for the other tools")
+    ig.add_argument("--drums", action="store_true", help=argparse.SUPPRESS)  # (always, now: a job paused before may still say it)
+    rd = sub.add_parser("ready", help="bring the songs already imported up to date: whatever a tool still needs of them")
+    rd.add_argument("--limit", type=int); rd.add_argument("--list", action="store_true", help="only say what is missing")
+    rd.add_argument("--no-build", action="store_true")
     ex = sub.add_parser("export", help="copy samples into Ableton's User Library, organised")
     ex.add_argument("--name"); ex.add_argument("--favorites", action="store_true")
     ex.add_argument("--kit"); ex.add_argument("--ids", nargs="*", default=[])
@@ -240,7 +246,8 @@ def main():
         scan(a.root) if a.root else scan()
     elif a.cmd == "process":
         from .process import run
-        clauses, params = [], []
+        from .ready import end, finish, run as ready
+        clauses, params, did = [], [], []
         for x in a.artist:
             clauses.append("artist LIKE ?"); params.append(f"%{x}%")
         for x in a.match:
@@ -251,6 +258,10 @@ def main():
             import json as _j
             ids = [int(x) for x in _j.loads(open(a.ids_file).read())]
             clauses.append(f"id IN ({','.join('?' * len(ids))})"); params += ids
+            if a.everything and not a.reprocess:  # (started again after a pause, it goes on with what these songs still lack)
+                ready(ids, vocals=a.vocals, separate=a.separate)
+                print("TASK DONE", flush=True)
+                return
         if not clauses and not a.all and not a.top and not a.drum_only:
             ap.error("give --artist/--match/--genre filters, --top N, --drum-only or --all")
         where = " OR ".join(clauses) if clauses else "1=1"
@@ -263,7 +274,12 @@ def main():
             where = f"({where}) AND scout_done=1 AND {w}"
             a.limit = a.top
         run(where, params, a.separate, a.limit, a.reprocess, vocals=a.vocals,
-            include_reference=a.reference, order_by=order, mashup=a.mashup)
+            include_reference=a.reference, order_by=order, mashup=a.mashup or a.everything,
+            after=(lambda con, row: did.append(row["id"]) or finish(con, row)) if a.everything else None)
+        if a.everything:
+            end(did)
+            print("TASK DONE", flush=True)
+            return
         if a.words:
             print("WORDS: transcribing new vocal samples…", flush=True)
             from .lyrics import run as words
@@ -315,7 +331,19 @@ def main():
         drun(" OR ".join(cl) if cl else "1=1", pr, a.top, a.limit, a.redo)
     elif a.cmd == "ingest":
         from .ingest import ingest
-        ingest(a.target, drums=a.drums, vocals=a.vocals, separate=a.separate, rebuild=not a.no_build, mashup=not a.no_mashup)
+        ingest(a.target, vocals=a.vocals, separate=a.separate, rebuild=not a.no_build, everything=not a.samples_only)
+    elif a.cmd == "ready":
+        from . import ready
+        if a.list:
+            from collections import Counter
+            from .db import connect
+            left = ready.behind(connect())
+            for name, n in Counter(x for _, names in left for x in names).most_common():
+                print(f"{n:6}  {name}")
+            print(f"{len(left)} songs lack something" if left else "every song is ready for every tool")
+        else:
+            ready.run(limit=a.limit, build=not a.no_build)
+            print("TASK DONE", flush=True)
     elif a.cmd == "export":
         from .export import export, favorites_paths, kit_paths
         from .db import connect
