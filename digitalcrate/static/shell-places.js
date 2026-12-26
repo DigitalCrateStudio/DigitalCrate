@@ -230,7 +230,7 @@ function dressHosted(){const v=SH.VIEW;if(!v)return;
  if(HOSTED[v]){const b=$('modalBody'),h=b.querySelector('h2');if(h&&once(h,'d')){h.textContent=HOSTED[v][1];h.removeAttribute('style')}
   b.querySelectorAll('[data-close],#midipanel button[onclick]').forEach(x=>x.classList.add('sh-real'));
   b.querySelectorAll('label').forEach(l=>l.childNodes.forEach(n=>{if(n.nodeType===3&&/^\s*[a-z]/.test(n.nodeValue))n.nodeValue=upper(n.nodeValue.trim())}));
-  if(v==='add'){const s=b.querySelector('h2+.sub');if(s)set(s,'It is downloaded or read and prepared for every tool in one go: samples, drum hits, stems, words. Then it is in the library.')}
+  if(v==='add'){const s=b.querySelector('h2+.sub');if(s)set(s,'It is downloaded or read, then mined, and is in the library.')}
   if(v==='midi'){const s=b.querySelector('.midibuf+.sub'),q=b.querySelector('.midibuf .seg');if(s){const t=/no |connect/i.test(s.textContent)&&!/connected:/i.test(s.textContent)?s.textContent.replace('connecting…','no controller connected'):s.textContent;s.hidden=/no controller connected/.test(t);if(PV.midi!==t){PV.midi=t;SH.pane('settings')}}
    if(q&&once(q,'d')){const m=menuOf('Audio buffer',q,()=>[...q.querySelectorAll('button')],{notes:{Stable:'a heavy mix has time to render','Low latency':'pads and keys answer quicker'}});q.before(m);const l=q.parentNode.querySelector('span');if(l&&/audio buffer/i.test(l.textContent))l.hidden=true}
    b.querySelectorAll('[style*=grid]>span:nth-child(3n+1)').forEach(x=>{if(once(x,'d'))x.textContent=upper(x.textContent.replace('★ favorite','keep').replace('✕ not for me','hide').replace(' / ',' or ').replace('selected','open'))})}}

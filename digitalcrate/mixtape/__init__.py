@@ -9,6 +9,7 @@
     shifts     how far each song is moved for good, for the whole order at once
     order      the search for the best order around pins and locks
     plan       suggest, evaluate, groups, bridges, swaps, after: the answers a page needs
+    orders     several orders to choose from, and how well an order fits, as one number
     downbeat   which beat is beat 1, by more than one listener
     timeline   which bar of which song sounds when, at what tempo
     parts      joins made of the songs' voice, music, bass and drums, each changing hands on a line of its own (numbers.STEMS)

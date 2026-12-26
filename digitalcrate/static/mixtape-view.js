@@ -24,23 +24,25 @@ function across(u,v,t){if(!u||!v||u===v)return t;const k=t<(u.b.from+u.a.to)/2?'
 // together make one column. It is drawn once into tiles; playing only moves them, and the line over them.
 // hand: what can be taken hold of, and who is told. can() -> {move, end, slide, swap: true}, to(kind, bars, one: by single
 // bars), drop(keep) -> true if it changed something; turns() -> the tempo may be chosen, pace(button): a click on where they meet; says(part), part(part, button): the name of a part's row, and what a click on it does. While something is held the old song stays where it is under the hand (pin).
-const HOLD={move:['Where the join starts','Drag to start the join earlier or later, four bars at a time (with Option, one). Left and Right do the same'],
- end:['How long both are heard','Drag to make the join longer or shorter. Shift with Left and Right does the same'],
- slide:['Where the new song comes in','Drag to slide the new song against the old one, bar by bar'],swap:['Where the bass changes hands','Drag to have the bass change hands earlier or later'],
- voice:['Where the voice changes hands','Drag to have the voice change hands earlier or later'],music:['Where the music changes hands','Drag to have the music change hands earlier or later'],drums:['Where the drums change hands','Drag to have the drums change hands earlier or later']};
+// each: what it is, all of what it does, and in a word at the pointer
+const HOLD={move:['Where the join starts','Drag to start the join earlier or later, four bars at a time (with Option, one). Left and Right do the same','Drag to move'],
+ end:['How long both are heard','Drag to make the join longer or shorter. Shift with Left and Right does the same','Drag for length'],
+ slide:['Where the new song comes in','Drag to slide the new song against the old one, bar by bar','Drag to slide this song'],swap:['Where the bass changes hands','Drag to have the bass change hands earlier or later','Drag: the bass changes here'],
+ voice:['Where the voice changes hands','Drag to have the voice change hands earlier or later','Drag: the voice changes here'],music:['Where the music changes hands','Drag to have the music change hands earlier or later','Drag: the music changes here'],drums:['Where the drums change hands','Drag to have the drums change hands earlier or later','Drag: the drums change here']};
 // a join made of the songs' parts (view.lanes): a row for each, the old song standing on the row's line and the new one hanging from it
 const ROWS={voice:'Voice',music:'Music',bass:'Bass',drums:'Drums'},GRIP={voice:'voice',music:'music',bass:'swap',drums:'drums'};
-const TILE=1024,TEMPO=34,EDGE=32;
+// from the top: the tempo (TEMPO px), the lane of the handles (to OVER), the numbers of the bars (EDGE), the waves
+const TILE=1024,TEMPO=34,OVER=56,EDGE=32;
 // how tall each band stands: the lows are the outline, the mids and highs stand inside it, so a kick is never behind a hat
 const TALL=[1,.7,.42];
 function joinPic(box,seek,changed,hand){
  const layer=mk('<div class="mt-layer"></div>'),now=mk('<i class="mt-now" hidden></i>');box.append(layer,now);
- const grips={},ghost=mk('<i class="mt-gh" hidden><b></b></i>');Object.entries(HOLD).forEach(([k,[name,tip]])=>{grips[k]=mk(`<span class="mt-h mt-h${k}" role="slider" tabindex="0" data-h="${k}" aria-label="${name}" title="${tip}"></span>`);box.append(grips[k])});box.append(ghost);
+ const grips={},ghost=mk('<i class="mt-gh" hidden><b></b></i>');Object.entries(HOLD).forEach(([k,[name,tip,does]])=>{grips[k]=mk(`<span class="mt-h mt-h${k}" role="slider" tabindex="0" data-h="${k}" aria-label="${name}" title="${tip}">${k==='move'||k==='end'?`<em>${does}</em>`:''}</span>`);box.append(grips[k])});const does=mk('<b class="mt-does" hidden></b>');box.append(ghost,does);
  const names=Object.entries(ROWS).map(([p,t])=>{const e=mk(`<button class="mt-row" aria-haspopup="menu" title="Whose ${t.toLowerCase()} ${p==='drums'?'are':'is'} heard while both songs play" hidden>${t}</button>`);e.addEventListener('pointerdown',x=>x.stopPropagation());e.addEventListener('click',x=>{x.stopPropagation();hand.part(p,e)});box.append(e);e.part=p;return e});
  const meets=mk('<button class="mt-meet" aria-haspopup="menu" title="Which song moves to the other’s tempo, and over how long" hidden></button>'),turns=()=>!!(hand.turns&&hand.turns());meets.addEventListener('pointerdown',x=>x.stopPropagation());meets.addEventListener('click',x=>{x.stopPropagation();hand.pace(meets)});box.append(meets);
  const tiles=new Map();let D=null,W=0,H=0,P=1,T0=0,near=false,held=false,head=null,raf=0,said=new Set(),pin=null;
  const fit=()=>W/D.secs,span=()=>W/P,most=()=>Math.max(fit(),W/1.2),clamp=()=>{P=Math.max(fit(),Math.min(most(),P));T0=Math.max(0,Math.min(D.secs-span(),T0))};
- const top=TEMPO+EDGE,tall=()=>(H-EDGE-top)/4,lanes=()=>D&&D.view.lanes,row=n=>top+n*tall(),rowOf=y=>Math.max(0,Math.min(3,Math.floor((y-top)/tall())));
+ const top=OVER+EDGE,tall=()=>(H-EDGE-top)/4,lanes=()=>D&&D.view.lanes,row=n=>top+n*tall(),rowOf=y=>Math.max(0,Math.min(3,Math.floor((y-top)/tall())));
  const bar=()=>{const b=(D.view.a.bars.length>2?D.view.a:D.view.b).bars;return b.length>2?(b[b.length-1][0]-b[0][0])/(b.length-1):2};
  function tile(i){const dpr=Math.max(1,devicePixelRatio||1),cv=document.createElement('canvas');cv.width=Math.round(TILE*dpr);cv.height=Math.round(H*dpr);cv.style.cssText=`left:${i*TILE}px;width:${TILE}px;height:${H}px`;
   const g=cv.getContext('2d');g.scale(dpr,dpr);g.translate(-i*TILE,0);paint(g,i*TILE,(i+1)*TILE,1/dpr);return cv}
@@ -71,15 +73,16 @@ function joinPic(box,seek,changed,hand){
     g.fillStyle=`rgba(255,255,255,${strong})`;rule(x,up,alone);
     if(((n-1)%gap+gap)%gap===0&&x<X(secs)-22){g.fillRect(snap(x),up?top-5:H-EDGE,px,5);word(String(n),x+(up?4:4),up?top-4:H-EDGE+12,{s:10.5})}});
    // parts of the song, further out than the numbers; somebody singing: a line at the wave's far edge
-   (s.parts||[]).forEach(p=>{const a=Math.max(p.from,s.from),x=X(a),wd=X(Math.min(p.to,s.to))-x;if(x>x1||x+wd<x0)return;g.font=`600 11px ${c.font}`;if(g.measureText(p.name).width+10<wd)word(p.name,x+4,up?TEMPO+13:H-7,{w:600,c:c[k][1]});g.fillStyle=c[k][1];g.globalAlpha=.5;if(p.from>s.from+.05)g.fillRect(snap(x),up?TEMPO+4:H-16,px,10);g.globalAlpha=1});
+   (s.parts||[]).forEach(p=>{const a=Math.max(p.from,s.from),x=X(a),wd=X(Math.min(p.to,s.to))-x;if(x>x1||x+wd<x0)return;g.font=`600 11px ${c.font}`;if(g.measureText(p.name).width+10<wd)word(p.name,x+4,up?OVER+13:H-7,{w:600,c:c[k][1]});g.fillStyle=c[k][1];g.globalAlpha=.5;if(p.from>s.from+.05)g.fillRect(snap(x),up?OVER+4:H-16,px,10);g.globalAlpha=1});
    if(!L)(s.voice||[]).forEach(([p,q])=>{p=Math.max(p,s.from);q=Math.min(q,s.to);if(q>p){g.fillStyle=c.voice;g.fillRect(X(p),up?top:H-EDGE-2,X(q)-X(p),2)}})});
   if(!L){g.fillStyle=c.win;g.fillRect(0,mid-px/2,X(secs),px)}
   if(over[1]>over[0]){g.fillStyle='rgba(255,255,255,.3)';[o0,o1].forEach(x=>g.fillRect(snap(x),TEMPO,px,H-TEMPO))}
   // where each part changes hands
   if(L){g.strokeStyle='rgba(255,255,255,.8)';g.lineWidth=1;g.setLineDash([3,3]);L.forEach((l,n)=>{const x=snap(X(l.at))+px/2;g.beginPath();g.moveTo(x,row(n)+3);g.lineTo(x,row(n)+tall()-3);g.stroke()});g.setLineDash([])}
   // where the bass changes hands
-  else if(V.swap){const m=X((V.swap[0]+V.swap[1])/2),t='Bass changes hands';g.strokeStyle='rgba(255,255,255,.75)';g.lineWidth=1;g.setLineDash([3,3]);g.beginPath();g.moveTo(snap(m)+px/2,top+20);g.lineTo(snap(m)+px/2,H-EDGE);g.stroke();g.setLineDash([]);
-   g.font=`600 11px ${c.font}`;const w=g.measureText(t).width+14;g.fillStyle=c.win;g.globalAlpha=.86;g.beginPath();g.roundRect(m-w/2,top+5,w,17,8);g.fill();g.globalAlpha=1;word(t,m,top+17,{w:600,c:c.text,al:'center'})}
+  else if(V.swap){const m=X((V.swap[0]+V.swap[1])/2),t='Bass changes here';g.strokeStyle='rgba(255,255,255,.75)';g.lineWidth=1;g.setLineDash([3,3]);g.beginPath();g.moveTo(snap(m)+px/2,top+20);g.lineTo(snap(m)+px/2,H-EDGE);g.stroke();g.setLineDash([]);
+   g.font=`600 11px ${c.font}`;const w=g.measureText(t).width+14;g.fillStyle=c.win;g.globalAlpha=.86;g.beginPath();g.roundRect(m-w/2,top+5,w,17,8);g.fill();g.globalAlpha=1;word(t,m,top+17,{w:600,c:c.text,al:'center'});
+   if(hand.can().swap){g.strokeStyle=c.text;g.lineWidth=1.5;[-1,1].forEach(d=>{const x=m+d*(w/2+5);g.beginPath();g.moveTo(x,top+10);g.lineTo(x+d*3.5,top+13.5);g.lineTo(x,top+17);g.stroke()})}}   // (two arrows: it can be dragged)
   // where the chords of both clash (bars of the overlap). Two voices have their lines over the waves, and are not marked twice
   if(D.clutter&&D.clutter.what!=='voices'&&D.bars){const l=(over[1]-over[0])/D.bars,a=X(over[0]+D.clutter.from*l),b=X(over[0]+D.clutter.to*l),m=(a+b)/2,t='Chords clash';hatch(a,b);g.font=`600 11px ${c.font}`;const w=g.measureText(t).width+14;g.fillStyle=c.win;g.globalAlpha=.86;g.beginPath();g.roundRect(m-w/2,H-EDGE-23,w,17,8);g.fill();g.globalAlpha=1;word(t,m,H-EDGE-11,{w:600,c:c.text,al:'center'})}
   // the tempo: one line, and what it says before, where they meet, and after
@@ -91,16 +94,18 @@ function joinPic(box,seek,changed,hand){
   for(let i=i0;i<=i1;i++)if(!tiles.has(i)){const t=tile(i);tiles.set(i,t);layer.append(t)}
   tiles.forEach((t,i)=>{if(i<i0-1||i>i1+1){t.remove();tiles.delete(i)}});
   now.hidden=head==null;if(head!=null)now.style.transform=`translate3d(${(head-T0)*P}px,0,0)`;grip()}
- // the things to take hold of, each where it is: seen under the pointer or by keyboard, and nowhere else
- const midY=()=>Math.round(TEMPO+EDGE+(H-2*EDGE-TEMPO)/2),spot=()=>({a:(D.over[0]-T0)*P,b:(D.over[1]-T0)*P,s:D.view.swap&&!lanes()?((D.view.swap[0]+D.view.swap[1])/2-T0)*P:null,l:(lanes()||[]).map(l=>(l.at-T0)*P),n:(D.view.b.from-T0)*P,e:(D.view.b.to-T0)*P});
+ // the things to take hold of, each where it is, always in view: a bar over the overlap to move it, a handle at its end, one on each line
+ const midY=()=>Math.round(OVER+EDGE+(H-2*EDGE-OVER)/2),spot=()=>({a:(D.over[0]-T0)*P,b:(D.over[1]-T0)*P,s:D.view.swap&&!lanes()?((D.view.swap[0]+D.view.swap[1])/2-T0)*P:null,l:(lanes()||[]).map(l=>(l.at-T0)*P),n:(D.view.b.from-T0)*P,e:(D.view.b.to-T0)*P});
  function grip(){const on=D&&D.meet&&turns();meets.hidden=!on;if(on){const t=`meets at ${dec(D.meet)}`;if(meets.textContent!==t)meets.textContent=t;meets.style.left=Math.max(96,Math.min(W-96,((D.over[0]+D.over[1])/2-T0)*P))+'px'}  // (always in view, close up too)
   const c=D?hand.can():{},p=D&&spot(),put=(k,x,w)=>{const e=grips[k],on=!!c[k]&&x+w>0&&x<W;e.hidden=!on;if(on){const l=Math.max(0,x);e.style.left=l+'px';e.style.width=Math.min(W,x+w)-l+'px'}};names.forEach((e,n)=>{e.hidden=!lanes();if(lanes()){e.style.top=row(n)+2+'px';const t=hand.says(e.part);if(e.textContent!==t)e.textContent=t;e.classList.toggle('mt-less',t!==ROWS[e.part])}});
-  if(!D){Object.values(grips).forEach(e=>e.hidden=true);return}put('move',p.a,p.b-p.a);put('end',p.b-5,10);put('slide',p.n,p.e-p.n);put('swap',(p.s??-99)-5,10);grips.swap.style.top='';Object.values(GRIP).forEach((k,n)=>{if(lanes()){put(k,p.l[n]-5,10);grips[k].style.top=row(n)+tall()/2-12+'px'}else if(k!=='swap')grips[k].hidden=true})}
- const zone=e=>{if(!D||!W)return '';const r=box.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,c=hand.can(),p=spot();if(y<TEMPO)return '';const n=rowOf(y),own=lanes()&&y>top&&y<H-EDGE?Object.values(GRIP)[n]:'',high=lanes()&&own?y<row(n)+tall()/2:y<midY();
+  if(!D){Object.values(grips).forEach(e=>e.hidden=true);return}put('move',p.a,p.b-p.a);grips.move.classList.toggle('mt-tiny',Math.min(W,p.b)-Math.max(0,p.a)<104);put('end',p.b-5,10);grips.end.classList.toggle('mt-tiny',W-p.b<108);put('slide',p.n,p.e-p.n);put('swap',(p.s??-99)-5,10);grips.swap.style.top='';Object.values(GRIP).forEach((k,n)=>{if(lanes()){put(k,p.l[n]-5,10);grips[k].style.top=row(n)+tall()/2-12+'px'}else if(k!=='swap')grips[k].hidden=true})}
+ const zone=e=>{if(!D||!W)return '';const r=box.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,c=hand.can(),p=spot();if(y<TEMPO)return '';if(y<OVER)return c.end&&x>p.b-7&&x<p.b+(W-p.b<108?9:104)?'end':c.move&&x>=p.a-5&&x<=p.b?'move':'';const n=rowOf(y),own=lanes()&&y>top&&y<H-EDGE?Object.values(GRIP)[n]:'',high=lanes()&&own?y<row(n)+tall()/2:y<midY();
   if(own&&c[own]&&Math.abs(x-p.l[n])<=6)return own;
   if(c.end&&Math.abs(x-p.b)<=7)return 'end';if(c.swap&&p.s!=null&&(Math.abs(x-p.s)<=6&&y>top&&y<H-EDGE||Math.abs(x-p.s)<=62&&y>top+3&&y<top+24))return 'swap';
   if(c.move&&(Math.abs(x-p.a)<=7||x>p.a&&x<p.b&&(near?y<top:high)))return 'move';if(c.slide&&x>=p.n&&x<=p.e&&(near?y>H-EDGE:!high))return 'slide';return ''};  // (close up the waves are for moving the picture: only the edges and the lanes along them are held)
- const point=z=>{if(box.dataset.z===z)return;box.dataset.z=z;box.title=z?HOLD[z][1]:''};
+ // at the pointer, at once: what a drag would do there, or a click
+ const point=(z,e)=>{if(box.dataset.z!==z)box.dataset.z=z;const own=e&&D&&!e.target.closest('button');does.hidden=!own;if(!own)return;const r=box.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,t=z?HOLD[z][2]+(y<OVER?'':' · click to play'):'Click to play from here';if(does.textContent!==t){does.textContent=t;does.w=does.offsetWidth}
+  does.style.transform=`translate(${Math.round(Math.max(4,Math.min(W-does.w-4,x+14)))}px,${Math.round(y>H-44?y-30:y+18)}px)`};
  // let go: the picture eases back to where it belongs
  function release(){if(!pin)return;const was=T0,w=P;pin=null;ghost.hidden=true;if(!D||!W)return;if(!near&&P!==fit()){P=fit();wipe()}lay();const dx=(T0-was)*w;if(Math.abs(dx)>1&&layer.animate)layer.animate([{transform:`translate3d(${dx}px,0,0)`},{transform:'none'}],{duration:240,easing:'ease-out',composite:'add'})}
  const soon=()=>{if(!raf)raf=requestAnimationFrame(lay)};
@@ -113,8 +118,8 @@ function joinPic(box,seek,changed,hand){
  new ResizeObserver(size).observe(box);
  let g0=null;
  box.addEventListener('pointerdown',e=>{if(e.button||!D)return;g0={x:e.clientX,t:T0,on:false,z:zone(e)};box.setPointerCapture(e.pointerId)});
- box.addEventListener('pointermove',e=>{if(!g0){point(zone(e));return}const d=e.clientX-g0.x;if(!g0.on&&Math.abs(d)<4)return;
-  if(g0.z){if(!g0.on){g0.on=true;const p=spot(),n=Math.round(barAt(D.view.a.bars,D.over[0]));g0.u=len(D.view.a.bars)*P;g0.p=p;pin={n,x:(barTime(D.view.a.bars,n)-T0)*P};box.classList.add('mt-hold')}hold(hand.to(g0.z,d/g0.u,e.altKey));return}if(!near)return;g0.on=held=true;box.classList.add('mt-pan');T0=g0.t-d/P;soon()});
+ box.addEventListener('pointermove',e=>{if(!g0){point(zone(e),e);return}const d=e.clientX-g0.x;if(!g0.on&&Math.abs(d)<4)return;
+  if(g0.z){if(!g0.on){g0.on=true;does.hidden=true;const p=spot(),n=Math.round(barAt(D.view.a.bars,D.over[0]));g0.u=len(D.view.a.bars)*P;g0.p=p;pin={n,x:(barTime(D.view.a.bars,n)-T0)*P};box.classList.add('mt-hold')}hold(hand.to(g0.z,d/g0.u,e.altKey));return}if(!near)return;g0.on=held=true;box.classList.add('mt-pan');T0=g0.t-d/P;soon()});
  box.addEventListener('pointerup',e=>{const g=g0,d=g?Math.abs(e.clientX-g.x):0;g0=null;box.classList.remove('mt-pan','mt-hold');if(g&&g.z&&g.on){if(hand.drop(true)||d>12)return}else if(g&&g.on)return;if(g&&D)seek(Math.max(0,Math.min(D.secs-.05,T0+(e.clientX-box.getBoundingClientRect().left)/P)))});
  const cancel=()=>{const g=g0;g0=null;box.classList.remove('mt-pan','mt-hold');if(g&&g.z&&g.on)hand.drop(false)};box.addEventListener('pointercancel',cancel);box.addEventListener('pointerleave',()=>{if(!g0)point('')});
  // what it would be now, over the picture until the picture itself is there. s: {start, end: bars it moved by, swap, say}
@@ -122,16 +127,18 @@ function joinPic(box,seek,changed,hand){
  box.addEventListener('wheel',e=>{if(!D)return;if(e.metaKey||e.ctrlKey){e.preventDefault();zoom(P*Math.exp(-e.deltaY*(e.ctrlKey?.012:.004)),e.clientX-box.getBoundingClientRect().left)}
   else if(near&&Math.abs(e.deltaX)>Math.abs(e.deltaY)){e.preventDefault();held=true;T0+=e.deltaX/P;soon()}},{passive:false});
  {let p=1;box.addEventListener('gesturestart',e=>{e.preventDefault();p=P});box.addEventListener('gesturechange',e=>{e.preventDefault();if(D)zoom(p*e.scale,e.clientX-box.getBoundingClientRect().left)})}  // (Safari's pinch)
- return {closer,release,cancel,grips,get held(){return !!pin},zone:(x,y)=>zone({clientX:x,clientY:y}),get near(){return near},get data(){return D},get said(){return [...said]},get tiles(){return tiles.size},get left(){return T0},get scale(){return P},
+ // here is what can be changed: the handles light up for a moment, and the first has the focus (Left and Right move it)
+ let asked=false;const show=()=>{asked=!D||!W;if(asked)return;box.classList.remove('mt-flash');void box.offsetWidth;box.classList.add('mt-flash');const e=Object.values(grips).find(e=>!e.hidden);if(e)e.focus({preventScroll:true})};box.addEventListener('animationend',e=>{if(e.animationName==='mt-lightup')box.classList.remove('mt-flash')});
+ return {closer,release,cancel,show,grips,get held(){return !!pin},zone:(x,y)=>zone({clientX:x,clientY:y}),get near(){return near},get data(){return D},get said(){return [...said]},get tiles(){return tiles.size},get left(){return T0},get scale(){return P},
   // d: {view, secs, over, key, meet, bars, clutter}, or null for none. The same one again is left as it is
-  set(d){const sig=d=>d&&[d.k,d.key,d.meet,d.bars,JSON.stringify(d.clutter||0)].join();if(d&&sig(d)===sig(D)){grip();return}const same=d&&D&&d.k===D.k;D=d;wipe();layer.classList.toggle('mt-fresh',!same);if(!d){now.hidden=true;grip();return}if(!W)size();if(!W)return;if(pin)lay();else if(near&&!same){held=false;closer(true)}else{if(!near)P=fit();lay()}},
+  set(d){const sig=d=>d&&[d.k,d.key,d.meet,d.bars,JSON.stringify(d.clutter||0)].join();if(d&&sig(d)===sig(D)){grip();return}const same=d&&D&&d.k===D.k;D=d;wipe();layer.classList.toggle('mt-fresh',!same);if(!d){now.hidden=true;grip();return}if(!W)size();if(!W)return;if(pin)lay();else if(near&&!same){held=false;closer(true)}else{if(!near)P=fit();lay()}if(asked)show()},
   // where it has got to. Close up, the picture goes along, unless it was moved by hand
   at(t){head=t;if(!D)return;if(t==null){held=false;now.hidden=true;return}if(near&&!held){const x=(t-T0)*P;if(x>W*.4||x<0)T0=t-W*.4/P}lay()}}}
 
 // ================= the whole Mixtape =================
 // d: {secs, songs [{id, title, from, to (in it), a, b (in the song), shape, hue: 'a', 'b' or ''}], joins [{k, from, to, word, cur, hand, bars, at {voice, music, swap, drums}: the bars they change on}], tempo [[t, bpm]], woven: drawn by parts}
-// hand: seek(t) -> true if it was playing, play(t), hold(join) -> what can be moved, to(kind, bars, one), drop(keep)
-const ROW=17,FOOT=22,GUT=46,GAP=3;
+// hand: play(t), edit(join), hold(join) -> what can be moved, to(kind, bars, one), drop(keep)
+const ROW=17,FOOT=28,GUT=46,GAP=3;
 function tapePic(box,pick,hand={}){const cv=document.createElement('canvas'),now=mk('<i class="mt-now" hidden></i>');box.append(cv,now);let D=null,W=0,H=0,head=null,held=null;
  const G=()=>D&&D.woven?GUT:0,Xof=t=>G()+t/D.secs*(W-G()),secAt=x=>Math.max(0,Math.min(D.secs,(x-G())/(W-G())*D.secs));
  function paint(){if(!D||!W)return;const dpr=Math.max(1,devicePixelRatio||1),c=ink(),g=cv.getContext('2d'),X=Xof,y0=ROW,y1=H-FOOT,h=y1-y0;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);g.scale(dpr,dpr);
@@ -145,17 +152,19 @@ function tapePic(box,pick,hand={}){const cv=document.createElement('canvas'),now
    else if(!p){g.fillStyle='rgba(255,255,255,.12)';g.fillRect(x,y0+h/2-.5,x1-x,1)}
    g.restore();
    const wd=(post?X(post.from):x1)-(pre?X(pre.to):x)-12;g.font=`600 10.5px ${c.font}`;let tt=W/D.songs.length<70?'':s.title;if(g.measureText(tt).width>wd){while(tt&&g.measureText(tt+'…').width>wd)tt=tt.slice(0,-1);tt=tt.length>6?tt.trim()+'…':''}const tw=g.measureText(tt).width;if(tt){const tx=(pre?X(pre.to):x)+6;g.fillStyle=c.card;g.globalAlpha=.8;g.beginPath();g.roundRect(tx-3,y0+3,tw+6,14,4);g.fill();g.globalAlpha=1;word(tt,tx,y0+13.5,c.text,'left',600)}});
-  // the joins: their word is in the color and in the mark under it (Works a dot, Rough a triangle, Off the beat two bars; Easy none)
+  // the joins: under each its own mark, as long as the two overlap, to click. Its word is in the color and in the sign on it (Works a dot, Rough a triangle, Off the beat two bars; Easy none)
   const wc=w=>({Works:c.lit,Rough:c.amb,'Off the beat':c.text}[w]||c.mute);
-  D.joins.forEach(j=>{const x=X(j.from),w=Math.max(2,X(j.to)-x),m=x+w/2,y=y1+6;if(j.cur){g.fillStyle='rgba(255,255,255,.16)';g.beginPath();g.roundRect(x-3,y0-2,w+6,h+4,4);g.fill();g.strokeStyle='rgba(255,255,255,.75)';g.lineWidth=1;g.stroke()}
-   g.fillStyle=wc(j.word);if(j.word!=='Easy'){g.fillRect(x,y0-2,w,2);g.beginPath();if(j.word==='Works')g.arc(m,y,2,0,7);else if(j.word==='Rough'){g.moveTo(m,y-4);g.lineTo(m+4,y+3);g.lineTo(m-4,y+3)}else{g.rect(m-3,y-3,2,6);g.rect(m+1,y-3,2,6)}g.fill()}});
+  D.joins.forEach(j=>{const x=X(j.from),w=Math.max(2,X(j.to)-x),[mx,mw]=markOf(j),m=mx+mw/2,y=y1+MARKY+4;if(j.cur){g.fillStyle='rgba(255,255,255,.16)';g.beginPath();g.roundRect(x-3,y0-2,w+6,h+4,4);g.fill();g.strokeStyle='rgba(255,255,255,.75)';g.lineWidth=1;g.stroke()}
+   g.fillStyle=wc(j.word);if(j.word!=='Easy')g.fillRect(x,y0-2,w,2);if(j.cur)g.fillStyle='#fff';g.globalAlpha=j.cur?1:.8;g.beginPath();g.roundRect(mx,y1+MARKY,mw,8,4);g.fill();g.globalAlpha=1;if(j.word!=='Easy'){g.fillStyle=c.win;g.beginPath();if(j.word==='Works')g.arc(m,y,2,0,7);else if(j.word==='Rough'){g.moveTo(m,y-3);g.lineTo(m+3.5,y+2.5);g.lineTo(m-3.5,y+2.5)}else{g.rect(m-3,y-3,2,6);g.rect(m+1,y-3,2,6)}g.fill()}});
   // the tempo above, a figure where it is another
   const T=D.tempo;if(T.length>1){const vs=T.map(p=>p[1]),lo=Math.min(...vs),hi=Math.max(...vs),R=Math.max(hi-lo,2),y=v=>ROW-5-7*(v-(hi+lo)/2+R/2)/R;let last=-99,was=null;const figs=D.songs.filter(s=>s.bpm).map(s=>[X((s.from+s.to)/2),s.bpm]).filter(([x,v],i,l)=>{if(x-last<(D.songs.length>20?84:54)||was!=null&&Math.abs(v-was)<.5||x<14||x>W-14)return false;last=x;was=v;return true});
    g.strokeStyle=c.mute;g.globalAlpha=.8;g.lineWidth=1.25;g.lineJoin='round';g.beginPath();let pen=false;T.forEach(([t,v])=>{if(v==null){pen=false;return}pen?g.lineTo(X(t),y(v)):g.moveTo(X(t),y(v));pen=true});g.stroke();g.globalAlpha=1;
    figs.forEach(([x,v])=>{g.font=`600 10.5px ${c.font}`;const w=g.measureText(dec(v)).width+8;g.fillStyle=c.card;g.fillRect(x-w/2,0,w,ROW-3);word(dec(v),x,10,c.text,'center',600)})}
   // the time
   const step=[60,120,300,600,900,1800,3600].find(s=>X(s)>=96)||7200;for(let t=step;X(t)<W-24;t+=step){const x=X(t);word(t>=3600?`${Math.floor(t/3600)}:${String(t%3600/60).padStart(2,'0')}:00`:`${t/60}:00`,x,H-2,c.mute,'center')}}
- const near=e=>{if(!D||!D.joins.length)return null;const t=secAt(e.clientX-box.getBoundingClientRect().left);return D.joins.reduce((a,j)=>{const d=j=>Math.max(0,j.from-t,t-j.to);return d(j)<d(a)?j:a})};
+ // a join's mark, under it: where it lies ([left, width]), and the one the pointer is on
+ const MARKY=4,markOf=j=>{const x=Xof(j.from),w=Math.max(18,Xof(j.to)-x),m=(x+Xof(j.to))/2;return [Math.max(G(),Math.min(W-w,m-w/2)),w]};
+ const near=e=>{if(!D)return null;const b=box.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top-(H-FOOT);if(y<0||y>MARKY+13)return null;let best=null;D.joins.forEach(j=>{const [l,w]=markOf(j),d=Math.max(0,l-x,x-l-w);if(d<=5&&(!best||Math.abs(l+w/2-x)<best.d))best={j,d:Math.abs(l+w/2-x)}});return best&&best.j};
  new ResizeObserver(()=>{const w=box.clientWidth,h=box.clientHeight;if(!w||w===W&&h===H)return;W=w;H=h;paint()}).observe(box);
  // a woven one: a row for each part, a color for each song, and a line wherever a part changes hands, to be dragged. Heights: how much of the part there is in every bar
  function rows(){const u=(H-ROW-FOOT-3*GAP)/11;let y=ROW;return Object.entries({voice:3,music:4,bass:2,drums:2}).map(([part,n])=>{const r={part,y,h:u*n};y+=u*n+GAP;return r})}
@@ -172,14 +181,15 @@ function tapePic(box,pick,hand={}){const cv=document.createElement('canvas'),now
  const line=e=>{if(!D||!D.woven)return null;const b=box.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top,r=rows().find(r=>y>=r.y-GAP/2&&y<r.y+r.h+GAP/2);if(!r)return null;let best=null;D.joins.forEach(j=>{const at=changes(j,r.part),d=at==null?99:Math.abs(Xof(at)-x);if(d<=6&&(!best||d<best.d))best={j,part:r.part,d}});return best};
  let press=null;
  box.addEventListener('pointerdown',e=>{if(e.button||!hand.hold)return;const l=line(e);if(!l)return;press={...l,x:e.clientX,on:false};box.setPointerCapture(e.pointerId);e.preventDefault()});
- box.addEventListener('pointermove',e=>{if(!press){const l=line(e),j=near(e);box.classList.toggle('mt-ew',!!l);box.title=l?`${ROWS[l.part]}, ${l.j.say}: drag to change where it changes hands`:j?`${j.say}: click to look at it, double-click to play from there`:'';return}
+ box.addEventListener('pointermove',e=>{if(!press){const l=line(e),j=near(e);box.classList.toggle('mt-ew',!!l);box.title=l?`${ROWS[l.part]}, ${l.j.say}: drag to change where it changes hands`:j?`${j.say}: click to change it`:'Click to play from here';return}
   if(!press.on){if(Math.abs(e.clientX-press.x)<3)return;const can=hand.hold(press.j.k);if(!can[GRIP[press.part]]){press=null;return}press.on=true;held={j:press.j,part:press.part,bar:null}}
   const u=(Xof(press.j.to)-Xof(press.j.from))/press.j.bars,s=hand.to(GRIP[press.part],(e.clientX-press.x)/u,e.altKey);held.bar=s.swap;box.title=s.say;paint()});
  let done=0;const let_go=keep=>{const p=press;press=null;if(p&&p.on){done=performance.now();held=null;hand.drop(keep);paint()}};
  box.addEventListener('pointerup',()=>let_go(true));box.addEventListener('pointercancel',()=>let_go(false));
- box.addEventListener('click',e=>{if(performance.now()-done<60)return;const j=near(e),t=D?secAt(e.clientX-box.getBoundingClientRect().left):0;if(j&&!(hand.seek&&e.detail<2&&hand.seek(t)))pick(j.k)});box.addEventListener('dblclick',e=>{if(D&&hand.play)hand.play(secAt(e.clientX-box.getBoundingClientRect().left))});
+ // (the second of two quick clicks is not another)
+ box.addEventListener('click',e=>{if(!D||e.detail>1||performance.now()-done<60)return;const j=near(e);if(j)pick(j.k);else if(hand.play)hand.play(secAt(e.clientX-box.getBoundingClientRect().left))});
  const put=()=>{now.hidden=head==null||!D;if(!now.hidden)now.style.transform=`translate3d(${Xof(head)}px,0,0)`};
- return {set(d){D=d;if(!W){W=box.clientWidth;H=box.clientHeight}paint();put()},at(t){head=t;put()},cancel(){let_go(false)},get data(){return D},spot:(k,part)=>{const j=D.joins.find(j=>j.k===k),r=rows().find(r=>r.part===part);return [Xof(changes(j,part)),r.y+r.h/2]},rows}}
+ return {set(d){D=d;if(!W){W=box.clientWidth;H=box.clientHeight}paint();put()},at(t){head=t;put()},cancel(){let_go(false)},get data(){return D},mark:k=>{const [x,w]=markOf(D.joins.find(j=>j.k===k));return [x+w/2,H-FOOT+MARKY+4]},spot:(k,part)=>{const j=D.joins.find(j=>j.k===k),r=rows().find(r=>r.part===part);return [Xof(changes(j,part)),r.y+r.h/2]},rows}}
 
 // ================= one song, small =================
 // the part that will be heard (from, to: seconds of the song) stands out from what is skipped

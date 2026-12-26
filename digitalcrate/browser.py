@@ -784,16 +784,7 @@ function focusBack(el){if(el&&!el.isConnected)el=el.id?$(el.id):null;if(el&&el!=
 function modal(html){if($('modal').hidden)modalFrom=document.activeElement;$('modalBody').innerHTML=html;$('modal').hidden=false}
 function closeModal(){const el=modalFrom;modalFrom=null;if(RACK.open)closeRack();$('modal').hidden=true;focusBack(el)}
 $('modal').addEventListener('click',e=>{if(e.target.id==='modal'||e.target.closest('[data-close]'))closeModal()});
-let jobTimer=null;
-async function pollJobs(){const el=$('jobs');if(!el||$('modal').hidden){clearInterval(jobTimer);return}const js=await (await fetch('api/jobs?kind=ingest')).json();
- el.innerHTML=js.slice(-3).reverse().map(j=>`<div class="prov"><b>${esc(j.target)}</b> — ${j.running?'running…':j.ok?'<span style="color:var(--acc)">done</span>':'stopped'}
-  <div class="meta" style="white-space:pre-wrap">${j.tail.map(esc).join('\n')}</div>${!j.running&&j.ok&&j.tracks?`<button class="pill" onclick="location.hash='tracks=${j.tracks}';location.reload()">show the new samples →</button>`:''}</div>`).join('')}
-$('addsrc').onclick=()=>{if(!SERVED){alert('needs the local server');return}
- modal(`<h2 style="margin:0">Add a source</h2><div class="sub">A YouTube (or other) URL, an audio file path, or a folder path. It is downloaded or cataloged and prepared for every tool in one go: samples, drum hits, stems, words. Then the library is rebuilt.</div>
- <input id="srcIn" placeholder="https://www.youtube.com/watch?v=…   or   /path/to/song.mp3   or   /path/to/folder" style="width:100%">
- <div class="edrow"><button id="srcGo" class="pill">start</button><button data-close>close</button></div><div id="jobs"></div>`);
- $('srcGo').onclick=async()=>{const t=$('srcIn').value.trim();if(!t)return;await fetch('api/ingest',{method:'POST',body:JSON.stringify({target:t})});$('srcIn').value='';pollJobs()};
- pollJobs();clearInterval(jobTimer);jobTimer=setInterval(pollJobs,2500)};
+$('addsrc').onclick=()=>{if(!SERVED)alert('needs the local server')};  // (its dialog: static/imports.js)
 $('expbtn').onclick=()=>{if(!SERVED){alert('needs the local server');return}
  const scope=st.tab==='F'?'favorites':'list',ids=st.tab==='F'?[...FAV.keys()]:filtered().slice(0,500).map(i=>S[i][F.path]);
  modal(`<h2 style="margin:0">Export to Ableton</h2><div class="sub">${ids.length} ${scope==='favorites'?'favorites':'samples from the current list'}${scope!=='favorites'&&filtered().length>500?' (first 500)':''} → <code>User Library/Samples/DigitalCrate/&lt;name&gt;/&lt;category&gt;/&lt;subtype&gt;/</code>, with an _info.csv of keys, tempos and sources. Live's browser shows it under User Library.</div>

@@ -75,6 +75,8 @@ def main():
                    help="also keep each song's stems for Mashup (about 80 MB and a minute more a song)")
     p.add_argument("--everything", action="store_true",
                    help="make all that any tool needs of each song (stems, drum hits, words…; see `ready`), then rebuild the page")
+    p.add_argument("--samples-only", action="store_true",
+                   help="with --ids-file: cut the samples of those not mined yet, then rebuild the page (what `ingest --samples-only` makes)")
     p.add_argument("--separate", choices=["auto", "always", "never"], default="auto",
                    help="auto: separate stems unless the track is already drumless")
     p.add_argument("--reprocess", action="store_true")
@@ -183,6 +185,7 @@ def main():
     rd = sub.add_parser("ready", help="bring the songs already imported up to date: whatever a tool still needs of them")
     rd.add_argument("--limit", type=int); rd.add_argument("--list", action="store_true", help="only say what is missing")
     rd.add_argument("--no-build", action="store_true")
+    rd.add_argument("--ids-file", help="a JSON list of track ids: only these (the Processing page's 10, 50 or all)")
     ex = sub.add_parser("export", help="copy samples into Ableton's User Library, organised")
     ex.add_argument("--name"); ex.add_argument("--favorites", action="store_true")
     ex.add_argument("--kit"); ex.add_argument("--ids", nargs="*", default=[])
@@ -235,8 +238,8 @@ def main():
             import json as _j
             ids = [int(x) for x in _j.loads(open(a.ids_file).read())]
             clauses.append(f"id IN ({','.join('?' * len(ids))})"); params += ids
-            if a.everything and not a.reprocess:  # (started again after a pause, it goes on with what these songs still lack)
-                ready(ids, vocals=a.vocals, separate=a.separate)
+            if (a.everything or a.samples_only) and not a.reprocess:  # (started again after a pause, it goes on with what these songs still lack)
+                ready(ids, vocals=a.vocals, separate=a.separate, everything=not a.samples_only)
                 print("TASK DONE", flush=True)
                 return
         if not clauses and not a.all and not a.top and not a.drum_only:
@@ -310,16 +313,21 @@ def main():
         from .ingest import ingest
         ingest(a.target, vocals=a.vocals, separate=a.separate, rebuild=not a.no_build, everything=not a.samples_only)
     elif a.cmd == "ready":
+        import json as _j
         from . import ready
+        from .db import connect
         if a.list:
             from collections import Counter
-            from .db import connect
             left = ready.behind(connect())
             for name, n in Counter(x for _, names in left for x in names).most_common():
                 print(f"{n:6}  {name}")
-            print(f"{len(left)} songs lack something" if left else "every song is ready for every tool")
+            print(f"{len(left)} songs lack something: {ready.said(ready.offers(left)[-1])} ({ready.free_gb():.0f} GB free)" if left else "every song is ready for every tool")
         else:
-            ready.run(limit=a.limit, build=not a.no_build)
+            ids = _j.loads(open(a.ids_file).read()) if a.ids_file else None
+            left = [(r["duration"], names) for r, names in ready.behind(connect()) if ids is None or r["id"] in set(ids)][:a.limit]
+            if left:
+                print(f"{len(left)} songs: {ready.said(ready.cost(left))}. It can be stopped or paused at any time", flush=True)
+            ready.run(ids, limit=a.limit, build=not a.no_build)
             print("TASK DONE", flush=True)
     elif a.cmd == "export":
         from .export import export, favorites_paths, kit_paths

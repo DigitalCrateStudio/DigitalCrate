@@ -31,7 +31,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td{padding:4px 6px 4px 
 .gb{height:8px;background:var(--line);border-radius:2px;min-width:60px;position:relative;overflow:hidden}.gb i{position:absolute;inset:0 auto 0 0;background:var(--acc2)}.gb i.p{background:var(--acc);opacity:.85}
 .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}.stat b{display:block;font-size:22px;font-weight:600;font-variant-numeric:tabular-nums}
 .list{max-height:330px;overflow:auto}.list div{display:flex;gap:8px;padding:3px 0;border-bottom:1px solid #1d2128;font-size:13px}.list div span:first-child{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.err{color:var(--bad)}.plan{background:#0b0d10;border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px}
+.seg{display:inline-flex;gap:4px}.seg .on{border-color:var(--acc);background:#e0a45814}.err{color:var(--bad)}.plan{background:#0b0d10;border:1px solid var(--line);border-radius:8px;padding:10px;margin-top:10px}
 .legend{display:flex;gap:12px;font-size:11px;color:var(--mute);margin-bottom:6px}.legend i{display:inline-block;width:10px;height:8px;border-radius:2px;margin-right:4px;vertical-align:0}
 </style></head><body><main>
 <header><h1>Processing</h1><span class="sub" id="upd"></span><button id="pausebtn" style="margin-left:14px" title="need the machine? every job stops after the song it's on and frees its memory; resume starts them again where they left off">⏸ pause background work</button><span class="sub" id="pausemsg"></span><a href="/" style="margin-left:auto">← back to the library</a></header>
@@ -45,11 +45,11 @@ table{width:100%;border-collapse:collapse;font-size:13px}td{padding:4px 6px 4px 
       <button class="mode" data-mode="like"><b>Like my favorites</b><small>Songs whose style (Discogs, heard in the audio) is closest to the songs you've liked samples from. Up to 3 per artist.</small></button>
     </div>
     <div class="sub" style="margin-bottom:5px">Genres to include (click to leave one out)</div><div class="chips" id="skip"></div>
+    <div id="make"></div><button class="hq" id="allq" title="what is made of each song?" aria-expanded="false" style="margin:0">?</button>
     <div class="row"><label>Songs <input id="n" type="number" min="5" max="1000" value="200" style="width:80px"></label>
-      <span class="sub">prepared for every tool in one go</span><button class="hq" id="allq" title="what is made of each song?" aria-expanded="false">?</button>
       <button id="preview">Preview</button><button class="go" id="start" disabled>Start</button></div>
     <div id="allhelp" class="help" hidden>
-      <b>What an import makes of each song</b>
+      <b>Every tool</b>
       <p>All that any tool in the app needs, so nothing has to be prepared later:</p>
       <ul>
         <li><b>Samples.</b> Exposed vocals, pads, chords and textures, tagged by key, tempo and mood, and the words of the vocals.</li>
@@ -58,7 +58,8 @@ table{width:100%;border-collapse:collapse;font-size:13px}td{padding:4px 6px 4px 
         <li><b>For the Mixtape.</b> The tempo and key it starts and ends with, and its waveform.</li>
         <li><b>For the Vocal Chopper.</b> The vocals' pitch, and the vocals cleaned of backing voices and echo. The cleaning is the slowest step, so it comes last, when everything else can already be used.</li>
       </ul>
-      <p><b>What it costs:</b> about 4 minutes a song until every tool can use it, then about 6 more to clean its vocals, and about 100 MB of disk. The cleaning runs after the last song, so a long run can be left overnight.</p>
+      <b>Samples only</b>
+      <p>The first of these, without the words of the vocals. It is quick and small, and nothing is lost: the other tools' part can be made at any time.</p>
       <p><b>Left out:</b> songs without a steady 4/4 give samples but no stems (nothing to line up); reference-only artists. Hip-hop contributes its vocals only.</p>
       <p>You can stop or pause at any time: it goes on where it was. Songs imported before this get what they lack with <b>Bring the songs you imported before up to date</b> under Library analysis.</p>
     </div>
@@ -78,6 +79,7 @@ table{width:100%;border-collapse:collapse;font-size:13px}td{padding:4px 6px 4px 
 </div>
 </div>
 </main>
+<script src="studio/imports.js"></script>
 <script>
 const $=id=>document.getElementById(id),esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const DEFAULT_SKIP=['Electronic','Hip-Hop','Rock & Indie'];
@@ -141,11 +143,9 @@ function planHTML(p){
   return `<div><b>${p.n} songs</b>${short} from <b>${p.artists} artists</b>${p.mode==='breadth'||p.new_artists?`, ${p.new_artists} never mined before`:''}.</div>
    <div class="sub" style="margin:4px 0">${p.genres.map(([g,n])=>`${esc(g)} ${n}`).join(' · ')}</div>
    <div class="sub">e.g. ${p.examples.slice(0,8).map(esc).join('; ')}</div>
-   <div class="sub" style="margin-top:6px" id="cost">${cost(p.n)}</div>`}
-// how long an import of n songs takes, and its disk: minutes a song until every tool can use it, minutes to clean its vocals, GB (measured on 3 to 4 minute songs, an M4 Pro with other work going on)
-const MINREADY=4,MINCLEAN=6,GBSONG=0.1;
-function cost(n){const h=x=>x<1?`${Math.max(5,Math.round(x*12)*5)} min`:`${Math.round(x)} h`,gb=n*GBSONG;
-  return `Roughly ${h(n*MINREADY/60)} until they can all be used, then ${h(n*MINCLEAN/60)} to clean their vocals; about ${gb<1?Math.round(gb*1000)+' MB':gb.toFixed(0)+' GB'} of disk.`}
+   <div style="margin-top:6px" id="cost">${costHTML(p.cost)}</div>`}
+// what the planned songs take, as they are to be made (batches.cost), of what is free
+function costHTML(c){const x=c[IMPORTS.what()];return `${IMPORTS.what()==='all'?'Every tool':'Samples only'}: ${IMPORTS.said(x)}, of the ${IMPORTS.size(c.free)} free.${x.gb+5>c.free?' <span class="err">There is no room for it: take fewer songs.</span>':''}`}
 
 let PLANTOK=0;  // only the newest preview is shown (quick chip toggling)
 async function preview(){const tok=++PLANTOK;
@@ -164,13 +164,20 @@ document.addEventListener('click',async e=>{
 $('preview').onclick=preview;$('n').onchange=preview;
 $('allq').onclick=()=>{const h=$('allhelp');h.hidden=!h.hidden;$('allq').setAttribute('aria-expanded',String(!h.hidden))};
 $('start').onclick=async()=>{$('start').disabled=true;
-  const r=await (await fetch('api/activity/start',{method:'POST',body:JSON.stringify({mode,n:+$('n').value,skip:[...skip]})})).json();
+  const r=await (await fetch('api/activity/start',{method:'POST',body:JSON.stringify({mode,n:+$('n').value,skip:[...skip],make:IMPORTS.what()})})).json();
   if(r.error){$('plan').innerHTML+=`<div class="err" style="margin-top:6px">${esc(r.error)}</div>`}else{PLAN=null;$('plan').hidden=true}
   load()};
-function drawTasks(){const T=(A&&A.analysis)||[];$('tasks').innerHTML=T.map(t=>{const pct=t.total?Math.round(t.done/t.total*100):0;
-  return `<div class="row" style="justify-content:space-between;margin:4px 0"><span style="flex:1">${esc(t.label)}<br><span class="sub">${t.done.toLocaleString()} of ${t.total.toLocaleString()} (${pct}%)</span></span>
-  <button data-task="${t.task}" ${t.running||t.done>=t.total?'disabled':''}>${t.running?'running…':t.done>=t.total?'done':'Start'}</button></div>`}).join('')}
-document.addEventListener('click',async e=>{const b=e.target.closest('[data-task]');if(!b)return;b.disabled=true;b.textContent='starting…';
-  const r=await (await fetch('api/activity/task',{method:'POST',body:JSON.stringify({task:b.dataset.task})})).json();if(r.error)b.textContent=r.error;setTimeout(load,800)});
-load().then(preview);
+let SOME=10;  // how many songs to bring up to date ('all': all of them)
+// Bringing older songs up to date can be days of work: so many at a time, and what that costs stands beside the button
+function readyHTML(t){const O=t.offers||[],o=O.find(x=>SOME==='all'?x.all:x.n===SOME)||O[0];if(!o)return'';const full=o.gb+t.spare>t.free;
+  return `<div class="row" style="margin:6px 0"><span class="seg" role="group" aria-label="How many songs">${O.map(x=>`<button data-some="${x.all?'all':x.n}" class="${x===o?'on':''}" aria-pressed="${x===o}">${x.all?`All ${fmt(x.n)}`:x.n}</button>`).join('')}</span>
+  <span id="readycost" class="${full?'err':''}">${fmt(o.n)} song${o.n===1?'':'s'}: ${IMPORTS.said({...o,songs:o.n})}, of the ${IMPORTS.size(t.free)} free.${full?' There is no room for it: take fewer.':''}</span></div>
+  <div class="sub" style="margin:0">Songs you keep samples of come first. It can be stopped or paused at any time, and goes on where it was.</div>`}
+function drawTasks(){const T=(A&&A.analysis)||[];$('tasks').innerHTML=T.map(t=>{const pct=t.total?Math.floor(t.done/t.total*100):0,R=t.task==='ready'&&!t.running&&t.done<t.total,o=R&&(t.offers||[]).find(x=>SOME==='all'?x.all:x.n===SOME)||R&&(t.offers||[])[0];
+  return `<div class="row" style="justify-content:space-between;margin:4px 0"><span style="flex:1">${esc(t.label)}<br><span class="sub">${t.done.toLocaleString()} of ${t.total.toLocaleString()} (${pct}%)</span>${R?readyHTML(t):''}</span>
+  <button data-task="${t.task}"${o?` data-n="${o.all?'all':o.n}"`:''} ${t.running||t.done>=t.total||o&&o.gb+t.spare>t.free?'disabled':''}>${t.running?'running…':t.done>=t.total?'done':o?`Start ${o.all?`all ${fmt(o.n)}`:o.n}`:'Start'}</button></div>`}).join('')}
+document.addEventListener('click',async e=>{const m=e.target.closest('[data-some]');if(m){SOME=m.dataset.some==='all'?'all':+m.dataset.some;drawTasks();$('tasks').querySelector(`[data-some="${m.dataset.some}"]`)?.focus();return}
+  const b=e.target.closest('[data-task]');if(!b)return;b.disabled=true;b.textContent='starting…';const n=b.dataset.n;
+  const r=await (await fetch('api/activity/task',{method:'POST',body:JSON.stringify({task:b.dataset.task,...(n?{n:n==='all'?n:+n}:{})})})).json();if(r.error)b.textContent=r.error;setTimeout(load,800)});
+$('make').innerHTML=IMPORTS.choice();IMPORTS.know(true);IMPORTS.on(()=>{if(PLAN&&$('cost'))$('cost').innerHTML=costHTML(PLAN.cost)});load().then(preview);
 </script></body></html>

@@ -483,5 +483,5 @@ Object.assign(SH,{named,soon,tidy,paintSample,inSketch,litGo,openAt,pair:()=>PAI
 Object.defineProperty(SH,'VIEW',{get:()=>VIEW,set:v=>{VIEW=v}});
 fresh.add(B);if(st.sel!=null)arrange();if(st.tab==='F'&&favView()!=='list')tabGo('F');render();tidy();
 // the tools of an open sample, laid out along its waveform; then the views and places, the Mixtape, and the sketchpad
-['shell-tools.js','shell-places.js','shell-playing.js','beat1.js','mixtape-view.js','mixtape.js','shell-sketch.js'].forEach(f=>{const t=document.createElement('script');t.async=false;t.src='studio/'+f;document.head.append(t)});
+['shell-tools.js','shell-places.js','shell-playing.js','beat1.js','mixtape-view.js','mixtape-orders.js','mixtape.js','shell-sketch.js'].forEach(f=>{const t=document.createElement('script');t.async=false;t.src='studio/'+f;document.head.append(t)});
 })();

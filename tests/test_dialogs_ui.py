@@ -156,12 +156,20 @@ def test_a_narrow_dock_scrolls_and_says_which_edge_has_more(page):
     page.wait_for_function("document.querySelector('.trdock-fx').matches('.moreleft:not(.moreright)')")
 
 
+def middle(page):
+    """The dock away from the window's edges: near one the browser scrolls the page under a drag by itself, and the card leaves the pointer."""
+    page.evaluate("()=>document.querySelector('.trdock').scrollIntoView({block:'center'})")
+    box = page.locator(".trdock").bounding_box()
+    assert box["y"] > 60 and box["y"] + box["height"] < page.viewport_size["height"] - 60, box
+
+
 def test_cards_are_dragged_across_rows_and_the_marker_shows_where_they_land(page):
     """Two rows (1100 px): Harmonics dragged onto Delay lands after it, its marker at Delay's right edge; dragged back onto
     Spatial FX, before it, the marker at the left. Alt with an arrow moves a card too."""
     sid = page.ids["bass"]
     page.set_viewport_size({"width": 1100, "height": 900})
     dock(page)
+    middle(page)
     order = lambda: page.evaluate("id=>CRATE.MX.slots[id].fxOrder", sid)
 
     def drag(key, to):
@@ -184,3 +192,47 @@ def test_cards_are_dragged_across_rows_and_the_marker_shows_where_they_land(page
     page.keyboard.press("Alt+ArrowRight")
     assert order() == ["harm", "spatial", "eq", "dly", "duck", "rev"]
     assert page.evaluate("document.activeElement.dataset.fxgrip") == f"{sid}:duck"
+
+
+DRAWN = "async()=>{const card=document.querySelector('[data-fxcard]');await CRATE.mxSync();return !card.isConnected}"      # (as when another track's render comes in)
+
+
+def test_a_card_held_still_while_the_tracks_change_is_not_lost(page):
+    """The tracks drawn again under a held card would take its marker and its drop with them: they wait until it is let go, wherever that is."""
+    sid = page.ids["bass"]
+    page.set_viewport_size({"width": 1100, "height": 900})
+    order = lambda: page.evaluate("id=>CRATE.MX.slots[id].fxOrder", sid)
+    marked = lambda: page.evaluate("[...document.querySelectorAll('.fxdrop')].map(e=>e.dataset.fxcard.split(':')[1])")
+
+    def hold():
+        page.locator(f'[data-fxgrip="{sid}:harm"]').hover()
+        page.mouse.down()
+        page.mouse.move(5, 5)
+        box = page.locator(f'[data-fxcard="{sid}:dly"]').bounding_box()
+        for i in range(4):
+            page.mouse.move(box["x"] + 30 + i, box["y"] + box["height"] - 6)
+            page.wait_for_timeout(40)
+        page.evaluate("()=>{window._card=document.querySelector('[data-fxcard]')}")
+        assert page.evaluate(DRAWN) is False and marked() == ["dly"] and page.locator(".fxdragging").count() == 1
+
+    clean = "!_card.isConnected&&!document.querySelector('.fxdrop,.fxafter,.fxdragging,.trordernotice')"      # (drawn again now, and nothing of the drag left)
+    dock(page)
+    middle(page)
+    hold()
+    page.mouse.move(5, 5)                                                       # let go where nothing takes it, and no mark says so
+    page.wait_for_timeout(80)
+    page.mouse.move(8, 5)
+    page.wait_for_function("!document.querySelector('.fxdrop')")
+    page.mouse.up()
+    page.wait_for_function(clean)
+    assert order() is None and page.evaluate(DRAWN) is True                     # (and later draws come at once)
+    hold()
+    a, b = (page.locator(f'[data-fxcard="{sid}:{k}"]').bounding_box() for k in ("dly", "rev"))
+    page.mouse.move(b["x"] - 3, a["y"] + 20)                                    # between two cards: the mark stays, and is where it lands
+    page.wait_for_timeout(80)
+    page.mouse.move(b["x"] - 4, a["y"] + 20)
+    page.wait_for_timeout(80)
+    assert marked() == ["dly"]
+    page.mouse.up()
+    page.wait_for_function(clean)
+    assert order() == ["spatial", "eq", "duck", "dly", "harm", "rev"] and page.evaluate(DRAWN) is True

@@ -130,9 +130,19 @@ PICKERS = {"breadth": breadth, "promising": promising, "like": like_favourites}
 
 def save_batch(plan):
     BATCH_DIR.mkdir(parents=True, exist_ok=True)
-    f = BATCH_DIR / f"{plan['mode'].replace(' ', '-')}_{time.strftime('%Y%m%d-%H%M%S')}.json"
+    name, k = f"{plan['mode'].replace(' ', '-')}_{time.strftime('%Y%m%d-%H%M%S')}", 1
+    while (f := BATCH_DIR / f"{name}{f'-{k}' if k > 1 else ''}.json").exists():      # (two in one second)
+        k += 1
     f.write_text(json.dumps(plan["ids"]))
     return f
+
+
+def cost(ids, con=None):
+    """What mining these songs takes and leaves on the disk, either way (ready.both), and what is free."""
+    from .ready import both, free_gb
+    con = con or connect()
+    dur = dict(con.execute(f"SELECT id, duration FROM tracks WHERE id IN ({','.join('?' * len(ids))})", list(ids)).fetchall())
+    return dict(both([dur.get(i) for i in ids], "demucs"), free=free_gb())
 
 
 def coverage(con=None):

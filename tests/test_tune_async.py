@@ -105,6 +105,41 @@ def test_asking_for_a_contour_twice_tracks_it_once(song):
     assert stems.calls == [1] and stems.contour_start(1, "vocals") is False   # (ready: nothing to start)
 
 
+def test_two_requests_for_one_new_song_read_its_pitch_once(tmp_path, stems_scratch, monkeypatch):
+    """contour() itself, asked from two threads at once: one tracks, the other waits and gets the same; another song doesn't wait."""
+    from digitalcrate import retune
+    stems = stems_scratch
+    for t in (1, 2):
+        _fake_stem_song(tmp_path, t, 100, 0, "major", 0)
+    gate, inside, calls = threading.Event(), threading.Event(), []
+
+    def fake(m):
+        calls.append(threading.current_thread().name)
+        inside.set()
+        if threading.current_thread().name != "other":
+            gate.wait(10)
+        return 256 / (SR // 2), np.full(50, 220.0)
+    monkeypatch.setattr(retune, "fast_track", fake)
+    out = {}
+    ask = lambda name, t: threading.Thread(target=lambda: out.__setitem__(name, stems.contour(t)), name=name)
+    a, b, other = ask("a", 1), ask("b", 1), ask("other", 2)
+    a.start()
+    assert inside.wait(10)
+    b.start()
+    other.start()
+    other.join(10)
+    assert "other" in out and not {"a", "b"} & set(out)
+    gate.set()
+    a.join(10)
+    b.join(10)
+    assert sorted(calls) == ["a", "other"] and np.array_equal(out["a"][1], out["b"][1])
+    monkeypatch.setattr(retune, "fast_track", lambda m: 1 / 0)                  # one that fails lets the next one try
+    (stems.DIR / "t1" / f"vocals-f0v{stems.CONTOUR_V}.npy").unlink()
+    for _ in range(2):
+        with pytest.raises(ZeroDivisionError):
+            stems.contour(1)
+
+
 def test_preparing_a_songs_stems_writes_its_contour(tmp_path, monkeypatch, stems_scratch):
     from digitalcrate import audio, models
     stems = stems_scratch

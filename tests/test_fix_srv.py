@@ -228,8 +228,10 @@ def test_job_status_reads_the_end_of_the_log(monkeypatch, tmp_path):
 
 
 def test_the_add_source_dialog_stops_polling_when_closed():
+    from pathlib import Path
     from digitalcrate import browser
-    assert "fetch('api/jobs?kind=ingest')" in browser.TEMPLATE and "$('modal').hidden){clearInterval(jobTimer)" in browser.TEMPLATE
+    js = (Path(browser.__file__).parent / "static" / "imports.js").read_text()
+    assert "fetch('api/jobs?kind=ingest')" in js and "$('modal').hidden){clearInterval(timer)" in js
 
 
 def test_sets_see_a_moved_sample(tmp_path):

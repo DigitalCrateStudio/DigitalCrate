@@ -166,6 +166,114 @@ def test_samples_only_leaves_the_rest_alone(lib, monkeypatch):
     assert lib.did == [None]
 
 
+@pytest.fixture
+def mined(lib, monkeypatch):
+    """lib, with samples-only mining allowed (process_track without the stems)."""
+    from digitalcrate import process
+
+    def cut(con, row, separate_mode, verbose, vocals, mashup=False):
+        lib.did.append(("mine", row["id"], mashup))
+        con.execute("UPDATE tracks SET status='done' WHERE id=?", (row["id"],))
+        con.commit()
+        return 1
+    monkeypatch.setattr(process, "process_track", cut)
+    return lib
+
+
+def test_samples_only_cuts_what_is_not_cut_yet_and_no_more(mined, capsys):
+    I.ingest(str(mined.folder / "1.wav"), everything=False)
+    assert mined.did == [("mine", 1, False), "page"]
+    mined.did.clear()
+    I.ingest(str(mined.folder), everything=False)                     # one is there already: it isn't cut again
+    assert mined.did == [("mine", 2, False), ("mine", 3, False), "page"]
+    mined.did.clear()
+    I.ingest(str(mined.folder), everything=False)
+    assert not mined.did and capsys.readouterr().out.rstrip().endswith("INGEST DONE")
+    (row, names), *_ = R.behind(DB.connect())                         # and the rest can be made later
+    assert "samples" not in names and {"stems", "drums"} <= set(names)
+
+
+def test_what_it_costs_is_said_before_it_starts(mined):
+    I.ingest(str(mined.folder), everything=False)
+    con = DB.connect()
+    con.execute("UPDATE tracks SET duration=60*id*2")                 # 2, 4 and 6 minutes
+    con.execute("INSERT INTO samples (id, track_id, path) VALUES ('x', 3, 'V/x.wav')")
+    con.execute("INSERT INTO favorites (path) VALUES ('V/x.wav')")
+    con.commit()
+    left = R.behind(con)
+    assert [r["id"] for r, _ in left] == [3, 1, 2]                    # the song you keep a sample of first
+    assert R.cost([(240, ["sections"])]) == dict(songs=1, secs=4 * R.COST["sections"][0], clean=0, gb=0)
+    assert R.cost([(240, ["stems"])]) == R.cost([(240, ["stems", *R.OF_STEMS])])         # what is made of the stems is still to come too
+    assert R.cost([(None, ["samples"])]) == R.cost([(R.TYPICAL * 60, ["samples"])])
+    (every,) = R.offers(left)
+    assert every["n"] == 3 and every["all"] and every["clean"] == 12 * R.COST["clean"][0]
+    assert [(o["n"], o["all"]) for o in R.offers(left * 20)] == [(10, False), (50, False), (60, True)] and R.offers([]) == []
+    of = lambda names, **k: R.cost([(60, names)], **k)["secs"]              # noqa: E731
+    assert of(["samples"]) - of(["samples"], vocals="demucs") == R.ROFORMER and of(["samples", "stems"]) - of(["samples"]) < of(["stems"])  # (separated once)
+    b = R.both([240, 240])
+    assert b["samples"]["clean"] == 0 and b["samples"]["gb"] < b["all"]["gb"] and b["samples"]["secs"] < b["all"]["secs"] and b["all"]["songs"] == 2
+    assert set(R.COST) == {"samples", "clean", *(s.name for s in R.STEPS)}
+
+
+def test_only_so_many_are_brought_up_to_date(mined):
+    I.ingest(str(mined.folder), everything=False)
+    mined.did.clear()
+    R.run([2, 1], limit=1)
+    assert {t for _, t in (x for x in mined.did if isinstance(x, tuple))} == {2}
+    assert {r["id"] for r, _ in R.behind(DB.connect())} == {1, 3}
+
+
+@pytest.fixture
+def jobs(mined, monkeypatch):
+    """The server's jobs, written down and not started."""
+    from digitalcrate import batches, serve
+    monkeypatch.setattr(batches, "BATCH_DIR", C.DATA_DIR / "batches")
+    monkeypatch.setattr(batches, "coverage", lambda: {})
+    got = []
+    monkeypatch.setattr(serve, "start_job", lambda kind, args, target: got.append((kind, args, target)) or "1")
+    return got
+
+
+def test_the_page_and_the_command_line_import_the_same_way(jobs, lib, monkeypatch):
+    from digitalcrate import __main__ as M, serve
+    assert serve.samples_only({}) is False and serve.samples_only(dict(make="all")) is False and serve.samples_only(dict(make="samples")) is True
+    with pytest.raises(ValueError):
+        serve.samples_only(dict(make="stems"))
+    for x in ("", "  ", None, "--reprocess"):
+        with pytest.raises(ValueError):
+            serve.start_ingest(x)
+    serve.start_ingest("a folder")
+    serve.start_ingest(str(lib.folder), True)
+    assert [a for _, a, _ in jobs] == [["a folder"], [str(lib.folder), "--samples-only"]] and jobs[1][2].endswith("samples only")
+    monkeypatch.setattr(M, "_slot", lambda cmd: None)
+    monkeypatch.setattr("sys.argv", ["digitalcrate", "ingest", *jobs[1][1]])
+    M.main()
+    assert [x[0] for x in lib.did if isinstance(x, tuple)] == ["mine"] * 3
+    ids = C.DATA_DIR / "ids.json"
+    ids.write_text("[1, 2]")
+    lib.did.clear()
+    monkeypatch.setattr("sys.argv", ["digitalcrate", "process", "--ids-file", str(ids), "--samples-only"])
+    M.main()
+    assert not lib.did                                                # (after a pause: those are cut already)
+
+
+def test_bringing_songs_up_to_date_never_starts_without_saying_how_many(jobs, lib, monkeypatch):
+    from digitalcrate import serve
+    I.ingest(str(lib.folder), everything=False)
+    for n in (None, 0, -1, True, "many", 2.5):
+        with pytest.raises(ValueError):
+            serve.start_ready(n)
+    assert not jobs
+    serve.start_ready(2)
+    serve.start_ready("all")
+    (kind, (flag, some), said), (_, (_, every), _) = jobs
+    assert kind == "ready" and flag == "--ids-file" and len(json.loads(open(some).read())) == 2 and said.startswith("2 of")
+    monkeypatch.setattr(R, "free_gb", lambda: 1.0)
+    with pytest.raises(ValueError, match="1 GB are free"):
+        serve.start_ready("all")
+    assert len(jobs) == 2
+
+
 def test_the_stems_on_file_are_used_instead_of_separating_again(lib):
     from digitalcrate.mix.prep import filed
     con = DB.connect()

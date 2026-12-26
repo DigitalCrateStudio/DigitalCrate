@@ -199,11 +199,16 @@ def test_its_notes_and_strengths_are_its_own(vc, tmp_path):  # noqa: F811
 
 def test_words_go_to_live_as_they_play(vc, tmp_path):  # noqa: F811
     import soundfile as sf
+    from digitalcrate import ableton
     from digitalcrate.mix import slicer_live as SL
     _, part, _, _ = vc
     p, _ = words_part(part, seq=[0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 0, 0, 0, 0], wvel=[90] + [None] * 15)
     (tmp_path / "parts").mkdir()
     reg = dict(pads=[], keys={})
+    try:
+        ableton._simpler_templates()
+    except FileNotFoundError:
+        pytest.skip("needs Ableton Live installed (its Simpler is the template)")
     notes, beats = SL.build(p, BPM, tmp_path / "parts", reg, tmp_path, key="C")
     pl = V.chop_plan(p, BPM, None, "C")
     assert beats == 4 and [n[0] for n in notes] == pytest.approx([h["startBeat"] % 4 for h in pl["hits"]]) and notes[0][0] > 3.9 and notes[0][3] == 90

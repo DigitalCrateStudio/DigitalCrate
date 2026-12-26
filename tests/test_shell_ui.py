@@ -77,6 +77,31 @@ def page(lib, browser):  # noqa: F811
     assert not pg.errors, pg.errors
 
 
+# ------------------------------------------------------------------------------- what an import makes, in every place of Import
+
+def test_import_asks_what_to_make_of_a_song_wherever_it_starts(page):
+    """The same choice under a link, a file or a folder, under your own songs and in Scout; and older songs so many at a time, with what that costs."""
+    page.click("#shtop [data-sh=import]")
+    page.click(".sh-pane [data-shsub=add]")
+    page.wait_for_function("/ min/.test(document.querySelector('#shplace [data-imcost=samples]')?.textContent)", timeout=30000)
+    assert page.is_checked("#shplace [name=imwhat][value=all]") and page.is_visible("#srcIn") and page.is_visible("#srcGo")
+    page.click("#shplace .im label:has([value=samples])")
+    page.click(".sh-pane [data-shsub=music]")
+    f = page.frame_locator("iframe.sh-frame")
+    f.locator(".im label").first.wait_for(timeout=30000)
+    assert f.locator("[name=imwhat][value=samples]").is_checked()
+    f.locator(".im label").first.click()
+    page.click(".sh-pane [data-shsub=analysis]")
+    row = f.locator("#tasks > .row").first
+    row.locator("#readycost").wait_for(timeout=60000)
+    assert " GB free" in row.locator("#readycost").inner_text() and row.locator("[data-task=ready]").inner_text().startswith("Start ")
+    page.click(".sh-pane [data-shsub=Y]")
+    page.wait_for_selector("[data-immenu]", state="attached", timeout=30000)
+    page.click(".ytwrap .sh-pick:has-text('All that any tool needs')")
+    page.click(".sh-menu button:has-text('Samples only')")
+    assert page.input_value("[data-immenu]") == "samples" and page.evaluate("IMPORTS.what()") == "samples"
+
+
 # ------------------------------------------------------------------------------------------- which layout opens
 
 def test_the_plain_address_opens_the_new_layout_and_a_choice_of_the_earlier_one_is_kept(lib, browser):  # noqa: F811

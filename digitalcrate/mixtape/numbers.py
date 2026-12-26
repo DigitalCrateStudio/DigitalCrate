@@ -206,3 +206,11 @@ SURE = dict(here=1.0, near=0.85, song=0.7, guess=0.5, file=0.35, you=1.0)      #
 # A minor key whose fifth is a major chord (features._by_fifth): how far that chord counts for the key; the least of the song it takes; how much of it
 # may be heard as minor; how much of the song the key's other chords take; and by how much the key must fit better than any without it
 FIFTH = dict(counts=0.9, least=0.15, wavers=0.25, rest=0.3, clear=0.1)
+# How well a whole order fits, 0..100 (orders.py): what a join takes off by its cost. By the 26 joins judged by ear: those liked cost 0.23 to 0.70, but for two; the
+# first disliked ones 0.56 and 0.58, most from 0.97 on. FIT_OFF: the least a join off the beat takes
+FIT = ((0.0, 0.0), (0.25, 5.0), (0.55, 15.0), (0.95, 40.0), (1.2, 60.0), (1.6, 85.0), (2.5, 100.0))
+FIT_OFF = 85.0
+# Other orders to choose from: how many searches (turns: each keeps off the joins there are by so much, again; leans: how hard a climb or a fall is asked for), and how
+# hard each looks; other: the least share of its joins another mix has for itself; worse: so many points under the best is not offered; alike: so many are no difference; trend:
+# how steadily a tempo or the energy goes one way to be said to
+ORDERS = dict(turns=10, again=0.08, leans=(0.15, 0.5), kicks=24, other=1 / 3, worse=15, alike=2, trend=0.75)

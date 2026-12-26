@@ -236,9 +236,9 @@ def analysis():
             if not available():  # optional: only offered once All-In-One is installed
                 continue
         if k == "ready":
-            from .ready import behind, imported
-            total = len(imported(con))
-            out.append(dict(task=k, label=label, done=total - len(behind(con)), total=total, running=k in running))
+            from .ready import behind, free_gb, FULL_GB, imported, offers
+            total, left = len(imported(con)), behind(con)
+            out.append(dict(task=k, label=label, done=total - len(left), total=total, running=k in running, offers=offers(left), free=free_gb(), spare=FULL_GB))
             continue
         try:
             done = con.execute(done_q).fetchone()[0]
@@ -257,8 +257,33 @@ def analysis():
     return out
 
 
-def start_ingest(target):
-    return start_job("ingest", [target], target)
+def samples_only(req):
+    """What an import makes, as the page asks for it. make: "all" (or nothing said) every tool, "samples" samples only."""
+    if req.get("make") not in (None, "all", "samples"):
+        raise ValueError(f"an import makes all or samples, not {req['make']!r}")
+    return req.get("make") == "samples"
+
+
+def start_ingest(target, samples=False):
+    if not str(target or "").strip() or str(target).startswith("-"):
+        raise ValueError("a link, a file or a folder")
+    return start_job("ingest", [target] + ["--samples-only"] * samples, target + " · samples only" * samples)
+
+
+def start_ready(n):
+    """Bring n of the songs imported before up to date (None, or as many as there are: all of them). They are written down, so that a pause
+    or a stop goes on with the same ones."""
+    from .batches import save_batch
+    from .ready import behind, cost, room
+    if isinstance(n, bool) or not (n == "all" or isinstance(n, int) and n > 0):
+        raise ValueError("say how many songs to bring up to date: a number, or all")
+    left = behind(connect())
+    some = left if n == "all" else left[:n]
+    if not some:
+        raise ValueError("every song is ready for every tool")
+    room(cost([(r["duration"], names) for r, names in some])["gb"])
+    f = save_batch(dict(mode="ready", ids=[r["id"] for r, _ in some]))
+    return start_job("ready", ["--ids-file", str(f)], f"{len(some)} of the songs imported before")
 
 
 def _tail(f, n=65536):
@@ -860,6 +885,9 @@ class Handler(SimpleHTTPRequestHandler):
         if u.path == "/api/backup":  # how the backups stand (the page warns when they are late)
             from .backup import last_backup
             return self._json(last_backup())
+        if u.path == "/api/import":  # what one song costs, either way; own=1: one of your music folder's, in a mining run
+            from .ready import both, free_gb, TYPICAL
+            return self._json(dict(both([None], "demucs" if q.get("own") else "roformer"), minutes=TYPICAL, free=free_gb()))
         if u.path == "/api/activity":
             from .batches import coverage
             if q.get("jobs") == "1":  # the main page's badge: just what's running
@@ -1315,17 +1343,21 @@ class Handler(SimpleHTTPRequestHandler):
             elif self.path == "/api/sketch/delete":
                 con = _sketch_db(); con.execute("DELETE FROM sketches WHERE name=?", (req["name"],)); con.commit()
             elif self.path in ("/api/activity/plan", "/api/activity/start"):
-                from .batches import PICKERS, save_batch, DEFAULT_SKIP
+                from .batches import cost as batch_cost, DEFAULT_SKIP, PICKERS, save_batch
+                from .ready import room
                 plan = PICKERS[req.get("mode", "breadth")](int(req.get("n", 200)), req.get("skip", DEFAULT_SKIP))
                 if self.path.endswith("/plan"):
-                    plan.pop("ids")
+                    plan["cost"] = batch_cost(plan.pop("ids"))
                     return self._json(plan)
+                only = samples_only(req)
+                if plan["n"]:
+                    room(batch_cost(plan["ids"])["samples" if only else "all"]["gb"])
                 with _JOBS_LOCK:
                     if any(j["running"] and j["kind"] in ("firstrun", "process", "terminal") for j in activity()):
                         return self._json({"error": "a mining run is already going; stop it first"}, 409)
                     f = save_batch(plan)
-                    args = ["--ids-file", str(f), "--everything"]
-                    label = f"{plan['n']} songs · {plan['mode']} · {plan['artists']} artists"
+                    args = ["--ids-file", str(f), "--samples-only" if only else "--everything"]
+                    label = f"{plan['n']} songs · {plan['mode']} · {plan['artists']} artists" + " · samples only" * only
                     return self._json({"job": start_job("process", args, label)})
             elif self.path == "/api/playing":  # a page tells whether something plays there: heavy work of the app's own waits (quiet.py)
                 from . import quiet
@@ -1358,11 +1390,11 @@ class Handler(SimpleHTTPRequestHandler):
                     if any(j["running"] and j["kind"] == t for j in activity()):
                         return self._json({"error": "already running"}, 409)
                     _STATS.clear()
-                    return self._json({"job": start_job(t, [], TASKS[t][0])})
+                    return self._json({"job": start_ready(req.get("n")) if t == "ready" else start_job(t, [], TASKS[t][0])})
             elif self.path == "/api/activity/stop":
                 return self._json({"stopped": stop_job(req["id"])})
             elif self.path == "/api/ingest":
-                return self._json({"job": start_ingest(req["target"])})
+                return self._json({"job": start_ingest(req["target"], samples_only(req))})
             elif self.path == "/api/export":
                 from .export import export, favorites_paths, kit_paths
                 scope = req.get("scope")

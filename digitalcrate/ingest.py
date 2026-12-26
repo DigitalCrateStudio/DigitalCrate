@@ -99,7 +99,7 @@ def audio_files(target):
 
 def ingest(targets, vocals="roformer", separate="always", rebuild=True, everything=True):
     """Add one or more sources together (URLs, files, folders) and make all that any tool needs of them (ready.py), rebuilding the
-    library once at the end. A song that was added before gets only what it lacks. everything=False: its samples, and no more."""
+    library once at the end. A song that was added before gets only what it lacks. everything=False: samples only."""
     if isinstance(targets, (str, Path)):
         targets = [targets]
     ids = []
@@ -122,18 +122,9 @@ def ingest(targets, vocals="roformer", separate="always", rebuild=True, everythi
     if not ids:
         return
     listed = ",".join(str(i) for i in ids)
-    if everything:
-        from .ready import run
-        log(f"preparing {len(ids)} track(s) for every tool…")
-        run(ids, vocals=vocals, separate=separate, build=rebuild)
-    else:
-        from .process import run as prun
-        log(f"mining vocals / pads / textures from {len(ids)} track(s)…")
-        prun(f"id IN ({listed})", (), separate, None, True, verbose=True, vocals=vocals)
-        if rebuild:
-            log("rebuilding library views and browser…")
-            from .build import build
-            build()
+    from .ready import run
+    log(f"preparing {len(ids)} track(s) for every tool…" if everything else f"mining vocals / pads / textures from {len(ids)} track(s): samples only…")
+    run(ids, vocals=vocals, separate=separate, build=rebuild, everything=everything)
     n = con.execute(f"SELECT COUNT(*) FROM samples WHERE track_id IN ({listed})").fetchone()[0]
     log(f"{n} samples from the source(s)")
     log("INGEST TRACKS " + listed)

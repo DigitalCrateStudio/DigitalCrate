@@ -34,8 +34,8 @@ jobs:
         run: .venv/bin/python -m pytest -q
 
   ui:
-    # the app in a real browser, on a throwaway library mined from synthetic songs (every test marked ui), in four
-    # parts side by side so the whole takes about as long as test_ui.py alone
+    # the app in a real browser, on a throwaway library mined from synthetic songs (every test marked ui), in
+    # parts side by side: each well within the hour GitHub gives it
     if: ${{ !github.event.repository.private }}
     runs-on: macos-latest
     timeout-minutes: 60
@@ -46,7 +46,11 @@ jobs:
           - { name: main, args: "tests/test_ui.py" }
           - { name: chopper, args: "tests/test_vocal_chopper.py tests/test_vc_backspace_anywhere.py" }
           - { name: mixtape, args: "tests/test_mixtape_ui.py" }
-          - { name: rest, args: "tests/ --ignore=tests/test_ui.py --ignore=tests/test_mixtape_ui.py --ignore=tests/test_vocal_chopper.py --ignore=tests/test_vc_backspace_anywhere.py" }
+          - { name: shell, args: "tests/test_shell_ui.py tests/test_dialogs_ui.py tests/test_page_errors_ui.py tests/test_page_parts.py" }
+          - { name: kinds, args: "tests/test_kind_roundtrip.py tests/test_kind_names.py tests/test_pattern_model.py tests/test_pattern_grid.py tests/test_loop_sections.py tests/test_variations_editor.py" }
+          - { name: tracks, args: "tests/test_chop_voices_ui.py tests/test_words_playback_ui.py tests/test_sliders_ui.py tests/test_explore_ui.py tests/test_vary_ui.py tests/test_cuts_ui.py tests/test_mashup_beat1_ui.py tests/test_sample_chops_ui.py" }
+          # everything not named above, so a new file is never left out
+          - { name: rest, args: "tests/ --ignore=tests/test_ui.py --ignore=tests/test_mixtape_ui.py --ignore=tests/test_vocal_chopper.py --ignore=tests/test_vc_backspace_anywhere.py --ignore=tests/test_shell_ui.py --ignore=tests/test_dialogs_ui.py --ignore=tests/test_page_errors_ui.py --ignore=tests/test_page_parts.py --ignore=tests/test_kind_roundtrip.py --ignore=tests/test_kind_names.py --ignore=tests/test_pattern_model.py --ignore=tests/test_pattern_grid.py --ignore=tests/test_loop_sections.py --ignore=tests/test_variations_editor.py --ignore=tests/test_chop_voices_ui.py --ignore=tests/test_words_playback_ui.py --ignore=tests/test_sliders_ui.py --ignore=tests/test_explore_ui.py --ignore=tests/test_vary_ui.py --ignore=tests/test_cuts_ui.py --ignore=tests/test_mashup_beat1_ui.py --ignore=tests/test_sample_chops_ui.py" }
     name: ui (${{ matrix.part.name }})
     steps:
       - uses: actions/checkout@v4

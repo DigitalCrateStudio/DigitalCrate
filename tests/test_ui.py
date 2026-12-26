@@ -396,11 +396,12 @@ def test_taste_and_activity_pages_render(site, browser):
     for path in ("taste", "activity", "setup"):
         pg.goto(site["base"] + path)
         pg.wait_for_timeout(1500)
-        if path == "activity":  # one import makes everything: nothing to tick, what it makes and costs behind a ?
-            assert pg.locator("main input[type=checkbox]").count() == 0 and pg.is_hidden("#allhelp")
+        if path == "activity":  # one import makes everything, unless it is samples only; what each makes in full is behind a ?
+            assert pg.locator("main input[type=checkbox]").count() == 0 and pg.is_hidden("#allhelp") and pg.is_checked("[name=imwhat][value=all]")
             pg.click("#allq")
-            assert pg.is_visible("#allhelp") and "Vocal Chopper" in pg.inner_text("#allhelp") and "MB" in pg.inner_text("#allhelp")
-            assert "GB of disk" in pg.evaluate("cost(200)")
+            assert pg.is_visible("#allhelp") and "Vocal Chopper" in pg.inner_text("#allhelp")
+            for k in ("all", "samples"):
+                pg.wait_for_function(f"/ min.* [MG]B\\.$/.test(document.querySelector('[data-imcost={k}]').textContent)", timeout=30000)
             pg.wait_for_selector("#tasks [data-task=ready]", timeout=60000)
             assert pg.inner_text("#tasks").startswith("Bring the songs you imported before up to date")
         if path == "taste":  # every recommender's measurement, and the switch between models
@@ -415,6 +416,104 @@ def test_taste_and_activity_pages_render(site, browser):
             pg.wait_for_selector("[data-reco=mashup][data-val=new].on", timeout=60000)
     pg.close()
     assert not errors, errors
+
+
+IDLE = dict(jobs=[], analysis=[], coverage=dict(genres=[], status={}, samples=0, artists=0, artists_done=0, top_artists=[], top10_share=0, recent=[], errors=[]))
+COSTS = {"all": {"songs": 1, "secs": 240, "clean": 360, "gb": 0.12}, "samples": {"songs": 1, "secs": 60, "clean": 0, "gb": 0.03}, "minutes": 4, "free": 640}
+
+
+def test_samples_only_is_a_choice_wherever_an_import_starts_and_is_remembered(site, browser):
+    """The Import page's own songs, a link or a file or a folder, and Scout's finds: one choice, kept, and sent with each of them. Nothing is started here."""
+    ctx = browser.new_context()
+    pg = ctx.new_page()
+    errors, sent = [], []
+    pg.on("pageerror", lambda e: errors.append(str(e)))
+    plan = dict(mode="breadth", n=20, artists=20, new_artists=3, genres=[["Soul", 20]], examples=["A – B"], skip=[], cost={**COSTS, "all": dict(COSTS["all"], songs=20, secs=4800, clean=7200, gb=2.4), "samples": dict(COSTS["samples"], songs=20, secs=1200, gb=0.6)})
+    find = dict(id="abc", query="q", url="https://example.com/v", title="A find", channel="c", duration=100, views=1, score=1, vocal=1, neg=0, taste=0, status="new", created_at="2026-01-01 00:00:00", moments=[], mode="voice")
+
+    def ask(name, answer):
+        def go(route):
+            if route.request.method == "POST":
+                sent.append((name, json.loads(route.request.post_data)))
+            route.fulfill(status=200, content_type="application/json", body=json.dumps(answer))
+        return go
+    pg.route("**/api/import*", ask("import", COSTS))
+    pg.route("**/api/activity", ask("activity", IDLE))
+    pg.route("**/api/activity/plan", ask("plan", plan))
+    pg.route("**/api/activity/start", ask("start", {"job": "1"}))
+    pg.route("**/api/ingest", ask("ingest", {"job": "1"}))
+    pg.route("**/api/ytscout", ask("scout", dict(results=[find], presets={}, learned={})))
+    pg.route("**/api/ytscout/mark", ask("mark", {}))
+    try:
+        pg.goto(site["base"] + "activity")
+        pg.wait_for_selector("#cost", timeout=60000)
+        assert pg.inner_text("#cost") == "Every tool: about 80 min until every tool can use them, then 2 hours to clean the vocals, and 2 GB, of the 640 GB free."
+        assert "4-minute song: about 1 min and 30 MB." in pg.inner_text("[data-imcost=samples]")
+        pg.wait_for_function("!document.getElementById('start').disabled", timeout=60000)
+        pg.click("#start")
+        pg.wait_for_function("document.getElementById('plan').hidden")
+        pg.click("text=Samples only")
+        pg.click("#preview")
+        pg.wait_for_function("document.getElementById('cost')?.textContent.startsWith('Samples only: about 20 min and 600 MB')")
+        pg.wait_for_function("!document.getElementById('start').disabled")
+        pg.click("#start")
+        pg.wait_for_function("document.getElementById('plan').hidden")
+        assert [x["make"] for n, x in sent if n == "start"] == ["all", "samples"]
+        pg.goto(site["base"])                                                       # the library's page, by the same choice
+        pg.wait_for_function("window.IMPORTS&&TASTE.loaded", timeout=120000)
+        pg.evaluate("document.getElementById('addsrc').click()")
+        pg.wait_for_selector("#srcIn", timeout=30000)
+        assert pg.is_checked("[name=imwhat][value=samples]") and "30 MB" in pg.inner_text(".im")
+        pg.fill("#srcIn", "https://example.com/a")
+        pg.click("#srcGo")
+        pg.wait_for_function("document.getElementById('srcIn').value===''")
+        pg.click("#modalBody [data-close]")
+        pg.evaluate("CRATE.setTab('Y')")
+        pg.wait_for_selector("[data-immenu]", timeout=30000)
+        assert pg.input_value("[data-immenu]") == "samples" and "samples only (1 min, 30 MB a song)" in pg.inner_text("[data-immenu]")
+        pg.click("[data-ytadd]")
+        pg.wait_for_function("!document.querySelector('[data-ytadd]')")
+        pg.evaluate("CRATE.setTab('S');CRATE.setTab('Y')")                          # (the stand-in finds it again)
+        pg.wait_for_selector("[data-ytadd]")
+        pg.select_option("[data-immenu]", "all")
+        pg.click("[data-ytadd]")
+        pg.wait_for_function("!document.querySelector('[data-ytadd]')")
+        assert [x["make"] for n, x in sent if n == "ingest"] == ["samples", "samples", "all"]
+        pg.goto(site["base"] + "activity")
+        assert pg.is_checked("[name=imwhat][value=all]")
+        assert not errors, errors
+    finally:
+        ctx.close()
+
+
+def test_bringing_songs_up_to_date_says_what_it_costs_and_takes_some(site, browser):
+    """10 to begin with; 50 and all beside it, each with its hours and its disk; more than there is room for can't be started."""
+    ctx = browser.new_context()
+    pg = ctx.new_page()
+    sent = []
+    offer = lambda n, gb, last=False: dict(n=n, all=last, songs=n, secs=n * 240, clean=n * 360, gb=gb)      # noqa: E731
+    task = dict(task="ready", label="Bring the songs you imported before up to date", done=0, total=2400, running=False, free=100, spare=5,
+                offers=[offer(10, 1.2), offer(50, 6), offer(2400, 288, True)])
+    act = dict(IDLE, analysis=[task])
+    pg.route("**/api/activity", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(act)))
+    pg.route("**/api/activity/plan", lambda r: r.fulfill(status=200, content_type="application/json", body='{"n":0}'))
+    pg.route("**/api/activity/task", lambda r: (sent.append(json.loads(r.request.post_data)), r.fulfill(status=200, content_type="application/json", body='{"job":"1"}')))
+    try:
+        pg.goto(site["base"] + "activity")
+        go = pg.locator("[data-task=ready]")
+        go.wait_for(timeout=30000)
+        assert go.inner_text() == "Start 10" and pg.inner_text("#readycost") == "10 songs: about 40 min until every tool can use them, then 60 min to clean the vocals, and 1 GB, of the 100 GB free."
+        go.click()
+        pg.wait_for_function("document.querySelector('[data-task=ready]').textContent==='Start 10'", timeout=10000)
+        pg.click("[data-some='50']")
+        assert go.inner_text() == "Start 50" and "50 songs: about 3 hours" in pg.inner_text("#readycost")
+        go.click()
+        pg.wait_for_function("!document.querySelector('[data-task=ready]').disabled", timeout=10000)
+        pg.click("[data-some='all']")
+        assert "about 7 days" in pg.inner_text("#readycost") and "There is no room for it" in pg.inner_text("#readycost") and go.is_disabled()
+        assert sent == [dict(task="ready", n=10), dict(task="ready", n=50)]
+    finally:
+        ctx.close()
 
 
 def test_taste_is_asked_once_and_again_only_for_new_samples_it_hasnt_scored(site, browser):

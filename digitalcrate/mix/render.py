@@ -264,16 +264,28 @@ def contour_fold(a):
 def contour(track, stem="vocals"):
     """The stem's pitch, tracked once (retune.fast_track) and kept beside it ("vocals-f0v1.npy", made again when the
     stem changes) -> (seconds a frame, f0 in Hz with 0 unvoiced)."""
-    import soundfile as sf
-    from .. import retune
     source = core.DIR / f"t{int(track)}" / f"{stem}.flac"
     out = source.with_name(f"{stem}-f0v{CONTOUR_V}.npy")
     hop = 256 / (C.SR // 2)
-    try:
-        if out.stat().st_mtime_ns >= source.stat().st_mtime_ns:
-            return hop, np.load(out)
-    except (FileNotFoundError, ValueError, OSError):
-        pass
+
+    def kept():
+        try:
+            if out.stat().st_mtime_ns >= source.stat().st_mtime_ns:
+                return hop, np.load(out)
+        except (FileNotFoundError, ValueError, OSError):
+            pass
+    got = kept()
+    if got:
+        return got
+    with _CONTOUR_LOCK:
+        song = _CONTOUR_SONG.setdefault(str(out), threading.Lock())
+    with song:                  # (asked for twice at once: read once, and the other waits for it)
+        return kept() or _track(source, out)
+
+
+def _track(source, out):
+    import soundfile as sf
+    from .. import retune
     from scipy.signal import resample_poly
     y, sr = sf.read(str(source), dtype="float32", always_2d=True)
     m = resample_poly(y.mean(1), 1, 2) if sr == C.SR else resample_poly(y.mean(1), C.SR // 2, sr)
@@ -334,6 +346,7 @@ def contour_ready(track, stem="vocals"):
 
 
 _CONTOUR_LOCK = threading.Lock()  # guards the sets below
+_CONTOUR_SONG = {}                # a contour's file -> the lock of whoever tracks it
 _CONTOUR_RUN = threading.Lock()   # one contour tracked at a time
 _CONTOUR_BUSY = set()             # (track, stem) queued or running: asked for once
 _CONTOUR_FAILED = set()           # (track, stem) that could not be tracked this run: played untuned, not asked again

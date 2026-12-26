@@ -490,14 +490,14 @@ body.mash .top>#mcbtn,body.mash .top>#midibtn,body.mash .acts>#mcbtn,body.mash .
 .trdock .rvtype{flex-direction:row;align-items:center;justify-content:space-between;gap:6px;min-height:28px;font-size:12px;box-sizing:border-box}.trdock .rvtype select{font-size:14px;height:24px;min-width:0}   /* (a worded value in a card: the sliders' row) */
 /* a track's values as sliders (static/mx-slider.js): the whole box is the track, the fill reaches the value, --e its end under the hand;
    name and number lie on it. One that goes both ways fills from its middle. In an editor, and opened over a number (.trpull) */
-.trdock .trnum:not(.skfx .trnum),.trnum.trpull{--f:var(--fill,var(--trcol,var(--acc)));min-height:28px;min-width:96px;padding:0 9px;border:0;border-radius:7px;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;color:var(--ink2,var(--ink));contain:paint}
-.trdock .trnum:not(.skfx .trnum)>*,.trnum.trpull>*{position:relative;z-index:1}.trdock .trnum:not(.skfx .trnum)>span,.trnum.trpull>span{overflow:hidden;text-overflow:ellipsis}
-.trdock .trnum:not(.skfx .trnum)::after,.trnum.trpull::after{left:0;top:0;bottom:0;width:auto;right:0;height:auto;opacity:1;border-radius:0;background:color-mix(in srgb,var(--f) 58%,transparent);clip-path:inset(0 calc(100% - var(--a,0%) - var(--w,0%)) 0 var(--a,0%))}
-.trdock .trnum:not(.skfx .trnum)::before,.trnum.trpull::before{content:'';position:absolute;z-index:1;top:0;bottom:0;left:clamp(0px,calc(var(--e,0%) - 1px),calc(100% - 2px));width:2px;background:var(--lit,var(--f));opacity:.75;pointer-events:none}
-.trdock .trnum:not([style*="--e"])::before{display:none}.trdock .trnum.both:not(.skfx .trnum),.trnum.trpull.both{background-image:linear-gradient(90deg,transparent calc(var(--z,50%) - .5px),color-mix(in srgb,var(--ink) 30%,transparent) 0 calc(var(--z,50%) + .5px),transparent 0)}
-.trdock .trnum:not(.set,.skfx .trnum)::after{opacity:.5}
-.trdock .trnum:not(.skfx .trnum):hover::before,.trnum.trpull::before{opacity:1}
-.trnum output{font-variant-numeric:tabular-nums}.trdock .trnum:not(.skfx .trnum) output{cursor:text}.trdock .trnum[data-v] output:hover{text-decoration:underline dotted;text-underline-offset:3px}
+:is(.trdock,.scbox) .trnum:not(.skfx .trnum),.trnum.trpull{--f:var(--fill,var(--trcol,var(--acc)));min-height:28px;min-width:96px;padding:0 9px;border:0;border-radius:7px;overflow:hidden;display:flex;align-items:center;justify-content:space-between;gap:8px;box-sizing:border-box;color:var(--ink2,var(--ink));contain:paint}
+:is(.trdock,.scbox) .trnum:not(.skfx .trnum)>*,.trnum.trpull>*{position:relative;z-index:1}:is(.trdock,.scbox) .trnum:not(.skfx .trnum)>span,.trnum.trpull>span{overflow:hidden;text-overflow:ellipsis}
+:is(.trdock,.scbox) .trnum:not(.skfx .trnum)::after,.trnum.trpull::after{left:0;top:0;bottom:0;width:auto;right:0;height:auto;opacity:1;border-radius:0;background:color-mix(in srgb,var(--f) 58%,transparent);clip-path:inset(0 calc(100% - var(--a,0%) - var(--w,0%)) 0 var(--a,0%))}
+:is(.trdock,.scbox) .trnum:not(.skfx .trnum)::before,.trnum.trpull::before{content:'';position:absolute;z-index:1;top:0;bottom:0;left:clamp(0px,calc(var(--e,0%) - 1px),calc(100% - 2px));width:2px;background:var(--lit,var(--f));opacity:.75;pointer-events:none}
+:is(.trdock,.scbox) .trnum:not([style*="--e"])::before{display:none}:is(.trdock,.scbox) .trnum.both:not(.skfx .trnum),.trnum.trpull.both{background-image:linear-gradient(90deg,transparent calc(var(--z,50%) - .5px),color-mix(in srgb,var(--ink) 30%,transparent) 0 calc(var(--z,50%) + .5px),transparent 0)}
+:is(.trdock,.scbox) .trnum:not(.set,.skfx .trnum)::after{opacity:.5}
+:is(.trdock,.scbox) .trnum:not(.skfx .trnum):hover::before,.trnum.trpull::before{opacity:1}
+.trnum output{font-variant-numeric:tabular-nums}:is(.trdock,.scbox) .trnum:not(.skfx .trnum) output{cursor:text}:is(.trdock,.scbox) .trnum[data-v] output:hover{text-decoration:underline dotted;text-underline-offset:3px}
 .trnum.busy output{animation:trbusy .7s ease-in-out infinite alternate}@keyframes trbusy{to{opacity:.35}}@media (prefers-reduced-motion:reduce){.trnum.busy output{animation:none;opacity:.6}}
 .trnum.trpull{position:fixed;z-index:60;height:30px;font-size:12px;background-color:var(--bg);box-shadow:0 0 0 1px var(--line),0 8px 26px rgba(8,10,15,.55);pointer-events:none}.trnum.trpull output{font:600 13px -apple-system,BlinkMacSystemFont,sans-serif}
 .trshield{position:fixed;inset:0;z-index:59;cursor:ew-resize}
@@ -673,11 +673,13 @@ input[type=range]{touch-action:pan-y;cursor:ew-resize}
 .scbox{display:flex;flex-direction:column;gap:6px;padding:6px 6px 8px;background:#0e1013;--tc:var(--trcol,var(--KEYS));--scamb:#f2a33a}
 .scpar,.scnums{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .scsp{flex:1}
-.scnum{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border:1px solid #ffffff1f;border-radius:5px;color:var(--mute);font-size:11px;cursor:ns-resize;user-select:none;-webkit-user-select:none;white-space:nowrap;touch-action:none}
-.scnum b{color:var(--ink);font:600 11px/1 ui-monospace,"SF Mono",Menlo,monospace}
-.scnum.cur{border-color:#ffffff66}.scnum.cur b{color:#fff}
+.scnum{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 8px;border:1px solid #ffffff1f;border-radius:5px;color:var(--mute);font-size:11px;cursor:ew-resize;user-select:none;-webkit-user-select:none;white-space:nowrap;touch-action:none}
+.scnum :is(b,output){color:var(--ink);font:600 11px/1 ui-monospace,"SF Mono",Menlo,monospace}.scnum output{cursor:text}
+.scnum.cur{border-color:#ffffff66}.scnum.cur :is(b,output){color:#fff}.scnum:focus-visible{outline:1px solid var(--acc);outline-offset:1px}
+.scnum .trtype{width:62px;padding:0 2px;font:11px ui-monospace,Menlo,monospace;background:#000;color:var(--ink);border:1px solid var(--acc);border-radius:3px}
+.scbox .trnum{flex:0 1 128px}.scbpm{display:inline-flex}.scbpm.cur .trnum{box-shadow:inset 0 0 0 1px #ffffff66}   /* (a tempo of its own is marked) */
 .scsel{display:inline-flex;align-items:center;gap:5px;color:var(--mute);font-size:11px;white-space:nowrap}
-.trbars .scsel+.scsel,.trbars .scnum+.scsel,.trbars .scsel+.scnum{margin-left:8px}
+.trbars .scsel+.scsel,.trbars .scnum+.scsel,.trbars .scsel+:is(.scnum,.scbpm){margin-left:8px}
 .scsel select{font-size:11px}
 .trh .tbtn.screc{display:inline-flex;align-items:center;gap:6px;padding:0 9px;font-size:10px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
 .screc::before{content:"";width:7px;height:7px;border-radius:50%;border:1.5px solid var(--mute)}

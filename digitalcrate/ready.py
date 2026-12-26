@@ -3,8 +3,9 @@
     finish(con, row)        what a mined song still lacks, step by step (STEPS); called for each song as an import mines it
     end(ids, build)         what is done for all of them at once: words, notes, the browser page, then the cleaned vocals
     run(ids=None, ...)      both, for songs that may be anywhere on the way: only what is missing is made. None: every song
-                            already imported (mined, or its stems kept)
-    behind(con)             the songs already imported that lack something: [(row, [step names])]
+                            already imported (mined, or its stems kept). everything=False: samples only, of those not mined yet
+    behind(con)             the songs already imported that lack something: [(row, [step names])], those you keep samples of first
+    cost(songs)             the time and the disk that takes, before it starts
 
 A step says whether a song lacks its part (cheap: a file, a row) and how to make it. A step that fails is said and tried
 again next time; one that finds nothing to make (no steady 4/4: no stems to line up) is noted in song_steps, so the song
@@ -259,10 +260,7 @@ def end(ids, build=True):
     print("WORDS: transcribing new vocal samples…", flush=True)
     _try("words", lambda: __import__(f"{__package__}.lyrics", fromlist=["run"]).run())
     if build:
-        print("BUILDING the browser page…", flush=True)
-        from .build import build as page
-        page()
-        print("BUILD DONE", flush=True)
+        _page()
     con = connect()
     todo = [r for r in (_row(con, t) for t in ids) if r is not None and lacking(con, r, (CLEAN,))]
     if todo:
@@ -273,6 +271,13 @@ def end(ids, build=True):
             tqdm.write(f"NOW {r['artist']} - {r['title']}")
             finish(con, r, (CLEAN,))
     con.close()
+
+
+def _page():
+    print("BUILDING the browser page…", flush=True)
+    from .build import build as page
+    page()
+    print("BUILD DONE", flush=True)
 
 
 def _try(what, go):
@@ -292,7 +297,8 @@ def imported(con):
 
 def behind(con):
     looked, out = _looked(con), []
-    for t in imported(con):
+    yours = {r[0] for r in con.execute("SELECT DISTINCT s.track_id FROM favorites f JOIN samples s ON s.path = f.path")}
+    for t in sorted(imported(con), key=lambda t: t not in yours):
         r = _row(con, t)
         names = (["samples"] if r["status"] != "done" else []) + [s.name for s in lacking(con, r, looked=looked)]
         if names:
@@ -300,18 +306,85 @@ def behind(con):
     return out
 
 
-def run(ids=None, vocals="roformer", separate="always", build=True, limit=None):
-    """Bring these songs all the way, from wherever they are. -> the ids"""
+# What a minute of music takes: seconds of work, and MB kept. The sizes are those of a real library. The seconds of samples, drums and the
+# Mixtape were measured on four-minute songs (an M4 with 16 GB, in use meanwhile); the rest are estimates, the cleaning's from an M4 Pro
+COST = dict(samples=(25, 8.5), stems=(22, 14.7), groove=(1, 0), chords=(1, 0), tops=(5, 4.2), pitch=(3, 0), sections=(10, 0), styles=(1, 0),
+            drums=(3, 1.1), mixtape=(5, 0.1), clean=(90, 4.3))
+ROFORMER = 40          # seconds more, where the vocals are separated by it and not by demucs
+KEEPING = 2            # seconds to keep the stems the mining has just separated
+OF_STEMS = ("groove", "chords", "tops", "pitch", "clean")     # (made of a song's stems: a song without them lacks these as well)
+TYPICAL = 4.0          # minutes: a song nothing is known of yet
+FULL_GB = 5            # so much of the disk is left free
+
+
+def cost(songs, vocals="roformer"):
+    """songs: [(its seconds or None, the names of what it lacks)] -> dict(songs, secs: until every tool can use them, clean: the seconds after
+    that to clean their vocals, gb). vocals: the engine that separates them (a mining run's is the quicker demucs)"""
+    secs = clean = mb = 0.0
+    after = {s.name for s in (*STEPS, CLEAN) if s.name in OF_STEMS and s.can()}
+    for dur, names in songs:
+        names = {*names, *after} if "stems" in names else names
+        m = dur / 60 if dur else TYPICAL
+        secs += m * sum(COST[n][0] for n in names if n != "clean")
+        if "samples" in names:           # (its stems are those the mining separates)
+            secs += m * ((ROFORMER if vocals == "roformer" else 0) - (COST["stems"][0] - KEEPING) * ("stems" in names))
+        clean += m * COST["clean"][0] * ("clean" in names)
+        mb += m * sum(COST[n][1] for n in names)
+    return dict(songs=len(songs), secs=round(secs), clean=round(clean), gb=round(mb / 1000, 2))
+
+
+def both(durations, vocals="roformer"):
+    """What songs not imported yet cost, by what is made of them: every tool, or samples only."""
+    every = ["samples", *(s.name for s in (*STEPS, CLEAN) if s.can())]
+    return {k: cost([(d, names) for d in durations], vocals) for k, names in (("all", every), ("samples", ["samples"]))}
+
+
+def free_gb():
+    import shutil
+    return round(shutil.disk_usage(C.DATA_DIR if C.DATA_DIR.exists() else C.LIB_ROOT.parent).free / 1e9, 1)
+
+
+SOME = (10, 50)        # how many songs can be brought up to date at a time, or all of them
+
+
+def offers(left):
+    """left: behind(). -> [dict(n, all, ...cost)]: so many songs, from the first of them"""
+    songs = [(r["duration"], names) for r, names in left]
+    return [dict(cost(songs[:n]), n=n, all=n == len(songs)) for n in (*(n for n in SOME if n < len(songs)), len(songs)) if n]
+
+
+def said(c):
+    """A cost in words."""
+    t = lambda s: f"{max(1, round(s / 60))} min" if s < 5400 else f"{s / 3600:.0f} hours" if s < 48 * 3600 else f"{s / 86400:.0f} days"
+    return f"about {t(c['secs'] + c['clean'])} and {c['gb']:.1f} GB"
+
+
+def room(gb):
+    """Refuses what the disk has no room for."""
+    if gb + FULL_GB > free_gb():
+        raise ValueError(f"that needs about {gb:.0f} GB and {free_gb():.0f} GB are free: take fewer songs")
+
+
+def run(ids=None, vocals="roformer", separate="always", build=True, limit=None, everything=True):
+    """Bring these songs all the way, from wherever they are. everything=False: only the samples of those that have none yet. -> the ids"""
     from tqdm import tqdm
     from .memguard import yield_if_paused
     from .process import run as mine
     con = connect()
-    ids = [r["id"] for r, _ in behind(con)][:limit] if ids is None else [int(t) for t in ids]
+    ids = [r["id"] for r, _ in behind(con)][:limit] if ids is None else [int(t) for t in ids][:limit]
     if not ids:
         print("every song is ready for every tool", flush=True)
         return ids
     state = {t: r["status"] for t in ids if (r := _row(con, t)) is not None}
     new, had = [t for t in state if state[t] != "done"], [t for t in state if state[t] == "done"]
+    if not everything:
+        if new:
+            mine(f"id IN ({','.join(map(str, new))})", (), separate, None, True, vocals=vocals)
+        else:
+            print("their samples are cut already", flush=True)
+        if build and new:
+            _page()
+        return ids
     if new:
         _share()                            # (mining makes the Tops)
         mine(f"id IN ({','.join(map(str, new))})", (), separate, None, True, vocals=vocals, mashup=True, after=finish)

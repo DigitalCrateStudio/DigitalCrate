@@ -74,26 +74,130 @@ def test_a_songs_tempo_is_dragged_while_it_plays_and_its_chops_stay_where_they_a
     mix = page.evaluate("CRATE.MX.bpm")
     slot = "CRATE.MX.slots[CRATE.MX.order.at(-1)]"
     tabs = f"[...{ROW}.querySelectorAll('.sccp')].flatMap(e=>[e.style.left,e.style.width].map(x=>Math.round(parseFloat(x)*50)))"
-    num = lambda: page.evaluate(f"{ROW}.querySelector('[data-scbpm] b').textContent")
+    num = lambda: page.evaluate(f"{ROW}.querySelector('[data-scbpm] output').textContent")
     assert float(num()) == mix and not page.evaluate(f"{slot}.sbpm")
     page.evaluate(f"{slot}.way='loop'")
     was, song = page.evaluate(tabs), page.evaluate(f"{slot}._sm.dur")
     page.evaluate(f"{ROW}.querySelector('[data-scpad]').dispatchEvent(new PointerEvent('pointerdown',{{bubbles:true,button:0}}))")
     page.wait_for_function(f"!!{slot}._sc")
-    box = page.evaluate(f"(()=>{{const r={ROW}.querySelector('[data-scbpm]').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]}})()")
-    page.evaluate(f"""([x,y])=>{{const go=(t,el,y)=>el.dispatchEvent(new PointerEvent(t,{{bubbles:true,button:0,clientX:x,clientY:y}}));
-      go('pointerdown',{ROW}.querySelector('[data-scbpm]'),y);for(let k=1;k<=20;k++)go('pointermove',window,y+k)}}""", box)
-    assert float(num()) == round(mix - 10)                                        # two pixels a bpm, at once
+    box = page.locator("[data-scbpm] .trnum").bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    for k in range(1, 40):                                                        # sideways: the number goes along at once
+        page.mouse.move(x - k, y)
+        if float(num()) <= round(mix - 10):
+            break
+    assert float(num()) == round(mix - 10)
     page.wait_for_function(f"{slot}._sm.bpm==={round(mix - 10)}", timeout=20000)  # the song follows while the button is still down
     assert abs(page.evaluate(f"{slot}._sm.dur") / song - mix / round(mix - 10)) < 0.001
     assert page.evaluate(tabs) == was
     v = page.evaluate(f"(()=>{{const v={slot}._sc;return [v.bpm,v.off,v.d0>0]}})()")
     assert v == [round(mix - 10), None, True]                                     # (the held chop went on, at the new tempo)
-    page.evaluate("window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}))")
+    page.mouse.up()
     assert page.evaluate("JSON.parse(localStorage.getItem('dcStems')).slots[CRATE.MX.order.at(-1)].sbpm") == round(mix - 10)
-    page.dblclick(f'[data-scbpm="{page.evaluate("CRATE.MX.order.at(-1)")}"]')
+    page.dblclick("[data-scbpm] .trnum")
     page.wait_for_function(f"{slot}._sm.bpm==={mix}", timeout=20000)
     assert float(num()) == mix and page.evaluate(f"{slot}.sbpm") is None and page.evaluate(tabs) == was
+
+
+def _added(site, page):
+    _mixer(site, page)
+    page.click("#mxadd")
+    page.click('#mxaddmodal [data-mxaddpick="schop"]')
+    page.wait_for_function(f"{ROW}?.querySelector('[data-scbox]')&&{WAVE}", timeout=30000)
+    page.evaluate("CRATE.MX.on&&CRATE.mxPlay(false)")
+    page.wait_for_timeout(300)
+    return "CRATE.MX.slots[CRATE.MX.order.at(-1)]"
+
+
+def _middle(page, sel):
+    b = page.locator(sel).bounding_box()
+    return b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
+
+
+def test_a_new_one_is_the_chosen_track_and_its_keys_play_it(site, page):
+    _mixer(site, page)
+    page.click('[data-mxrow="drums"] .mxname, [data-mxrow="drums"] .trname')      # (another track is the chosen one)
+    page.click("#mxadd")
+    page.click('#mxaddmodal [data-mxaddpick="schop"]')
+    page.wait_for_function(f"{ROW}?.classList.contains('selected')&&{WAVE}", timeout=30000)
+    page.keyboard.down("w")
+    page.wait_for_function("!!CRATE.MX.slots[CRATE.MX.order.at(-1)]._sc")
+    page.keyboard.up("w")
+
+
+def test_its_shape_is_sliders(site, page):
+    slot = _added(site, page)
+    for k, name in (("sca", "a"), ("scd", "d"), ("scs", "s"), ("scr", "r")):
+        el = f'.scpar [data-v$=":{k}"]'
+        b = page.locator(el).bounding_box()
+        assert b["width"] >= 96
+        page.mouse.move(b["x"] + b["width"] * .5, b["y"] + b["height"] / 2)       # pressed anywhere, the fill comes to the pointer
+        page.mouse.down()
+        page.mouse.move(b["x"] + b["width"] * .25, b["y"] + b["height"] / 2)
+        page.mouse.up()
+        fill = page.evaluate(f"parseFloat(document.querySelector('{el}').style.getPropertyValue('--e'))")
+        assert abs(fill - 25) < 4                                                 # and stays under it (a list of times: to the nearest)
+    assert page.evaluate(f"{slot}.adsr.s") == 25
+    page.click('.scpar [data-v$=":scd"] output')
+    page.fill('.scpar [data-v$=":scd"] input', "333")
+    page.keyboard.press("Enter")
+    assert page.evaluate(f"{slot}.adsr.d") == 333                                 # (any time can be typed)
+    page.keyboard.press("Escape")
+    page.dblclick('.scpar [data-v$=":scd"] output')
+    assert page.evaluate(f"{slot}.adsr.d") == 300
+    assert page.evaluate("JSON.parse(localStorage.getItem('dcStems')).slots[CRATE.MX.order.at(-1)].adsr.s") == 25
+
+
+def test_start_is_dragged_sideways_typed_stepped_and_put_back(site, page):
+    slot = _added(site, page)
+    page.click('[data-scpad="3"]')
+    start = lambda: float(page.inner_text('[data-scnum="a"] output').split()[0])
+    was = start()
+    x, y = _middle(page, '[data-scnum="a"]')
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x + 25, y, steps=5)
+    assert start() == pytest.approx(was + .025, abs=.0003)
+    page.mouse.move(x + 25, y + 40, steps=4)                                      # (up and down is nothing)
+    assert start() == pytest.approx(was + .025, abs=.0003)
+    page.mouse.up()
+    page.keyboard.press("ArrowDown")                                              # (it has the focus)
+    assert start() == pytest.approx(was + .024, abs=.0003)
+    page.wait_for_timeout(500)
+    page.click('[data-scnum="a"]')
+    page.fill('[data-scnum="a"] input', f"{was + .05:.4f}")
+    page.keyboard.press("Enter")
+    assert start() == pytest.approx(was + .05, abs=.0003)
+    page.dblclick('[data-scnum="a"]')
+    page.wait_for_timeout(400)
+    assert start() == was and page.locator('[data-scnum="a"] input').count() == 0
+
+
+def test_a_drag_taken_away_or_escaped_puts_the_value_back(site, page):
+    slot = _added(site, page)
+    page.click('[data-scpad="3"]')
+    kept = lambda: page.evaluate(f"JSON.stringify([{slot}.braces.chords.map((b,j)=>[j,b]).filter(([j,b])=>b.a||b.b!=null||b.ls!=null||b.le!=null),{slot}.adsr])")
+    x, y = _middle(page, '[data-scnum="a"]')
+    text = lambda: page.inner_text('[data-scnum="a"] output')
+    was, before = kept(), text()
+    for stop in ("window.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true,pointerId:1}))", None):
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 30, y, steps=5)
+        assert text() != before
+        page.evaluate(stop) if stop else page.keyboard.press("Escape")
+        assert (kept(), text()) == (was, before)
+        page.mouse.move(x + 60, y, steps=5)                                       # (no longer followed)
+        assert (kept(), text()) == (was, before)
+        page.mouse.up()
+        page.wait_for_timeout(400)
+    page.evaluate(f"{slot}.way='loop'")
+    page.locator('.scpad[data-scpad="5"]').dispatch_event("pointerdown", {"button": 0})  # a chop held on its pad is let go too
+    page.wait_for_function(f"!!{slot}._sc")
+    page.evaluate("window.dispatchEvent(new PointerEvent('pointercancel',{bubbles:true}))")
+    page.wait_for_function(f"!{slot}._sc||{slot}._sc.off!=null", timeout=3000)
 
 
 def test_its_clock_and_its_frames_run_only_while_it_plays(site, page):

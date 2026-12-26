@@ -25,6 +25,7 @@ from .. import beat1 as B1, cachecap, config as C, keycheck, memguard
 from . import numbers as N, parts, pictures, preview as P, saved, whole as H
 from .features import DIR, _corrected, _file, _meta, _rows as bar_rows, _your_key, ask_again, cached, features, tempo_of
 from .mend import mend
+from .orders import about, fit, orders as orders_of
 from .plan import even_out, evaluate, judge, left_out, suggest as order_of
 from .preview import SR
 from .score import MODES
@@ -538,10 +539,10 @@ def _judge(state, known=None):
 
 
 def _asked(J, before):
-    """J's plan, and asking: how many of its songs are still to get their second opinion about beat 1 (one that couldn't be had is not
+    """J's plan, how well it fits (orders.fit), and asking: how many of its songs are still to get their second opinion about beat 1 (one that couldn't be had is not
     waited for). before: those that were being asked when J's features were looked up; one that came in since is in the next plan."""
     todo = {t for t, f in J.feats.items() if not f["asked"]}
-    return dict(J.plan, asking=len(todo & (before | READER.later(sorted(todo)))))
+    return dict(J.plan, fit=fit(J.plan["joins"]), asking=len(todo & (before | READER.later(sorted(todo)))))
 
 
 def plan(req):
@@ -573,6 +574,31 @@ def suggest(req):
     p = _asked(_judge(state, _know(state["songs"] + state["aside"])), before)
     told = {x["track"] for x in p["not_placed"]}
     return dict(state=state, plan=dict(p, not_placed=p["not_placed"] + [x for x in got["not_placed"] if x["track"] not in told], asked=got["asked"], notes=got["notes"] + p["notes"]))
+
+
+_ORDERS = _Memo(4)
+
+
+def orders(req):
+    """Several orders for the songs, those aside included, best first (orders.py): what suggest gives, and other mixes. n: how many, 1 to 12; 1 is quick. keep:
+    _kept. now: how well the order as it is fits. Nothing is changed: songs and aside are what the state would have in them."""
+    n = 6 if req.get("n") is None else req["n"]
+    if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= 12:
+        raise ValueError("how many orders to look for should be a whole number, up to 12")
+    state = _state(req)
+    known = _know(state["songs"] + state["aside"])
+    feats, head = known[1], _kept(req, state, known[1])
+    now = about(_judge(state, known).plan)
+    if len(feats) < 2:
+        return dict(orders=[], now=now, notes=["there have to be two songs, read, to put in an order"])
+    key, on = json.dumps([n, len(head)] + [state[k] for k in ("songs", "aside", "joins", "semis", "limits", "apart")], sort_keys=True), (known[4], known[2], known[3])
+    got = _ORDERS.get(key, on) or _ORDERS.put(key, on, orders_of(feats, _limits(state), now=[t for t in state["songs"] if t in feats], n=n, places={t: i for i, t in enumerate(head)},
+                                                                joins=_between(state["joins"], feats), semis=state["semis"], apart=state["apart"]))
+    waits, left, out = [t for t in state["songs"] if t not in feats], {x["track"] for x in got["not_placed"]}, []
+    for x in got["orders"]:
+        songs = x["order"] + waits
+        out.append(dict({k: v for k, v in x.items() if k != "order"}, songs=songs, aside=[t for t in state["aside"] + state["songs"] if t not in songs]))
+    return dict(orders=out, now=now, not_placed=got["not_placed"], notes=got["notes"] + ([f"{len(left)} song{'' if len(left) == 1 else 's'} left out of all of them"] if left else []))
 
 
 def weave(req):
@@ -972,5 +998,5 @@ def delete(req):
     return dict(ok=True)
 
 
-CALLS = {("GET", "songs"): songs, ("GET", "read"): reading, ("GET", "shapes"): shapes, ("POST", "beat1"): beat1, ("POST", "listen"): listen, ("POST", "key"): key, ("POST", "fix"): fix, ("GET", "list"): saved_list, ("POST", "read"): read, ("POST", "suggest"): suggest,
+CALLS = {("GET", "songs"): songs, ("GET", "read"): reading, ("GET", "shapes"): shapes, ("POST", "beat1"): beat1, ("POST", "listen"): listen, ("POST", "key"): key, ("POST", "fix"): fix, ("GET", "list"): saved_list, ("POST", "read"): read, ("POST", "suggest"): suggest, ("POST", "orders"): orders,
          ("POST", "plan"): plan, ("POST", "preview"): preview, ("POST", "weave"): weave, ("POST", "whole"): whole, ("GET", "render"): render, ("POST", "render"): render, ("POST", "open"): open_, ("POST", "save"): save, ("POST", "delete"): delete}

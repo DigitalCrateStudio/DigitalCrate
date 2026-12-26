@@ -24,10 +24,17 @@ def _parses(tmp_path, code):
     return _jsc(tmp_path, f"new Function(readFile({str(p)!r}));print('ok')")
 
 
-@pytest.mark.parametrize("name", ["studio.js", "shell.js", "shell-tools.js", "shell-places.js", "shell-sketch.js", "shell-playing.js"] + sorted(p.name for p in STATIC.glob("mx-*.js")))
+@pytest.mark.parametrize("name", ["studio.js", "shell.js", "shell-tools.js", "shell-places.js", "shell-sketch.js", "shell-playing.js", "mixtape.js", "mixtape-view.js", "mixtape-orders.js"] + sorted(p.name for p in STATIC.glob("mx-*.js")))
 def test_studio_js_parses(tmp_path, name):
     rc, out = _parses(tmp_path, (STATIC / name).read_text())
     assert rc == 0 and "ok" in out, out
+
+
+@pytest.mark.parametrize("name", sorted(p.name for p in STATIC.glob("*.js")))
+def test_no_function_of_a_file_is_declared_twice(name):
+    """The later one takes the place of the first, without a word: a song that was read never came into the Mixtape because of it."""
+    names = re.findall(r"^(?:async )?function (\w+)\(", (STATIC / name).read_text(), re.M)
+    assert not {n for n in names if names.count(n) > 1}
 
 
 def test_studio_js_loads_every_mashup_part():

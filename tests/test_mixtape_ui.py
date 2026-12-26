@@ -328,9 +328,33 @@ class Stand:
             return dict(s, a=a, b=b, on=True, out_s=self.songs[a]["secs"] - 50 + self.shift.get(a, 0), into_s=0.0, loop=None, word=word, secs=None, tempo=dict(a=x, b=y, meet=meet, change_a=100 * (meet / x - 1), change_b=100 * (meet / y - 1)), why=why)
         ok = [i for i in st["songs"] if i not in self.unread and i not in self.bad]
         both = st["songs"] + st["aside"]
-        return dict(order=ok, songs=[song(i) for i in ok], joins=[join(a, b) for a, b in zip(st["songs"], st["songs"][1:]) if a in ok and b in ok], not_placed=list(not_placed), notes=[],
+        return dict(order=ok, fit=self.fit(st, ok)["fit"], songs=[song(i) for i in ok], joins=[join(a, b) for a, b in zip(st["songs"], st["songs"][1:]) if a in ok and b in ok], not_placed=list(not_placed), notes=[],
                     asking=self.asking, words={}, bpm=None, limits=st["limits"], waiting=[i for i in both if i in self.unread], failed={str(i): self.bad[i] for i in both if i in self.bad},
                     length=sum(self.songs[i]["secs"] - 20 for i in ok), songs_aside=[song(i) for i in st["aside"] if i not in self.unread and i not in self.bad])
+
+    def fit(self, st, ok):
+        """How well an order fits, as Addition 5 has it (the numbers are made up: they only have to rank)."""
+        far = [(a, b, abs(self.songs[a]["bpm"] / self.songs[b]["bpm"] - 1) * 50 if self.songs[a]["bpm"] and self.songs[b]["bpm"] else 99) for a, b in zip(ok, ok[1:])]
+        word = lambda f: "Off the beat" if f > 4 else "Easy" if f < 1.3 else "Works" if f < 2.3 else "Rough"  # noqa: E731
+        words = [word(f) for _, _, f in far]
+        cost = dict(zip(("Easy", "Works", "Rough", "Off the beat"), (6, 14, 45, 70)))
+        a, b, f = max(far, key=lambda x: x[2], default=(None, None, 0))
+        return dict(fit=round(100 - sum(cost[w] for w in words) / len(words)) if words else None, words={k: words.count(w) for k, w in zip(("easy", "works", "rough", "off"), cost)},
+                    weakest=a and dict(a=a, b=b, word=word(f), say="its tempo moves the most"), tempos=[[i, self.songs[i]["bpm"]] for i in ok])
+
+    def do_orders(self, body, q):
+        st = body["state"]
+        ok = [i for i in st["songs"] if i not in self.unread and i not in self.bad]
+        up = sorted(ok, key=lambda i: self.songs[i]["bpm"] or 0)
+        half = len(up) // 2
+        ways = [(up, "starts slow and climbs"), (up[::-1], "starts fast and slows down"), (up[half:] + up[:half], "begins in the middle, and climbs twice"), (up[::2] + up[1::2][::-1], "climbs, and comes back down")]
+        got, seen = [], set()
+        for o, say in ways:
+            if tuple(o) not in seen:
+                seen.add(tuple(o))
+                got.append(dict(songs=o, aside=st["aside"], say="the order you have" if o == ok else say, suggested=o == up, same_start=o[0] == ok[0], same_end=o[-1] == ok[-1], moved=[], **self.fit(st, o)))
+        got.sort(key=lambda o: -o["fit"])
+        return dict(orders=got[:body["n"]], now=self.fit(st, ok), not_placed=[], notes=["only 4 orders of these songs fit about as well"] if body["n"] > 1 else [])
 
     def do_plan(self, body, q):
         return dict(state=body["state"], plan=self.judge(body["state"]))
@@ -547,8 +571,8 @@ def test_a_page_built_before_it_gets_it_as_served(base):
     """The frame's script loads it, as it does its other parts: nothing about it is written in the page."""
     page = urllib.request.urlopen(base + "Browser.html").read().decode()
     assert "mixtape" not in page and page.count("studio/shell.js") == 1
-    assert "'beat1.js','mixtape-view.js','mixtape.js'" in urllib.request.urlopen(base + "studio/shell.js").read().decode()
-    for f, kind in (("mixtape.js", "javascript"), ("mixtape-view.js", "javascript"), ("beat1.js", "javascript"), ("beat1.css", "css"), ("mixtape.css", "css")):
+    assert "'beat1.js','mixtape-view.js','mixtape-orders.js','mixtape.js'" in urllib.request.urlopen(base + "studio/shell.js").read().decode()
+    for f, kind in (("mixtape.js", "javascript"), ("mixtape-orders.js", "javascript"), ("mixtape-view.js", "javascript"), ("beat1.js", "javascript"), ("beat1.css", "css"), ("mixtape.css", "css")):
         r = urllib.request.urlopen(base + "studio/" + f)
         assert r.status == 200 and kind in r.headers["Content-Type"]
 
@@ -657,7 +681,7 @@ def test_a_long_catalog_comes_in_pages_and_a_late_search_is_dropped(make):
 
 def test_a_line_says_only_what_is_unusual_and_the_selected_one_says_it_all(make):
     pg = make(songs=[1, 2, 6, 4, 8, 1 + 9, 3], semis={"4": 1})
-    line = lambda k: pg.inner_text(f'.mt-join[data-join="{k}"]').replace("\n", " ").strip()  # noqa: E731
+    line = lambda k: pg.inner_text(f'.mt-join[data-join="{k}"] .mt-line').replace("\n", " ").strip()  # noqa: E731
     assert line("1>2") == "Works meets at 120.5 · both sing"
     assert line("2>6") == "Easy"                                    # 0.6% each: nothing to say
     assert line("6>4") == "Easy meets at 125.8 · +1" and line("4>8") == "Easy thin in the middle" and line("8>10") == "Off the beat fade over 24 seconds"
@@ -925,6 +949,97 @@ def test_space_in_mixtape_stops_a_mashup_first_and_each_start_stops_the_other(ma
     assert not pg.evaluate("CRATE.MX.on")
 
 
+def test_every_transition_shows_how_it_is_changed(make):
+    """Found without reading anything: Edit on its row, handles in view with words on them, and a word at the pointer."""
+    pg = make(songs=[1, 2, 3], size=(1440, 900))
+    drawn(pg, "1>2")
+    assert pg.inner_text(".mt-no") == "Transition 1 of 2"
+    assert [pg.inner_text(f".mt-h{k} em") for k in ("move", "end")] == ["Drag to move", "Drag for length"] and pg.is_visible(".mt-hmove em") and pg.is_visible(".mt-hend em")
+    assert float(pg.evaluate("getComputedStyle(document.querySelector('.mt-hmove')).opacity")) > .8      # (with the pointer elsewhere)
+    pg.mouse.move(700, 890)
+    pg.click('.mt-join[data-join="2>3"] .mt-edit')
+    drawn(pg, "2>3")
+    assert pg.evaluate("SHELL.mixtape.current") == "2>3" and "mt-flash" in pg.get_attribute(".mt-pic", "class") and pg.evaluate("document.activeElement.dataset.h") == "move" and silent(pg)
+    still(pg)
+    b, (a, z) = pg.locator(".mt-pic").bounding_box(), pg.evaluate("(p=>[(p.data.over[0]-p.left)*p.scale,(p.data.over[1]-p.left)*p.scale])(SHELL.mixtape.picture)")
+    for x, y, says in (((a + z) / 2, 45, "Drag to move"), (z + 1, 160, "Drag for length · click to play"), (z + 60, 45, "Drag for length"), (z - 20, b["height"] - 60, "Drag to slide this song · click to play"), (40, 150, "Click to play from here")):
+        pg.mouse.move(b["x"] + x, b["y"] + y)
+        assert pg.inner_text(".mt-does") == says and pg.is_visible(".mt-does")
+    pg.mouse.move(b["x"] + z + 60, b["y"] + 45)                       # held by its words, too
+    pg.mouse.down()
+    pg.mouse.move(b["x"] + z + 60 - 3.2 * (z - a), b["y"] + 45, steps=6)    # (a bar is wide in this picture)
+    pg.mouse.up()
+    assert shaped(pg)[0]["a"] == 2 and shaped(pg)[0]["bars"] < 16
+    settled(pg)
+    pg.click("[data-mt=length]")                                      # and its length from a menu
+    assert "Suggested" in pg.inner_text(".sh-menu")
+    pg.click(".sh-menu button:has-text('24 bars')")
+    assert shaped(pg)[0]["bars"] == 24
+    pg.mouse.move(5, 5)
+    assert not pg.is_visible(".mt-does")
+
+
+def test_the_one_that_plays_or_comes_next_is_one_click_away(make):
+    pg = make(songs=[1, 2, 3, 5], size=(1440, 900))
+    assert not pg.is_visible("[data-mt=thisone]")
+    pg.click('.mt-join[data-join="2>3"] .mt-line')
+    pg.click("[data-mt=all]")
+    pg.wait_for_function("SHELL.mixtape.hearing&&SHELL.mixtape.hearing.s==='play'")
+    pg.wait_for_selector("[data-mt=thisone]:visible")
+    want = pg.evaluate("SHELL.mixtape.hearing.near")
+    pg.click("[data-mt=thisone]")
+    assert pg.evaluate("[SHELL.mixtape.current,SHELL.mixtape.hearing.k,SHELL.mixtape.hearing.stay]") == [want, "*", True]
+    pg.keyboard.press("Space")
+    assert silent(pg) and not pg.is_visible("[data-mt=thisone]")
+
+
+def test_other_orders_are_looked_at_heard_and_used(make):
+    stand = Stand()
+    stand.hold = {"orders"}
+    pg = make(songs=[3, 1, 7, 2, 4], stand=stand, size=(1440, 900))
+    settled(pg)
+    fit = pg.inner_text(".mt-fit")
+    assert re.fullmatch(r"Fit \d+", fit) and "can’t hear whether two styles" in pg.get_attribute(".mt-fit", "title")
+    pg.click("[data-mt=orders]")
+    until(pg, lambda: held(stand, "orders"))
+    assert not pg.is_visible(".mt-pane") and "Working out" in pg.inner_text(".mt-onote") or "Looking" in pg.inner_text(".mt-onote")
+    stand.release()                                                   # the best one comes first, by itself
+    pg.wait_for_function("document.querySelectorAll('.mt-ord').length===2")
+    stand.hold = set()
+    until(pg, lambda: held(stand, "orders"))
+    stand.release()
+    pg.wait_for_function("document.querySelectorAll('.mt-ord').length>3")
+    rows = pg.locator(".mt-ord")
+    assert [b["n"] for b in stand.of("orders")] == [1, 6]
+    assert "Yours, as it is" in rows.nth(0).inner_text() and fit.split()[1] == rows.nth(0).locator(".mt-ofit b").inner_text()
+    fits = [int(t) for t in pg.locator(".mt-ofit b").all_inner_texts()][1:]
+    assert fits == sorted(fits, reverse=True) and "Starts slow and climbs" in rows.nth(1).inner_text() and "easy" in rows.nth(1).inner_text() and "only 4 orders" in pg.inner_text(".mt-onote").lower()
+    was, calls = order(pg), len(stand.of("plan"))
+    rows.nth(1).hover()                                               # pointed at: the list and the strip show it, and nothing is changed
+    shown = lambda: [int(x) for x in pg.eval_on_selector_all(".mt-songs .mt-song", "l=>l.map(e=>e.dataset.id)")]  # noqa: E731
+    assert shown() == [1, 7, 2, 4, 3] and pg.eval_on_selector_all(".mt-moved", "l=>l.map(e=>e.dataset.id)") == ["3"] and order(pg) == was
+    assert pg.evaluate("SHELL.mixtape.tape.data.songs.map(s=>s.id)") == [1, 7, 2, 4, 3]
+    pg.mouse.move(700, 20)
+    assert shown() == was and len(stand.of("plan")) == calls
+    rows.nth(1).locator(".mt-ohear").click()                          # its weakest transition, without taking the order
+    pg.wait_for_function("SHELL.mixtape.hearing&&SHELL.mixtape.hearing.s==='play'")
+    assert stand.of("preview")[-1]["state"]["songs"] == [1, 7, 2, 4, 3] and order(pg) == was
+    pg.wait_for_function("document.querySelector('#shplays span').textContent.includes(' into ')")
+    rows.nth(1).locator(".mt-ohear").click()
+    assert silent(pg)
+    rows.nth(1).locator(".mt-ouse").click()
+    assert order(pg) == [1, 7, 2, 4, 3]
+    pg.mouse.move(700, 20)
+    settled(pg)
+    assert "In use" in rows.nth(1).inner_text() and "Yours, as it was" in rows.nth(0).inner_text() and len(stand.of("orders")) == 2      # (the same songs: not asked again)
+    assert pg.is_visible("#mtoffer")
+    pg.click("[data-mt=undo]")
+    assert order(pg) == was and "Yours, as it is" in rows.nth(0).inner_text()
+    assert not pg.is_visible("#mtoffer")                             # (its Undo would take back a step too many)
+    pg.keyboard.press("Escape")
+    assert not pg.is_visible(".mt-ords") and pg.is_visible(".mt-pane")
+
+
 # --------------------------------------------------------------------------------------------- the pictures
 
 def drawn(pg, k=None):
@@ -934,7 +1049,7 @@ def drawn(pg, k=None):
 
 # how many rows of the picture are solid at a time of the file, above and below the center line
 SOLID = """t=>{const p=SHELL.mixtape.picture,c=document.querySelector('.mt-layer canvas'),s=c.width/parseFloat(c.style.width),n=6,x=Math.round((t-p.left)*p.scale*s),d=c.getContext('2d').getImageData(x,0,n,c.height).data;
- const top=66*s,mid=top+(c.height-32*s-top)/2,out=[0,0];for(let y=0;y<c.height;y++)for(let i=0;i<n;i++){const o=(y*n+i)*4;if(d[o+3]>240&&y>top&&y<c.height-34*s&&Math.abs(y-mid)>2)out[y<mid?0:1]++}return out.map(v=>v/n/s)}"""
+ const top=88*s,mid=top+(c.height-32*s-top)/2,out=[0,0];for(let y=0;y<c.height;y++)for(let i=0;i<n;i++){const o=(y*n+i)*4;if(d[o+3]>240&&y>top&&y<c.height-34*s&&Math.abs(y-mid)>2)out[y<mid?0:1]++}return out.map(v=>v/n/s)}"""
 
 
 def test_the_picture_of_a_join_is_there_before_its_sound(make):
@@ -943,7 +1058,7 @@ def test_the_picture_of_a_join_is_there_before_its_sound(make):
     pg = make(stand=stand, songs=[1, 2, 3])
     drawn(pg, "1>2")
     said = pg.evaluate("SHELL.mixtape.picture.said")
-    assert {"118", "meets at 120.5", "123", "Bass changes hands", "Verse", "Intro", "97", "1"} <= set(said)
+    assert {"118", "meets at 120.5", "123", "Bass changes here", "Verse", "Intro", "97", "1"} <= set(said)
     assert pg.evaluate("SHELL.mixtape.picture.data.view.a.peaks.length") == 3000 and pg.evaluate("(c=>c.width/parseFloat(c.style.width))(document.querySelector('.mt-layer canvas'))") >= 1
     before, late, after = (pg.evaluate(SOLID, t) for t in (10, 41, 55))
     assert before[0] > 20 and before[1] == 0                        # the old song alone, above
@@ -961,7 +1076,7 @@ def test_a_song_without_known_parts_and_a_join_off_the_beat_are_drawn_too(make):
     pg.click('.mt-join[data-join="9>10"] .mt-line')
     drawn(pg, "9>10")
     said = pg.evaluate("SHELL.mixtape.picture.said")
-    assert "Bass changes hands" not in said and not [w for w in said if "meets" in w] and "92" in said
+    assert "Bass changes here" not in said and not [w for w in said if "meets" in w] and "92" in said
 
 
 def test_a_closer_look_shows_four_bars_and_goes_along_without_drawing_again(make):
@@ -1018,7 +1133,7 @@ def test_a_late_picture_is_dropped_and_one_that_fails_leaves_the_sound(make):
     playing(pg, "3>1")
 
 
-def test_the_whole_mixtape_is_one_strip_and_a_click_on_it_selects_a_join(make):
+def test_the_whole_mixtape_is_one_strip_with_a_mark_for_each_join(make):
     pg = make(songs=[1, 2])
     assert not pg.is_visible(".mt-tape")                            # (two songs are one join: it is shown already)
     pg = make(songs=[1, 2, 3, 10, 5])
@@ -1028,9 +1143,16 @@ def test_the_whole_mixtape_is_one_strip_and_a_click_on_it_selects_a_join(make):
     assert all(a[2] == b[2] and b[1] < a[2] for a, b in zip(d["songs"], d["joins"])) and d["songs"][-1][2] == d["secs"]   # each join lies at the end of its song
     box = pg.locator(".mt-tape").bounding_box()
     k, a, b = d["joins"][2][:3]
-    pg.mouse.click(box["x"] + (a + b) / 2 / d["secs"] * box["width"], box["y"] + 40)
-    assert k == "3>10" and pg.evaluate("SHELL.mixtape.current") == k
+    x, y = pg.evaluate("k=>SHELL.mixtape.tape.mark(k)", k)
+    pg.mouse.move(box["x"] + x, box["y"] + y)
+    assert "click to change it" in pg.get_attribute(".mt-tape", "title")
+    pg.mouse.click(box["x"] + x, box["y"] + y)                      # its own mark selects it, to be changed
+    assert k == "3>10" and pg.evaluate("SHELL.mixtape.current") == k and silent(pg)
     drawn(pg, k)
+    pg.mouse.click(box["x"] + (a + b) / 2 / d["secs"] * box["width"], box["y"] + 40)     # anywhere else plays from there, whether anything played or not
+    pg.wait_for_function("SHELL.mixtape.hearing&&SHELL.mixtape.hearing.k==='*'&&SHELL.mixtape.hearing.s==='play'")
+    pg.keyboard.press(" ")
+    assert silent(pg)
 
 
 def test_a_songs_small_waveform_marks_what_is_heard(make):
@@ -2330,7 +2452,7 @@ def test_all_of_it_plays_through_with_no_seam_and_follows_a_change(make):
     pg.wait_for_function("SHELL.mixtape.hearing.s==='play'&&SHELL.mixtape.hearing.a.currentTime>6")
     pg.keyboard.press(" ")
     assert pg.evaluate("SHELL.mixtape.hearing") is None and pg.inner_text("[data-mt=all] b") == "Play all" and not pg.is_visible(".mt-tape .mt-now")
-    pg.mouse.dblclick(b["x"] + 46 + .95 * (b["width"] - 46), b["y"] + 60)       # and two start it there; it ends by itself
+    pg.mouse.click(b["x"] + 46 + .95 * (b["width"] - 46), b["y"] + 60)          # and starts it there when nothing plays; it ends by itself
     pg.wait_for_function("SHELL.mixtape.hearing&&SHELL.mixtape.hearing.a&&SHELL.mixtape.hearing.a.currentTime>10")
     pg.wait_for_function("!SHELL.mixtape.hearing", timeout=15000)
     assert pg.errors == []
@@ -2424,7 +2546,7 @@ def test_the_length_is_dragged_and_goes_by_the_arrow_keys(make):
     x, y = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
     pg.mouse.move(x, y)
     pg.mouse.down()
-    pg.mouse.move(x, y - 14, steps=4)
+    pg.mouse.move(x + 14, y, steps=4)
     n = int(pg.inner_text(".mt-long").split()[0])
     assert n > 16 and shaped(pg) == []                                 # it says what it would be; nothing is set while it is held
     pg.mouse.up()
@@ -2433,4 +2555,10 @@ def test_the_length_is_dragged_and_goes_by_the_arrow_keys(make):
     pg.focus(".mt-long")
     pg.keyboard.press("ArrowDown")
     assert shaped(pg) == [] or shaped(pg)[0]["bars"] == 16
+    settled(pg)
+    pg.focus(".mt-long")                                               # a digit there is the start of a length, not a style
+    pg.keyboard.press("4")
+    assert pg.input_value(".mt-long input") == "4" and not (shaped(pg) and shaped(pg)[0].get("blend"))
+    pg.keyboard.press("Enter")
+    assert shaped(pg)[0]["bars"] == 4 and not shaped(pg)[0].get("blend")
     assert pg.evaluate("SHELL.mixtape.current") == "1>2"               # (and does not walk down the list)

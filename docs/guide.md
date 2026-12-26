@@ -45,7 +45,7 @@ New to it? The [3-minute video](../README.md) at the top of the README shows the
 ## Importing
 
 However a song comes in (a link, a file, a folder, your music folder, or Scout's **Add source**), one import prepares it for
-every tool. There is nothing to tick, and nothing to prepare later:
+every tool, unless you choose **Samples only** (below). Then there is nothing to prepare later:
 
 - **Samples**, tagged, with the words of the vocals, and **drum hits and loops** for Drum Racks.
 - **Stems** at full length, with hats and cymbals by themselves, and the song's bars, chords, groove, tuning and sections:
@@ -55,11 +55,17 @@ every tool. There is nothing to tick, and nothing to prepare later:
 - **For the Vocal Chopper**, the vocals' pitch, and the vocals cleaned of backing voices and echo. The cleaning is the
   slowest step. It runs last, when everything else can already be used.
 
+**Samples only** cuts the samples and nothing else: no words, drum hits or stems. It is quicker and much smaller. **What to make
+of each song** stands wherever an import starts, with what either choice costs, and is remembered (`ingest --samples-only`).
+Songs added this way can be brought up to date later.
+
 You can stop or pause it at any time: it goes on where it was. Adding a song again makes only what it lacks. A step that
 fails doesn't cost the song the others, and is tried again the next time.
 
 **Songs you imported before** may lack some of this. **Import**, *Library analysis*, **Bring the songs you imported before up to
-date** makes what is missing, using the stems they have (`digitalcrate ready`; `ready --list` says what is missing).
+date** makes what is missing, using the stems they have. For a large library that is days of work, so you choose 10, 50 or all
+of them, and see the time and the disk space first. Songs you keep samples of come first (`digitalcrate ready --limit 10`;
+`ready --list` says what is missing and what it costs).
 
 ## Browse
 
@@ -741,7 +747,7 @@ deals a song, shows **loading its song…** while the server fits its sixteen ba
 
 - **Where the chops are cut.** **Chop** in the header: **chord changes** starts a chop wherever the song's chords
   change (found once, on the 8th-note grid, and kept with the track); **8th notes** cuts sixteen 8th notes in a row,
-  two bars, from **From bar** (drag it up or down). Each of the two keeps its own braces.
+  two bars, from **From bar** (drag it sideways). Each of the two keeps its own braces.
 - **Playing.** Select the track and press a key, or press a pad beside the waveform. One chop sounds at a time: a new
   one takes over from the last. **Play** says what a key does:
   - **hold** (to start): the chop sounds while the key is down, no further than its End.
@@ -750,18 +756,18 @@ deals a song, shows **loading its song…** while the server fits its sixteen ba
   - **back and forth**: the same, going backward to the Loop start and forward again.
 - **The braces.** The waveform shows all sixteen bars, a tab with its key at each chop's **Start** and a flag at the
   selected chop's **End**; in the two looping ways the **Loop start** and **Loop end** show too. Drag one on the
-  waveform, or drag its number under the waveform up or down: a millisecond a pixel, a tenth of that with Shift. A
-  Start moves freely, not by 8th notes. Until its End is moved a chop runs to the next chop's Start; until the loop's
+  waveform, or drag its number under the waveform sideways: a millisecond a pixel, a tenth of that with Shift. Click a
+  number to type its seconds; ↑ and ↓ step it by a millisecond. A Start moves freely, not by 8th notes. Until its End is moved a chop runs to the next chop's Start; until the loop's
   braces are moved it is the last 200 ms before the End. A double-click on a number puts it back. **Fade** is the
   crossfade where a loop turns (30 ms to start).
-- **The song's tempo.** **BPM** in the header is the tempo the song is stretched to: the mixer's to start with. Drag it up or down
-  (two pixels a BPM, a tenth of that with Shift) while you play, and all sixteen bars speed up or slow down with their pitch kept.
+- **The song's tempo.** **BPM** in the header is the tempo the song is stretched to: the mixer's to start with. Drag it
+  sideways while you play, or click it to type one (to a tenth of a BPM), and all sixteen bars speed up or slow down with their pitch kept.
   The sound follows about half a second behind your hand, and a chop you are holding carries on from the same place. Every
   Start, End and loop stays where it is in the bars, and the lane stays at the mixer's tempo. A double-click goes back to the
   mixer's. The die keeps the tempo for the next song.
 - **Looking closer.** Hold ⌘ and scroll, or pinch, over the waveform to look closer or wider, and scroll or drag
   sideways to move along the song. **Zoom to chop** fits the selected chop; **Show all** goes back to the sixteen bars.
-- **Attack, Decay, Sustain, Release** (drag up or down) shape every note. **Instruments**, **Bass** and **Vocals**
+- **Attack, Decay, Sustain, Release** (sliders: press or drag one, or click its number to type) shape every note. **Instruments**, **Bass** and **Vocals**
   turn the song's layers on and off (one always stays on; its drums are never there).
 - **The lane** under the waveform is two bars of 16th notes, a row per chop. A click writes a note and plays it; a
   click on a note takes it out. With **Record** on the mix plays and what you play on the keys is written in, each
@@ -1137,13 +1143,19 @@ for making a mix at a desk, not for playing one live.
   **Clear**, at the right above the songs, empties the list, and is one step to undo.
 - **Suggest an order** finds the smoothest one. A song that can't fit without being sped up or slowed down past the limit (4%, unless you change it) goes to
   **Not placed**, with the reason; drag it up to use it anyway. Drag any song to move it. Nothing else moves.
+- **Other orders** lists up to six orders of the same songs, best first: how well each fits, how many of its transitions are easy, work or
+  are rough, what is particular about it, and its tempo as a line. Point at one to see the songs in it, with those that move marked; **Hear its
+  weakest** plays the one transition most likely to disappoint; **Use** takes it, and Undo brings yours back, which also stays at the top of
+  the list. **Fit**, 0 to 100, is how well the transitions fit, by key, tempo and how the two songs meet. It can't hear whether two
+  styles go together. The one you have is always shown beside the length.
 - **Between two songs** is one word: **Easy**, **Works**, **Rough**, or **Off the beat** when their tempos can't be matched. A join
   you select is drawn large, the old song above and the new one below on the same bar lines, lows, mids and highs in three
   shades. What the blend turns down is faint. The glass at the
   picture's corner shows four bars, to compare single hits. A click plays from there.
-- **Shaping a join:** drag the shaded overlap to move it (4 bars at a time, ⌥ for one), its right edge for the length, the new
-  song's wave to slide it by itself, or the dashed line to change where the bass changes hands. Its length is also the number
-  under the picture: drag it up or down, or click it to type. **Suggest an order** keeps what you
+- **Changing a transition:** **Edit**, on its line in the list, shows it large with what can be held: the bar over the overlap moves it (4
+  bars at a time, ⌥ for one), the handle at its end is its length, the new song's wave slides it by itself, and the dashed line is where
+  the bass changes hands. The pointer says what a drag would do. Its length is also the number under the picture: drag it sideways, click
+  it to type, or pick one from the arrow beside it. While **Play all** runs, **Change this transition** (or the next) goes to the one you hear. **Suggest an order** keeps what you
   shaped as long as the two songs stay neighbors.
 - **Styles made of whole songs:** *Slow blend*, *Crossfade*, *Filter sweep*, *EQ blend* (highs, then mids, then lows change hands), *Bass
   swap* (both play in full, the bass goes from one to the other on a line), *Loop* (a few bars of the old song go round under the
@@ -1179,8 +1191,9 @@ for making a mix at a desk, not for playing one live.
   replaces joins you shaped yourself, and all of it, the songs you picked included, is one step to undo. Two songs whose tempos are too far apart, or that have no stems yet, keep the join they had,
   and it says which.
 - **The whole mixtape as a strip:** once a join is made of parts, the strip above the songs has a row each for voice, music, bass and drums, and a
-  color for each song. Drag a white line to change where that part goes over. Click a join to select it, or double-click to play from there.
-- **Play all** plays the mixtape from start to finish. While it plays, a click on the strip goes there, and a change to a join is heard as soon as it is
+  color for each song. Drag a white line to change where that part goes over. A click on the strip plays from there; the mark under a
+  join selects it, to be changed.
+- **Play all** plays the mixtape from start to finish. A click anywhere on the strip plays from there, and a change to a join is heard as soon as it is
   ready. Space stops. It goes on when you go to another place. If a mashup is still playing when you come here, Space stops that first.
 - **Export audio** saves the mixtape as one file (WAV, 24-bit) in `Mixtapes`, in your Ableton samples folder, and shows it in
   Finder. It never replaces an earlier one: the next is called *2*. The same button stops it.
@@ -1344,7 +1357,7 @@ In **Import**. Finds new music to sample on YouTube. Nothing enters the library 
   YouTube at the best one.
 - **More like this** on a good find listens through its channel and searches built from its title and artist, with titles
   that promise what you're after ("acapella", "drone") first.
-- **Add source** downloads it and prepares it for every tool ([Importing](#importing)). An acapella or a drone without a steady
+- **Add source** downloads it and prepares it for every tool, or cuts samples only, as chosen above the finds ([Importing](#importing)). An acapella or a drone without a steady
   4/4 gives samples but is left out of Mashup.
 - Dismissing one and **Add source** both teach the ranking: closer to what you added, further from what you dismissed.
 - **Dig deeper** repeats a search further down YouTube's results.
@@ -1507,7 +1520,7 @@ flowchart LR
 scan [--root DIR]                  catalog the music folder
 scout                              rank tracks for sample-worthy material
 process [filters]                  --artist A --match S --genre G --all --top N [--for vocals|pads|rnb]
-                                   --drum-only --reprocess --mashup --words --build --everything
+                                   --drum-only --reprocess --mashup --words --build --everything --samples-only
 drums --top N                      mine percussion
 build                              moods, compatibility, kits, folder views, Browser.html
 serve [--port 8765] · open · app   the app

@@ -365,7 +365,7 @@ JSC = Path("/System/Library/Frameworks/JavaScriptCore.framework/Versions/Current
 def test_the_page_tells_when_something_starts_while_it_lasts_and_when_it_stops(tmp_path):
     from digitalcrate import serve
     js = (Path(serve.__file__).parent / "static" / "studio.js").read_text()
-    code = js[js.index("{const page=Math.random()"):js.index("// The parts load before this file")]
+    code = js[js.index("{const page=Math.random()"):js.index("// what an import makes, and the dialog")]
     f = tmp_path / "t.js"
     f.write_text("""var T=0,look,hide,sent=[];var performance={now:()=>T},SERVED=true,SK={playing:false},players=new Map(),ED=null,BLEND={stripPlays:()=>strip},strip=false;
 var window={CRATE:{MX:{on:false}},addEventListener:(k,f)=>{hide=f}};var SHELL=window.SHELL={mixPlays:()=>mt},mt=false;

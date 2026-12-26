@@ -45,8 +45,15 @@
  function scBraces(p){const k=scBy(p);if(!num(p.brbpm))p.brbpm=scBpm(p);if(!p.braces||typeof p.braces!=='object')p.braces={};if(!Array.isArray(p.braces[k]))p.braces[k]=[];const B=p.braces[k];
   for(let j=0;j<16;j++)if(!B[j]||typeof B[j]!=='object')B[j]={a:0,b:null,ls:null,le:null};return B}
  const scPlace=e=>`${Math.floor(e/8)+1}.${e%8+1}`,f1=n=>(Math.round(n*10)/10).toFixed(1);
- const scBpmText=p=>String(+scBpm(p).toFixed(1));
- const scEnvText=(p,k)=>{const v=scEnv(p)[k];return k==='s'?v+'%':v>=1000?v/1000+' s':v+' ms'};
+ // ---------- its numbers that are the Mashup's own controls (mx-slider.js): the note's shape and the loop's Fade in the box, BPM in the header
+ const NUM=TR.P||{};
+ SC_ENVS.forEach(([k,l])=>{NUM['sc'+k]={min:0,max:k==='s'?100:2000,step:1,def:SC_ADSR[k],unit:k==='s'?'pct':'ms',after:'skip',...(k==='s'?{}:{marks:SC_MS}),done:id=>scChanged(id),
+  tip:{a:'how long a note takes to come in',d:'how long it takes to fall to Sustain',s:'how loud a held note stays',r:'how long it takes to go once it is let go'}[k],get:p=>scEnv(p)[k],put:(p,id,v)=>{p.adsr={...scEnv(p),[k]:v}}}});
+ NUM.scfade={min:0,max:200,step:5,fine:1,def:SC_XFADE,unit:'ms',after:'skip',done:id=>scChanged(id),tip:'the crossfade where the loop turns',get:p=>scFade(p),put:(p,id,v)=>{p.xfade=v}};
+ // (the song follows while it is dragged: scTune. Reset: the mix's tempo again)
+ const scTempo=(p,id,v)=>{p.sbpm=v;L.querySelector(`[data-scbpm="${CSS.escape(id)}"]`)?.classList.toggle('cur',!!num(v));scPaint(id,false);scTune(id)};
+ NUM.scbpm={min:SC_SLOW,max:SC_FAST,step:1,fine:0.1,def:120,unit:'',after:'skip',done:id=>scChanged(id),tip:'the song\'s tempo here: all sixteen bars are stretched to it, their pitch kept, and every chop stays where it is in them. Reset: the mix\'s tempo',
+  get:p=>+scBpm(p).toFixed(1),put:scTempo,reset:(p,id)=>{if(num(p.sbpm)){scTempo(p,id,null);scChanged(id)}}};
  // ---------- what a part keeps (save, the track's history, the dirty check): written out field by field
  const brOut=v=>{const B=(Array.isArray(v)?v:[]).slice(0,16).map(o=>o&&typeof o==='object'?{a:num(o.a)||0,b:num(o.b),ls:num(o.ls),le:num(o.le)}:{a:0,b:null,ls:null,le:null});
   while(B.length&&!B[B.length-1].a&&B[B.length-1].b==null&&B[B.length-1].ls==null&&B[B.length-1].le==null)B.pop();return B};
@@ -184,23 +191,24 @@
   const loop=lp?`<i class="sclp" data-sclp style="left:${x(c.ls)};width:${w(c.le-c.ls)}" title="the loop: drag to move it">${(c.le-c.ls)/v.span*950>64?`<u>${f1((c.le-c.ls)*1000)} ms</u>`:''}</i>${br('ls')}${br('le')}`:'';
   return `<div class="scwave" data-scwave title="drag sideways to move along the song. Hold ⌘ and scroll, or pinch, to look closer or wider">${scReady(p)?scWaveSvg(p,v.t0,v.span,960,112):`<span class="sub scwait">${p.err?'couldn’t load its song: '+esc(p.err):'loading its song…'}</span>`}<div class="scgrid">${grid}</div><div class="sccps">${regs}</div>${br('b')}${loop}<i class="scrh" data-scrh></i></div>`}
  function scNumsHTML(id,p){const v=scView(id,p),c=scChops(p)[v.sel],lp=scLoops(p),k0=scBrace(p,v);
-  const pill=k=>`<span class="scnum${k===k0?' cur':''}" data-scnum="${k}" title="${SC_BR[k]}, in seconds from the top of the sixteen bars: drag up or down, a millisecond a pixel; hold Shift for a tenth of that. Double-click puts it back">${SC_BR[k]} <b>${c[k].toFixed(4)} s</b></span>`;
-  return `<span class="scfk"><kbd>${SC_KEYS[v.sel]}</kbd>line ${scPlace(c.e)}</span>${pill('a')}${pill('b')}${lp?pill('ls')+pill('le')+`<span class="scnum" data-scfade title="the crossfade where the loop turns: drag up or down">Fade <b>${scFade(p)} ms</b></span>`:''}<span class="scsp"></span><button type="button" class="scvb" data-sczchop title="fill the view with this chop">Zoom to chop</button><button type="button" class="scvb" data-sczall title="all sixteen chops">Show all</button>`}
+  const pill=k=>`<span class="scnum${k===k0?' cur':''}" data-scnum="${k}" title="${SC_BR[k]}, in seconds from the top of the sixteen bars: drag sideways, a millisecond a pixel (hold ⇧ for a tenth of that) · click to type a value · ↑ ↓ step · double-click puts it back" tabindex="0" role="spinbutton" aria-label="${SC_BR[k]}" aria-valuenow="${c[k].toFixed(4)}" aria-valuetext="${c[k].toFixed(4)} s">${SC_BR[k]} <output>${c[k].toFixed(4)} s</output></span>`;
+  return `<span class="scfk"><kbd>${SC_KEYS[v.sel]}</kbd>line ${scPlace(c.e)}</span>${pill('a')}${pill('b')}${lp?pill('ls')+pill('le')+TR.num(id,'scfade','Fade'):''}<span class="scsp"></span><button type="button" class="scvb" data-sczchop title="fill the view with this chop">Zoom to chop</button><button type="button" class="scvb" data-sczall title="all sixteen chops">Show all</button>`}
  function scLaneHTML(id,p){const C=scChops(p),T=scTaps(p);
   return C.map((c,j)=>`<div class="sclr${Math.floor(j/4)%2?' alt':''}"><span class="scll" data-scpad="${j}" title="${SC_KEYS[j]}: play this chop"><kbd>${SC_KEYS[j]}</kbd>${scPlace(c.e)}</span><div class="sclc">${Array.from({length:STEPS},(_,s)=>`<i class="scc${s%16===0?' bar':s%4===0?' beat':''}" data-sccell="${j}:${s}"></i>`).join('')}${T.filter(n=>n.j===j).map(n=>`<u class="scnt" data-scnote="${j}:${n.s}" style="left:${(100*n.s/STEPS).toFixed(3)}%;width:${(100*Math.min(n.len,STEPS-n.s)/STEPS).toFixed(3)}%" title="click: take this note out"></u>`).join('')}</div></div>`).join('')+`<i class="scph" data-scph></i>`}
  const scSub=(id,p)=>scDealing(id)?'finding a song…':p._loading&&!scReady(p)?'loading its song…':p.err?'couldn’t load its song':p.song?`bars ${Math.round(p.song.bar0)+1}–${Math.round(p.song.bar0)+Math.max(1,Math.round(16*(p.song.k||1)))} · 16 chops · ${scTaps(p).length} note${scTaps(p).length===1?'':'s'}`:'no song: the die deals one';
  function scRow(id,p,{open,name,die,more,shut}){scLight();const v=scView(id,p),have=scHave(p),on=scLay(p),rec=MX.scRec===id,sg=p.song||{};
   const src=`<div class="trsrc" title="${esc((sg.artist||'')+' — '+(sg.title||''))}">${sg.title?esc(sg.artist||'')+' — '+esc(sg.title):'Sample Chops'}<span class="sub" data-scsub>${esc(scSub(id,p))}</span></div>`;
-  const settings=`<label class="scsel">Chop <select data-sccut="${id}" aria-label="Where the chops are cut" title="where the sixteen chops are cut: at the song's chord changes, or sixteen 8th notes in a row">${[['chords','chord changes'],['eighths','8th notes']].map(([k,l])=>`<option value="${k}"${scBy(p)===k?' selected':''}>${l}</option>`).join('')}</select></label>${scBy(p)==='eighths'?`<span class="scnum" data-scbar8="${id}" title="the two bars the keys play, an 8th note a key: drag up or down">From bar <b>${cl(0,Math.trunc(num(p.bar8)||0),14)+1}</b></span>`:''}<label class="scsel">Play <select data-scway="${id}" aria-label="How a chop plays" title="hold: while the key is down, no further than End · one shot: Start to End · loop: round between the loop's braces · back and forth: backward to the loop's start and forward again">${SC_WAYS.map(([k,l])=>`<option value="${k}"${scWay(p)===k?' selected':''}>${l}</option>`).join('')}</select></label><span class="scnum${num(p.sbpm)?' cur':''}" data-scbpm="${id}" title="the song's tempo here: drag up or down, or hold Shift for a tenth. All sixteen bars are stretched to it, their pitch kept, and every chop stays where it is in them. Double-click: the mix's tempo">BPM <b>${scBpmText(p)}</b></span>`;
+  const settings=`<label class="scsel">Chop <select data-sccut="${id}" aria-label="Where the chops are cut" title="where the sixteen chops are cut: at the song's chord changes, or sixteen 8th notes in a row">${[['chords','chord changes'],['eighths','8th notes']].map(([k,l])=>`<option value="${k}"${scBy(p)===k?' selected':''}>${l}</option>`).join('')}</select></label>${scBy(p)==='eighths'?`<span class="scnum" data-scbar8="${id}" title="the two bars the keys play, an 8th note a key: drag sideways">From bar <b>${cl(0,Math.trunc(num(p.bar8)||0),14)+1}</b></span>`:''}<label class="scsel">Play <select data-scway="${id}" aria-label="How a chop plays" title="hold: while the key is down, no further than End · one shot: Start to End · loop: round between the loop's braces · back and forth: backward to the loop's start and forward again">${SC_WAYS.map(([k,l])=>`<option value="${k}"${scWay(p)===k?' selected':''}>${l}</option>`).join('')}</select></label><span class="scbpm${num(p.sbpm)?' cur':''}" data-scbpm="${id}">${TR.num(id,'scbpm','BPM')}</span>`;
   const recb=`<button type="button" class="tbtn screc${rec?' on':''}" data-screc="${id}" aria-pressed="${rec}" title="Record: what you play on the keys is written into the lane, on the nearest 16th (a late hit goes to the line before it)">Record</button>`;
-  const par=`<div class="scpar">${SC_ENVS.map(([k,l])=>`<span class="scnum" data-scenv="${k}" title="${l}: drag up or down">${l} <b>${scEnvText(p,k)}</b></span>`).join('')}<span class="scsp"></span><span class="sclays" role="group" aria-label="Layers">${SC_STEMS.map(([k,l])=>have.includes(k)?`<button type="button" class="sclay" data-sclay="${k}" aria-pressed="${on.includes(k)}" title="${l}: on or off">${l}</button>`:`<span class="sclay off" title="this song has no ${l.toLowerCase()}">${l}</span>`).join('')}<span class="sclay off" title="the drums are always out">Drums</span></span><span class="scnote" title="how long the lane is, and what Record snaps to">2 bars · 1/16</span></div>`;
+  const par=`<div class="scpar">${SC_ENVS.map(([k,l])=>TR.num(id,'sc'+k,l)).join('')}<span class="scsp"></span><span class="sclays" role="group" aria-label="Layers">${SC_STEMS.map(([k,l])=>have.includes(k)?`<button type="button" class="sclay" data-sclay="${k}" aria-pressed="${on.includes(k)}" title="${l}: on or off">${l}</button>`:`<span class="sclay off" title="this song has no ${l.toLowerCase()}">${l}</span>`).join('')}<span class="sclay off" title="the drums are always out">Drums</span></span><span class="scnote" title="how long the lane is, and what Record snaps to">2 bars · 1/16</span></div>`;
   const pads=`<div class="scpads">${SC_KEYS.map((k,j)=>`<button type="button" class="scpad${j===v.sel?' sel':''}" data-scpad="${j}" aria-label="Chop ${j+1}, key ${k}">${k}</button>`).join('')}</div>`;
   return `${open}<div class="trh">${name}${trSM(id,p)}<span class="trgroup trpick">${die}${trHist(id,'song','')}</span>${src}<div class="trbars">${settings}</div><span class="trgroup">${recb}</span><span class="trgroup">${trVol(id,p)}</span>${more}${shut}</div>
    <div class="scbox" data-scbox="${id}">${par}<div class="scwrow">${pads}<div class="scwbox" data-scwbox>${scWaveHTML(id,p)}</div></div><div class="scnums" data-scnums>${scNumsHTML(id,p)}</div><div class="sclane" data-sclane>${scLaneHTML(id,p)}</div></div>${TR.actions(id)}${TR.dock(id)}</div>${BLEND.cpHTML(id)}`}
  // the box's own parts drawn again in place (a drag redraws these, not the whole list)
  const scBox=id=>L.querySelector(`[data-scbox="${CSS.escape(id)}"]`);
  function scPaint(id,lane){const p=MX.slots[id],box=scBox(id);if(!isSc(p)||!box)return;const v=scView(id,p);
-  box.querySelector('[data-scwbox]').innerHTML=scWaveHTML(id,p);box.querySelector('[data-scnums]').innerHTML=scNumsHTML(id,p);
+  box.querySelector('[data-scwbox]').innerHTML=scWaveHTML(id,p);const nums=box.querySelector('[data-scnums]'),on=document.activeElement;
+  if(!nums.querySelector('input')){const at=nums.contains(on)&&(on.dataset.scnum?`[data-scnum="${on.dataset.scnum}"]`:on.dataset.v&&'[data-v]');nums.innerHTML=scNumsHTML(id,p);if(at)nums.querySelector(at)?.focus({preventScroll:true})}   // (not under a value being typed; what had the focus keeps it)
   box.querySelectorAll('.scpad').forEach(el=>el.classList.toggle('sel',+el.dataset.scpad===v.sel));
   if(lane!==false)box.querySelector('[data-sclane]').innerHTML=scLaneHTML(id,p);
   const sub=box.parentElement.querySelector('[data-scsub]');if(sub)sub.textContent=scSub(id,p)}
@@ -218,19 +226,16 @@
  // ---------- the pointer. On the waveform: a key's tab or its line drags that chop's Start; the chosen chop's End and
  // loop braces drag; anywhere else a sideways drag moves along the song, and a click chooses the chop under it. Shift
  // makes a drag ten times finer. The pads play
- let drag=null,last={k:'',t:0};
+ let drag=null,last={k:'',t:0},typeT=0;
+ const hold=p=>{drag.was=JSON.stringify({braces:p.braces,bar8:p.bar8||0})};   // (what a drag may change, as it was)
  const waveW=id=>{const b=scBox(id),w=b&&b.querySelector('[data-scwave]');return w?w.getBoundingClientRect().width:950};
- L.addEventListener('pointerdown',e=>{const t=e.target;if(e.button)return;
-  const b8=t.closest('[data-scbar8]');if(b8){const id=b8.dataset.scbar8,p=MX.slots[id];if(isSc(p)){drag={id,bar8:cl(0,Math.trunc(num(p.bar8)||0),14),y:e.clientY};e.preventDefault()}return}
-  const bp=t.closest('[data-scbpm]');if(bp){const id=bp.dataset.scbpm,p=MX.slots[id];if(!isSc(p))return;e.preventDefault();const twice=last.k===id+'bpm'&&performance.now()-last.t<400;last={k:'',t:0};
-   if(!twice)drag={id,bpm:scBpm(p),y:e.clientY,still:true};else if(num(p.sbpm)){p.sbpm=null;scChanged(id);draw();scTune(id)}return}   // (twice: the mix's again)
+ L.addEventListener('pointerdown',e=>{const t=e.target;if(e.button||t.closest('.trtype'))return;clearTimeout(typeT);L.querySelector('.scnum .trtype')?.blur();   // (a value being typed is kept first)
+  const b8=t.closest('[data-scbar8]');if(b8){const id=b8.dataset.scbar8,p=MX.slots[id];if(isSc(p)){drag={id,bar8:cl(0,Math.trunc(num(p.bar8)||0),14),x:e.clientX};hold(p);e.preventDefault()}return}
   const box=t.closest('[data-scbox]');if(!box)return;const id=box.dataset.scbox,p=MX.slots[id];if(!isSc(p))return;const v=scView(id,p);
   const lay=t.closest('[data-sclay]');if(lay){const k=lay.dataset.sclay,on=scLay(p);if(on.includes(k)&&on.length<2)return;p.lay=on.includes(k)?on.filter(x=>x!==k):scHave(p).filter(x=>x===k||on.includes(x));scRemix(p);scChanged(id);draw();return}
-  if(t.closest('[data-scfade]')){drag={id,fade:scFade(p),y:e.clientY};e.preventDefault();return}
-  const ev=t.closest('[data-scenv]');if(ev){const k=ev.dataset.scenv,E=scEnv(p);drag={id,env:k,v:k==='s'?E.s:SC_MS.reduce((b,x,i)=>Math.abs(x-E[k])<Math.abs(SC_MS[b]-E[k])?i:b,0),y:e.clientY};e.preventDefault();return}
   const nm=t.closest('[data-scnum]');if(nm){const k=nm.dataset.scnum,o=scBraces(p)[v.sel],twice=last.k===id+k&&performance.now()-last.t<400;last={k:'',t:0};v.brace=k;
    if(twice){if(k==='a')o.a=0;else if(k==='b')o.b=null;else o.ls=o.le=null;scChanged(id);scPaint(id)}   // (twice: Start back on its line, End on the next chop's Start, the loop the last 200 ms)
-   else{drag={id,num:k,t:scChops(p)[v.sel][k],y:e.clientY,still:true};scPaint(id,false)}e.preventDefault();return}
+   else{drag={id,num:k,t:scChops(p)[v.sel][k],x:e.clientX,still:true};hold(p);scPaint(id,false)}scNumEl(id,k)?.focus({preventScroll:true});e.preventDefault();return}
   if(t.closest('[data-sczchop]')){const c=scChops(p)[v.sel];v.span=(c.b-c.a)/0.8;v.t0=c.a-0.1*v.span;scFit(p,v);scPaint(id,false);return}
   if(t.closest('[data-sczall]')){Object.assign(v,scAll(p));scPaint(id,false);return}
   if(t.closest('[data-scwave]')){const s=t.closest('[data-scst]'),br=t.closest('[data-scbr]'),cp=t.closest('[data-sccp]');
@@ -238,7 +243,7 @@
    else if(br){v.brace=br.dataset.scbr;drag={id,br:v.brace,t:scChops(p)[v.sel][v.brace],x:e.clientX}}
    else if(t.closest('[data-sclp]'))drag={id,br:'loop',t:scChops(p)[v.sel].le,x:e.clientX};
    else drag={id,pan:e.clientX,moved:0,cp:cp?+cp.dataset.sccp:-1};
-   scPaint(id,false);e.preventDefault();return}
+   hold(p);   scPaint(id,false);e.preventDefault();return}
   const pad=t.closest('[data-scpad]');if(pad){scPress(id,+pad.dataset.scpad,'ptr');e.preventDefault();return}
   const nt=t.closest('[data-scnote]');if(nt){const [j,s]=nt.dataset.scnote.split(':').map(Number);p.taps=scTaps(p).filter(n=>!(n.j===j&&n.s===s));scChanged(id);scPaint(id);return}
   const cell=t.closest('[data-sccell]');if(cell){const [j,s]=cell.dataset.sccell.split(':').map(Number);scWrite(p,s,j,2);scChanged(id);scPaint(id);if(!MX.on){if(AC.state!=='running')AC.resume();scHit(id,p,j,AC.currentTime,2*scSL())}}});
@@ -248,19 +253,26 @@
   if(e.ctrlKey||e.metaKey){e.preventDefault();const at=v.t0+f*v.span;v.span=cl(0.02,v.span*Math.exp(e.deltaY*(e.metaKey?0.004:0.012)),scDur(p));v.t0=at-f*v.span;scFit(p,v);scPaint(id,false)}
   else if(Math.abs(e.deltaX)>Math.abs(e.deltaY)){e.preventDefault();v.t0+=e.deltaX/r.width*v.span;scFit(p,v);scPaint(id,false)}},{passive:false});
  window.addEventListener('pointermove',e=>{if(!drag)return;const id=drag.id,p=MX.slots[id];if(!isSc(p)){drag=null;return}const v=scView(id,p);
-  if(drag.env){const k=drag.env,up=drag.y-e.clientY,E=scEnv(p),nv=k==='s'?cl(0,drag.v+Math.round(up/2),100):SC_MS[cl(0,drag.v+Math.round(up/6),SC_MS.length-1)];if(nv!==E[k]){p.adsr={...E,[k]:nv};drag.dirty=true;const el=scBox(id)?.querySelector(`[data-scenv="${k}"] b`);if(el)el.textContent=scEnvText(p,k)}return}
-  if(drag.num){if(e.clientY!==drag.y)drag.still=false;drag.t+=(drag.y-e.clientY)*(e.shiftKey?0.0001:0.001);drag.y=e.clientY;scSet(id,p,drag.num,drag.t);const now=scChops(p)[v.sel][drag.num];if(Math.abs(now-drag.t)>0.00015)drag.t=now;   // (a millisecond a pixel; a tenth with Shift)
+  if(drag.num){if(drag.still&&Math.abs(e.clientX-drag.x)<3)return;drag.still=false;drag.t+=(e.clientX-drag.x)*(e.shiftKey?0.0001:0.001);drag.x=e.clientX;scSet(id,p,drag.num,drag.t);const now=scChops(p)[v.sel][drag.num];if(Math.abs(now-drag.t)>0.00015)drag.t=now;   // (a millisecond a pixel; a tenth with Shift)
    if(now<v.t0||now>v.t0+v.span){v.t0=now-v.span/2;scFit(p,v);scPaint(id,false)}return}
   if(drag.br){drag.t+=(e.clientX-drag.x)/waveW(id)*v.span*(e.shiftKey?0.1:1);drag.x=e.clientX;scSet(id,p,drag.br,cl(v.t0+0.004*v.span,drag.t,v.t0+0.996*v.span));return}
   if(drag.pan!=null){const dx=e.clientX-drag.pan;drag.moved+=Math.abs(dx);drag.pan=e.clientX;if(drag.moved>3){v.t0-=dx/waveW(id)*v.span;scFit(p,v);scPaint(id,false)}return}
-  if(drag.fade!=null){const nv=cl(0,Math.round((drag.fade+(drag.y-e.clientY))/5)*5,200);if(nv!==scFade(p)){p.xfade=nv;drag.dirty=true;scPaint(id,false)}return}
-  if(drag.bpm!=null){if(e.clientY!==drag.y)drag.still=false;drag.bpm=cl(SC_SLOW,drag.bpm+(drag.y-e.clientY)*(e.shiftKey?0.05:0.5),SC_FAST);drag.y=e.clientY;const nv=e.shiftKey?Math.round(drag.bpm*10)/10:Math.round(drag.bpm);   // (two pixels a bpm; a tenth with Shift)
-   if(!drag.still&&nv!==scBpm(p)){p.sbpm=nv;drag.dirty=true;const el=L.querySelector(`[data-scbpm="${CSS.escape(id)}"]`);if(el){el.classList.add('cur');el.querySelector('b').textContent=scBpmText(p)}scPaint(id,false);scTune(id)}return}
-  if(drag.bar8!=null){const w=cl(0,drag.bar8+Math.round((drag.y-e.clientY)/8),14);if(w!==cl(0,Math.trunc(num(p.bar8)||0),14)){p.bar8=w;drag.dirty=true;draw()}}});
+  if(drag.bar8!=null){const w=cl(0,drag.bar8+Math.round((e.clientX-drag.x)/8),14);if(w!==cl(0,Math.trunc(num(p.bar8)||0),14)){p.bar8=w;drag.dirty=true;draw()}}});
  window.addEventListener('pointerup',()=>{const d=drag;drag=null;
-  if(d){const p=MX.slots[d.id];if(isSc(p)){const v=scView(d.id,p);if((d.num||d.bpm!=null)&&d.still)last={k:d.id+(d.num||'bpm'),t:performance.now()};
+  if(d){const p=MX.slots[d.id];if(isSc(p)){const v=scView(d.id,p);if(d.num&&d.still){last={k:d.id+d.num,t:performance.now()};typeT=setTimeout(()=>scType(d.id,d.num),280)}   // (a moment later, so a double-click still puts it back)
+   
    if(d.pan!=null&&d.moved<=3&&d.cp>=0&&d.cp!==v.sel){v.sel=d.cp;scPaint(d.id,false)}if(d.dirty)scChanged(d.id)}}
   if(isDown.has('ptr')||held.has('ptr'))scRelease('ptr')});
+ // a drag the system took away, or Esc: what was there is there again, and a key held with the pointer is let go
+ function giveUp(){const d=drag,p=d&&MX.slots[d.id];drag=null;if(isDown.has('ptr')||held.has('ptr'))scRelease('ptr');if(!isSc(p)||!d.dirty)return;Object.assign(p,JSON.parse(d.was));if(d.bar8!=null)draw();else scPaint(d.id,false)}
+ window.addEventListener('pointercancel',giveUp);
+ window.addEventListener('keydown',e=>{if(e.key==='Escape'&&drag){giveUp();e.preventDefault();e.stopImmediatePropagation()}},true);
+ // Start, End and the loop's two, typed in seconds or stepped with the arrow keys: a millisecond, with Shift a tenth
+ const scNumEl=(id,k)=>scBox(id)?.querySelector(`[data-scnum="${k}"]`);
+ function scType(id,k){const p=MX.slots[id],el=scNumEl(id,k);if(!isSc(p)||!el||el.querySelector('input'))return;last={k:'',t:0};const v=scView(id,p),j=v.sel;
+  TR.typeBox(el,scChops(p)[j][k].toFixed(4),'decimal',(text,ok)=>{const t=parseFloat(text.replace(',','.'));if(ok&&Number.isFinite(t)&&MX.slots[id]===p&&v.sel===j){scSet(id,p,k,t);scChanged(id)}})}
+ L.addEventListener('keydown',e=>{const el=e.target.closest('[data-scnum]'),by={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];if(!el||!by||e.metaKey||e.ctrlKey||e.altKey)return;e.preventDefault();e.stopPropagation();
+  const id=el.closest('[data-scbox]').dataset.scbox,p=MX.slots[id],k=el.dataset.scnum;if(!isSc(p))return;scSet(id,p,k,scChops(p)[scView(id,p).sel][k]+by*(e.shiftKey?0.0001:0.001));scChanged(id)});
  L.addEventListener('change',e=>{const t=e.target,a=t.closest&&t.closest('[data-sccut]'),b=t.closest&&t.closest('[data-scway]');if(!a&&!b)return;const id=(a||b).dataset[a?'sccut':'scway'],p=MX.slots[id];if(!isSc(p))return;
   if(a)p.cutby=t.value==='eighths'?'eighths':'chords';else{p.way=t.value;if(p._sc)scOff(p._sc,AC.currentTime)}t.blur();scChanged(id);draw()});
  L.addEventListener('click',e=>{const b=e.target.closest('[data-screc]');if(!b)return;const id=b.dataset.screc;if(!isSc(MX.slots[id]))return;MX.scRec=MX.scRec===id?null:id;if(MX.scRec){TR.select(id);if(!MX.on)play(true)}draw()});
@@ -295,7 +307,7 @@
   stopSrc(id);
   const keep=isSc(old)?{...tkKept(old),lay:old.lay,cutby:scBy(old),bar8:old.bar8||0,way:scWay(old),xfade:scFade(old),adsr:scEnv(old),sbpm:num(old.sbpm)?scBpm(old):null,taps:scTaps(old).map(n=>({s:n.s,j:n.j,len:n.len}))}
    :{...(old?tkKept(old):{db:-2}),lay:SC_STEMS.map(x=>x[0]),cutby:'chords',bar8:0,way:'hold',xfade:SC_XFADE,adsr:{...SC_ADSR},taps:[]};
-  MX.slots[id]=Object.assign(keep,{stem:'schop',song:{track:q.track,bar0:q.bar0,k:q.k||1,semis:q.semis||0,artist:q.artist||'',title:q.title||''},lines:[],braces:{chords:[],eighths:[]},brbpm:isSc(old)?scBpm(old):MX.bpm,n:2,since:performance.now(),_next:null,_loading:true});
+  MX.slots[id]=Object.assign(keep,{stem:'schop',song:{track:q.track,bar0:q.bar0,k:q.k||1,semis:q.semis||0,artist:q.artist||'',title:q.title||''},lines:[],braces:{chords:[],eighths:[]},brbpm:isSc(old)?scBpm(old):MX.bpm,n:2,since:performance.now(),_next:null,_loading:true});if(MX._added===id){MX._added=null;TR.select(id)}   // (one just added is the chosen track)
   done();hpush(id);draw();await sync()}   // (its name at once; its audio as it comes)
  return {isSc,scBpm,scChanged,scChops,scDealing,scLines,scLoopBuf,scOut,scPlays,scReady,scRoll,scRow,scRun,scSongKey,scStop,scSync,scTimes,scView};
 };

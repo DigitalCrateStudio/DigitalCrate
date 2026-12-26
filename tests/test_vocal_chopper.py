@@ -1652,12 +1652,12 @@ def test_an_effect_on_all_steps_is_the_tracks_own_and_stays_on(vpage):
 
 def test_a_new_chopper_starts_from_its_built_in_settings_and_a_saved_default(vpage):
     """With nothing saved, a new chopper starts from its built-in settings (whole words, 2 bars of them, 4 bars of a song, 1/16, density 50 %, run 2–8) with
-    nothing left to chance (no effects on every hit, no Change chops, drift or fill, the Accent as written), and its roll is not empty; "Save as default for new Vocal Chopper tracks" makes the next one start like this one; Reset default goes back."""
+    nothing left to chance (no effects on every hit, no Change chops, drift or fill, the Accent as written) and a little reverb, and its roll is not empty; "Save as default for new Vocal Chopper tracks" makes the next one start like this one; Reset default goes back."""
     page = vpage
     page.evaluate(f"CRATE.vcStart({json.dumps(page.builtin)})")
     sid = _chopper(page)
-    p = page.evaluate(f"(()=>{{const p={P};return {{words:p.words,n:p.n,vbars:p.vbars,res:p.res,density:p.density,run:p.run,accAmt:p.accAmt,vary:p.vary,drift:p.drift,fill:p.fill,fx:p.acond?.fx?.length||0,hits:p.seq.filter(j=>j>=0).length}}}})()")
-    assert p == {"words": 1, "n": 2, "vbars": 4, "res": 16, "density": 0.5, "run": [2, 8], "accAmt": None, "vary": None, "drift": None, "fill": None, "fx": 0, "hits": p["hits"]} and p["hits"] > 0
+    p = page.evaluate(f"(()=>{{const p={P};return {{words:p.words,n:p.n,vbars:p.vbars,res:p.res,density:p.density,run:p.run,accAmt:p.accAmt,vary:p.vary,drift:p.drift,fill:p.fill,rev:p.rev,fx:p.acond?.fx?.length||0,hits:p.seq.filter(j=>j>=0).length}}}})()")
+    assert p == {"words": 1, "n": 2, "vbars": 4, "res": 16, "density": 0.5, "run": [2, 8], "accAmt": None, "vary": None, "drift": None, "fill": None, "rev": 0.3, "fx": 0, "hits": p["hits"]} and p["hits"] > 0
     page.evaluate(f"CRATE.TR.set({SID},'vcacc',70)")
     page.click(f'[data-mxrow="{sid}"] [data-trmore]')
     page.click(f'[data-mxkdsave="{sid}"]')
@@ -1674,7 +1674,7 @@ def test_a_new_chopper_starts_from_its_built_in_settings_and_a_saved_default(vpa
     add_track(page, "vchop")
     page.wait_for_function("Object.keys(CRATE.MX.slots).filter(k=>CRATE.skIsVC(CRATE.MX.slots[k])).length===3")
     sid3 = page.evaluate("Object.keys(CRATE.MX.slots).filter(k=>CRATE.skIsVC(CRATE.MX.slots[k])).pop()")
-    assert page.evaluate(f"CRATE.MX.slots['{sid3}'].accAmt??null") is None
+    assert page.evaluate(f"CRATE.MX.slots['{sid3}'].accAmt??null") is None and page.evaluate(f"CRATE.MX.slots['{sid3}'].rev") == 0.3
 
 
 def test_what_you_set_on_a_chopper_stays_when_it_becomes_one_of_words(vpage):
@@ -1686,11 +1686,12 @@ def test_what_you_set_on_a_chopper_stays_when_it_becomes_one_of_words(vpage):
     page.evaluate("CRATE.MX.on&&CRATE.mxPlay(false)")
     page.evaluate(f"(()=>{{Object.assign({P},{json.dumps(keep)});CRATE.mxSave()}})()")
     has = f"(p=>Object.fromEntries({json.dumps(list(keep))}.map(k=>[k,p[k]])))"
+    dry = lambda x: page.evaluate(f"{x}.rev||0") == 0                          # (the reverb a new one starts with is not put on these)
     assert not page.evaluate(f"{P}.words")
     page.click(f'[data-mxrow="{sid}"] [data-trmore]')
     page.click(f'[data-mxvcfind="{sid}"]')
     page.wait_for_function(f"{P}.words===1&&!{P}._vload&&{P}.chops.length>0", timeout=60000)
-    assert page.evaluate(f"{has}({P})") == keep
+    assert page.evaluate(f"{has}({P})") == keep and dry(P)
     page.click(f'[data-mxrow="{sid}"] [data-trmore]')
     page.click(f'[data-mxkdsave="{sid}"]')
     page.wait_for_timeout(800)
@@ -1699,7 +1700,7 @@ def test_what_you_set_on_a_chopper_stays_when_it_becomes_one_of_words(vpage):
     last = "CRATE.MX.slots[CRATE.MX.order.at(-1)]"
     page.wait_for_function(f"{last}!=={P}&&{last}.words===1&&({last}.chops||[]).length>0&&!{last}._vload", timeout=60000)
     try:
-        assert page.evaluate(f"{has}({last})") == keep
+        assert page.evaluate(f"{has}({last})") == keep and dry(last)
     finally:
         new = page.evaluate("CRATE.MX.order.at(-1)")
         page.click(f'[data-mxrow="{new}"] [data-trmore]')
