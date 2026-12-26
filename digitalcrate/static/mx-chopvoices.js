@@ -53,7 +53,7 @@
  async function hear(k,id,j,v){if(PLAY&&PLAY.k===k){stop();return}stop();const tok=++TOK,p=MX.slots[id];PLAY={k,id};lit();if(AC.state!=='running')AC.resume();
   let buf;try{const w=span(p,await whole(id,v),j);buf=await phrase({...w,semis:w.semis||0})}catch(e){if(tok===TOK){PLAY=null;lit();toast(`This voice can’t be heard: ${e.message}`)}return}
   if(tok!==TOK||MX.slots[id]!==p)return;chain(id);apply(id);const g=AC.createGain(),src=AC.createBufferSource(),bar=barLenM(),on=MX.on,t=on?MX.t0+Math.ceil((AC.currentTime+.12-MX.t0)/bar)*bar:AC.currentTime+.05,end=t+buf.duration;
-  src.buffer=buf;src.connect(g);g.connect(p.mute||MX.order.some(s=>MX.slots[s]&&MX.slots[s].solo)&&!p.solo?MX.master:p._c.in);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(1,t+.004);g.gain.setValueAtTime(1,end-.03);g.gain.linearRampToValueAtTime(0,end);src.start(t);
+  src.buffer=buf;src.connect(g);g.connect(p.mute||MX.order.some(s=>MX.slots[s]&&MX.slots[s].solo)&&!p.solo?MX.master:p._c.in);g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(1,t+.004);g.gain.setValueAtTime(1,end-.03);g.gain.linearRampToValueAtTime(0,end);src.onended=()=>{src.disconnect();g.disconnect()};src.start(t);
   PLAY={k,id,src,g,t,end,t0:MX.t0,on,p};if(on)vcHush(id,t,end);lit();
   WATCH=setInterval(()=>{const x=PLAY;if(!x||!x.src)return;if(MX.on!==x.on||MX.t0!==x.t0&&x.on||MX.slots[x.id]!==x.p||AC.currentTime>x.end){stop();return}if(!x.lit&&AC.currentTime>=x.t){x.lit=1;lit()}},50)}
  const mark=(b,k)=>{const on=!!PLAY&&PLAY.k===k,go=on&&PLAY.src&&AC.currentTime>=PLAY.t;b.classList.toggle('on',!!go);b.classList.toggle('wait',on&&!go);b.setAttribute('aria-pressed',on);b.firstElementChild.textContent=on?'■':'▶'};

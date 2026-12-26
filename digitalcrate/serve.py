@@ -1072,6 +1072,8 @@ class Handler(SimpleHTTPRequestHandler):
                     # the background, and clean_pending asks the page to come back for the material made from them
                     pend = SM.vclean_pending(req.get("loops") or [], req.get("clean") is not False)
                     return self._json(dict({k: v for k, v in m.items() if k != "file"}, **({"clean_pending": True} if pend else {})))
+                if what == "cleaned":  # a chopper that waits for its songs' clean vocals: still to come? (nothing is made for the answer)
+                    return self._json(dict(pending=SM.vclean_ask(req.get("loops") or [], bool(req.get("away")))))
                 if what == "under":  # what the other tracks hold in each beat (a chopper's words take their notes from it)
                     u = SM.under(state, req.get("slot"), req.get("bars") or 8)
                     return self._json(dict(bars=len(u) // 4, beats=u))
@@ -1325,6 +1327,10 @@ class Handler(SimpleHTTPRequestHandler):
                     args = ["--ids-file", str(f), "--everything"]
                     label = f"{plan['n']} songs · {plan['mode']} · {plan['artists']} artists"
                     return self._json({"job": start_job("process", args, label)})
+            elif self.path == "/api/playing":  # a page tells whether something plays there: heavy work of the app's own waits (quiet.py)
+                from . import quiet
+                quiet.playing(str(req.get("page") or ""), req.get("on") is True, req.get("what"))
+                return self._json(dict(ok=True))
             elif self.path == "/api/activity/pause":
                 from .memguard import pause
                 pause()
@@ -1459,17 +1465,33 @@ def server_error(path, e):
 
 
 def _scout_daily():
-    """The scout's daily inbox: once a day while the app is open, when nothing else is running."""
+    """The scout's daily inbox: once a day while the app is open, when nothing else is running and nothing plays. It is stopped when something
+    does, and made up for later: what it had found is kept."""
+    from . import quiet
+    mine, last = None, 0
     while True:
+        nap = 1800
         try:
-            from .ytscout import auto_due, set_auto
-            from .memguard import paused
-            if not paused() and auto_due() and not any(_alive(j) for j in _saved_jobs().values()):
-                set_auto(last=time.time())
-                start_job("ytscout", ["--auto"], "daily finds")
+            from .ytscout import auto_due, auto_state, set_auto
+            if mine:
+                j = _saved_jobs().get(mine)
+                if not j or not _alive(j):
+                    mine, nap = None, 20
+                else:
+                    nap = 2
+                    if quiet.now():
+                        stop_job(mine)
+                        set_auto(last=last)
+                        nap = 20
+            elif auto_due():
+                nap = 60
+                if quiet.may() and not any(_alive(j) for j in _saved_jobs().values()):
+                    last = auto_state()["last"]
+                    set_auto(last=time.time())
+                    mine, nap = start_job("ytscout", ["--auto"], "daily finds"), 2
         except Exception as e:
             print("daily scout failed:", e)
-        time.sleep(1800)
+        time.sleep(nap)
 
 
 def serve(port=8765, open_browser=True):

@@ -307,7 +307,11 @@ def catch_up():
     WANTED = False
 
     def go():
+        from . import memguard, quiet as Q
+        memguard.gentle()
         try:
+            while not Q.may():
+                time.sleep(5)
             run(quiet=True, pause=0.02)
         except Exception as e:
             print("notes: catching up failed:", str(e)[:120], flush=True)

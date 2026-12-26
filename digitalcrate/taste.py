@@ -488,12 +488,16 @@ def scores_payload(recent_hours=None):
 
 def _refit_later(recent_hours):
     """_old_payload's refit in the background, one at a time per kind: requests meanwhile get the last fit."""
+    from . import memguard, quiet
+    if quiet.now():       # (not under a mix: the next request after it asks again)
+        return
     with _REFIT_LOCK:
         if recent_hours in _REFITTING:
             return
         _REFITTING.add(recent_hours)
 
     def go():
+        memguard.gentle()
         try:
             _old_payload(recent_hours)
         except Exception as e:

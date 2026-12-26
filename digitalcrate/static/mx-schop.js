@@ -3,7 +3,7 @@
 // in a file of its own: studio.js calls MASHUP.schop(hooks) after the chopper, before the saved mix is restored.
 // The server's twins of scLines, scTimes, scLoopBuf and the voice in scHit are in mix/schop.py: keep them together
 // (tests/test_sample_chops_page.py holds them to each other).
-(window.MASHUP=window.MASHUP||{}).schop=function({api,apply,barLenM,chain,decode,draw,hpush,L,MX,play,role,save,state,stopSrc,
+(window.MASHUP=window.MASHUP||{}).schop=function({api,apply,barLenM,chain,decode,draw,hpush,inSight=()=>true,L,MX,play,role,save,state,stopSrc,
   sync,tkKept,TR,trHist,trSM,trVol}){
  const SC_KEYS=['1','2','3','4','Q','W','E','R','A','S','D','F','Z','X','C','V'],
   SC_CODES=['Digit1','Digit2','Digit3','Digit4','KeyQ','KeyW','KeyE','KeyR','KeyA','KeyS','KeyD','KeyF','KeyZ','KeyX','KeyC','KeyV'],
@@ -82,6 +82,9 @@
   const buf=AC.createBuffer(2,n,sr);buf.copyToChannel(A,0);buf.copyToChannel(B,1);let pk=0.05;const mono=new Float32Array(n);
   for(let i=0;i<n;i++){const v=(A[i]+B[i])/2;mono[i]=v;const a=v<0?-v:v;if(a>pk)pk=a}
   Object.assign(m,{buf,ch:[A,B],mono,pk,on:on.join(),loops:new Map(),wv:null})}
+ // the last six files, decoded (a song's three layers at two tempos): dragging the tempo makes three for each it passes, 30 to 40 MB together
+ const FILES=new Map();
+ function fileOf(u){let b=FILES.get(u);if(b)FILES.delete(u);else{b=decode(u);b.catch(()=>{if(FILES.get(u)===b)FILES.delete(u)})}FILES.set(u,b);while(FILES.size>6)FILES.delete(FILES.keys().next().value);return b}
  async function scSync(id,p,current,info){
   if(!p.song)return;
   {const s=info&&info.slots&&info.slots[id+'~0'];if(s&&Number.isFinite(+s.semis))p.song.semis=+s.semis}   // (the song's shift to the mix's key, as the server has it for a stem: it follows a change of key)
@@ -91,7 +94,7 @@
   if(!had){scStop(p);p._loading=true}p.err=null;
   try{const r=await api('api/stems/schop',{song:{track:p.song.track,bar0:p.song.bar0,k:p.song.k||1,semis:p.song.semis||0},bpm});
    if(!r||r.error)throw new Error(r&&r.error||'no audio');
-   const bufs={};await Promise.all(Object.entries(r.urls||{}).map(async([s,u])=>{bufs[s]=await decode(url(u))}));
+   const bufs={};await Promise.all(Object.entries(r.urls||{}).map(async([s,u])=>{bufs[s]=await fileOf(url(u))}));
    if(!current()||MX.slots[id]!==p||scMatSong(p)!==song||nth<(p._got||0))return;p._got=nth;
    if(p.lines.length!==16&&Array.isArray(r.lines))p.lines=r.lines.slice();   // (a new song: its chord changes, found once; a tempo change keeps them)
    p._sm={key,song,bpm,bufs,dur:r.dur};scRemix(p);p._loading=false;chain(id);apply(id);if(had){scCarry(id,p);if(drag){scPaint(id,false);return}}
@@ -115,7 +118,7 @@
    if(way==='pong'){for(let i=0;i<Ln;i++){out[lead+i]=at(LE-1-i);out[lead+Ln+i]=at(LS+i)}
     for(let i=0;i<X;i++){const f=i/X,up=Math.sin(f*Math.PI/2),dn=Math.cos(f*Math.PI/2);out[lead+i]=out[lead+i]*up+at(LE+i)*dn;out[lead+Ln+i]=out[lead+Ln+i]*up+at(LS-1-i)*dn}}
    else{for(let i=0;i<Ln;i++)out[lead+i]=at(LS+i);for(let i=0;i<X;i++){const f=i/X,up=Math.sin(f*Math.PI/2),dn=Math.cos(f*Math.PI/2);out[lead+i]=out[lead+i]*up+at(LE+i)*dn}}}
-  const r={buf,lead:lead/sr,L:Ln/sr,ls:LS/sr,le:LE/sr};m.loops.set(key,r);while(m.loops.size>40)m.loops.delete(m.loops.keys().next().value);return r}
+  const r={buf,lead:lead/sr,L:Ln/sr,ls:LS/sr,le:LE/sr};m.loops.set(key,r);while(m.loops.size>20)m.loops.delete(m.loops.keys().next().value);return r}
  // the envelope: up to full over Attack, down to Sustain over Decay, and from wherever it is to nothing over Release
  // once the key is up
  const scEnvAt=(v,t)=>{const d=t-v.et,{a,dc,s}=v.env;return d<=0?0:d<a?d/a:d<a+dc?1-(1-s)*(d-a)/dc:s};
@@ -126,7 +129,7 @@
  // on: a voice that goes on with one that sounded at another tempo ({d: s into it, et: when that one began})
  function scHit(id,p,j,when,len,on){const m=p._sm;if(!scReady(p)||MX.slots[id]!==p)return null;const c=scTimes(p,m.bpm)[j];if(!c)return null;
   const t=Math.max(when,AC.currentTime),way=scWay(p),lp=way==='loop'||way==='pong',E=scEnv(p),d0=on?on.d:0;if(p._sc)scOff(p._sc,t);
-  const src=AC.createBufferSource(),g=AC.createGain(),lb=lp?scLoopBuf(p,c,way):null;src.connect(g);g.connect(chain(id).in);
+  const src=AC.createBufferSource(),g=AC.createGain(),lb=lp?scLoopBuf(p,c,way):null;src.connect(g);g.connect(chain(id).in);src.onended=()=>{src.disconnect();g.disconnect()};scLight();
   if(lp){src.buffer=lb.buf;src.loop=true;src.loopStart=lb.lead;src.loopEnd=lb.buf.duration;src.start(t,d0<lb.lead?d0:lb.lead+(d0-lb.lead)%(lb.buf.duration-lb.lead))}else{src.buffer=m.buf;src.start(t,Math.min(c.a+d0,m.buf.duration-0.01))}
   const v={src,g,j,t,et:on?on.et:t,d0,bpm:m.bpm,a:c.a,own:Math.max(0,c.b-c.a-d0),way,lb,off:null,end:Infinity,env:{a:Math.max(0.001,E.a/1000),dc:Math.max(0.001,E.d/1000),s:E.s/100,r:Math.max(0.004,E.r/1000)}};
   g.gain.setValueAtTime(0,t);if(on)g.gain.linearRampToValueAtTime(scEnvAt(v,t+0.01),t+0.01);
@@ -139,12 +142,14 @@
  // the track stops (the transport, the die, the track taken out): its voice goes quiet at once
  function scStop(p,when){const v=p&&p._sc;if(!v)return;const t=Math.max(when||0,AC.currentTime);try{v.g.gain.cancelScheduledValues(t);v.g.gain.setTargetAtTime(0,t,0.006);v.src.stop(t+0.05)}catch(x){}v.off=v.off==null?t:Math.min(v.off,t);v.end=Math.min(v.end,t+0.03);p._sc=null;if(p._st)p._st=null}
  // the lane, while the mix plays: each note a voice on its step, a little ahead of the clock
- function scTick(){if(!MX.on)return;const now=AC.currentTime,sl=scSL(),ahead=now+0.12;
+ // (it runs while such a track is in the mix and the mix plays: scRun, asked by the mixer's own clock)
+ let clock=0;
+ function scRun(){if(!clock&&MX.order.some(id=>isSc(MX.slots[id]))){clock=setInterval(scTick,25);scTick()}}
+ function scTick(){if(!MX.on||!MX.order.some(id=>isSc(MX.slots[id]))){clearInterval(clock);clock=0;return}const now=AC.currentTime,sl=scSL(),ahead=now+0.12;
   MX.order.forEach(id=>{const p=MX.slots[id];if(!isSc(p)||!scReady(p))return;
    if(!p._st||p._st.t0!==MX.t0||p._st.sl!==sl)p._st={t0:MX.t0,sl,k:Math.max(0,Math.ceil((now-MX.t0)/sl-1e-6))};
    const S=p._st;while(MX.t0+S.k*sl<ahead){const when=MX.t0+S.k*sl,s=S.k%STEPS;
     for(const n of scTaps(p))if(n.s===s&&n._k!==S.k){try{scHit(id,p,n.j,when,Math.min(n.len,STEPS-n.s)*sl)}catch(e){console.error('sample chops',id,e)}}S.k++}})}
- setInterval(scTick,25);
 
  // ---------- playing a chop: the keys and the pads. A tap plays the chop; a new chop cuts the one before it
  const held=new Map(),isDown=new Set();
@@ -184,7 +189,7 @@
  function scLaneHTML(id,p){const C=scChops(p),T=scTaps(p);
   return C.map((c,j)=>`<div class="sclr${Math.floor(j/4)%2?' alt':''}"><span class="scll" data-scpad="${j}" title="${SC_KEYS[j]}: play this chop"><kbd>${SC_KEYS[j]}</kbd>${scPlace(c.e)}</span><div class="sclc">${Array.from({length:STEPS},(_,s)=>`<i class="scc${s%16===0?' bar':s%4===0?' beat':''}" data-sccell="${j}:${s}"></i>`).join('')}${T.filter(n=>n.j===j).map(n=>`<u class="scnt" data-scnote="${j}:${n.s}" style="left:${(100*n.s/STEPS).toFixed(3)}%;width:${(100*Math.min(n.len,STEPS-n.s)/STEPS).toFixed(3)}%" title="click: take this note out"></u>`).join('')}</div></div>`).join('')+`<i class="scph" data-scph></i>`}
  const scSub=(id,p)=>scDealing(id)?'finding a song…':p._loading&&!scReady(p)?'loading its song…':p.err?'couldn’t load its song':p.song?`bars ${Math.round(p.song.bar0)+1}–${Math.round(p.song.bar0)+Math.max(1,Math.round(16*(p.song.k||1)))} · 16 chops · ${scTaps(p).length} note${scTaps(p).length===1?'':'s'}`:'no song: the die deals one';
- function scRow(id,p,{open,name,die,more,shut}){const v=scView(id,p),have=scHave(p),on=scLay(p),rec=MX.scRec===id,sg=p.song||{};
+ function scRow(id,p,{open,name,die,more,shut}){scLight();const v=scView(id,p),have=scHave(p),on=scLay(p),rec=MX.scRec===id,sg=p.song||{};
   const src=`<div class="trsrc" title="${esc((sg.artist||'')+' — '+(sg.title||''))}">${sg.title?esc(sg.artist||'')+' — '+esc(sg.title):'Sample Chops'}<span class="sub" data-scsub>${esc(scSub(id,p))}</span></div>`;
   const settings=`<label class="scsel">Chop <select data-sccut="${id}" aria-label="Where the chops are cut" title="where the sixteen chops are cut: at the song's chord changes, or sixteen 8th notes in a row">${[['chords','chord changes'],['eighths','8th notes']].map(([k,l])=>`<option value="${k}"${scBy(p)===k?' selected':''}>${l}</option>`).join('')}</select></label>${scBy(p)==='eighths'?`<span class="scnum" data-scbar8="${id}" title="the two bars the keys play, an 8th note a key: drag up or down">From bar <b>${cl(0,Math.trunc(num(p.bar8)||0),14)+1}</b></span>`:''}<label class="scsel">Play <select data-scway="${id}" aria-label="How a chop plays" title="hold: while the key is down, no further than End · one shot: Start to End · loop: round between the loop's braces · back and forth: backward to the loop's start and forward again">${SC_WAYS.map(([k,l])=>`<option value="${k}"${scWay(p)===k?' selected':''}>${l}</option>`).join('')}</select></label><span class="scnum${num(p.sbpm)?' cur':''}" data-scbpm="${id}" title="the song's tempo here: drag up or down, or hold Shift for a tenth. All sixteen bars are stretched to it, their pitch kept, and every chop stays where it is in them. Double-click: the mix's tempo">BPM <b>${scBpmText(p)}</b></span>`;
   const recb=`<button type="button" class="tbtn screc${rec?' on':''}" data-screc="${id}" aria-pressed="${rec}" title="Record: what you play on the keys is written into the lane, on the nearest 16th (a late hit goes to the line before it)">Record</button>`;
@@ -261,14 +266,17 @@
  L.addEventListener('click',e=>{const b=e.target.closest('[data-screc]');if(!b)return;const id=b.dataset.screc;if(!isSc(MX.slots[id]))return;MX.scRec=MX.scRec===id?null:id;if(MX.scRec){TR.select(id);if(!MX.on)play(true)}draw()});
 
  // ---------- what is sounding: the read line on the waveform, its chop, its key; the lane's play line
- (function scFrame(){requestAnimationFrame(scFrame);if(st.tab!=='M')return;if(MX.scRec&&!MX.on){MX.scRec=null;draw();return}
-  const boxes=L.querySelectorAll('[data-scbox]');if(!boxes.length)return;const now=AC.currentTime,sl=scSL();
-  boxes.forEach(box=>{if(!box.offsetParent)return;const id=box.dataset.scbox,p=MX.slots[id];if(!isSc(p))return;const view=scView(id,p),v=p._sc&&now>=p._sc.t&&now<p._sc.end?p._sc:null,rh=box.querySelector('[data-scrh]'),ph=box.querySelector('[data-scph]');
+ // (a frame at a time while the mix plays or a chop sounds, and once more after; a box folded away is not touched)
+ let lightT=0;
+ const scLight=()=>{if(!lightT)lightT=requestAnimationFrame(scFrame)},scLit=()=>MX.on||MX.order.some(id=>{const v=isSc(MX.slots[id])&&MX.slots[id]._sc;return v&&AC.currentTime<v.end});
+ function scFrame(){lightT=0;if(st.tab!=='M')return;if(MX.scRec&&!MX.on){MX.scRec=null;draw();return}
+  const boxes=L.querySelectorAll('[data-scbox]');if(!boxes.length)return;if(scLit())scLight();const now=AC.currentTime,sl=scSL();
+  boxes.forEach(box=>{if(!inSight(box))return;const id=box.dataset.scbox,p=MX.slots[id];if(!isSc(p))return;const view=scView(id,p),v=p._sc&&now>=p._sc.t&&now<p._sc.end?p._sc:null,rh=box.querySelector('[data-scrh]'),ph=box.querySelector('[data-scph]');
    const pos=v?scPos(v,now)*v.bpm/scBpm(p):-1,C=v?scChops(p):null,under=v?C.findIndex(c=>pos>=c.a&&pos<c.b):-1;
    if(rh){const inView=v&&pos>=view.t0&&pos<view.t0+view.span;rh.style.display=inView?'block':'none';if(inView)rh.style.left=(100*(pos-view.t0)/view.span).toFixed(3)+'%'}
    box.querySelectorAll('.sccp.on').forEach(el=>{if(+el.dataset.sccp!==under)el.classList.remove('on')});if(under>=0){const el=box.querySelector(`[data-sccp="${under}"]`);if(el)el.classList.add('on')}
    const lit=v&&(v.off==null||now<v.off)?v.j:-1;box.querySelectorAll('[data-scpad].on').forEach(el=>{if(+el.dataset.scpad!==lit)el.classList.remove('on')});if(lit>=0)box.querySelectorAll(`[data-scpad="${lit}"]`).forEach(el=>el.classList.add('on'));
-   if(ph){ph.style.display=MX.on?'block':'none';if(MX.on)ph.style.setProperty('--x',String((((now-MX.t0)/sl)%STEPS+STEPS)%STEPS/STEPS))}})})();
+   if(ph){ph.style.display=MX.on?'block':'none';if(MX.on)ph.style.setProperty('--x',String((((now-MX.t0)/sl)%STEPS+STEPS)%STEPS/STEPS))}})}
 
  // ---------- the die: another song, cut the same way; what you played stays (its braces begin again: they were that
  // song's)
@@ -289,5 +297,5 @@
    :{...(old?tkKept(old):{db:-2}),lay:SC_STEMS.map(x=>x[0]),cutby:'chords',bar8:0,way:'hold',xfade:SC_XFADE,adsr:{...SC_ADSR},taps:[]};
   MX.slots[id]=Object.assign(keep,{stem:'schop',song:{track:q.track,bar0:q.bar0,k:q.k||1,semis:q.semis||0,artist:q.artist||'',title:q.title||''},lines:[],braces:{chords:[],eighths:[]},brbpm:isSc(old)?scBpm(old):MX.bpm,n:2,since:performance.now(),_next:null,_loading:true});
   done();hpush(id);draw();await sync()}   // (its name at once; its audio as it comes)
- return {isSc,scBpm,scChanged,scChops,scDealing,scLines,scLoopBuf,scOut,scPlays,scReady,scRoll,scRow,scSongKey,scStop,scSync,scTimes,scView};
+ return {isSc,scBpm,scChanged,scChops,scDealing,scLines,scLoopBuf,scOut,scPlays,scReady,scRoll,scRow,scRun,scSongKey,scStop,scSync,scTimes,scView};
 };

@@ -22,7 +22,7 @@ import time
 
 import numpy as np
 
-from .. import config as C
+from .. import config as C, memguard, quiet
 
 SETTINGS = C.DATA_DIR / "reco" / "settings.json"
 CHOICES = dict(samples=("new", "old"), mashup=("new", "w0", "old"), fit=("new", "old"), stemfit=("new", "chords", "old"),
@@ -171,6 +171,7 @@ def refit(con=None, force=True):
 
 
 def _go():
+    memguard.gentle()
     try:
         old = _S["fit"]
         f = refit(force=False)
@@ -206,7 +207,7 @@ def fitted(con=None, background=True):
             with _LOCK:
                 gap = SAMPLES_GAP if _S["key"] is not None and key[:-1] == _S["key"][:-1] else MIN_GAP
                 due = key != _S["key"] and not _S["busy"] and (
-                    _S["fit"] is None or time.time() - _S["last"] >= gap)
+                    _S["fit"] is None or time.time() - _S["last"] >= gap and not quiet.now())      # (seconds of work on every core: not under a mix)
                 if due:
                     _S["busy"] = True
             if due:

@@ -468,6 +468,78 @@ def test_next_holds_when_pressed_fast_and_right_after_an_undo(app):
     assert changed(p, part(page)) == {} and agrees(page)
 
 
+def test_an_undo_before_the_server_answers_says_when_it_is_done(app):
+    """Next, and an undo before its answer: the chopper is not left "finding chops…". An undo to other voices: it says so until it has their waveform."""
+    page = app.page
+    few_words(app)
+    sid = new(app)
+    p = part(page)
+    page.evaluate("""()=>{const api=CRATE.api;window.held=[];window.hold=true;
+      CRATE.api=async(path,b)=>{if(hold&&path==='api/stems/info')await new Promise(ok=>held.push(ok));return api(path,b)};window.letGo=()=>{hold=false;held.splice(0).forEach(f=>f())}}""")
+    sub = f"document.querySelector('[data-mxrow=\"{sid}\"] .mxsrc .sub').textContent"
+    undo = lambda: (page.evaluate("document.activeElement.blur()"), page.keyboard.press("Meta+z"))
+    page.click(f'[data-vvnext="{sid}:0"]')
+    page.wait_for_function(f"{P}.loops[0].track!=={p['loops'][0]['track']}&&held.length")
+    undo()
+    page.wait_for_function(f"{P}.loops[0].track==={p['loops'][0]['track']}&&held.length>1")
+    page.evaluate("letGo()")
+    page.wait_for_function(f"!{P}._loading", timeout=8000)
+    assert "finding chops" not in page.evaluate(sub)
+    settle(page)
+    assert changed(p, part(page)) == {} and agrees(page)
+    for j in (0, 1):                                                         # two voices changed, each heard, then one of them undone
+        page.click(f'[data-vvnext="{sid}:{j}"]')
+        settle(page)
+    page.evaluate("hold=true")
+    undo()
+    page.wait_for_function("held.length")
+    assert page.evaluate(f"!!{P}._loading") and not agrees(page) and "finding chops" in page.evaluate(sub)
+    page.evaluate("letGo()")
+    settle(page)
+    assert changed(p, part(page)) == {} and agrees(page)
+
+
+def test_what_sounds_is_lit_also_after_it_was_out_of_sight_or_drawn_again(app):
+    """The line on a chopper's waveform, the chop that sounds, its row and its step in the roll: moving while it plays, on screen again, drawn again."""
+    page = app.page
+    sid = new(app)
+    page.set_viewport_size({"width": 1280, "height": 560})
+    page.evaluate("CRATE.mxPlay(true)")
+    box = f'[data-vcbox="{sid}"]'
+    lit = f"""()=>{{const b=document.querySelector('{box}'),h=b.querySelector('.vcrh');return {{x:h.style.display==='block'?h.style.getPropertyValue('--x'):'',sec:b.querySelectorAll('[data-vcsec].now').length,
+      row:b.querySelectorAll('[data-vcrow].now').length,cell:b.querySelectorAll('.mxskc.now').length,which:[...b.querySelectorAll('.mxskc.now')].map(e=>e.dataset.skcell).join()}}}}"""
+
+    def goes_on():
+        page.evaluate("s=>document.querySelector(s).scrollIntoView({block:'center'})", box)
+        page.wait_for_function(f"(o=>o.x&&o.sec&&o.row&&o.cell===1)(({lit})())", timeout=15000)
+        was = page.evaluate(lit)
+        page.wait_for_function(f"was=>(o=>o.x&&o.x!==was.x&&o.which&&o.which!==was.which&&o.cell===1)(({lit})())", arg=was, timeout=15000)      # another step, and only that one
+    goes_on()
+    page.evaluate("()=>{const d=document.createElement('div');d.id='far';d.style.height='3000px';document.querySelector('#list').prepend(d);d.scrollIntoView({block:'start'})}")
+    page.wait_for_timeout(500)
+    assert page.evaluate(f"document.querySelector('{box}').getBoundingClientRect().top>innerHeight+400")
+    was = page.evaluate(lit)
+    page.wait_for_timeout(700)
+    assert page.evaluate(lit) == was                                                   # (out of sight nothing of it is touched)
+    page.evaluate("document.querySelector('#far').remove()")
+    goes_on()
+    page.evaluate(f"CRATE.TR.set('{sid}','vcacc',60)")                                 # its row is drawn again
+    goes_on()
+    page.evaluate("CRATE.mxPlay(false)")
+
+
+def test_a_hit_that_has_ended_is_taken_out_of_the_track(app):
+    """Nothing of a chopper's hits is left on its chain once they are over, however long it plays."""
+    page = app.page
+    sid = new(app)
+    page.evaluate(f"""(()=>{{const to={P}._c.in,C=AudioNode.prototype.connect,D=AudioNode.prototype.disconnect;window.ON=new Set();window.HITS=0;
+      AudioNode.prototype.connect=function(x,...a){{if(x===to){{ON.add(this);HITS++}}return C.call(this,x,...a)}};AudioNode.prototype.disconnect=function(...a){{ON.delete(this);return D.apply(this,a)}}}})()""")
+    page.evaluate("CRATE.mxPlay(true)")
+    page.wait_for_function("HITS>=6", timeout=30000)
+    page.evaluate("CRATE.mxPlay(false)")
+    page.wait_for_function("ON.size===0", timeout=8000)
+
+
 def test_a_line_generated_from_few_words_is_of_those_words(app):
     page = app.page
     few_words(app)

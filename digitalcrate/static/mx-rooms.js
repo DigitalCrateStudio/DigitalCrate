@@ -61,10 +61,11 @@ if(typeof window==='undefined')self.window=self;  // (in the worker)
  // a room for BL.makeIR's cache
  async function ready(type,decay,pre){const key=BL.irKey(AC,type,decay,pre);if(BL.IRS.has(key))return;const {R,T}=BL.irOf(type,decay);BL.IRS.set(key,buffer(await made('ir',AC.sampleRate,R,T,pre,type==='hall')));if(BL.IRS.size>12)BL.IRS.delete(BL.IRS.keys().next().value)}
  // Decay or Pre-delay as it moves: each room made off the page's thread, the one the hand is at when it is back; it says so when that takes long
+ // (BL.revQuick: the rooms it leaves are taken apart at once, so two run at most)
  function drag({busy,put,value,start,res}){let run=false,off=false,said=0,last='';
-  const go=async()=>{if(run||off)return;run=true;const v=value(),r=res(v);if(!said)said=setTimeout(()=>busy(true),150);const key=BL.irKey(AC,r.type,r.decay,r.pre),had=BL.IRS.has(key);try{await ready(r.type,r.decay,r.pre)}catch(e){}if(!off)put(v);run=false;BL.IRS.delete(last);last=had?'':key;   // (those passed on the way are not kept)
-   if(!off&&value()!==v){setTimeout(go,50);return}clearTimeout(said);said=0;busy(false)};
-  return {move:go,end:kept=>{off=true;clearTimeout(said);busy(false);put(kept?value():start)}}}
+  const go=async()=>{if(run||off)return;run=BL.revQuick=true;const v=value(),r=res(v);if(!said)said=setTimeout(()=>busy(true),150);const key=BL.irKey(AC,r.type,r.decay,r.pre),had=BL.IRS.has(key);try{await ready(r.type,r.decay,r.pre)}catch(e){}if(!off)put(v);run=false;BL.IRS.delete(last);last=had?'':key;   // (those passed on the way are not kept)
+   if(!off&&value()!==v){setTimeout(go,150);return}clearTimeout(said);said=0;busy(false)};
+  return {move:go,end:kept=>{off=true;clearTimeout(said);busy(false);put(kept?value():start);BL.revQuick=false}}}
  // (and the mixer's own room, for the first press of play)
  (window.requestIdleCallback||(f=>setTimeout(f,600)))(()=>{hall();const r=BL.rvbRes(null,MX.reverb);ready(r.type,r.decay,0).catch(()=>{})},{timeout:3000});
  return {hall,ready,drag};

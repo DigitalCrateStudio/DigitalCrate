@@ -38,6 +38,12 @@ def ram():
         return 0
 
 
+def fits(gb):
+    """Is there room for so many GB more, with something to spare? (For what the app starts by itself: the rest waits, or goes ahead.)"""
+    all_ = ram()
+    return not all_ or free_pct() / 100 * all_ >= gb * 2 ** 30 + all_ * LOW / 100
+
+
 def wait(what="starting", limit=600):
     if free_pct() >= LOW:
         return
@@ -156,11 +162,13 @@ IOPOL = {"utility": 4, "throttle": 3}  # macOS disk priorities (sys/resource.h I
 def priority(spec=None):
     """A job the app starts asks for a lower priority (serve.start_job: DC_PRIORITY="<nice>,<utility|throttle>"): CPU
     by nice, the disk by macOS's I/O policy, so playing and browsing stay quick while it runs. Both cost nothing on an
-    idle machine. (Not the background band, PRIO_DARWIN_BG: that keeps a job on the efficiency cores, ~3x slower.)"""
+    idle machine. (Not the background band, PRIO_DARWIN_BG: that keeps a job on the efficiency cores, ~3x slower. Only
+    what the app starts by itself asks for that, with a third word: "19,throttle,background".)"""
     spec = spec if spec is not None else os.environ.get("DC_PRIORITY")
     if not spec:
         return
     nice, _, io = spec.partition(",")
+    io, _, band = io.partition(",")
     try:
         os.nice(max(0, int(nice or 0) - os.getpriority(os.PRIO_PROCESS, 0)))
     except (OSError, ValueError):
@@ -171,3 +179,17 @@ def priority(spec=None):
             ctypes.CDLL(None).setiopolicy_np(0, 0, IOPOL[io])  # IOPOL_TYPE_DISK, IOPOL_SCOPE_PROCESS
         except (OSError, AttributeError):
             pass  # (not macOS)
+    if band == "background":           # (work nobody waits for: the efficiency cores are right for it)
+        try:
+            os.setpriority(4, 0, 0x1000)          # PRIO_DARWIN_PROCESS, this one, PRIO_DARWIN_BG
+        except OSError:
+            pass
+
+
+def gentle():
+    """This thread gives way to the page's (macOS "utility"). Not the background band: such work takes five times as long there."""
+    try:
+        import ctypes
+        ctypes.CDLL(None).pthread_set_qos_class_self_np(0x11, 0)
+    except (OSError, AttributeError):
+        pass

@@ -120,6 +120,7 @@ async function shapes(){const ids=all().filter(i=>FACTS.has(i)&&!waits(i)&&!DRAW
 // play, or bad with why); CUR: the join that is selected, shown and what the keys are on. ahead() has the current and the next one ready before they are asked for,
 // and the other ways offered from this song into the next (others()). WAYS: what came of a join for a whole state, so that going from one way to another and back asks nothing
 const FILES=new Map(),READY=new Map(),WAYS=new Map(),KEEP=14;let HEAR=null,CUR=null,turn=0,aheadT=0,aheadN=0;
+SH.mixPlays=()=>!!HEAR&&HEAR.s==='play';   // (studio.js tells the server that something plays)
 const order=()=>ST.songs.slice(1).map((b,k)=>pair(ST.songs[k],b)).filter(k=>JOINS.has(k));
 const nextOf=k=>{const o=order();return o[o.indexOf(k)+1]};
 const file=k=>{const e=READY.get(k);return e&&e.rev===REV&&e.s==='ready'?e:null};
@@ -152,8 +153,8 @@ function look2(){if(HAND)return;const k=CUR,v=VIEWS.get(k);viewBad='';if(!v){PIC
    catch(e){if(viewC===c)viewC=null;if(!c.signal.aborted&&k===CUR&&!VIEWS.has(k)){viewBad=e.message;pane()}}},40)}}
 const framed=v=>{const j=JOINS.get(v.k)||{};return {...v,meet:j.tempo&&j.tempo.meet,bars:j.bars,clutter:j.clutter}};
 function stop(){turn++;PANEL1.quiet();if(!HEAR)return;const a=HEAR.a,k=HEAR.k;HEAR=null;letGo((e,x)=>x===k&&!e.early);if(a){a.onended=a.onerror=null;a.pause()}lit()}
-// everything else that sounds stops first (the page's own Stop all, which comes back here through stopAll)
-const hush=()=>{$('stop').click();const m=$('mxstopg');if(m&&!m.hidden)m.click()};
+// everything else that sounds stops first (shell-playing.js)
+const hush=()=>SH.stopAll();
 async function play(k){
  hush();stop();const n=turn;if(!JOINS.has(k))return;CUR=k;HEAR={k,s:'wait'};lit();
  try{const e=await prepare(k);if(n!==turn)return;const a=new Audio(e.u);HEAR={k,s:'play',a,u:e.u,secs:e.secs,over:e.over,from:e.from,view:e.view};
@@ -200,7 +201,7 @@ function allOf(plan,state,on){const P=plan.pieces,bufs=new Map(),live=new Set();
 const asked=async()=>{const state=JSON.parse(J());return [await call('whole',{state}),state]};
 function begin(h,plan,state,n){h.rev=REV;h.keys=plan.pieces.map(p=>p.key)+'';return allOf(plan,state,{wait:w=>{if(n===turn&&HEAR===h&&h.a){h.s=w?'wait':'play';lit();if(!w)tick()}},end:()=>{if(n===turn)stop()},bad:e=>{if(n===turn)badAll(e)}})}
 function badAll(e){const t=HEAR&&HEAR.a?HEAR.a.currentTime:0;stop();say(e.message,[['Try again',()=>{say('');playAll(t)}],['OK',()=>say('')]],true)}
-async function playAll(t=0){$('stop').click();{const m=$('mxstopg');if(m&&!m.hidden)m.click()}stop();const n=turn;if(ST.songs.length<2)return;const h=HEAR={k:ALL,s:'wait'};lit();if(AC.state!=='running')AC.resume();
+async function playAll(t=0){hush();stop();const n=turn;if(ST.songs.length<2)return;const h=HEAR={k:ALL,s:'wait'};lit();if(AC.state!=='running')AC.resume();
  try{const [p,state]=await asked();if(n!==turn)return;h.a=begin(h,p,state,n);h.a.start(typeof t==='function'?t(p):t)}catch(e){if(n===turn)badAll(e)}}
 let flowAll=0;
 async function followAll(){const h=HEAR,n=++flowAll,t=turn;h.rev=REV;try{const [p,state]=await asked();if(n!==flowAll||HEAR!==h||!h.a)return;if(p.pieces.map(x=>x.key)+''===h.keys)return;h.next=true;lit();const old=h.a,to=()=>carry(old.currentTime,old.plan,p),a=begin(h,p,state,t);
@@ -348,7 +349,7 @@ function pane(){const k=CUR,j=JOINS.get(k);$pane.hidden=ST.songs.length<1||!$add
 let doing='';  // what is going on with it, while something is: said in the place of the reason
 const html=(e,h)=>{if(e.mtH!==h){e.mtH=h;e.innerHTML=h}};
 let raf=0;
-function tick(){cancelAnimationFrame(raf);if(!HEAR||HEAR.s!=='play')return;if(HEAR.k===ALL){tickAll(HEAR);raf=requestAnimationFrame(tick);return}const t=HEAR.a.currentTime,j=LAID.joins.find(j=>j.k===HEAR.k);PIC.at(SH.mixPics.across(HEAR.view,PIC.data&&PIC.data.view,t));if(j)TAPE.at(j.from+(t-HEAR.over[0])*((j.to-j.from)/(HEAR.over[1]-HEAR.over[0]||1)||1));set(q('.mt-t'),`${at(t)} / ${at(HEAR.secs)}`);raf=requestAnimationFrame(tick)}
+function tick(){cancelAnimationFrame(raf);if(!HEAR||HEAR.s!=='play'||!here())return;if(HEAR.k===ALL){tickAll(HEAR);raf=requestAnimationFrame(tick);return}const t=HEAR.a.currentTime,j=LAID.joins.find(j=>j.k===HEAR.k);PIC.at(SH.mixPics.across(HEAR.view,PIC.data&&PIC.data.view,t));if(j)TAPE.at(j.from+(t-HEAR.over[0])*((j.to-j.from)/(HEAR.over[1]-HEAR.over[0]||1)||1));set(q('.mt-t'),`${at(t)} / ${at(HEAR.secs)}`);raf=requestAnimationFrame(tick)}
 
 // the join it has come to is the one that is shown, until you look at another
 function tickAll(h){const t=h.a.currentTime,p=h.a.plan,off=j=>Math.max(j.from-t,t-j.to,0),j=p.joins.reduce((a,b)=>off(b)<=off(a)?b:a),k=off(j)<=8&&pair(j.a,j.b);if(k&&k!==h.at&&JOINS.has(k)&&!HAND&&!(DRAG&&DRAG.on)){h.at=k;if(k!==CUR){CUR=k;lit()}}
@@ -595,15 +596,16 @@ window.addEventListener('keydown',e=>{if(!here()||e.isComposing)return;const t=e
  const right=e.key==='ArrowRight';if(right||e.key==='ArrowLeft'){if(mod||on('.mt-add'))return;own();const h=on('[data-h]');nudge(h?h.dataset.h:e.shiftKey?'end':'move',right?1:-1,e.altKey);return}  // (what is held in the picture, reached by Tab, moves by the same keys)
  if(e.altKey||e.shiftKey)return;
  if(e.key==='Enter'&&on('.mt-line')){own();pick(on('[data-join]').dataset.join);return}
- if(e.key===' '){if(on('.mt-add .mt-pick')||t.tagName==='BUTTON'&&t!==clicked&&!on('.mt-join'))return;own();spaceDown=true;if(!e.repeat){if(HEAR&&HEAR.k===ALL)stop();else if(CUR)toggleJoin(CUR)}return}
+ if(e.key===' '){if(on('.mt-add .mt-pick')||t.tagName==='BUTTON'&&t!==clicked&&!on('.mt-join'))return;own();spaceDown=true;if(!e.repeat){if((!HEAR||HEAR.s==='bad')&&SH.mashupPlays?.())SH.stopAll();else if(HEAR&&HEAR.k===ALL)stop();else if(CUR)toggleJoin(CUR)}return}
  if(/^[1-4]$/.test(e.key)&&JOINS.has(CUR)&&!on('.mt-add')){own();const b=waysOf(CUR)[e.key-1];if(b)way(CUR,b)}},true);
 window.addEventListener('keyup',e=>{if(e.key!==' '||!spaceDown)return;spaceDown=false;e.preventDefault();e.stopImmediatePropagation()},true);  // (a focused button would act on the release)
 
 // ================= coming and going =================
 let was=false;
-function sync(){const now=here();if(now===was)return;was=now;el.hidden=!now;if(!now){clearTimeout(walkT);aheadN++;noOthers();stop();letGo(()=>true);if(viewC)viewC.abort();viewC=null;clearTimeout(againT);PIC.cancel();PANEL1.close();dragEnd(false);closeMenu();if($dlg.open)$dlg.close();return}know();draw();judge();sent(true)}
+function sync(){const now=here();if(now===was)return;was=now;el.hidden=!now;if(!now){clearTimeout(walkT);aheadN++;noOthers();if(HEAR&&HEAR.a){flow++;flowAll++;HEAR.next=false}else stop();letGo(()=>true);   // (what sounds goes on, with its Stop in the top bar; what was only being made is dropped)
+ if(viewC)viewC.abort();viewC=null;clearTimeout(againT);PIC.cancel();PANEL1.close();dragEnd(false);closeMenu();if($dlg.open)$dlg.close();return}know();draw();judge();sent(true);tick()}
 new MutationObserver(sync).observe(B,{attributes:true,attributeFilter:['data-shp']});  // (the frame writes where it is there, whichever way it went)
 sync();
-SH.mixtape={get state(){return ST},get plan(){return PLAN},get hearing(){return HEAR},get sending(){return SENT},carry,meetAt,get current(){return CUR},get picture(){return PIC},get tape(){return TAPE},get beat(){return PANEL1.now},
+SH.mixtape={stop,get heard(){if(!HEAR||HEAR.s==='bad')return null;return HEAR.k===ALL?ST.name:HEAR.k.split('>').map(i=>nameOf(+i).title).join(' into ')},get state(){return ST},get plan(){return PLAN},get hearing(){return HEAR},get sending(){return SENT},carry,meetAt,get current(){return CUR},get picture(){return PIC},get tape(){return TAPE},get beat(){return PANEL1.now},
  get settled(){return KNOWN===REV&&!BUSY&&!HAND&&(!CUR||(VIEWS.get(CUR)||{}).rev===REV)},get ready(){return [...READY].filter(([k])=>file(k)).map(([k])=>k)}};  // (for the tests and the console)
 })();

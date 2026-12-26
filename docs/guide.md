@@ -65,6 +65,8 @@ date** makes what is missing, using the stems they have (`digitalcrate ready`; `
 
 - **The top bar** has the places: **Library**, **Sketches**, **Mashup** and **Mixtape**, and at the right **Import**, **Check a mix**
   and **Settings**. Each opens inside the same window; what plays goes on playing.
+- **What sounds** is named in the top bar while it sounds, wherever you are, with **Stop** beside it: a mashup, a mixtape, a sketch or a
+  sample. Stop stops all of it.
 - **The bar over the list** has **Filters**, the categories (with counts), **Kept**, the search, **Sort** and **View**.
   - **Filters** opens at the left, a line for each with its value: key, tempo, genre, kind, mood, when it was added,
     words, quality. A filter that is set also shows as a chip over the list, which takes it off. ⌘-click a category to
@@ -231,8 +233,7 @@ tempo and key. It's a prototype. See the [Mashup plan](plans/stems.md).
   a change, as do **↶** and **↷** next to the mix's name (grayed out when there's nothing to undo or redo). They cover
   every track, including the Vocal Chopper's chops, notes and settings. A track's own ↶ ↷ are different: they go back
   and forth through the parts dealt to that track. **⌘S** saves, **⌘O** opens a saved mix.
-- **A mashup left playing** can be stopped from any place: **Stop mashup** appears in the tray at the foot of the window, and
-  **Stop all** stops it too.
+- **A mashup left playing** can be stopped from any place: **Stop** in the top bar, beside its name.
 
 ### Tracks and parts
 
@@ -663,7 +664,7 @@ playing from the next bar if the mix is playing. A vocals Step Slicer saved befo
 - **Clean vocals.** A chopper sings each song's lead vocal alone, its backing voices and then its reverb and echoes
   taken off (a karaoke model, then a de-reverb model held gentle, steadied and under 6 kHz only, so it adds no hiss:
   [`models/README.md`](../models/README.md)). They are made once a
-  song, in the background, the first time a chopper deals it (a few minutes a song, one song at a time); until then it
+  song, once a chopper has it in the mix and nothing has played for a while (a few minutes a song, one song at a time); until then it
   plays the stem as it is, and when they come in every chop stays where it was (the cuts are made where the stem is
   silent). Where the karaoke model hears no lead in a sung stretch (a chorus of stacked voices, a voice it takes for
   backing), that stretch stays as it was, so no chop goes silent. **Clean** off plays the stems as they are.
@@ -678,8 +679,8 @@ playing from the next bar if the mix is playing. A vocals Step Slicer saved befo
   down a key). The line low in each section is the chop's own pitch: drag it up or down (−12 to +12 semitones),
   double-click it back to 0, or press **⌥↑ ⌥↓**.
 - **Clean vocal** (in **⋯**, on to start) plays each song's lead vocal alone with its reverb taken off. A song is
-  cleaned once, in the background: until it is ready the chopper plays it as it is, and then the clean audio takes its
-  place with the chops where they were, without stopping.
+  cleaned once, while nothing plays: until it is ready the chopper plays it as it is, and the clean audio takes
+  its place, with the chops where they were, once the mix is stopped. It needs about 5 GB of free memory, and waits where there isn't.
 - **Clear chops** (in **⋯**, or **⌘A** with the pointer over the waveform, then **Backspace**) takes every chop and
   its notes out in one step, and the roll says to click the waveform. From then on the chopper is chopped by hand:
   loops dealt later bring no chops of their own. **Find chops** (in **⋯**) brings the words it finds and a new line
@@ -1180,7 +1181,7 @@ for making a mix at a desk, not for playing one live.
 - **The whole mixtape as a strip:** once a join is made of parts, the strip above the songs has a row each for voice, music, bass and drums, and a
   color for each song. Drag a white line to change where that part goes over. Click a join to select it, or double-click to play from there.
 - **Play all** plays the mixtape from start to finish. While it plays, a click on the strip goes there, and a change to a join is heard as soon as it is
-  ready. Space stops.
+  ready. Space stops. It goes on when you go to another place. If a mashup is still playing when you come here, Space stops that first.
 - **Export audio** saves the mixtape as one file (WAV, 24-bit) in `Mixtapes`, in your Ableton samples folder, and shows it in
   Finder. It never replaces an earlier one: the next is called *2*. The same button stops it.
 - **Beat 1:** joins line songs up by the first beat of the bar, and the app sometimes has it on the wrong beat. **Beat 1**, on a
@@ -1305,7 +1306,7 @@ Click the search: it offers four ways, and says what each one does.
     you kept in Mashup is evidence about the same taste, weighted by how far Mashup choices follow it.
   - It knows how sure it is: **discover** is a draw from that uncertainty, so a sound it hasn't seen you rate gets a
     fair chance.
-  - It refits in the background (10-15 s) after you rate or listen; meanwhile the previous fit serves, so **why
+  - It refits in the background (10-15 s) after you rate or listen, never while a mix plays; meanwhile the previous fit serves, so **why
     this** and the Taste page can lag a fresh rating by a few seconds.
   - **Today's vibe** still uses the earlier model, which weighs recent listening.
 - **The switch:** in **Settings**, **Taste**, under *Which model deals*:

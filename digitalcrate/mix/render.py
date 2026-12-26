@@ -351,6 +351,8 @@ def contour_start(track, stem="vocals"):
         _CONTOUR_BUSY.add(key)
 
     def work():
+        from ..memguard import gentle
+        gentle()
         try:
             with _CONTOUR_RUN:
                 if not contour_ready(*key):

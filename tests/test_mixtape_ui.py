@@ -833,7 +833,7 @@ def test_one_that_is_not_ready_says_it_is_being_prepared_and_a_failure_is_told(m
     playing(pg, "3>1")
 
 
-def test_only_one_thing_sounds_and_leaving_stops_it(make):
+def test_only_one_thing_sounds_and_it_goes_on_in_another_place(make):
     pg = make(songs=[1, 2, 3])
     pg.evaluate("toggle(0,null)")
     pg.wait_for_function("players.size===1")
@@ -849,7 +849,9 @@ def test_only_one_thing_sounds_and_leaving_stops_it(make):
         playing(pg, "1>2")
         pg.evaluate("window.heard=SHELL.mixtape.hearing.a")
         pg.click(f"#shtop [data-sh={place}]")
-        assert pg.evaluate("heard.paused") and silent(pg) and not pg.is_visible("#mixtape"), place
+        assert not pg.evaluate("heard.paused") and not pg.is_visible("#mixtape"), place
+        pg.click("#shplays button")
+        assert pg.evaluate("heard.paused") and silent(pg), place
     pg.click("#shtop [data-sh=mixtape]")
     pg.stand.hold, pg.stand.salt = {"preview"}, "y"
     pg.hover('.mt-song[data-id="3"]')
@@ -860,6 +862,67 @@ def test_only_one_thing_sounds_and_leaving_stops_it(make):
         pg.stand.release()
     pg.wait_for_timeout(300)
     assert silent(pg)
+
+
+PLACES = ("library", "sketches", "mashup", "mixtape", "import", "check", "settings")
+START = {"Mashup": "CRATE.MX.name='Night';CRATE.mxPlay(true)", "Sketch": None, "Mixtape": None, "sample": "toggle(0,null)"}
+
+
+@pytest.mark.parametrize("kind", list(START))
+def test_what_sounds_is_named_with_stop_in_the_same_spot_in_every_place(make, kind):
+    pg = make(songs=[1, 2, 3], size=(1280, 800))
+    pill, seen = pg.locator("#shplays"), set()
+    assert not pill.is_visible()
+    if kind == "Mixtape":
+        pg.click('.mt-join[data-join="1>2"] .mt-play')
+        playing(pg, "1>2")
+    elif kind == "Sketch":
+        pg.evaluate("toggle(0,null)")
+        pg.evaluate("stopAll();CRATE.skAdd(0)")
+        pg.wait_for_function("SK.lanes[0]&&SK.lanes[0].state==='ok'", timeout=60000)
+        pg.evaluate("SK.name='Rain';CRATE.skPlay()")
+    else:
+        pg.evaluate(START[kind])
+    for place in PLACES + PLACES[:1]:
+        pg.click(f"#shtop [data-sh={place}]")
+        pg.wait_for_timeout(250)
+        b = pg.locator("#shplays button").bounding_box()
+        seen.add((round(b["x"]), round(b["y"])))
+        assert pg.evaluate("([x,y])=>document.elementFromPoint(x,y).closest('#shplays')!==null", [b["x"] + b["width"] / 2, b["y"] + b["height"] / 2]), place
+        words = pill.locator("span").inner_text()
+        assert words == {"Mashup": "Mashup: Night", "Sketch": "Sketch: Rain"}.get(kind, words) and (kind != "Mixtape" or words.startswith("Mixtape: ") and " into " in words) and words, place
+        pg.locator("#shplays button").click()                          # stops it here, and is gone; then it is started again as it was
+        pg.wait_for_function("!CRATE.MX.on&&!SK.playing&&!players.size&&!SHELL.mixtape.hearing")
+        assert not pill.is_visible(), place
+        if kind == "Mixtape":
+            pg.click("#shtop [data-sh=mixtape]")
+            pg.click('.mt-join[data-join="1>2"] .mt-play')
+            playing(pg, "1>2")
+        elif kind == "Sketch":
+            pg.evaluate("CRATE.skPlay()")
+        else:
+            pg.evaluate(START[kind])
+        pg.wait_for_selector("#shplays:visible")
+    assert max(x for x, _ in seen) - min(x for x, _ in seen) <= 3 and len({y for _, y in seen}) == 1, seen      # (the place's name in bold is a hair wider)
+
+
+def test_space_in_mixtape_stops_a_mashup_first_and_each_start_stops_the_other(make):
+    pg = make(songs=[1, 2, 3])
+    pg.click("#shtop [data-sh=mashup]")
+    pg.evaluate("CRATE.mxPlay(true)")
+    pg.click("#shtop [data-sh=mixtape]")
+    assert pg.evaluate("CRATE.MX.on")
+    pg.keyboard.press("Space")
+    assert not pg.evaluate("CRATE.MX.on") and pg.evaluate("SHELL.mixtape.hearing") is None
+    pg.click('.mt-join[data-join="1>2"] .mt-play')
+    playing(pg, "1>2")
+    pg.click("#shtop [data-sh=mashup]")
+    pg.evaluate("CRATE.mxPlay(true)")                                   # the mashup starts: the mixtape stops
+    assert pg.evaluate("SHELL.mixtape.hearing") is None
+    pg.click("#shtop [data-sh=mixtape]")
+    pg.click('.mt-join[data-join="1>2"] .mt-play')                      # and the other way
+    playing(pg, "1>2")
+    assert not pg.evaluate("CRATE.MX.on")
 
 
 # --------------------------------------------------------------------------------------------- the pictures

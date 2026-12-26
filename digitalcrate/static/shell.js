@@ -165,7 +165,7 @@ const linkBox=mk('<div class="sh-linkbox"><div class="sh-line"><b>Live</b><span 
 {const lt=$('pjlt').closest('label');lt.childNodes.forEach(n=>{if(n.nodeType===3&&n.nodeValue.trim())n.nodeValue='Start and stop with Live'});lt.className='sh-tog';
  linkBox.firstElementChild.append($('pjlk'));$('pjlink').textContent='Follow Live’s tempo';$('pjlink').className='sh-dotb';linkBox.append($('pjlink'),lt,mk('<p>Turn on Link in Live’s top bar. For start and stop, also Start Stop Sync.</p>'))}
 attic.append(linkBox);
-$('stop').textContent='Stop all';$('stop').title='stop everything that sounds';tray.querySelector('.sh-now').after($('stop'));if($('mxstopg')){$('stop').after($('mxstopg'));$('mxstopg').textContent='Stop mashup'}
+$('stop').textContent='Stop all';$('stop').title='stop everything that sounds';tray.querySelector('.sh-now').after($('stop'));if($('mxstopg'))attic.append($('mxstopg'));   // (what plays, and its Stop, are in the top bar: shell-playing.js)
 // ---------- places that are not the list: what they hold is moved in when they open
 const place=mk('<section id="shplace" class="sh-place" hidden></section>');app.append(place);
 // ---------- the head of the slim list, and the columns' names over the whole one
@@ -483,5 +483,5 @@ Object.assign(SH,{named,soon,tidy,paintSample,inSketch,litGo,openAt,pair:()=>PAI
 Object.defineProperty(SH,'VIEW',{get:()=>VIEW,set:v=>{VIEW=v}});
 fresh.add(B);if(st.sel!=null)arrange();if(st.tab==='F'&&favView()!=='list')tabGo('F');render();tidy();
 // the tools of an open sample, laid out along its waveform; then the views and places, the Mixtape, and the sketchpad
-['shell-tools.js','shell-places.js','beat1.js','mixtape-view.js','mixtape.js','shell-sketch.js'].forEach(f=>{const t=document.createElement('script');t.async=false;t.src='studio/'+f;document.head.append(t)});
+['shell-tools.js','shell-places.js','shell-playing.js','beat1.js','mixtape-view.js','mixtape.js','shell-sketch.js'].forEach(f=>{const t=document.createElement('script');t.async=false;t.src='studio/'+f;document.head.append(t)});
 })();

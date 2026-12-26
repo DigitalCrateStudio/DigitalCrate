@@ -2212,18 +2212,26 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
   };
   // the shared reverbs beside the mixer's (bus.revs: one per room, decay and pre-delay some track sends to). Held by
   // the chains that send to it; let go by the last, it is taken out once its tail has rung out.
+  // While a reverb's Decay or Pre-delay is dragged (BL.revQuick: mx-rooms.js) every place the hand rests is another room, and each convolver left
+  // to ring costs as much as one that is heard: the room it leaves fades in REV_FADE s and is taken apart, and one still fading goes as the next is made.
+  const REV_FADE = 0.12;
   BL.revPool = (bus, set) => {
     const key = [set.type, set.decay, set.pre].join('|'), revs = bus.revs || (bus.revs = new Map());
     let r = revs.get(key);
-    if (!r) { r = BL.reverb(bus.rev.in.context, bus.rev.out, set); r.pool = key; r.users = 0; revs.set(key, r); }
+    if (!r) {
+      if (BL.revQuick) revs.forEach(x => { if (x.fading) x.gone(); });
+      r = BL.reverb(bus.rev.in.context, bus.rev.out, set); r.pool = key; r.users = 0; revs.set(key, r);
+    }
     return r;
   };
-  BL.revHold = (bus, r) => { if (!r?.pool) return; r.users++; clearTimeout(r.dropT); r.dropT = null; };
+  BL.revHold = (bus, r) => { if (!r?.pool) return; r.users++; clearTimeout(r.dropT); r.dropT = null; if (r.fading) { r.fading = false; const g = r.wet.gain, t = r.in.context.currentTime; g.cancelScheduledValues(t); g.setTargetAtTime(0.9, t, 0.02); } };
   BL.revLet = (bus, r) => {
     if (!r?.pool || --r.users > 0) return;
-    const ctx = r.in.context, gone = () => { if (r.users > 0) return; r.in.disconnect(); r.wet.disconnect(); bus.revs?.delete(r.pool); };
+    const ctx = r.in.context, gone = () => { if (r.users > 0) return; clearTimeout(r.dropT); r.fading = false; r.in.disconnect(); r.wet.disconnect(); if (bus.revs?.get(r.pool) === r) bus.revs.delete(r.pool); };
     if (!(ctx instanceof AudioContext)) return;   // (offline: no timers run alongside; it is all thrown away after)
-    clearTimeout(r.dropT); r.dropT = setTimeout(gone, 1000 * (r.decay * 1.25 + r.pre / 1000 + 1));
+    clearTimeout(r.dropT);
+    if (BL.revQuick) { const g = r.wet.gain, t = ctx.currentTime; r.fading = true; r.gone = gone; g.cancelScheduledValues(t); g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(0, t + REV_FADE); r.dropT = setTimeout(gone, 1000 * REV_FADE + 20); return; }
+    r.dropT = setTimeout(gone, 1000 * (r.decay * 1.25 + r.pre / 1000 + 1));
   };
 
   BL.HARM = { drive: { gain: 0.35 }, oct: { gain: 1.35, lp: 100, hp: 50, top: 240 } };
@@ -3365,6 +3373,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
     }
   };
 
+  BL.stripPlays = () => PB.playing === true;
   PB.pos = id => { const r = PB.rows.find(x => x.id === id); return r && PB.T ? BL.rowPos(r, PB.m, PB.T, PB.hand) : null; };
   const differs = r => r.kind === 'change' || r.kind === 'enter' || r.kind === 'exit';
   PB.atEnd = side => PB.rows.filter(differs).every(r => PB.pos(r.id) === side);
@@ -5999,7 +6008,7 @@ window.MASHUP.main=function(){
   VC_SLOW_MS,vcStartsOf,words:chopWords,chopVoices:{html:(...a)=>chopVoices.html(...a)}});
  const chopVoices=MASHUP.chopVoices({MX,AC,api,phrase:v=>phrase(v),state:(...a)=>state(...a),barLenM:(...a)=>barLenM(...a),chain,apply,skIsVC,vcBars,vcDealN,vcHush,vcWas,vcLoopName,vcLoopCol,vcPickHTML,skNum,hpush,skChanged,sync,draw,UN,TR,role,L,lyS,lyLoad,lyMark,lySvg,F_});
  // Sample Chops: static/mx-schop.js
- const {scChanged,scChops,scDealing,scOut,scReady,scRoll,scRow,scSongKey,scStop,scSync,scView}=MASHUP.schop({api,apply,barLenM:(...a)=>barLenM(...a),chain,decode,draw,hpush,L,MX,
+ const {scChanged,scChops,scDealing,scOut,scReady,scRoll,scRow,scRun,scSongKey,scStop,scSync,scView}=MASHUP.schop({api,apply,barLenM:(...a)=>barLenM(...a),chain,decode:decodeNow,draw,hpush,inSight:el=>inSight(el),L,MX,
   play:(...a)=>play(...a),role,save,state:(...a)=>state(...a),stopSrc:(...a)=>stopSrc(...a),sync,tkKept,TR,trHist,trSM,trVol});
  // a vocals slicer's melody and its Pitch editor: static/mx-melody.js
  const {mdKey,mdName,mdCount,mdOK,mdEdited,mdKnobOf,mdHTML,mdAuto,mdSetPlen,mdRecTick,mdRecEnd}=MASHUP.melody({TR,
@@ -6092,7 +6101,7 @@ window.MASHUP.main=function(){
  function startSrc(stem){const p=MX.slots[stem];if(!p||!p.buf||!MX.on||isOS(stem))return;const c=chain(stem),when=Math.max(AC.currentTime+0.03,MX.t0);stopSrc(stem,when);  // (the clock's start can lie ahead: play, or a snapshot switched to on a bar line)
   
   const src=AC.createBufferSource(),g=AC.createGain(),al=BLEND.alignOn(p)&&role(stem)==='bass'?p.align:null,pol=al&&al.pol<0?-1:1,solo=soloSection(stem,p),own=p._try||p.buf,map=solo&&sectionSpan(p,p._repeatPiece);
-  src.buffer=solo?TR.faded(solo,{...p,fadein:0,fadeout:0}):TR.faded(own,p);src.loop=true;src.connect(g);g.connect(c.in);g.gain.setValueAtTime(0,when);g.gain.linearRampToValueAtTime(pol,when+0.012);  // (a section on its own: backwards and with its Transients as the whole is, not with the whole's fades)
+  src.buffer=solo?TR.faded(solo,{...p,fadein:0,fadeout:0}):TR.faded(own,p);src.loop=true;src.connect(g);g.connect(c.in);src.onended=()=>{src.disconnect();g.disconnect()};g.gain.setValueAtTime(0,when);g.gain.linearRampToValueAtTime(pol,when+0.012);  // (a section on its own: backwards and with its Transients as the whole is, not with the whole's fades)
   const d=p.buf.duration,span=solo?[0,solo.duration]:sectionSpan(p,p._repeatPiece),loop=span||[0,d],len=loop[1]-loop[0];
   let offset=p._sectionJump&&span?span[0]:loop[0]+(((when-MX.t0)%len)+len)%len;delete p._sectionJump;
   if(al&&al.ms)offset=loop[0]+((offset-loop[0]-al.ms/1000)%len+len)%len;  // (the bass later by ms: its loop starts that much earlier, circularly; inverted, g fades in to -1)
@@ -6246,7 +6255,8 @@ window.MASHUP.main=function(){
  }
  // The feel repeats every pattern, independent of the pass used to resolve chance.
  // The transport starts 50 ms ahead plus any early groove, covering the 12 ms local push.
- function osTick(){if(!MX.on)return;const now=AC.currentTime,st=barLenM()/16;explore.tick();rackTick(now,st);skipTick(now);
+ const clocks=new Set();   // (what else goes by the mixer's clock, told at each tick)
+ function osTick(){if(!MX.on)return;const now=AC.currentTime,st=barLenM()/16;explore.tick();rackTick(now,st);skipTick(now);clocks.forEach(f=>f());
   MX.order.forEach(id=>{const p=MX.slots[id];if(!isOS(id)||!p||!p.buf||!(p.steps||[]).length)return;
    if(!p._c){chain(id);apply(id)}let k=p._next!=null?p._next:Math.ceil((now-MX.t0)/st-1e-6);
    for(;MX.t0+k*st<now+0.25;k++){if(k<0)continue;
@@ -6265,8 +6275,9 @@ window.MASHUP.main=function(){
     }
     try{osHits(q,k,Math.max(now,MX.t0+k*st+offset),(q.gate||{})[s0]||1,hold,st,cyc,strength,offset,holdSteps)}catch(e){console.error('one-shot',id,e)}}  // one track's failed hit must not stop the others (or be retried forever)
    p._next=k})}
- function play(on){if(!on&&MX.mdRec)mdRecEnd(false);heard();MX.on=on;stopBtn();clearInterval(osT);osLive.forEach(x=>{try{x.stop()}catch(e){}});osLive.clear();
+ function play(on){if(on&&!MX.on)window.SHELL?.mixtape?.stop();if(!on&&MX.mdRec)mdRecEnd(false);heard();MX.on=on;stopBtn();clearInterval(osT);osLive.forEach(x=>{try{x.stop()}catch(e){}});osLive.clear();
   if(on){AC.resume();MX.t0=AC.currentTime+0.05-Math.min(0,voices.grooveShift(MX,0,barLenM()/16));MX.order.forEach(id=>{if(MX.slots[id])MX.slots[id]._next=null});MX.order.forEach(startSrc);osT=setInterval(osTick,50);osTick()}else MX.order.forEach(s=>stopSrc(s));draw()}  // (draw starts the play lines)
+ clocks.add(scRun);
  // the audio buffer setting (stable or low); audioNow, what the page's context was made with (AUDIO_LOW)
  const audioNow=()=>{try{return AUDIO_LOW?'low':'stable'}catch(e){return 'low'}};  // (a page from before the setting: made low)
  const audioBuf=()=>{try{return localStorage.getItem('dcAudioBuf')==='low'?'low':'stable'}catch(e){return audioNow()}};
@@ -6420,7 +6431,7 @@ window.MASHUP.main=function(){
   }
   if(p._key===want&&p.buf){
    p._loading=false;p.err=null;
-   if(os)await syncShot(id,p,p.buf,want,conformKey,bpm,owns);
+   if(os)await syncShot(id,p,p.buf,want,conformKey,bpm,owns);else numLive.back(id,p);
    return;
   }
   p._loading=true;
@@ -6823,10 +6834,15 @@ window.MASHUP.main=function(){
  function inFrame(f){if(!FQ.obs){FQ.kept.clear();FQ.obs=new MutationObserver(R=>{if(R.some(r=>[...r.addedNodes,...r.removedNodes].some(n=>n.nodeType===1)))FQ.kept.clear()});  // (a readout's new text is no element)
    FQ.obs.observe(document.body,{childList:true,subtree:true})}
   FQ.on=true;try{f()}finally{FQ.on=false}}
+ // whether el is on screen (or just off it): the browser says when that changes, so nothing is measured. A track scrolled away, or a lane folded
+ // away, is not moved
+ const SIGHT=new WeakMap(),sight=new IntersectionObserver(E=>E.forEach(e=>SIGHT.set(e.target,e.isIntersecting)),{rootMargin:'300px',scrollMargin:'300px'});   // (scrollMargin: the same inside a list that scrolls)
+ function inSight(el){if(!el)return false;if(!SIGHT.has(el)){SIGHT.set(el,true);sight.observe(el)}return SIGHT.get(el)}
+ let metered=0;   // (the compressors' readouts: ten times a second is as fast as they can be read)
  let phRaf=0;function playheads(){phRaf=0;inFrame(playheadsNow);if(MX.on&&st.tab==='M')phRaf=requestAnimationFrame(playheads)}
- function playheadsNow(){if(MX.mast.on||MX.glue.on)mxMeter();if(st.tab==='M')explore.frame();if(!MX.on||st.tab!=='M')return;MX.order.forEach(id=>{
+ function playheadsNow(){const at=performance.now();if((MX.mast.on||MX.glue.on)&&at-metered>95){metered=at;mxMeter()}if(st.tab==='M')explore.frame();if(!MX.on||st.tab!=='M')return;MX.order.forEach(id=>{
   if(role(id)==='rack'||role(id)==='skip'){rackPlayhead(id);return}
-  const p=MX.slots[id],el=fq(`[data-mxwave="${id}"] i`)[0];if(!p?.buf||!el)return;
+  const p=MX.slots[id],el=fq(`[data-mxwave="${id}"] i`)[0];if(!p?.buf||!el||!inSight(el.parentElement))return;
   // a one-shot's grid is one pass of its cycle: the playhead crosses it every pass, faint on the passes "every 2nd / 4th" sits out
   const os=isOS(id),d=os?(p.n||1)*barLenM():p.buf.duration,el2=AC.currentTime-MX.t0;
   const phase=os?((el2%d)+d)%d/d:sourcePosition(p)/d,x=os?phase:TR.playhead(id,phase);
@@ -6841,16 +6857,16 @@ window.MASHUP.main=function(){
  })}
  // a rack's play line, in its lane and in each pad's row of its Edit grid: one pass of its cycle (n bars), faint on the
  // passes "every 2nd / 4th" sits out, as a one-shot's
- function rackPlayhead(id){const p=MX.slots[id],L=fq(`[data-rkph="${CSS.escape(id)}"]`);if(!p||!L.length)return;
+ function rackPlayhead(id){const p=MX.slots[id],L=fq(`[data-rkph="${CSS.escape(id)}"]`).filter(e=>inSight(e.parentElement));if(!p)return;if(isSk(p)&&inSight(fq(`[${skIsVC(p)?'data-vcbox':'data-sklane'}="${CSS.escape(id)}"]`)[0]))skReadHeads(id,p);if(!L.length)return;
   const d=(isSk(p)?skLaneBars(p):p.n||1)*barLenM(),t=AC.currentTime-MX.t0,x=((t%d)+d)%d/d,rest=(p.every||1)>1&&Math.floor(t/d)%(p.every||1);
-  L.forEach(e=>{e.style.setProperty('--x',x.toFixed(4));e.style.display=t<0?'none':'block';e.style.opacity=rest?'.25':''});if(isSk(p))skReadHeads(id,p)}
+  L.forEach(e=>{e.style.setProperty('--x',x.toFixed(4));e.style.display=t<0?'none':'block';e.style.opacity=rest?'.25':''})}
  // a Step Slicer's read heads, a frame at a time while it plays: the cell sounding now lit brighter (.now), and in its
  // layer's row a thin marker (.skrh) at the place in that song's audio its chop comes from (the pass's own order when
  // the Variations vary it: skCutOf, else the layer's), moving through it during the step. Rows not sounding: none
  function skReadHeads(id,p){if(skIsVC(p)){vcReadHeads(id,p);return}const at=`[data-sklane="${CSS.escape(id)}"]`,ln=fq(at)[0];if(!ln||!(p.seq||[]).length)return;
   const res=p.res||16,cyc=(p.n||1)*res,Ls=skLaneBars(p)*res,sl=barLenM()/res,t=AC.currentTime-MX.t0,kf=t/sl,k=Math.floor(kf),f=kf-k,s=((k%cyc)+cyc)%cyc,kk=((k%Ls)+Ls)%Ls;
   if(t>=0)p=explore.heard(id,p,k,res);const VV=t<0?null:skVarNow(p),j=t<0?-1:skLayerAt(p,VV,k,cyc),l=j>=0?p.loops[j]:null,o=l?skCutOf(p,VV,l,j,Math.floor(k/cyc)).o:null,c=l?(o?o[s]:s):-1;
-  const now=j>=0?fq(`${at} [data-skcell="${CSS.escape(id)}:${j}:${kk}"]`)[0]||null:null;ln.querySelectorAll('.mxskc.now').forEach(e=>{if(e!==now)e.classList.remove('now')});if(now)now.classList.add('now');
+  const now=j>=0?fq(`${at} [data-skcell="${CSS.escape(id)}:${j}:${kk}"]`)[0]||null:null;if(ln._now!==now){ln._now?.classList.remove('now');now?.classList.add('now');ln._now=now}
   p.loops.forEach((_,jj)=>{const cv=fq(`${at} [data-skwave="${CSS.escape(id)}:${jj}"]`)[0],box=cv&&cv.parentElement;if(!box)return;let m=box.querySelector(':scope>.skrh');
    if(jj!==j||!(c>=0)){if(m)m.style.display='none';return}
    if(!m){m=document.createElement('i');m.className='skrh';m.dataset.skrh=id+':'+jj;box.appendChild(m)}m.style.setProperty('--x',((c+Math.min(1,Math.max(0,f)))/Ls).toFixed(4));m.dataset.chop=c;m.style.display='block'})}
@@ -7616,10 +7632,12 @@ window.MASHUP.main=function(){
    const by=d<0?'undo':'redo';  // (an undo is not a judgment of either part: undone / restored, not replaced)
    MX.order.forEach(id=>{const o=old[id],n=(sv.slots||{})[id];if(o&&n&&partId(o)===partId(n)&&(sv.roles||{})[id]===MX.roles[id])keep[id]=o;else{out('undone',id,{by},o);retire(id)}});
    const refade=new Set();  // (a part kept playing whose fades or direction changed: its loop again, as it was then)
+   // (a chopper whose voices the step changes has no waveform of them yet: it says so, now and until the sync below has it)
+   let waits=false;
    // (and a chopper's asks of a deal still loading, _gen _find _roll1, are dropped: the chops it had are back, not found again)
-   restore(sv,true);Object.entries(keep).forEach(([id,o])=>{const q=MX.slots[id];if(q){const shape=x=>TR.fades(x).join()+TR.back(x)+BLEND.tenvOf(x),f=shape(o);MX.slots[id]=Object.assign(o,q);if(!q.pr)delete o.pr;delete o._gen;delete o._find;delete o._roll1;delete o._whole;delete o._hand;UNDO_OPT.forEach(k=>{if(q[k]==null)delete o[k]});if(shape(o)!==f)refade.add(id)}});MX.order.forEach(id=>{if(!keep[id])out('restored',id,{by})});
+   restore(sv,true);Object.entries(keep).forEach(([id,o])=>{const q=MX.slots[id];if(q){const shape=x=>TR.fades(x).join()+TR.back(x)+BLEND.tenvOf(x),f=shape(o),voices=skIsVC(o)&&JSON.stringify(o.loops);MX.slots[id]=Object.assign(o,q);if(voices&&o.loops.length&&JSON.stringify(o.loops)!==voices)o._loading=waits=true;if(!q.pr)delete o.pr;delete o._gen;delete o._find;delete o._roll1;delete o._whole;delete o._hand;UNDO_OPT.forEach(k=>{if(q[k]==null)delete o[k]});if(shape(o)!==f)refade.add(id)}});MX.order.forEach(id=>{if(!keep[id])out('restored',id,{by})});
    // stored at once (not after the renders below, which can take a while: a reload meanwhile keeps the step)
-   save();MX.info=null;await sync();MX.order.forEach(apply);refade.forEach(id=>{if(MX.on&&MX.slots[id]?._s)startSrc(id)});resolveSel()}catch(e){toast('undo: '+e.message)}finally{UN.busy=false}
+   save();MX.info=null;if(waits)draw();await sync();MX.order.forEach(apply);refade.forEach(id=>{if(MX.on&&MX.slots[id]?._s)startSrc(id)});resolveSel()}catch(e){toast('undo: '+e.message)}finally{UN.busy=false}
   save();markSave();draw();toast(d<0?'undone · ⌘⇧Z to redo':'redone')}
  // ⌘Z / ⌘⇧Z on this tab undo and redo in the mashup (not the sketch); while typing, they stay the text field's own
  window.addEventListener('keydown',e=>{if(st.tab!=='M'||!(e.metaKey||e.ctrlKey)||e.key.toLowerCase()!=='z')return;const t=e.target,tag=t.tagName;
@@ -7933,6 +7951,15 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
   if(r.refs.length)el.insertAdjacentHTML('beforeend',`<div class="mclegend">${ser.map(s=>`<span><i class="mcsw${s.dash?' dash':''}" style="--c:${s.color}"></i>${esc(s.name)}</span>`).join('')}</div>`)}
  window.addEventListener('resize',()=>{if(!$('mcwrap').hidden&&MC.last){loudChart(MC.last);balChart(MC.last)}})}
 };  // (MASHUP.main)
+// The server starts no heavy work of its own while something plays here (quiet.py): it is told when that starts, every PING ms while it lasts,
+// and when it stops. A page that is closed or asleep stops telling. What is heard by itself for a moment (a voice, a pad, a layer) says so
+// where it starts: CRATE.heard(seconds).
+{const page=Math.random().toString(36).slice(2),PING=10000;let was='',at=0,till=0;
+ const what=()=>{const X=window.CRATE&&window.CRATE.MX;return X&&X.on||BLEND.stripPlays&&BLEND.stripPlays()?'mashup':SK.playing?'sketch':window.SHELL&&SHELL.mixPlays&&SHELL.mixPlays()?'mixtape':players.size||(ED&&ED.P)||window.CRATE&&window.CRATE.PADS&&window.CRATE.PADS.loop||window.CH&&window.CH.play||performance.now()<till?'sample':''};
+ const body=w=>JSON.stringify({page,on:!!w,what:w||was});
+ const look=()=>{const w=what(),t=performance.now();if(w===was&&(!w||t-at<PING))return;const b=body(w);was=w;at=t;fetch('api/playing',{method:'POST',keepalive:true,body:b}).catch(()=>{})};
+ if(window.CRATE)Object.assign(window.CRATE,{playing:what,heard:s=>{till=Math.max(till,performance.now()+1000*(+s||0));if(SERVED)look()}});
+ if(SERVED){setInterval(look,500);window.addEventListener('pagehide',()=>{if(!was)return;try{navigator.sendBeacon('api/playing',body(''))}catch(e){}was=''})}}
 // The parts load before this file (Browser.html lists them; the server adds them to a page built before they existed,
 // browser.STUDIO_PARTS), so the Mashup starts here, as it always has. Without them (a page built before, served by a
 // server that was not restarted) this file asks for them, in this order, and the Mashup starts once they are in (on the

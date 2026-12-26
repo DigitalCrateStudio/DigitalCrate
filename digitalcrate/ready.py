@@ -160,7 +160,7 @@ def _no_mixtape(con, row):
 
 def _clean(con, row):
     from .mix.vclean import vclean_make
-    vclean_make(row["id"])
+    vclean_make(row["id"], asked=True)
 
 
 def _unclean(t, m):

@@ -43,7 +43,7 @@
  // under the track, so its lane stays in sight; a slicer's layer and a chopper's loop: under its name
  const anchor=ref=>{const [id,j]=ref.split('~'),row=document.querySelector(`[data-mxrow="${CSS.escape(id)}"]`),e=row&&(j!=null&&row.querySelector(`[data-skmenu="${CSS.escape(id+':'+j)}"]`)||row.querySelector('.trsrc'));if(!e)return null;
   const a=e.getBoundingClientRect(),b=(j==null?row:e).getBoundingClientRect();return {left:a.left,top:b.top,bottom:b.bottom}};
- function make(){return BEAT1.panel({into:document.body,hush(){if(MX.on){resume=true;play(false)}const pb=window.BLEND&&BLEND.pb;if(pb&&pb.playing&&BLEND.pbStop)BLEND.pbStop();$('stop').click()},has:()=>false,
+ function make(){return BEAT1.panel({into:document.body,hush(){if(MX.on){resume=true;play(false)}const pb=window.BLEND&&BLEND.pb;if(pb&&pb.playing)pb.play(false);$('stop').click()},has:()=>false,
   song:t=>{const s=song(t)||{},f=FACTS.get(t);return f&&f.beat1&&{title:s.title||(panel.part||{}).title||'this song',beat1:f.beat1,of:f.meter}},
   listen:(id,moved)=>api('api/song/beat1/listen',{id,moved}),
   async keep(t,moved,b){const ref=b.on,x=loopAt(MX,ref),was=one(t),r=await api('api/song/beat1',{id:t,moved});learn(t,r);const d=(one(t)-was)/4,now=loopAt(MX,ref);

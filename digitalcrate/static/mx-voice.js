@@ -55,7 +55,7 @@
   }
   return source;
  }
- function start(ctx,destination,buffer,time,{offset,span,rate,gain,decay,fade,fadeIn,loop,duration,bend,glide}){
+ function start(ctx,destination,buffer,time,{offset,span,rate,gain,decay,fade,fadeIn,loop,duration,bend,glide,after}){
   const level=ctx.createGain(),amp=level.gain,source=connectSource(ctx,level,buffer);
   source.playbackRate.value=rate;
   // Bend points are [absolute time, semitones]. The first sets the initial pitch.
@@ -101,6 +101,7 @@
     live?.delete(voice);
     source.disconnect();
     level.disconnect();
+    after?.disconnect();   // (a gain of this voice's own that it plays through)
    }
   };
   source.onended=voice.dispose;

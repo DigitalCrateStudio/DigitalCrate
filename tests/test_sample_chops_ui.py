@@ -94,3 +94,32 @@ def test_a_songs_tempo_is_dragged_while_it_plays_and_its_chops_stay_where_they_a
     page.dblclick(f'[data-scbpm="{page.evaluate("CRATE.MX.order.at(-1)")}"]')
     page.wait_for_function(f"{slot}._sm.bpm==={mix}", timeout=20000)
     assert float(num()) == mix and page.evaluate(f"{slot}.sbpm") is None and page.evaluate(tabs) == was
+
+
+def test_its_clock_and_its_frames_run_only_while_it_plays(site, page):
+    """No timer and no frame of its own without such a track, nor once the mix has stopped; its tempos' files are let go."""
+    page.add_init_script("""(()=>{const S=window.setInterval,C=window.clearInterval,R=window.requestAnimationFrame;window.CLOCKS=new Set();window.FRAMES=0;
+      window.setInterval=(f,ms,...a)=>{const t=S(f,ms,...a);if(f.name==='scTick')CLOCKS.add(t);return t};window.clearInterval=t=>{CLOCKS.delete(t);C(t)};
+      window.requestAnimationFrame=f=>{if(f.name==='scFrame')FRAMES++;return R(f)}})()""")
+    page.reload()
+    page.wait_for_function("window.CRATE&&CRATE.MX")
+    _mixer(site, page)
+    page.wait_for_timeout(300)
+    assert page.evaluate("[CRATE.MX.on,CLOCKS.size,FRAMES]") == [True, 0, 0]
+    page.click("#mxadd")
+    page.click('#mxaddmodal [data-mxaddpick="schop"]')
+    page.wait_for_function(f"{ROW}?.querySelector('[data-scbox]')&&{WAVE}", timeout=30000)
+    slot = "CRATE.MX.slots[CRATE.MX.order.at(-1)]"
+    page.evaluate(f"{slot}.taps=[{{s:0,j:0,len:4}},{{s:16,j:3,len:4}}]")
+    page.wait_for_function(f"CLOCKS.size===1&&!!{slot}._sc", timeout=15000)       # it plays its lane
+    n = page.evaluate("FRAMES")
+    page.wait_for_function(f"FRAMES>{n + 5}")
+    page.evaluate("CRATE.mxPlay(false)")
+    page.wait_for_timeout(1000)
+    n = page.evaluate("FRAMES")
+    page.wait_for_timeout(500)
+    assert page.evaluate("CLOCKS.size") == 0 and page.evaluate("FRAMES") - n <= 1
+    page.evaluate(f"{ROW}.querySelector('[data-scpad]').dispatchEvent(new PointerEvent('pointerdown',{{bubbles:true,button:0}}))")
+    page.wait_for_function(f"!!{ROW}.querySelector('[data-scpad].on')")             # a chop played by hand is still lit, and goes out
+    page.evaluate("window.dispatchEvent(new PointerEvent('pointerup',{bubbles:true}))")
+    page.wait_for_function(f"!{ROW}.querySelector('[data-scpad].on')")

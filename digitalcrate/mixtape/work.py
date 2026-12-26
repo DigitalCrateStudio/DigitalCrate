@@ -1,19 +1,10 @@
 """What the Mixtape does behind the page: READER reads songs one after the other, RENDERS makes the previews."""
-import ctypes
 import threading
 import traceback
 
-from .. import memguard
+from .. import memguard, quiet
 
-AWAY = 5.0         # seconds between two looks at whether the jobs are still paused
-
-
-def _quietly():
-    """This thread gives way to the page's (macOS "utility"). Not the background band: reading takes five times as long there."""
-    try:
-        ctypes.CDLL(None).pthread_set_qos_class_self_np(0x11, 0)
-    except (OSError, AttributeError):
-        pass
+AWAY = 5.0         # seconds between two looks at whether it may go on
 
 
 class Reader:
@@ -58,6 +49,11 @@ class Reader:
             self._thread.start()
         self._c.notify_all()
 
+    def _free(self):
+        """May the next one begin? A song you added waits for a mix or a sketch to end, not for the Mixtape, which plays as far as it is read;
+        what later() asks for begins in the quiet alone."""
+        return bool(self._queue and not memguard.paused() and not quiet.now(but=("mixtape", "sample")) or self._later and not self._queue and quiet.may())
+
     def _left(self):
         return len(self._queue) + (self._doing is not None)
 
@@ -73,10 +69,10 @@ class Reader:
             return dict(doing=self._doing, left=self._left(), done=list(self._done), failed={str(t): w for t, w in self._bad.items()})
 
     def _run(self):
-        _quietly()
+        memguard.gentle()
         while True:
             with self._c:
-                while not (self._queue or self._later) or memguard.paused():
+                while not self._free():
                     self._c.wait(AWAY if self._queue or self._later else None)
             self._wait()
             with self._c:

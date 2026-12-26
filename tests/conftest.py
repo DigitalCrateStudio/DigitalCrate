@@ -27,6 +27,7 @@ os.environ["DIGITALCRATE_CONFIG"] = str(_SCRATCH / "digitalcrate.toml")  # exist
 os.environ.setdefault("DIGITALCRATE_NO_SCOUT", "1")
 os.environ.setdefault("DIGITALCRATE_NO_VCLEAN", "1")  # (a song a test deals is never run through the vocal models)
 os.environ.setdefault("DIGITALCRATE_NO_DIALOG", "1")
+os.environ.setdefault("DIGITALCRATE_QUIET", "0")  # (what waits for silence waits for none, unless a test says so)
 os.environ.setdefault("DIGITALCRATE_NO_MEMWAIT", "1")  # (subprocess jobs never sit waiting for memory)
 _REAL = tuple(sorted({str(p) for p in _REAL} | {os.path.realpath(p) for p in _REAL}))
 _HITS = []

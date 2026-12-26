@@ -99,8 +99,8 @@
  var VC_WAIT=4000,VC_LIMIT=180000;
  const vcAfter=(ms,f)=>new Promise((ok,no)=>setTimeout(()=>f?no(Error(f)):ok(),ms));
  function vcAsk(p,key,rq){const a=p._vask={key};a.got=Promise.race([api('api/stems/vchop',rq).then(async r=>({r,b:(r.chops||[]).length||!p._whole?await decode(url(r.url)):null})),vcAfter(MX.vcLimitMs||VC_LIMIT,'the server did not answer')]);a.done=a.got.then(()=>{},()=>{}).then(()=>{if(p._vask===a)p._vask=null});return a}
- async function vcSync(id,p,current,info){const owns=()=>MX.slots[id]===p&&JSON.stringify(vcReq(p,MX.info||info))===key;p.err=null;if(!p.loops.length){p._vm=null;return}
-  const rq=vcReq(p,info),key=JSON.stringify(rq);if(p._vm&&p._vm.key===key){if(p._vload){clearTimeout(p._vslowT);delete p._vslow;p._vload=false;p._loading=false;draw()}vcAdopt(id,p);return}   // (back to the material it has, as an undo during a load does: the load it was waiting for is not its own now)
+ async function vcSync(id,p,current,info){const owns=()=>MX.slots[id]===p&&JSON.stringify(vcReq(p,MX.info||info))===key;p.err=null;if(!p.loops.length){p._vm=null;p._vload=p._loading=false;return}
+  const rq=vcReq(p,info),key=JSON.stringify(rq);if(p._vm&&p._vm.key===key){if(p._vload||p._loading){clearTimeout(p._vslowT);delete p._vslow;p._vload=false;p._loading=false;draw()}vcAdopt(id,p);return}   // (back to the material it has, as an undo during a load does: the load it was waiting for is not its own now)
   p._vload=true;p._loading=true;hint(id);const w=document.querySelector(`[data-vcwave="${CSS.escape(id)}"]`);if(w)w.classList.add('loading');
   clearTimeout(p._vslowT);delete p._vslow;p._vslowT=setTimeout(()=>{if(!owns()||!p._vload)return;p._vslow=true;const el=document.querySelector(`[data-mxrow="${CSS.escape(id)}"] .mxsrc .sub`);if(el)el.textContent=VC_SLOW},VC_SLOW_MS);   // (a song new to the chopper: its vocals' pitch tracked first, about a minute)
   if(p._vask&&p._vask.key!==key){await Promise.race([p._vask.done,vcAfter(VC_WAIT)]);if(!owns())return}
@@ -120,13 +120,14 @@
   const at=(vm,t)=>(vm.bits||[]).find(b=>t>=b[5]-1e-6&&t<=b[6]+1e-6),mv=f=>{const t=f*pv.dur,b=at(pv,t);if(!b)return null;const src=b[3]+(t-b[5]),nb=(m.bits||[]).filter(x=>x[0]===b[0]);if(!nb.length)return null;
    let best=null,d=Infinity;for(const x of nb){const q=Math.max(x[3],Math.min(x[4],src)),dd=Math.abs(q-src);if(dd<d){d=dd;best=[x,q]}}return (best[0][5]+(best[1]-best[0][3]))/m.dur};
   p.chops=C.map(c=>{const a=mv(c[0]),b=mv(c[1]);if(a==null||b==null)return c;return [+a.toFixed(5),+Math.min(1,Math.max(b,a+0.05/m.dur)).toFixed(5)]});p._vcb=new Map();p._vsn=new Map()}
- // a song's clean vocals still being made (the server says clean_pending; it plays as it is meanwhile): asked again every
- // VC_POLL ms until they are, then its audio swapped in place: the same chops (the same sung parts, so the same places),
- // playing on, the voices sounding now on the old audio, the next hits on the clean
- var VC_POLL=5000;
+ // a song's clean vocals still to be made (the server says clean_pending; it plays as it is meanwhile): asked for again every
+ // VC_POLL ms until they are, which is also how the server knows that this voice stayed in the mix (they are made when nothing plays,
+ // quiet.py); then its audio swapped in place: the same chops (the same sung parts, so the same places), playing on, the voices
+ // sounding now on the old audio, the next hits on the clean
+ var VC_POLL=10000;
  function vcCleanPoll(id,p,rq,key){clearTimeout(p._vcp);p._vcp=setTimeout(async()=>{const same=()=>MX.slots[id]===p&&p._vm&&p._vm.key===key;if(!same())return;let r,b;
-  try{r=await api('api/stems/vchop',rq);if(r.clean_pending){if(same())vcCleanPoll(id,p,rq,key);return}b=await decode(url(r.url))}catch(e){if(same())vcCleanPoll(id,p,rq,key);return}if(!same())return;
-  const m=p._vm;if(Math.abs((+r.dur||b.duration)-m.dur)>0.01||JSON.stringify(r.bits||[])!==JSON.stringify(m.bits||[])){p._vmPrev=m;p._vm=null;sync();return}   // (not the same sung parts: taken as a new waveform, its chops kept by vcAdopt)
+  try{if((await api('api/stems/cleaned',{loops:rq.loops,away:document.hidden})).pending){if(same())vcCleanPoll(id,p,rq,key);return}if(!same())return;r=await api('api/stems/vchop',rq);if(r.clean_pending||MX.on&&p._vm&&JSON.stringify(r.bits||[])!==JSON.stringify(p._vm.bits||[])){if(same())vcCleanPoll(id,p,rq,key);return}b=await decode(url(r.url))}catch(e){if(same())vcCleanPoll(id,p,rq,key);return}if(!same())return;
+  const m=p._vm;if(Math.abs((+r.dur||b.duration)-m.dur)>0.01||JSON.stringify(r.bits||[])!==JSON.stringify(m.bits||[])){p._vmPrev=m;p._vm=null;sync();return}   // (not the same sung parts: taken as a new waveform, its chops kept by vcAdopt; that is a gap, so never while the mix plays)
   Object.assign(m,{id:++vcMatN,buf:b,f0:Float64Array.from(r.f0||[]),lmed:r.lmed||m.lmed,lprop:r.lprop||m.lprop,onsets:r.onsets||m.onsets,bits:r.bits||m.bits,clean:true});p._vcb=new Map();p._vsn=new Map();p._vcleaned=(p._vcleaned||0)+1;draw()},MX.vcPollMs||VC_POLL)}
  // a chopper new to its loops (just added, dealt again, a loop changed, a vocals slicer saved before the chopper): the
  // material's proposed chops and a first sequence, folded into the deal's own step (as skRepair folds its repair)
@@ -292,7 +293,7 @@
   // Repeats arrive as individual hits. Reverse only the window this hit plays.
   const buffer=fR?vcRevOf(cb,buf):buf,offset=fR?Math.max(0,buf.duration-cb.off-len*rate):cb.off;
   try{
-   const voice=voices.start(AC,g,buffer,when+skip,{offset:offset+skip*rate,rate,gain:vel,duration:len-skip,bend,glide:gl,
+   const voice=voices.start(AC,g,buffer,when+skip,{offset:offset+skip*rate,rate,gain:vel,duration:len-skip,bend,glide:gl,after:g,
     fadeIn:Math.min(0.004,len/3),fade:Math.min(fade||0.005,(len-skip)/3)});
    srcs.push(voice.source);
   }catch(x){g.disconnect();return null}
@@ -356,12 +357,13 @@
  // the read heads, a frame at a time: the sections sounding now lit with their rows (.now), a thin line in the one heard
  // last at the place it is reading, and the hit sounding now in the roll
  function vcReadHeads(id,p){const at=`[data-vcbox="${CSS.escape(id)}"]`,box=fq(at)[0];if(!box)return;const t=AC.currentTime,on=(p._sk||[]).filter(e=>e.j!=null&&e.t<=t&&t<e.end),js=new Set(on.map(e=>e.j));
-  fq(at+' [data-vcsec]').forEach(el=>el.classList.toggle('now',js.has(+el.dataset.vcsec.split(':')[1])));
-  fq(at+' [data-vcrow]').forEach(el=>el.classList.toggle('now',js.has(+el.dataset.vcrow.split(':')[1])));vcLit(id,js);
+  const secs=fq(at+' [data-vcsec]'),rows=fq(at+' [data-vcrow]'),k=[...js].join()+'|'+[...vcHeldJ(id)].join();   // (told again only when another chop sounds, a key is held or let go, or it was drawn again)
+  if(box._k!==k||box._secs!==secs||box._rows!==rows){Object.assign(box,{_k:k,_secs:secs,_rows:rows});secs.forEach(el=>el.classList.toggle('now',js.has(+el.dataset.vcsec.split(':')[1])));
+   rows.forEach(el=>el.classList.toggle('now',js.has(+el.dataset.vcrow.split(':')[1])));vcLit(id,js)}
   const e=on[on.length-1],h=fq(at+' .vcrh')[0],c=e&&vcChops(p)[e.j];
   if(h){if(c&&p._vm){h.style.setProperty('--x',Math.min(c[1],c[0]+(t-e.t)*e.rate/p._vm.dur).toFixed(4));h.style.display='block'}else h.style.display='none'}
   const res=p.res||16,Ls=skLaneBars(p)*res,cell=e&&e.step!=null?fq(`${at} [data-skcell="${CSS.escape(id)}:${e.j}:${((e.step%Ls)+Ls)%Ls}"]`)[0]||null:null;
-  box.querySelectorAll('.mxskc.now').forEach(x=>{if(x!==cell)x.classList.remove('now')});if(cell)cell.classList.add('now')}
+  if(box._now!==cell){box._now?.classList.remove('now');cell?.classList.add('now');box._now=cell}}
  // the chops changed by hand (moved, stretched, added, taken out): each on its own key (a new one on the next free key), the roll's hits
  // following their chops (a chop taken out: its hits go to rests), one edit. list: [{c: [a, b], from: its index or -1}]
  // (each chop keeps its key as it moves; a new one takes the next free key, C3 up)

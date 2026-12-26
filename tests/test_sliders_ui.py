@@ -259,6 +259,46 @@ def test_a_one_shots_next_hits_have_the_new_pitch(fx):
     page.mouse.up()
 
 
+def test_a_pitch_put_back_before_its_render_came_leaves_nothing_standing_in(fx):
+    """Up three and let go, then back to where it was before the server answered: there is nothing new to render, and the loop itself plays."""
+    page = fx("other")
+    page.click("#mxplay")
+    late = held_back(page)
+    x, y, w = box(page, "other:st")
+    for by in (18, -18):
+        page.mouse.move(x + w / 2, y)
+        page.mouse.down()
+        page.mouse.move(x + w / 2 + by, y, steps=3)
+        page.wait_for_timeout(120)
+        page.mouse.up()
+        page.wait_for_timeout(500)                                      # (two presses, not a double-click)
+    assert value(page, "other:st") == 0
+    page.wait_for_function("(p=>!p._try&&!CRATE.mxLive.standing&&!p._loading&&p._s&&p._s.g.gain.value>.9)(CRATE.MX.slots.other)", timeout=8000)
+    late.go()
+    page.wait_for_timeout(600)
+    assert page.evaluate("(p=>!p._try&&!CRATE.mxLive.standing&&p._s.src.buffer===p.buf)(CRATE.MX.slots.other)")
+
+
+def test_a_reverb_under_the_hand_runs_two_rooms_at_most(fx):
+    page = fx("other", rev=.5)
+    page.click("#mxplay")
+    page.evaluate("""()=>{const make=BaseAudioContext.prototype.createConvolver;window.MOST=0;window.MADE=0;
+      BaseAudioContext.prototype.createConvolver=function(){const c=make.call(this);MADE++;return c};
+      setInterval(()=>{MOST=Math.max(MOST,CRATE.MX.bus.revs?.size||0)},5)}""")
+    x, y, w = box(page, "other:rvdecay")
+    page.mouse.move(x + w * .2, y)
+    page.mouse.down()
+    for k in range(40):
+        page.mouse.move(x + w * (.2 + .015 * k), y)
+        page.wait_for_timeout(50)
+    page.mouse.up()
+    page.wait_for_timeout(400)
+    made, most = page.evaluate("[MADE,MOST]")
+    assert made >= 3 and most <= 2 and page.evaluate("CRATE.MX.bus.revs.size") == 1
+    c = "CRATE.MX.slots.other._c.revTo"
+    assert page.evaluate(f"[{c}.users,{c}.wet.gain.value>.85,{c}.decay===CRATE.MX.slots.other.rvb.decay]") == [1, True, True]
+
+
 def test_rooms_are_made_away_from_the_page(fx):
     page = fx("other", rev=.5)
     page.wait_for_function("BREATH.halls.get(AC)")                      # the hall is there before it is asked for

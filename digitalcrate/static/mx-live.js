@@ -28,6 +28,10 @@
    G=Object.assign(grains(AC,V.src.buffer,L,q=>L[0]+(((V.offset-L[0]+q-V.when)%len)+len)%len,bus,t),{V,bus});const g=G;g.timer=setInterval(()=>{if(G!==g)return;if(!MX.on||p._s!==V){hush();return}g.fill(AC.currentTime+.14)},25)}
   G.semis=semis;G.fill(AC.currentTime+.09)}
  const done=p=>{p._try=null;hush()};
+ // the mixer has nothing new to render for this part (a pitch moved and put back before its render came): what stood in for it ends, and the loop it
+ // has plays again. HAND: the part under the hand now, whose stand-in goes on
+ let HAND=null;
+ function back(id,p){if(HAND===p||!p._try&&!(G&&G.V===p._s))return;done(p);if(MX.on)startSrc(id)}
  // -> {move, end(kept)} for one drag of a 'sync' field (mx-slider.js)
  function drag({id,key,p,busy,put,value,start}){const s=TR.P[key],pitch=key==='st'||key==='ct';
   if(isOS(id)){const now=()=>TR.semis(p.off||0,p),was=now(),go=()=>{const v=now();if(p.wbuf)p._bend=v-was;ringing(p).forEach(x=>{if(x.st!=null)x.source.detune.setTargetAtTime((v-x.st)*100,AC.currentTime,.01)})};
@@ -35,11 +39,11 @@
   if(p.track==null||!p.buf||Array.isArray(p.loops))return {move:()=>put(value()),end:kept=>put(kept?value():start)};
   // the part as it would be with v. (p.semis is the server's: how far its key asks it to move, and p.off with that)
   const key0=(p.semis||0)-(p.off||0),as=v=>{const q={...p,tune:p.tune?{...p.tune}:p.tune};s.put(q,id,v);q.semis=key0+(q.off||0);return q},semis=v=>{const q=as(v);return TR.semis(q.semis,q)};
-  let run=false,off=false,has=start,said=0;   // has: the value of what plays
+  let run=false,off=false,has=start,said=0;HAND=p;   // has: the value of what plays
   const cover=()=>{if(pitch&&MX.on)stand(p,semis(value())-semis(has))};
   const go=async()=>{if(run||off||!MX.on)return;const v=value();if(v===has){busy(false);return}run=true;if(!said)said=setTimeout(()=>busy(true),pitch?600:120);let b=null;try{b=await loopOf(id,as(v))}catch(e){}run=false;if(off)return;
    clearTimeout(said);said=0;if(b&&MX.on){has=v;p._try=b;startSrc(id);hush();cover()}
    if(value()!==has)setTimeout(go,b?30:400);else busy(false)};
-  return {move(){cover();go()},end:kept=>{off=true;clearTimeout(said);busy(false);put(kept?value():start);if(!kept){const heard=p._try||G;done(p);if(heard&&MX.on)startSrc(id)}}}}
- return {done,drag,grains,get standing(){return G}};
+  return {move(){cover();go()},end:kept=>{off=true;HAND=null;clearTimeout(said);busy(false);put(kept?value():start);if(!kept){const heard=p._try||G;done(p);if(heard&&MX.on)startSrc(id)}}}}
+ return {back,done,drag,grains,get standing(){return G}};
 };

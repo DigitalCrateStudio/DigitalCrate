@@ -6703,6 +6703,63 @@ def test_a_drum_rack_shows_where_it_is_playing(site, page):
     page.wait_for_function(f"!document.querySelector('{line}')||getComputedStyle(document.querySelector('{line}')).display==='none'")
 
 
+HEADS = """()=>{const kind=e=>e.matches('.mxpcstrip>i')?'splice':e.matches('.skrh')?'layer':e.matches('.scph')?'lane':e.dataset.rkph==null?'wave':e.closest('.mxrksteps')?'grid':'steps',
+  seen=e=>{const r=e.parentElement.getBoundingClientRect();return r.width>0&&r.height>0&&r.bottom>0&&r.top<innerHeight};
+  return [...[...document.querySelectorAll('[data-mxwave]')].map(b=>b.querySelector('i')).filter(Boolean),...document.querySelectorAll('.mxrkph,.scph,.skrh,.mxpcstrip>i')].map(e=>
+   ({row:e.dataset.rkph||e.parentElement.dataset.mxpcstrip||e.closest('[data-mxrow]')?.dataset.mxrow,kind:kind(e),on:seen(e),at:e.style.getPropertyValue('--x')||e.style.left,shown:getComputedStyle(e).display!=='none'}))}"""
+
+
+def test_every_play_line_on_screen_moves_and_only_those(site, page):
+    """The lines a person sees while the mix plays, in every editor: a stem's waveform, a one-shot's steps, a rack's lane and Edit grid, a slicer's
+    steps and layers, Sample Chops' lane and the splice strip. Each moves while it is on screen, also after it was scrolled away or drawn again."""
+    _mixer(site, page)
+    page.set_viewport_size({"width": 1280, "height": 620})
+    rid, row, _ = _rack(page)
+    page.click(f"{row} button[data-rkedit]")
+    ids = {"rack": rid}
+    ids["oneshot"] = _one_shot(page)
+    for kind, ready in (("skip", "p.loops&&p.loops.length&&p.loops.every(l=>l._buf)&&p.seq.length"), ("schop", "p._sm&&p._sm.buf")):
+        add_track(page, kind)
+        page.wait_for_function(f"(p=>p&&{ready})(CRATE.MX.slots[CRATE.MX.order.at(-1)])", timeout=60000)
+        ids[kind] = page.evaluate("CRATE.MX.order.at(-1)")
+    page.evaluate("id=>{const p=CRATE.MX.slots[id];if(!(p.steps||[]).length)p.steps=[0,8];CRATE.mxSave()}", ids["oneshot"])
+    page.evaluate("CRATE.MX.on||CRATE.mxPlay(true)")
+    want = {("other", "wave"), (rid, "steps"), (rid, "grid"), (ids["oneshot"], "wave"), (ids["skip"], "steps"), (ids["skip"], "layer"), (ids["schop"], "lane"), ("vocals", "splice")}
+
+    def look():
+        """Every kind of line, brought on screen one after the other: those that were seen to move, and any on screen that stood still."""
+        went = set()
+        for track, kind in sorted(want):
+            one = f"({HEADS})().filter(h=>h.row==={json.dumps(track)}&&h.kind==={json.dumps(kind)})"
+            if kind == "splice" and not page.locator('[data-mxsplicebox="vocals"]').count():
+                page.click('[data-mxrow="vocals"] [data-trmore]')
+                page.click('[data-mxrow="vocals"] .trmenu [data-mxsplice]')
+            sel = {"wave": f'[data-mxwave="{track}"]', "grid": ".mxrksteps", "steps": f'[data-rkph="{track}"]', "layer": f'[data-sklane="{track}"]', "lane": ".sclane", "splice": ".mxpcstrip"}[kind]
+            page.evaluate("s=>{const e=[...document.querySelectorAll(s)].find(e=>e.getClientRects().length||e.parentElement.getClientRects().length);(e.getClientRects().length?e:e.parentElement).scrollIntoView({block:'center'})}", sel)
+            try:
+                page.wait_for_function(f"{one}.some(h=>h.on&&h.shown)", timeout=8000)
+            except Exception:
+                pytest.fail("no line shown: " + json.dumps([track, kind, page.evaluate(one), sorted({h["kind"] for h in page.evaluate(HEADS)})]))
+            was = page.evaluate(one)
+            page.wait_for_function(f"was=>{{const now={one};return now.some((h,i)=>h.on&&h.shown&&h.at!==was[i]?.at)}}", arg=was, timeout=8000)
+            went.add((track, kind))
+        return went
+    assert look() == want
+    page.evaluate("document.querySelector('[data-mxrow=drums]').scrollIntoView({block:'end'})")       # the last track is far below now: its line rests
+    lane = f"({HEADS})().find(h=>h.row==={json.dumps(ids['schop'])}&&h.kind==='lane')"
+    page.wait_for_timeout(400)
+    if page.evaluate(f"document.querySelector('.scbox').getBoundingClientRect().top>innerHeight+320"):
+        was = page.evaluate(lane)
+        page.wait_for_timeout(300)
+        assert page.evaluate(lane)["at"] == was["at"]
+    assert look() == want                                                       # and come back, it moves again
+    page.click('[data-mxrow="drums"] button[title*="mute" i]')                  # every row drawn again while it plays
+    assert look() == want
+    page.evaluate("CRATE.mxPlay(false)")
+    page.wait_for_timeout(300)
+    assert not [h for h in page.evaluate(HEADS) if h["on"] and h["shown"] and h["kind"] in ("steps", "grid", "lane")]
+
+
 def test_a_drum_rack_names_its_pads_and_grows_taller(site, page):
     """Each pad's row in the lane is named at its left (its kind, or the name you give it in Edit) in its kind's color,
     the same in the Edit grid. ↕ makes the lane taller: a row a pad big enough to click its steps there (and a name to

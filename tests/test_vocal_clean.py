@@ -44,6 +44,8 @@ def song(tmp_path, stems_scratch, monkeypatch):
         y, sr = sf.read(str(stems.DIR / f"t{int(track)}" / "vocals.flac"), dtype="float32", always_2d=True)
         sf.write(str(stems.vclean_file(track)), -y, sr, format="FLAC", subtype="PCM_16")
     monkeypatch.setattr(stems, "vclean_make", fake)
+    monkeypatch.setattr(stems, "VC_STAYS", 0.0)                 # (a song is wanted at once here; when it is quiet: test_quiet.py)
+    monkeypatch.setattr(stems, "VC_LOOK", 0.02)
     stems.gate, stems.calls = gate, calls
     yield stems
     gate.set()
