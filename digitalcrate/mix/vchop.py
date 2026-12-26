@@ -17,6 +17,7 @@ from math import gcd
 import numpy as np
 
 from .. import config as C
+from ..pitches import SHARPS
 from . import core
 from .kinds import feel_offset_gain, shot_feel
 from . import loops as LP
@@ -43,7 +44,7 @@ VC_PROPOSE = 5    # chops proposed on a new material (a new chopper, its 🎲, F
 VC_LONG = 1.2     # s: a proposed chop at most (a syllable or a word, not a phrase)
 VC_XO = 0.005     # s: a hit's fade where it stops (its note's end or its chop's, whichever is first: never a step's)
 VC_SCALE = {"major": (0, 2, 4, 5, 7, 9, 11), "minor": (0, 2, 3, 5, 7, 8, 10)}
-NAMES = ("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
+NAMES = [n.replace("#", "♯") for n in SHARPS]
 
 
 # ---- the page's twins (slicetune.js chopPass, chopRuns, keyOf, chopSnap, chopNote): keep them together

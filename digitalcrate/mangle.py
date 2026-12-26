@@ -15,6 +15,7 @@ from scipy.signal import resample_poly
 
 from . import config as C
 from .audio import decode
+from .stretch import rubberband
 from .transform import (smear, paulstretch, freeze, pitch, lowpass, highpass, wash, tape, loopify,
                         phase_loops, pulse, vinyl, _norm)
 
@@ -109,17 +110,6 @@ def reverse_swell(y, rng):
     tail = wash(head, decay=float(rng.uniform(0.3, 0.6)), length=1.2, mix=1.0)[:, ::-1]
     tail = tail[:, -int(rng.uniform(0.4, 0.8) * SR):]
     return np.concatenate([_norm(tail, 0.35 * np.abs(y).max()), y], axis=1)
-
-
-def _rb(y, time=1.0, semis=0.0, formant=False):
-    """Rubber Band R3 engine (high-quality stretch / pitch, optional formant preservation)."""
-    import subprocess, tempfile, os
-    with tempfile.TemporaryDirectory() as td:
-        a, b = os.path.join(td, "in.wav"), os.path.join(td, "out.wav")
-        sf.write(a, y.T, SR, subtype="FLOAT")
-        cmd = ["rubberband", "-3", "-q", "-t", f"{time:.4f}", "-p", f"{semis:.3f}"] + (["-F"] if formant else []) + [a, b]
-        subprocess.run(cmd, check=True, capture_output=True)
-        return sf.read(b, dtype="float32", always_2d=True)[0].T
 
 
 GROOVES = [  # 16th-step positions over 2 bars (32 steps): syncopated, 2-step-ish
@@ -291,10 +281,10 @@ def _vocal_core(y, rng, prof, steps):
                     y = tune(y, prof["key"], strength=0.8, speed_ms=60); steps.append(f"tuned {prof['key']}")
                 else:  # up a fourth = next door on the Camelot wheel, so it still fits the original's key
                     k4 = _key_after(prof["key"], 5)
-                    y = tune(_rb(y, semis=5.0, formant=True), k4, strength=0.8, speed_ms=60)
+                    y = tune(rubberband(y, semis=5.0, formant=True), k4, strength=0.8, speed_ms=60)
                     steps.append(f"pitch+5F tuned {k4}")
             else:                     # no reliable key: fall back to the favourite pitch-up
-                y = _rb(y, semis=3.0, formant=True); steps.append("pitch+3F")
+                y = rubberband(y, semis=3.0, formant=True); steps.append("pitch+3F")
         elif t == "varispeed_up":       # tape-style: pitch + speed together, formants move (androgynous)
             s_ = float([3, 2, 4, 5][prof.get("slot", int(rng.integers(4))) % 4])
             y = varispeed(y, s_); steps.append(f"tape+{s_:.0f}{k2(s_)}")
@@ -303,13 +293,13 @@ def _vocal_core(y, rng, prof, steps):
         elif t == "formant_up":       # higher note, natural throat: same singer, higher
             ladder = [3, 5, 2, 4, 7, 1]
             s_ = float(ladder[prof.get("slot", int(rng.integers(6))) % len(ladder)])
-            y = _rb(y, semis=s_, formant=True); steps.append(f"pitch+{s_:.0f}F{k2(s_)}")
+            y = rubberband(y, semis=s_, formant=True); steps.append(f"pitch+{s_:.0f}F{k2(s_)}")
         elif t == "varispeed_down":   # small drops only, formant-preserved
             s_ = float(rng.choice([-2, -3, -4]))
-            y = _rb(y, semis=s_, formant=True); steps.append(f"pitch{s_:.0f}F{k2(s_)}")
+            y = rubberband(y, semis=s_, formant=True); steps.append(f"pitch{s_:.0f}F{k2(s_)}")
         elif t == "slow_stretch":
             f = float(rng.uniform(1.3, 2.2))
-            y = _rb(y, time=f); steps.append(f"stretch{f:.1f}x")
+            y = rubberband(y, time=f); steps.append(f"stretch{f:.1f}x")
         elif t == "chop":
             y = groove_chop(y, rng); steps.append("groovechop")
         elif t == "vowel_hold":

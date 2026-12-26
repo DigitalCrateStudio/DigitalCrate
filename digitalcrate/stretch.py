@@ -34,6 +34,20 @@ def signalsmith(y, semis=0.0, time=1.0):
     return s.process(np.ascontiguousarray(y, dtype=np.float32))
 
 
+def rubberband(y, time=1.0, semis=0.0, formant=False):
+    """Rubber Band R3 engine (high-quality stretch / pitch, optional formant preservation)."""
+    import os
+    import subprocess
+    import tempfile
+    import soundfile as sf
+    with tempfile.TemporaryDirectory() as td:
+        a, b = os.path.join(td, "in.wav"), os.path.join(td, "out.wav")
+        sf.write(a, y.T, SR, subtype="FLOAT")
+        cmd = ["rubberband", "-3", "-q", "-t", f"{time:.4f}", "-p", f"{semis:.3f}"] + (["-F"] if formant else []) + [a, b]
+        subprocess.run(cmd, check=True, capture_output=True)
+        return sf.read(b, dtype="float32", always_2d=True)[0].T
+
+
 def shift(y, semis=0.0, time=1.0, engine="auto", formant=False):
     """-> (audio, engine used). auto: Re-Pitch when no stretch is needed, else Signalsmith."""
     if engine == "auto":
@@ -41,6 +55,5 @@ def shift(y, semis=0.0, time=1.0, engine="auto", formant=False):
     if engine == "repitch":
         return repitch(y, semis), engine
     if engine == "rubberband":
-        from .mangle import _rb
-        return _rb(y, time=time, semis=semis, formant=formant), engine
+        return rubberband(y, time=time, semis=semis, formant=formant), engine
     return signalsmith(y, semis, time), engine

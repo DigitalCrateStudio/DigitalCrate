@@ -18,8 +18,9 @@ import numpy as np
 import soundfile as sf
 
 from . import config as C
-from .audio import PITCHES, camelot, key_label, pc_of
+from .audio import PITCHES, key_label
 from .db import connect
+from .pitches import read_key
 
 CACHE = C.DATA_DIR / "conform"
 
@@ -37,19 +38,11 @@ def _publish(out, write):
 
 
 def parse_key(k):
-    """'Fm', 'F minor', 'F#', '8A' -> (pc, 'major'|'minor')"""
-    k = k.strip()
-    m = re.match(r"^(\d{1,2})([AB])$", k, re.I)
-    if m:  # Camelot
-        n, l = int(m.group(1)), m.group(2).upper()
-        for pc in range(12):
-            for sc in ("major", "minor"):
-                if camelot(pc, sc) == f"{n}{l}":
-                    return pc, sc
-    m = re.match(r"^([A-Ga-g][#b]?)\s*(m|min|minor|maj|major)?$", k)
-    if not m:
+    """'Fm', 'F minor', 'F#', '8A' -> (pc, 'major'|'minor'); ValueError when it is no key"""
+    got = read_key(k)
+    if got is None:
         raise ValueError(f"can't read key '{k}'")
-    return pc_of(m.group(1).capitalize()), ("minor" if (m.group(2) or "").startswith("m") and m.group(2) not in ("maj", "major") else "major")
+    return got
 
 
 def lookup(rel):

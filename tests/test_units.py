@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from conftest import SR, tone
+from conftest import SR, tables, tone
 from digitalcrate import genre
 from digitalcrate.conform import parse_key
 from digitalcrate.stretch import repitch, shift
@@ -4236,6 +4236,7 @@ def test_saved_mashups_list_names_and_open_one_with_its_state(monkeypatch, tmp_p
     def _con():
         c = sqlite3.connect(tmp_path / "t.sqlite"); c.row_factory = sqlite3.Row
         return c
+    tables(_con(), "stem_mixes")
     monkeypatch.setattr(stems, "connect", _con)
     readied = []
     monkeypatch.setattr(stems, "as_saved", lambda st: readied.append(st["bpm"]) or dict(st, ready=True))
@@ -4274,7 +4275,7 @@ def test_jobs_run_below_the_app(monkeypatch, tmp_path):
         m.setattr(subprocess, "Popen", P)
         serve.start_job("ingest", ["/music/x"], "x")
     assert got["cmd"][-2:] == ["ingest", "/music/x"] and got["env"]["DC_PRIORITY"] == "10,utility"
-    code = ("from digitalcrate.__main__ import _priority; import ctypes, os; _priority('{}'); "
+    code = ("from digitalcrate.memguard import priority; import ctypes, os; priority('{}'); "
             "print(os.getpriority(os.PRIO_PROCESS, 0), ctypes.CDLL(None).getiopolicy_np(0, 0))")
     run = lambda spec: subprocess.run([sys.executable, "-c", code.format(spec)], capture_output=True, text=True,
                                       cwd=str(C.PROJECT_DIR), env=dict(os.environ, DC_PRIORITY="")).stdout.split()

@@ -11,9 +11,9 @@ import warnings
 import numpy as np
 
 from . import config as C
+from .pitches import MIXED as NAMES
 
 MIDI_DIR = C.DATA_DIR / "midi"
-NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
 CHORDS = {"": [0, 4, 7], "m": [0, 3, 7], "7": [0, 4, 7, 10], "maj7": [0, 4, 7, 11], "m7": [0, 3, 7, 10],
           "sus2": [0, 2, 7], "sus4": [0, 5, 7], "dim": [0, 3, 6], "m9": [0, 3, 7, 10, 2], "add9": [0, 4, 7, 2]}
 

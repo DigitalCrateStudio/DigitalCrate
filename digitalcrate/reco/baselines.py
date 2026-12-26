@@ -39,10 +39,6 @@ def _taste_fit(train):
     return train.cache["taste"]
 
 
-def _z(v):
-    return (v - v.mean()) / (v.std() + 1e-9)
-
-
 def taste_model(name, pick, proba=False, about=""):
     def fit(train):
         r, pos = _taste_fit(train)

@@ -92,7 +92,7 @@ def start_job(kind, args, target):
         C.DATA_DIR.mkdir(parents=True, exist_ok=True)
         logf = C.DATA_DIR / f"{kind}_{jid}.log"
         cmd = [sys.executable, "-u", "-m", "digitalcrate", kind] + args
-        env = dict(os.environ, DC_PRIORITY=priority(kind))  # (the job lowers its own: __main__._priority)
+        env = dict(os.environ, DC_PRIORITY=priority(kind))  # (the job lowers its own: memguard.priority)
         if kind in BACKGROUND:  # library-wide passes: a few cores and low priority, so the app stays quick meanwhile
             env.update({k: "3" for k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS",
                                          "OPENBLAS_NUM_THREADS", "DC_THREADS")})

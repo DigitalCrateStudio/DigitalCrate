@@ -101,9 +101,6 @@ class Items:
     def track(self, tid):
         return self._tracks()["t"].get(tid)
 
-    def path_of_id(self, sample_id):
-        return self._samples()["by_id"].get(sample_id)
-
     def song_of(self, item):
         """The song (track id) an item comes from; for a pair, its first sample's; None for a video."""
         k = item[0]

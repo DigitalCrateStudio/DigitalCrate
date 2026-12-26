@@ -7,6 +7,7 @@ import numpy as np
 
 from .. import config as C
 from ..db import connect
+from ..pitches import SHARPS as NOTES  # noqa: F401  (the mixer's own spelling)
 
 
 DIR = C.DATA_DIR / "stems"
@@ -17,7 +18,6 @@ ROLES = STEMS + ("tops",)
 TOPS_PIECES = ("hh", "ride", "crash")
 DRUM_ROLES = ("drums", "tops")
 PITCHED = ("bass", "vocals", "other")
-NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 STRETCH = {"drums": (0.8, 1.25), "bass": (0.7, 1.4), "vocals": (0.75, 1.33), "other": (0.7, 1.4)}  # src bpm / bpm
 STRETCH["tops"] = STRETCH["drums"]
 # the score of a candidate part: w . [active, -|log stretch| (and a little for half/double time), -|semitones|,

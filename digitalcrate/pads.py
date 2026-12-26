@@ -24,6 +24,7 @@ import numpy as np
 
 from . import config as C
 from .db import connect
+from .pitches import SHARPS as NOTES_SHARP
 
 STRINGS = "Strings & Orchestral"
 PADS = "Pads & Atmospheres"
@@ -211,7 +212,6 @@ def run(redo=False, move=True):
 
 # ---------------------------------------------------------------- playable + MIDI
 
-NOTES_SHARP = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 PC = {"C": 0, "D♭": 1, "D": 2, "E♭": 3, "E": 4, "F": 5, "F♯": 6, "G": 7, "A♭": 8, "A": 9, "B♭": 10, "B": 11}
 
 

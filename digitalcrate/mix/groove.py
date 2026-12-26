@@ -24,7 +24,7 @@ import numpy as np
 
 from .. import config as C
 from . import core
-from .core import _cache_output, _meta_path, DRUM_ROLES
+from .core import _cache_output, _meta_path
 
 HOP = 256          # 5.8 ms at 44.1 kHz
 WAIT = 0.03        # seconds between two onsets at least (a flam's gap)
@@ -306,10 +306,6 @@ def clean_groove(v):
         return [round(max(-OFF_GRID, min(OFF_GRID, float(x))), 3) for x in v]
     except (TypeError, ValueError):
         return None
-
-
-def _drumlike(sid, stem):
-    return stem in DRUM_ROLES or stem == "low" or "~" in str(sid)
 
 
 def target(state, lib):
