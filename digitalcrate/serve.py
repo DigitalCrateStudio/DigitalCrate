@@ -953,9 +953,11 @@ class Handler(SimpleHTTPRequestHandler):
                 if what == "pick":
                     rec = {} if deal else None
                     fav = req.get("fav") is True and req.get("track") is None  # (favorites only: the dice's, not a song you chose)
-                    part = SM.pick(req["stem"], state, avoid=list(dict.fromkeys(req.get("avoid") or [])), n=req.get("n"),
+                    avoid = [*dict.fromkeys(reversed(req.get("avoid") or []))][::-1]  # (each song once, where it came last: the end is the latest)
+                    part = SM.pick(req["stem"], state, avoid=avoid, n=req.get("n"),
                                    track=req.get("track"), slot=req.get("slot"), rec=rec, fav=fav,
-                                   free_tempo=bool(req.get("free_tempo")))   # (a Vocal Chopper's deal: any tempo)
+                                   free_tempo=bool(req.get("free_tempo")),   # (a Vocal Chopper's deal: any tempo)
+                                   words=bool(req.get("words")), kept=bool(req.get("kept")))   # (one of whole words: bars that have them; a voice you kept)
                     if part and rec:
                         surface = "mashup.best" if deal == "best" else "mashup.find" if req.get("track") is not None \
                             else "mashup.dice"
@@ -1034,11 +1036,19 @@ class Handler(SimpleHTTPRequestHandler):
                 if what == "vchop":  # a Vocal Chopper's material: its vocal loops' sounding bits joined, chops proposed on it
                     m = SM.material(req.get("loops") or [], req.get("n") or 1, req.get("res") or 16, float(req.get("bpm") or 100),
                                     key=req.get("key") or None, groove=req.get("groove") if isinstance(req.get("groove"), list) else None,
-                                    tenv=req.get("tenv") if req.get("tenv") is not None else 100, clean=req.get("clean") is not False)
+                                    tenv=req.get("tenv") if req.get("tenv") is not None else 100, clean=req.get("clean") is not False,
+                                    words=bool(req.get("words")))
                     # a song whose clean vocals (lead only, reverb off) aren't made yet plays as it is now; they are made in
                     # the background, and clean_pending asks the page to come back for the material made from them
                     pend = SM.vclean_pending(req.get("loops") or [], req.get("clean") is not False)
                     return self._json(dict({k: v for k, v in m.items() if k != "file"}, **({"clean_pending": True} if pend else {})))
+                if what == "under":  # what the other tracks hold in each beat (a chopper's words take their notes from it)
+                    u = SM.under(state, req.get("slot"), req.get("bars") or 8)
+                    return self._json(dict(bars=len(u) // 4, beats=u))
+                if what == "voices":  # voices for a chopper in this mix, those you kept first
+                    return self._json(SM.chop_voices(state, req.get("slot"), req.get("n") or 8, req.get("avoid") or [], req.get("offset") or 0, req.get("bars") or 4))
+                if what == "voiced":  # what you did with a chopper's voices, in which mix (next, choose, heart, unheart)
+                    return self._json(dict(imp=SM.voice_log(state, req.get("slot"), req.get("did"), req.get("voice"), req.get("instead"), req.get("offered"))))
                 if what == "words":  # a vocal sample's words: where each starts, stops and has died away (Shorter cuts)
                     return self._json(SM.sample_words(req.get("sample") or ""))
                 if what == "voice":  # when a track's voice sings, phrase by phrase (Right behind the voice): its own render, read

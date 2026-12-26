@@ -6,6 +6,7 @@ import numpy as np
 
 from .. import basscond
 from ..reco import log as RL
+from ..reco.voices import far
 from . import core
 from .core import _db, DRUM_ROLES, FEATURES, MULTS, PITCHED, ROLES, STRETCH, W0, _warn, fav_songs
 from .prep import library
@@ -101,7 +102,7 @@ def _loso(con):
     return got[1]
 
 
-def scoring(con=None):
+def scoring(con=None, stem=None):
     """How the dice scores a part, by the switch (reco.live, mashup: new | w0 | old) -> dict(w, taste, plus, policy).
     A part's score is w . x, x as features() computes it with `taste` (the 'sound' feature's centres, or a function
     (track, stem) -> sound), + the taste term - the penalty, plus(stem, track, bar0, n) -> (taste term, penalty), where
@@ -110,7 +111,9 @@ def scoring(con=None):
       new   W0 . x (sound with the song's own events left out) + the shared taste of the stem's sound and song
             (reco.models.mashup.taste_only; until it is fitted, W0 alone) - the penalty for parts you turned down
       w0    W0 . x - the same penalty
-      old   the learned weights (weights()), as before the switch-over"""
+      old   the learned weights (weights()), as before the switch-over
+    With voices: new (and mashup not old), voices has the songs whose vocals stem has almost no voice in it (none: they sit out while
+    there are others), what a shift costs a voice, and the voices you kept (reco/voices.py)."""
     from ..reco import live
     con = con or _db()
     mode = live.policy("mashup")
@@ -126,13 +129,23 @@ def scoring(con=None):
     w = np.asarray(ch._w if ch is not None else W0, float)
     taste = _loso(con) if mode == "new" else _taste(con)
 
+    vc = None
+    if stem in (None, "vocals") and live.policy("voices") == "new":
+        from ..reco import voices as VC
+        try:
+            vc = VC.voices(con, library())
+        except Exception as e:  # a deal never fails over it
+            _warn("voices", e)
+
     def plus(stem, track, bar0, n):  # -> (the taste term, the penalty)
         return (ch.linear(stem, track)[1] if ch is not None else 0.0), rj.penalty(track, stem, bar0, n)
     pol = dict(mashup=mode, fit=live.policy("stemfit"), w=[round(float(v), 4) for v in w], rated=rated(con), rejected=len(rj),
                sound="own song left out" if mode == "new" else "all events")
     if mode == "new":
         pol["taste"] = None if ch is None else dict(model="reco.taste", g={k: v for k, v in ch.about()["taste"].items()})
-    return dict(w=w, taste=taste, plus=plus, policy=pol)
+    if vc is not None:
+        pol["voices"] = vc.about()
+    return dict(w=w, taste=taste, plus=plus, policy=pol, voices=vc)
 
 
 def best_k(m, bpm, stem):
@@ -191,13 +204,18 @@ def features(stem, m, bar0, n, state, lib, taste, target, k=1, slot=None, others
 
 
 def _candidates(stem, state, lib, taste, target, w, n, skip, only=None, any_tempo=False, slot=None, per=4, plus=None,
-                off=0, ct=None, con=None, tgt=None, free_tempo=False):
+                off=0, ct=None, con=None, tgt=None, free_tempo=False, voices=None):
     """Scored candidate parts: per song its four most active stretches (on 4-bar phrases), each also tried starting
     1-3 bars later when there's harmony to fit (the chords may line up better a bar or two on). In a song whose beat 1 you
     set (one) every start is that many beats after its bar line, where the loop still fits. plus(stem, track,
     bar0, n) -> (taste term, penalty), added to each part's score (scoring()).
     off, ct: the slot's own (its takes: alts). tgt: stem_target() for the slot, when already worked out.
+    voices: scoring()'s, for vocals: the songs without one sit out while there are others, and a shift of more than a semitone costs more.
     -> [(score, track, bar0, semis, x, k, score without the taste term)]"""
+    if voices is not None and voices.none - set(skip) and only is None:
+        got = _candidates(stem, state, lib, taste, target, w, n, set(skip) | voices.none, only, any_tempo, slot, per, plus, off, ct, con, tgt, free_tempo, voices)
+        if got:
+            return got
     ear = _heard(state)
     ctx = stem in PITCHED and any(sid != slot and s_ in PITCHED and sid in ear for sid, s_, _ in _parts(state, lib))
     cands = []
@@ -246,7 +264,7 @@ def _candidates(stem, state, lib, taste, target, w, n, skip, only=None, any_temp
                     break
                 x, semis, _ = features(stem, m, b + sh, n, state, lib, taste, target, k, slot, others, tgt, off, ct, con,
                                        free_tempo)
-                sc = float(w @ np.array(x)) - 0.02 * sh  # the phrase start, unless a later bar clearly fits better
+                sc = float(w @ np.array(x)) - 0.02 * sh - (far(semis) if voices is not None else 0.0)  # the phrase start, unless a later bar clearly fits better
                 t_ = 0.0
                 if plus is not None:
                     t_, pen = plus(stem, tid, b + sh, n)
@@ -258,7 +276,70 @@ def _candidates(stem, state, lib, taste, target, w, n, skip, only=None, any_temp
     return cands
 
 
-def pick(stem, state, avoid=(), n=None, rng=None, track=None, slot=None, rec=None, fav=False, free_tempo=False):
+WORDS = {}   # a chopper's whole words (words.py puts them here): bars(track, bar0, n, bar lines) -> (bar0, count); few() -> {(track, n)}
+
+
+def _worded(c, lib, state, taste, target, n, slot, tgt, con, free_tempo):
+    """A candidate vocal moved to the bars of its song with enough whole words (as it is when they can't be told)."""
+    sc, tid, b, semis, x, k, sd = c
+    m = lib[tid]
+    try:
+        to, _ = WORDS["bars"](tid, b, src_bars(n, k), m["bars"])
+        if to == b:
+            return c
+        x, semis, _ = features("vocals", m, to, n, state, lib, taste, target, k, slot, None, tgt, 0, None, con, free_tempo)
+        return sc, tid, to, semis, x, k, sd
+    except Exception as e:  # a deal never fails over it
+        _warn("words", e)
+        return c
+
+
+LATELY, SHIFT = 30, 2      # a kept voice comes back after so many deals of others; and only when it needs no more than so many semitones
+
+
+def used_songs(state, con):
+    """The songs the mix's samples were cut from."""
+    paths = [str(p["sample"]) for p in (state.get("slots") or {}).values() if isinstance(p, dict) and p.get("sample")]
+    out = {int(p.split(":")[1]) for p in paths if p.startswith("stem:") and p.split(":")[1].isdigit()}
+    try:
+        for p in paths:
+            r = con.execute("SELECT track_id FROM samples WHERE path=?", (p,)).fetchone()
+            if r and r[0] is not None:
+                out.add(int(r[0]))
+    except Exception:  # (a library without samples)
+        pass
+    return out
+
+
+def kept_voices(state, slot, n, lib, con, sco, target, tgt, skip):
+    """The voices you kept that suit the mix (within SHIFT semitones of its key, a tempo vocals stretch to well) and aren't in skip, each at the place
+    you kept -> [(a candidate as _candidates gives, its place in reco.voices)], best first"""
+    vc, out = sco.get("voices"), []
+    for t, places in (vc.places if vc is not None else {}).items():
+        m = lib.get(t)
+        if t in skip or not m or not best_k(m, state.get("bpm") or m["bpm"], "vocals"):
+            continue
+        nb = len(m["bars"]) - 1
+        ns = min(src_bars(n, 1), nb)
+        A = _act_all(m, "vocals")
+        for q in places:
+            if q["at"] is None:      # (used all through: its most sung bars)
+                b = int(max(range(0, nb - ns + 1, 4), key=lambda i: float(np.mean(A[i:i + ns]))))
+            else:
+                on = (m.get("one") or 0) / 4
+                b = min(max(0, int(np.searchsorted(m["bars"], q["at"] + 0.05)) - 1), max(0, int(nb - ns - on))) + on
+            b = int(b) if b == int(b) else b
+            x, semis, _ = features("vocals", m, b, ns, state, lib, sco["taste"], target, 1, slot, None, tgt, 0, None, con, True)
+            if abs(semis) <= SHIFT:
+                more, pen = sco["plus"]("vocals", t, b, ns) if sco["plus"] else (0.0, 0.0)
+                pen += far(semis)
+                v = float(np.asarray(sco["w"]) @ np.array(x))
+                out.append(((v + more - pen, t, b, semis, x, 1, v - pen), q))
+    return sorted(out, key=lambda c: -c[0][0])
+
+
+def pick(stem, state, avoid=(), n=None, rng=None, track=None, slot=None, rec=None, fav=False, free_tempo=False, words=False,
+         kept=False, _again=3):
     """A part of this stem for a slot (slot: its id; the stem's name when left out): scored against what the other
     slots play, drawn from the best with some randomness. track: from this song (you chose it): its best-fitting
     bars, whatever its tempo.
@@ -270,11 +351,15 @@ def pick(stem, state, avoid=(), n=None, rng=None, track=None, slot=None, rec=Non
 
     rec: a dict to fill with what was on offer (for deal()): the context, each song's best part with its score and
     its exact chance of being drawn, the policy. fav: the dice deals from your favorites' songs only (fav_songs());
-    None when none of them fits (never a song from the rest of the library)."""
+    None when none of them fits (never a song from the rest of the library).
+    words: for a chopper of whole words: the song's bars nearest those drawn that have enough of them (words.word_bars)
+    in place of the bars drawn. A song found to have too few in any sits out, from this draw on.
+    kept: a voice you kept, when one suits the mix (kept_voices), that wasn't dealt lately and isn't in it: at the place you kept; else as without."""
     slot = slot or stem
     rng = rng or np.random.default_rng()
     lib, con = library(), _db()
-    sco = scoring(con)
+    sco = scoring(con, stem)
+    vc = sco.get("voices") if stem == "vocals" else None
     w, taste, plus, n_rated = sco["w"], sco["taste"], sco["plus"], sco["policy"]["rated"]
     cur = (state.get("slots") or {}).get(slot) or {}
     n = int(n or cur.get("n") or 4)
@@ -282,7 +367,7 @@ def pick(stem, state, avoid=(), n=None, rng=None, track=None, slot=None, rec=Non
     tgt = stem_target(state, n, slot, lib, con) if stem in PITCHED else None  # (worked out once: every pass shares it)
     if track is not None:
         cands = _candidates(stem, state, lib, taste, target, w, n, set(), only=int(track), any_tempo=True, slot=slot,
-                            plus=plus, con=con, tgt=tgt, free_tempo=free_tempo)
+                            plus=plus, con=con, tgt=tgt, free_tempo=free_tempo, voices=vc)
     else:
         # a part from a song that's already playing in another slot wouldn't be recombining: only if nothing else fits
         playing = {int(p["track"]) for sid, _, p in _parts(state, lib) if sid != slot}
@@ -290,13 +375,19 @@ def pick(stem, state, avoid=(), n=None, rng=None, track=None, slot=None, rec=Non
         offer = sum(stem in m["stems"] and t not in out for t, m in lib.items())
         avoid = [int(t) for t in avoid if isinstance(t, int) or (isinstance(t, str) and t.isdigit())][-max(2, offer // 4):]  # (a slot once a one-shot track remembers sample paths: not songs)
         cands = _candidates(stem, state, lib, taste, target, w, n, set(avoid) | playing | {cur.get("track")} | out,
-                            slot=slot, plus=plus, con=con, tgt=tgt, free_tempo=free_tempo)
+                            slot=slot, plus=plus, con=con, tgt=tgt, free_tempo=free_tempo, voices=vc)
         relaxed = not cands
         if relaxed:
             cands = _candidates(stem, state, lib, taste, target, w, n, {cur.get("track")} | out, slot=slot, plus=plus,
-                                con=con, tgt=tgt, free_tempo=free_tempo)
+                                con=con, tgt=tgt, free_tempo=free_tempo, voices=vc)
+    held = kept_voices(state, slot, n, lib, con, sco, target, tgt, {*map(int, avoid[-LATELY:]), *playing, *used_songs(state, con)} | out) if kept and stem == "vocals" and track is None else []
+    if held:
+        cands = [c for c, _ in held]
     if not cands:
         return None
+    if words and not held and stem == "vocals" and track is None:  # (songs already found to have no whole words sit out, while there are others)
+        few = WORDS["few"]()
+        cands = [c for c in cands if (c[1], src_bars(n, c[5])) not in few] or cands
     cands.sort(key=lambda c: -c[0])
     if track is not None:
         k_ = 0
@@ -314,6 +405,12 @@ def pick(stem, state, avoid=(), n=None, rng=None, track=None, slot=None, rec=Non
         sc_ = np.array([c[6] for c in top])
         p = np.exp(-np.arange(len(top)) / max(2.0, len(top) / 2.5)) * np.exp((sc_ - sc_.max()) / 0.7)
         k_ = int(rng.choice(len(top), p=p / p.sum()))
+    if words and stem == "vocals" and not (held and held[[c for c, _ in held].index(top[k_])][1]["at"] is not None):   # (a kept place stays where it is)
+        top[k_] = c_ = _worded(top[k_], lib, state, taste, target, n, slot, tgt, con, free_tempo)
+        if track is None:
+            if _again and not held and len(songs) > 1 and (c_[1], src_bars(n, c_[5])) in WORDS["few"]() - few:  # (none in this song either, as we know now: drawn again without it)
+                return pick(stem, state, avoid, n, rng, None, slot, rec, fav, free_tempo, True, kept, _again - 1)
+            songs[k_] = c_
     if rec is not None:
         try:
             if track is not None:  # you chose the song: its best part, for certain
@@ -326,7 +423,7 @@ def pick(stem, state, avoid=(), n=None, rng=None, track=None, slot=None, rec=Non
             ctx = _deal_ctx(state, slot, stem, n, target, lib)
             ctx.update(song=None if track is None else int(track), avoid=[] if track is not None else list(avoid),
                        playing=sorted(playing) if track is None else [], relaxed=bool(track is None and relaxed),
-                       parts=len(cands), rank=k_, **({"fav": True} if fav and track is None else {}))
+                       parts=len(cands), rank=k_, **({"kept": True} if held else {}), **({"fav": True} if fav and track is None else {}))
             _fill(rec, ctx, [dict(item=_item(stem, c[1], c[2], n), score=round(float(c[0]), 5), k=c[5],
                                   draw=round(float(c[6]), 5), semis=int(c[3]), x=[round(float(v), 4) for v in c[4]])
                              for c in pool], probs, k_,
@@ -339,6 +436,8 @@ def pick(stem, state, avoid=(), n=None, rng=None, track=None, slot=None, rec=Non
     part = dict(stem=stem, track=tid, bar0=b, n=n, k=k, off=0, artist=m["artist"], title=m["title"], semis=semis,
                 bars=len(m["bars"]) - 1, why=dict(zip(FEATURES, [round(float(v), 3) for v in x])), score=round(sc, 3),
                 rated=n_rated, of=len(cands))
+    if kept:
+        part["kept"] = bool(held)
     if stem in PITCHED:  # tuned to the other tracks
         part["ct"] = tune_ct(con, tid, tgt[2]) if tgt[0] == "new" else 0
     if stem == "bass":

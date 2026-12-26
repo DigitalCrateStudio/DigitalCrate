@@ -25,7 +25,8 @@ import numpy as np
 from .. import config as C
 
 SETTINGS = C.DATA_DIR / "reco" / "settings.json"
-CHOICES = dict(samples=("new", "old"), mashup=("new", "w0", "old"), fit=("new", "old"), stemfit=("new", "chords", "old"))
+CHOICES = dict(samples=("new", "old"), mashup=("new", "w0", "old"), fit=("new", "old"), stemfit=("new", "chords", "old"),
+               voices=("new", "old"))
 ABOUT = dict(samples=dict(new="the shared taste model (reco/models/taste.py)",
                           old="the earlier blend: regression + trees + nearest favorite + song (taste.py)"),
              mashup=dict(new="the starting guesses (W0) + the shared taste of the stem's sound; parts you turned down "
@@ -39,7 +40,10 @@ ABOUT = dict(samples=dict(new="the shared taste model (reco/models/taste.py)",
                               "tracks' chords and the key (one-shot and pad tracks counted), and tuned to the other tracks",
                           chords="stem parts: each bar's chord alone against the other tracks' chords and the key "
                                  "(one-shot and pad tracks counted), and tuned to the other tracks",
-                          old="stem parts: the cosine of the bars' 12-note chromas, pitched stem tracks only"))
+                          old="stem parts: the cosine of the bars' 12-note chromas, pitched stem tracks only"),
+             voices=dict(new="vocals from songs that have a voice in them, near its own pitch; a new Vocal Chopper starts with a voice you "
+                             "kept when one suits the mix",
+                         old="vocals from any song's vocals stem, whether or not anyone sings in it"))
 MIN_GAP = 30          # seconds between two refits (listening changes the evidence all the time)
 SAMPLES_GAP = 300     # ... when only the library grew: a mining run or ingest adds samples all the time, and each refit
                       # takes ~10 s of the server's CPU (new samples wait a few minutes for their score)

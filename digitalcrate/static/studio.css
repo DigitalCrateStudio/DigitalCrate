@@ -524,11 +524,8 @@ input[type=range]{touch-action:pan-y;cursor:ew-resize}
    of a row a chop under it, and the pitch wheel beside them */
 .vcbox{display:flex;flex-direction:column;gap:4px;padding:4px 6px 6px;background:#0e1013}
 .vcloops{display:flex;flex-wrap:wrap;gap:4px}
-.vcloop{position:relative;display:inline-flex;align-items:center;gap:3px;max-width:320px;padding:1px 5px 1px 3px;border-left:3px solid var(--lc);border-radius:3px;background:#161a20;font:600 10px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;color:var(--ink)}
-.vcloop .skdie{flex:none;width:15px;height:15px;min-width:0;padding:0;border:0;background:none;color:var(--trcol,var(--VOX));opacity:.75;cursor:pointer}.vcloop .skdie:hover{opacity:1}.vcloop .skdie .die{width:13px;height:13px}
-.vcloop .skname{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;background:none;border:0;padding:0;color:inherit;font:inherit;cursor:pointer}.vcloop .skname:hover,.vcloop .skname.on{text-decoration:underline}
+.vcloop{position:relative;display:inline-flex;align-items:center;gap:2px;max-width:min(100%,430px);padding:2px 5px 2px 2px;border-left:3px solid var(--lc);border-radius:5px;background:var(--pop,#161a20);font:600 11px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;color:var(--ink)}
 .vcloop .skx{flex:none;width:14px;height:14px;min-width:0;padding:0;border:0;background:none;color:var(--mute);font-size:12px;line-height:14px;cursor:pointer}.vcloop .skx:disabled{opacity:.25;cursor:default}
-.vcloop .skmenu{display:grid;gap:2px;left:0;right:auto;top:100%;width:300px;max-height:240px;overflow:auto}
 .vcmain{display:flex;gap:8px;align-items:stretch}
 .vcleft{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
 .vcwrow{display:flex;align-items:stretch}.vcgut{width:113px;flex:none;display:flex;align-items:center;justify-content:center}.vcgut .sknum{flex-direction:column;gap:1px;font-size:10px}
@@ -655,3 +652,20 @@ input[type=range]{touch-action:pan-y;cursor:ew-resize}
 .mxv button.mxv-hear.mxv-hear.mxv-hear,.mxv-hear{flex:0 0 24px;width:24px;height:24px;min-width:0;padding:0;border:0;border-radius:50%;background:none;box-shadow:none;color:var(--ink2,var(--mute));font-size:10px;line-height:1}.mxv button.mxv-hear.mxv-hear.mxv-hear:hover{color:var(--ink)}
 .mxv-row.on button.mxv-hear.mxv-hear.mxv-hear.mxv-hear{color:var(--lit,var(--acc))}.mxv-row.wait button.mxv-hear.mxv-hear.mxv-hear{animation:mxx-next .5s ease-in-out infinite alternate}
 .mxv-row select{flex:0 0 210px;font-size:12.5px}.mxv-say{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--mute);font-size:12px}.mxv-row.off{color:var(--mute);font-size:12px}.mxv-row.off .mxv-at{color:var(--mute);font-size:13px}
+/* a chopper's voices (mx-chopvoices.js): a chip each, and the list one is chosen from */
+.vcloop.vcloop button:is(.vcv-hear,.vcv-next){min-width:0;padding:3px 7px;border:0;border-radius:5px;background:none;box-shadow:none;color:var(--ink2,var(--mute));font:inherit;cursor:pointer}
+.vcloop.vcloop button.vcv-hear{display:flex;align-items:center;gap:7px;color:var(--ink);text-align:left}.vcloop .vcv-hear>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vcloop.vcloop button:is(.vcv-hear,.vcv-next):hover:enabled{background:var(--raise,#232a34);color:var(--ink)}.vcloop.vcloop button.vcv-next.on{background:var(--raise,#232a34);color:var(--ink)}.vcloop.vcloop button.vcv-next:disabled{opacity:.45;cursor:default}
+.vcloop .vcv-next{flex:none}.vcv-hear i{flex:none;width:11px;font-style:normal;font-size:9px;text-align:center}
+.vcv-hear.on i{color:var(--lit,var(--acc))}.vcv-hear.wait i{animation:mxx-next .5s ease-in-out infinite alternate}:is(.vcv-row,.vcloop) q{color:var(--ink2,var(--mute));font-weight:400}
+.vcv{margin:4px 0 6px;padding:10px 12px;border-radius:10px;background:var(--pop,var(--panel));box-shadow:var(--hl,0 0 0 1px var(--line));display:grid;gap:8px;font-size:13px;outline:0;cursor:default}
+.vcv-top{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}.vcv-top>b{min-width:0;max-width:340px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vcv-top input{width:220px;font-size:12.5px}
+.vcv button.mxx-close.mxx-close.mxx-close{width:24px;height:24px;padding:0;border:0;border-radius:50%;background:none;box-shadow:none;color:var(--mute);font-size:17px;line-height:1}.vcv button.mxx-close.mxx-close.mxx-close:hover{color:var(--ink)}
+.vcv-list{display:grid;gap:1px;max-height:264px;overflow:auto;overscroll-behavior:contain;outline:0}.vcv-list p{margin:4px 8px}
+.vcv-row{display:grid;grid-template-columns:26px minmax(0,1fr) minmax(0,190px) 28px;align-items:center;gap:6px;border-radius:7px}.vcv-row:is(:hover,.now){background:var(--win,var(--bg))}
+.vcv-row.vcv-row button{min-width:0;height:28px;padding:0 6px;border:0;border-radius:6px;background:none;box-shadow:none;color:var(--ink2,var(--mute));font:inherit;cursor:pointer}
+.vcv-row.vcv-row button.vcv-use{color:var(--ink);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vcv-use b{font-weight:600}.vcv-use q{margin-left:8px}
+.vcv-row .sub{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vcv-row em{font-style:normal;color:var(--lit,var(--acc))}
+.vcv-row.vcv-row button.vcv-hear.on i{color:var(--lit,var(--acc))}.vcv-row.vcv-row button:is(.vcv-hear,.vcv-love):hover{color:var(--ink)}.vcv-love.on.vcv-love.on{color:var(--lit,var(--acc))!important}.vcv-love.on svg path{fill:currentColor}
+.vcv .vcpick{margin-left:0}.vcv-row button:focus-visible,.vcloop button:focus-visible{outline:2px solid var(--lit,var(--acc));outline-offset:-2px}
+.vcv.vcv .vcpick .trwave{height:56px;flex:none}.vcv.vcv button.vcv-bars{padding:4px 10px;border:0;border-radius:7px;background:none;box-shadow:none;color:var(--ink2,var(--mute));font:inherit;font-weight:600}.vcv.vcv button.vcv-bars:is(:hover,.on){background:var(--raise,#232a34);color:var(--ink)}

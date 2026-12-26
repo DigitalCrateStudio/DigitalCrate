@@ -5432,7 +5432,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
       };
       if (mode === 'piece') grabbing(true);
     });
-    window.addEventListener('pointermove', e => {
+    const move = e => {
       const x = e.clientX;
       if (!drag) {
         const box = e.target.closest?.('.trwave');
@@ -5442,6 +5442,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
       }
       const d = drag;
       if (e.pointerId !== d.pointer || H.part(d.id) !== d.p) return;
+      d.last = e;
       if (d.mode === 'piece') {   // a piece follows the pointer, by its own grid: whole bars, or half bars when it was made on one (⇧: half bars)
         d.moved ||= Math.abs(x - d.x) > 3;
         if (!d.moved) return;
@@ -5513,7 +5514,9 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
       tip.textContent = d.mode === 'move' ? TR.barsText({ ...d.loop, ...p }).split(' · ')[0] : `${p.n} bar${p.n === 1 ? '' : 's'}`;
       tip.hidden = false;
       tip.style.left = clamp(d.xAt(at) - box.getBoundingClientRect().left, 0, Math.max(0, box.clientWidth - tip.offsetWidth)) + 'px';
-    });
+    };
+    window.addEventListener('pointermove', move);
+    TR.dragAgain = () => { if (drag?.last) move(drag.last); };   // (the tracks were drawn again under a drag held still: its tip and marks)
     const finish = e => {
       if (!drag || e.pointerId !== drag.pointer) return;
       const d = drag, p = d.p, bars = d.song.bars;
@@ -5762,7 +5765,7 @@ window.MASHUP.main=function(){
   oneshot:TK_SHOT,vox:TK_SHOT,pad:TK_SHOT,   // (a vox track is a one-shot track dealt voices only, a pad one that holds its sample: they differ in how they are dealt, not in what they keep)
   rack:{...TK_MIX,...TK_SONG,pads:'C',n:'P',every:'C',run:'S',density:'S',rseed:'C',fill:'S',vary:'S',drift:'S',pseed:'C',swing:'S',human:'S',seed:'S',tall:'S',wide:'S'},
   skip:TK_SLICE,   // the Step Slicer (loops: its layers, each a song's loop; cond: its steps' conditions)
-  vchop:{...TK_SLICE,loops:'C',vsig:'C',chops:'C',coff:'C',ccond:'C',nst:'C',wauto:'C',handChops:'C',ctgt:'D',vbars:['S',4],trans:'S',cmode:'S',clean:'S',vnew:'S',autotune:'I',cnotes:'R'},   // (its loops are its material: undo keeps the track and loads it again, its chops as they were; autotune: Tune off, saved before Tune had settings, read and never written)
+  vchop:{...TK_SLICE,loops:'C',vsig:'C',chops:'C',coff:'C',ccond:'C',nst:'C',wauto:'C',handChops:'C',words:'C',wnote:'C',wvel:'C',ctgt:'D',vbars:['S',4],trans:'S',cmode:'S',clean:'S',vnew:'S',autotune:'I',cnotes:'R'},   // (its loops are its material: undo keeps the track and loads it again, its chops as they were; autotune: Tune off, saved before Tune had settings, read and never written)
   bus:{v:'I',name:'I',savedSig:'I',snapsOf:'I',num:'I',numNext:'I',bpm:'S',key:'S',groove:'S',grooveHits:['S',false],names:'S',fx:'S',reverb:'S',master:'S',glue:'S',duck:'S',autoHold:['S',8],breath:'S',
    order:'C',roles:'C',slots:'C',snaps:'C',trans:'C',sel:'C',loose:'C'}};   // the Mix bus: the saved mix's own fields
  Object.keys(TK).forEach(k=>{TK[k]=Object.fromEntries(Object.entries(TK[k]).map(([f,v])=>[f,Array.isArray(v)?{is:v[0],def:v[1]}:{is:v}]))});
@@ -5782,8 +5785,8 @@ window.MASHUP.main=function(){
  function adopt(sv){const ids=sv.order&&sv.order.length?sv.order:[...new Set([...STEMS,...Object.keys(sv.slots||{})])];MX.order=ids;MX.roles=Object.fromEntries(ids.map(id=>[id,(sv.roles||{})[id]||((sv.slots||{})[id]||{}).stem||(STEMS.includes(id)?id:'other')]))}
  // undo: every saved change of the mixer is a step (a drag is one step); ⌘Z / ⌘⇧Z walk them
  const UN={u:[],r:[],cur:null,t:0,busy:false,hold:false};  // (hold: a slider is under the hand; what it did is kept when it is let go)
- function undoNote(J){if(UN.busy)return;const o=JSON.parse(J);delete o.savedSig;delete o.snapsOf;delete o.name;const b1=beat1&&beat1.undoNote();if(b1)o.beat1=b1;const k=JSON.stringify(o),bare=x=>x.replace(/,"imp":\d+/g,'').replace(/,"align":\{[^}]*\}/g,'').replace(/,"ck":1/g,'').replace(/,"sub":-?[\d.]+/g,'');
-  if(UN.cur===null){UN.cur=k;return}if(k===UN.cur)return;if(bare(k)===bare(UN.cur)){UN.cur=k;return}const now=performance.now();  // (a deal's record id arriving is not a step, nor how much sub-bass a loop has, measured as it is rendered)
+ function undoNote(J){if(UN.busy)return;const o=JSON.parse(J);delete o.savedSig;delete o.snapsOf;delete o.name;const b1=beat1&&beat1.undoNote();if(b1)o.beat1=b1;const k=JSON.stringify(o),bare=x=>x.replace(/,"imp":\d+/g,'').replace(/,"align":\{[^}]*\}/g,'').replace(/,"ck":1/g,'').replace(/,"ctgt":\[[^\]]*\]/g,'').replace(/,"sub":-?[\d.]+/g,'');
+  if(UN.cur===null){UN.cur=k;return}if(k===UN.cur)return;if(bare(k)===bare(UN.cur)){UN.cur=k;return}const now=performance.now();  // (a deal's record id arriving is not a step, nor how much sub-bass a loop has, measured as it is rendered, nor what a chopper's waveform is heard to sing: TK's D)
   if(now-UN.t>600||!UN.u.length){UN.u.push(UN.cur);if(UN.u.length>100)UN.u.shift()}UN.t=now;UN.cur=k;UN.r=[];undoBtns()}
  // the top bar's ↶ ↷: the same steps as ⌘Z / ⌘⇧Z (not a track's own ↶ ↷, which walk its dealt parts), off with none to take
  const undoHTML=()=>`<span class="mxur"><button id="mxundo" aria-label="Undo" title="undo (⌘Z)" ${UN.u.length?'':'disabled'}>↶</button><button id="mxredo" aria-label="Redo" title="redo (⌘⇧Z)" ${UN.r.length?'':'disabled'}>↷</button></span>`;
@@ -5942,7 +5945,7 @@ window.MASHUP.main=function(){
  // name:(...a)=>name(...a), the same call and the same error if it came too early
  const L=$('list');
  // Layers: static/mx-layers.js (here: the slicer, the rack and the first draw read them)
- const {lyS,lyKey,lyPart,LY_GROUPS,lyIn,lyLoad,rateHTML,lyFav,lyNope,lyOpen,lyVis,lyDraw,lyPut,lySvg}=MASHUP.layers({api,TR,
+ const {lyS,lyKey,lyPart,LY_GROUPS,lyIn,lyLoad,rateHTML,lyFav,lyNope,lyOpen,lyVis,lyDraw,lyPut,lySvg,lyMark}=MASHUP.layers({api,TR,
   MAXT,has,isRk,isSk,MX,role,stopSrc,play,gProf:(...a)=>gProf(...a),decode,sync,leaving,ev,out,snap:(...a)=>snap(...a),
   hpush,draw,skFrom:(...a)=>skFrom(...a),skDens:(...a)=>skDens(...a),skRun:(...a)=>skRun(...a),
   skipReq:(...a)=>skipReq(...a),skKey:(...a)=>skKey(...a)});
@@ -5957,10 +5960,13 @@ window.MASHUP.main=function(){
  const {IDEAS}=MASHUP.ideas();
  // the Step Slicer: static/mx-slicer.js; the pattern grid: static/mx-grid.js; the Vocal Chopper: static/mx-chopper.js
  const layerVoices=MASHUP.voice();
+ // a Vocal Chopper of whole words: static/mx-words.js; its voices: static/mx-chopvoices.js
+ const chopWords=MASHUP.words({MX,api,state:(...a)=>state(...a),barLenM:(...a)=>barLenM(...a),skKey:(...a)=>skKey(...a),UN,save,skChanged:(...a)=>skChanged(...a),skRun:(...a)=>skRun(...a),skDens:(...a)=>skDens(...a),vcByStep:(...a)=>vcByStep(...a),
+  vcChops:(...a)=>vcChops(...a),vcSung:(...a)=>vcSung(...a),vcTuneOn:(...a)=>vcTuneOn(...a),vcNote:(...a)=>vcNote(...a),vcBake:(...a)=>vcBake(...a)});chopWords.start=()=>!!VC_START.words;
  const {SK_PLENS,skChanged,skCond,skCondTidy,skContour,skCutOf,skDens,skDensify,skDensPut,skdHas,skdLoad,skdSave,skEmpty,
   skFixOrder,skFrom,skFromName,skipLoops,skipReq,skipRoll,skipRow,skipStop,skipTick,skipWaves,skIsOrder,skKey,
   skLaneBars,skLayerAt,skListen,skMelody,skOk,skOnChops,skOrder,skPassOf,skPerPass,skPlen,skPsteps,skPutChop,skPutCond,
-  skPutStart,skRun,skStem,SKT,skTip,skTrack,skVarNow,skVarOut,skVarSig,skVoiceStop,skWave,slBounce,syncSkip,VC_SLOW,
+  skPutStart,skRun,skStem,SKT,skTip,skTrack,skVarNow,skVarOut,skVarSig,skipDealOne,skVoiceStop,skWave,slBounce,syncSkip,VC_SLOW,
   VC_SLOW_MS,vcNst,vcStartsOf}=MASHUP.slicer({voices:layerVoices,api,apply,barLenM:(...a)=>barLenM(...a),chain,decode,draw,
   favMiss:(...a)=>favMiss(...a),GEN,gProf:(...a)=>gProf(...a),gSig:(...a)=>gSig(...a),has,hint:(...a)=>hint(...a),
   hpush,ICON,isRk,isSk,kindOf,L,LY_GROUPS,lyDraw,lyIn,lyOpen,lyS,markSave,mdCount:(...a)=>mdCount(...a),
@@ -5970,24 +5976,25 @@ window.MASHUP.main=function(){
   vcBars:(...a)=>vcBars(...a),vcChops:(...a)=>vcChops(...a),vcConds:(...a)=>vcConds(...a),
   vcDealN:(...a)=>vcDealN(...a),vcFeel:(...a)=>vcFeel(...a),vcOut:(...a)=>vcOut(...a),
   vcOwnStep:(...a)=>vcOwnStep(...a),vcPickPaint:(...a)=>vcPickPaint(...a),vcRetune:(...a)=>vcRetune(...a),
-  vcRow:(...a)=>vcRow(...a),vcSync:(...a)=>vcSync(...a),vcTick:(...a)=>vcTick(...a),vcView:(...a)=>vcView(...a)});
+  vcRow:(...a)=>vcRow(...a),vcSync:(...a)=>vcSync(...a),vcTick:(...a)=>vcTick(...a),vcView:(...a)=>vcView(...a),words:chopWords});
  const {PG_CELL,pgGrid,pgListen,skAddAt,skDuplicate,skEdited,skGrid,skMove,skPaintSel,skPaste,skRemove,skSel,skSetSel,
   skToggleAt,vcResize}=MASHUP.grid({barLenM:(...a)=>barLenM(...a),draw,isSk,L,markSave,MX,PAT,refits,
   rkChanged:(...a)=>rkChanged(...a),save,skChanged,skDockPaint:(...a)=>skDockPaint(...a),TR,UN});
- const {skFeelOut,skIsVC,VC_ALL,VC_NEW,VC_RECORD,vcAccAmt,vcAddAt,vcAll,vcBake,vcBars,vcChopBuf,vcChops,vcClear,
-  vcCommit,vcConds,vcDealN,vcDebug,vcFeel,vcFind,vcHarm,vcHit,vcKey,vcKeyName,vcMidi,vcNote,vcOut,vcOwnStep,vcPassOf,
-  vcPickPaint,vcPickPart,vcPickSet,vcReadHeads,vcRelease,vcRetune,vcRow,vcSpring,vcSung,vcSync,vcTarget,vcTick,
+ const {vcWas,vcByStep,vcHush,skFeelOut,skIsVC,VC_ALL,VC_NEW,VC_RECORD,vcAccAmt,vcAddAt,vcAll,vcBake,vcBars,vcChopBuf,vcChops,vcClear,
+  vcCommit,vcConds,vcDealN,vcDebug,vcFeel,vcFind,vcHarm,vcHit,vcKey,vcKeyName,vcLoopCol,vcLoopName,vcMidi,vcNote,vcOut,vcOwnStep,vcPassOf,
+  vcPickHTML,vcPickPaint,vcPickPart,vcPickSet,vcReadHeads,vcRelease,vcRetune,vcRow,vcSpring,vcSung,vcSync,vcTarget,vcTick,
   vcTuneOn,vcTuneToggle,vcView,vcWauto,vcWheelSet}=MASHUP.chopper({voices:layerVoices,api,apply,barLenM:(...a)=>barLenM(...a),chain,
   decode,draw,F_,fq,GEN,gProf:(...a)=>gProf(...a),hint:(...a)=>hint(...a),hpush,isSk,L,lyS,
   mdKnobOf:(...a)=>mdKnobOf(...a),mdRecTick:(...a)=>mdRecTick(...a),MX,heard:(...a)=>explore.heard(...a),exploreHTML:id=>explore.html(id),PG_CELL,pgGrid,rateHTML,role,save,skChanged,
   skCond,skDens,skDensPut,skDockPaint:(...a)=>skDockPaint(...a),skFrom,skGrid,skKey,skLaneBars,skNum,skPaintSel,
   skPsteps,skPutStart,skRun,skSel,skSetSel,SKT,skTip,skTrack,skVoiceStop,skWave,sync,TR,trHist,trSM,trVol,UN,VC_SLOW,
-  VC_SLOW_MS,vcStartsOf});
+  VC_SLOW_MS,vcStartsOf,words:chopWords,chopVoices:{html:(...a)=>chopVoices.html(...a)}});
+ const chopVoices=MASHUP.chopVoices({MX,AC,api,phrase:v=>phrase(v),state:(...a)=>state(...a),barLenM:(...a)=>barLenM(...a),chain,apply,skIsVC,vcBars,vcDealN,vcHush,vcWas,vcLoopName,vcLoopCol,vcPickHTML,skNum,hpush,skChanged,sync,draw,UN,TR,role,L,lyS,lyLoad,lyMark,lySvg,F_});
  // a vocals slicer's melody and its Pitch editor: static/mx-melody.js
  const {mdKey,mdName,mdCount,mdOK,mdEdited,mdKnobOf,mdHTML,mdAuto,mdSetPlen,mdRecTick,mdRecEnd}=MASHUP.melody({TR,
   isSk,MX,role,UN,barLenM:(...a)=>barLenM(...a),signs:(...a)=>signs(...a),draw,L,skFrom,SK_PLENS,skPlen,skPsteps,
   skKey,skOrder,skPutStart,skGrid,skEdited,
-  skContour,skSel,skSetSel,skIsVC,VC_RECORD,vcTuneOn,vcWauto,vcSung,vcRetune,skChanged,skPaintSel});
+  skContour,skSel,skSetSel,skIsVC,VC_RECORD,vcTuneOn,vcWauto,vcSung,vcRetune,skChanged,skPaintSel,words:chopWords});
  // the Variations editor, every pattern kind's: static/mx-variations.js (what a kind's holds: VK there)
  const {skVaryHTML,skDockPaint,skSetCond,rkSetCond,skSetTrackVar,vyLoops}=MASHUP.variations({TR,isSk,isRk,MX,UN,save,markSave,refits,draw,L,osPassOn,osStepOn,osPeriod,
   rkCondOf:(...a)=>rkCondOf(...a),rkChanged:(...a)=>rkChanged(...a),rkVar:(...a)=>rkVar(...a),rkPassOf:(...a)=>rkPassOf(...a),rkPasses:(...a)=>rkPasses(...a),
@@ -6119,7 +6126,7 @@ window.MASHUP.main=function(){
  const cuts=MASHUP.cuts({api}),behind=MASHUP.behind({MX,BL:BLEND,AC,api,role,isSk,has,piece:p=>p&&p.buf?osPlay(p):null});
  // values heard while their slider moves: static/mx-live.js; the reverbs' rooms: static/mx-rooms.js
  const phrase=async(q,kind='vocals')=>{const r=await api('api/stems/render',loopAsk(q,kind,MX.bpm,MX.info||{}));return decode(url(r.url))},numLive=MASHUP.live({MX,AC,TR,isOS,startSrc,loopOf:(id,q)=>phrase(q,role(id)),ringing:p=>explore.ringing(p)}),rooms=MASHUP.rooms({MX,AC,BL:BLEND,BR:BREATH,apply});
- var explore=MASHUP.explore({cuts,behind,shotAudio,refreshShot:(...a)=>refreshShot(...a),MX,AC,role,isRk,isSk,has,barLen:()=>barLenM(),slotNow,ideas:IDEAS.ideas,hpush,save,markSave,draw,refits,
+ var explore=MASHUP.explore({cuts,behind,words:chopWords,shotAudio,refreshShot:(...a)=>refreshShot(...a),MX,AC,role,isRk,isSk,has,barLen:()=>barLenM(),slotNow,ideas:IDEAS.ideas,hpush,save,markSave,draw,refits,
   play,apply,rkChanged:(...a)=>rkChanged(...a),skChanged,skSel,skOrder,skEmpty,perPass:p=>skPerPass(p,skVarNow(p)),checkpoint:()=>{UN.t=-1e4},shut:id=>{if(TR.selected===id&&TR.editorOpen)TR.collapse()},label});
  // one hit of a one-shot: the piece you trimmed it to (the whole sample otherwise), 3 ms in and out so a cut never clicks
  const osTrim=p=>{const t=p.trim;return t&&t[1]-t[0]>0.005?t:[0,1]};
@@ -6479,7 +6486,7 @@ window.MASHUP.main=function(){
     }
    }catch(e){
     if(!current())return;
-    MX.order.forEach(id=>{if(MX.slots[id])MX.slots[id]._loading=false});
+    MX.order.forEach(id=>{if(MX.slots[id])MX.slots[id]._loading=MX.slots[id]._vload=false});
     toast('mashup: '+e.message);failed=true;
    }
    if(current()){save();draw();prefetchSoon();
@@ -6858,7 +6865,7 @@ window.MASHUP.main=function(){
  async function refreshSongs(){try{const r=await api('api/stems/library',{});MX.songs=r.songs;MX.n=r.n;MX.rated=r.rated}catch(e){}}
  const dbv=v=>(v>0?'+':'')+(+v||0).toFixed(1)+' dB';
  // (replacing the list blurs a focused field, whose change handler may ask for another draw: that one waits its turn)
- let drawing=false,drawAgain=false;
+ let drawing=false,drawAgain=false;const redrawn=[()=>TR.dragAgain?.()];   // (redrawn: after each draw, what a drag shows in the row it is over is put back)
  // a slider under the hand (UN.hold): the tracks are drawn again when it rests, or is let go, never while it moves
  let restT=0;
  const drawRest=()=>{clearTimeout(restT);restT=setTimeout(()=>{restT=0;draw(true)},140)};
@@ -6868,7 +6875,7 @@ window.MASHUP.main=function(){
   if(railLeft){const rail=document.querySelector('.trfxrail');if(rail)rail.scrollLeft=railLeft}TR.railEdges();if(MX.ob)mxoPlace();  // (the opener stays under its button, which was just drawn again)
   if(MX.rename&&!document.activeElement?.matches?.('[data-mxrenin]')){const ri=L.querySelector('[data-mxrenin]');if(ri){ri.focus();ri.select()}}
   if(pcTop){const el=document.querySelector('.mxpcs');if(el)el.scrollTop=pcTop}if(drawAgain){drawAgain=false;draw()}
-  if(MX.splice)requestAnimationFrame(()=>spliceDraw(MX.splice));if(MX.trimOpen&&!isOS(MX.trimOpen))requestAnimationFrame(()=>TR.shapeDraw(MX.trimOpen));if(MX.rkPe)rkWaves();if(MX._rkbFocus)rkRefocus();beat1.drawn()}
+  redrawn.forEach(f=>f());if(MX.splice)requestAnimationFrame(()=>spliceDraw(MX.splice));if(MX.trimOpen&&!isOS(MX.trimOpen))requestAnimationFrame(()=>TR.shapeDraw(MX.trimOpen));if(MX.rkPe)rkWaves();if(MX._rkbFocus)rkRefocus();beat1.drawn()}
  // the Master Groove select's options: each filled stem part and Step Slicer (its first layer) by number and stem, the song in the title, then none, then straight; the default ('') shows as the track the server says it follows (info.groove.from), or none
  function grooveOpts(I){const g=I.groove,from=g&&g.from||null,vals=MX.order.filter(id=>{const p=MX.slots[id];return p&&!isRk(p)&&!isOS(id)&&has(p)}).map(id=>isSk(MX.slots[id])?id+'~0':id),pick=MX.groove||(from?vals.find(v=>v===from)||vals.find(v=>v.split('~')[0]===from.split('~')[0])||'':'none'),o=(v,t,ti)=>`<option value="${esc(v)}" ${pick===v?'selected':''}${ti?` title="${esc(ti)}"`:''}>${esc(t)}</option>`;
   return MX.order.filter(id=>{const p=MX.slots[id];return p&&!isRk(p)&&!isOS(id)&&has(p)}).map(id=>{const p=MX.slots[id];return o(isSk(p)?id+'~0':id,`${MX.num&&MX.num[id]?MX.num[id]+' ':''}${BLEND.tname(id,BLEND.called(id).short)}`,`${p.artist||''} — ${p.title||''}`)}).join('')+o('none','none')+o('straight','straight')}
@@ -6995,7 +7002,7 @@ window.MASHUP.main=function(){
    <div class="edrow"><button data-close>${frameWord('cancel')}</button></div></div>`);
   $('mxaddmodal').querySelector('[data-mxaddpick]').focus()}
  async function mxAdd(role){if(MX.order.length>=MAXT)return;$('modal').hidden=true;const id='s'+Date.now().toString(36);const chop=role==='vchop';if(chop)role='skip';MX.order.push(id);MX.roles[id]=role;
-  if(chop){if(!kdMap.m&&kdMap.p)await kdMap.p;MX.slots[id]=Object.assign({stem:'skip',from:'vocals',loops:[],seq:[],n:1,res:16,run:[1,3],density:0.875,db:-2,vbars:VC_ALL},JSON.parse(JSON.stringify(VC_START)),kdFor('vchop')||{});TR.select(id)}   // (its saved start, else the built-in one)  // (a Vocal Chopper: dealt, its chops found and a sequence generated with no click: skipRoll, vcSync)
+  if(chop){if(!kdMap.m&&kdMap.p)await kdMap.p;const kd=kdFor('vchop')||{};if(VC_START.words){delete kd.density;delete kd.run}MX.slots[id]=Object.assign({stem:'skip',from:'vocals',loops:[],seq:[],n:1,res:16,run:[1,3],density:0.875,db:-2,vbars:VC_ALL},JSON.parse(JSON.stringify(VC_START)),kd);TR.select(id)}   // (its saved start, else the built-in one; how many words and how long: a line of words has its own)  // (a Vocal Chopper: dealt, its chops found and a sequence generated with no click: skipRoll, vcSync)
   save();draw();await roll(id);if(!chop){const d=kdFor(kindOf(id)),q=MX.slots[id];if(d&&q){Object.assign(q,d);apply(id);save();draw()}}if(!MX.on)play(true)}   // (another kind: its saved start over what it was dealt)
  const addPick=b=>{$('mxaddmodal').querySelectorAll('[data-mxaddpick]').forEach(x=>x.setAttribute('aria-selected',x===b));b.focus()};
  $('modalBody').addEventListener('click',e=>{const b=e.target.closest?.('#mxaddmodal [data-mxaddpick]');if(b&&!$('modal').hidden)mxAdd(b.dataset.mxaddpick)});
@@ -7100,9 +7107,10 @@ window.MASHUP.main=function(){
    const id=box.dataset.mxpcstrip,p=MX.slots[id];if(!p||!prOK(id,p))return;const band=e.target.closest('[data-mxpcband]');
    if(band&&!e.shiftKey){e.preventDefault();const x=(p.pr||[])[+band.dataset.mxpcband.split(':')[1]];if(x)prOpen(id,x[0],x[1]);return}
    if(!e.shiftKey)return;e.preventDefault();const Ln=prLen(id,p),s0=beat(box,e.clientX,Ln);sd={id,box,L:Ln,s0,s1:s0,ptr:e.pointerId}});
-  window.addEventListener('pointermove',e=>{if(!sd||e.pointerId!==sd.ptr)return;if(!sd.box.isConnected){const nb=document.querySelector(`[data-mxpcstrip="${CSS.escape(sd.id)}"]`);if(nb)sd.box=nb}
+  const move=e=>{if(!sd||e.pointerId!==sd.ptr)return;sd.last=e;if(!sd.box.isConnected){const nb=document.querySelector(`[data-mxpcstrip="${CSS.escape(sd.id)}"]`);if(nb)sd.box=nb}
    sd.s1=beat(sd.box,e.clientX,sd.L);const a=Math.min(sd.s0,sd.s1),b=Math.max(sd.s0,sd.s1)+4;let sel=sd.box.querySelector('.mxprsel');if(!sel){sel=document.createElement('em');sel.className='mxprsel';sd.box.appendChild(sel)}
-   sel.style.left=(a/sd.L*100)+'%';sel.style.width=((b-a)/sd.L*100)+'%';sel.textContent=barTxt(a,b)});
+   sel.style.left=(a/sd.L*100)+'%';sel.style.width=((b-a)/sd.L*100)+'%';sel.textContent=barTxt(a,b)};
+  window.addEventListener('pointermove',move);redrawn.push(()=>{if(sd&&sd.last)move(sd.last)});
   const end=e=>{if(!sd||e.pointerId!==sd.ptr)return;const d=sd;sd=null;d.box.querySelectorAll('.mxprsel').forEach(x=>x.remove());if(e.type!=='pointerup')return;
    prOpen(d.id,Math.min(d.s0,d.s1),Math.min(d.L,Math.max(d.s0,d.s1)+4))};
   window.addEventListener('pointerup',end);window.addEventListener('pointercancel',end)}
@@ -7220,6 +7228,7 @@ window.MASHUP.main=function(){
   if(ds.mxvcclean){const p=MX.slots[ds.mxvcclean];if(skIsVC(p)){if(p.clean===false)delete p.clean;else p.clean=false;skChanged(ds.mxvcclean,true)}return}   // (Clean vocal on / off: its waveform made again, its chops where they are)
   if(ds.mxvcclear){vcClear(ds.mxvcclear);return}
   if(ds.mxvcfind){vcFind(ds.mxvcfind);return}
+  if(ds.mxvcnotes){chopWords.again(ds.mxvcnotes);return}
   if(ds.mxdup){const id=ds.mxdup,p=MX.slots[id];if(!has(p))return;if(MX.order.length>=MAXT){toast(`the mashup is full (${MAXT} tracks)`);return}
    // everything but its audio chain, each setting a copy of its own (the decoded audio, TK's R fields, is shared; the
    // pads' and layers' just below)
@@ -7362,7 +7371,7 @@ window.MASHUP.main=function(){
   if(t.id==='mxrvtype'){BLEND.out(MX,AC);BLEND.setReverb(MX,t.value);save();draw();return}        // a type brings its own decay
   if(t.id==='mxrvdecay'){BLEND.out(MX,AC);BLEND.setReverb(MX,MX.reverb.type,+t.value);save();markSave();return}  // (on release: the room is rebuilt)
   if(ds.mxrole){const id=ds.mxrole,old=MX.slots[id],to=t.value;if(kindOf(id)===to)return;out('replaced',id,{by:'role'});stopSrc(id);MX.roles[id]=to==='vchop'?'skip':to;  // a new role: a new part of that kind, the slot's mix settings stay (a Vocal Chopper: a slicer of vocals)
-   const vc=to==='vchop'?{stem:'skip',from:'vocals',loops:[],seq:[],n:1,res:16,run:[1,3],density:0.875,vbars:VC_ALL}:{};if(!old&&to==='vchop')MX.slots[id]={db:-2,...vc};
+   const vc=to==='vchop'?{stem:'skip',from:'vocals',loops:[],seq:[],n:1,res:16,run:[1,3],density:0.875,vbars:VC_START.vbars}:{};if(!old&&to==='vchop')MX.slots[id]={db:-2,...vc};
    if(old)MX.slots[id]={...vc,...tkKept(old),fadein:old.fadein,fadeout:old.fadeout,back:isOS(id)||old.sample?undefined:old.back,half:old.half,n:old.n,_v:old._v,_viewMode:old._viewMode,_preset:old._preset,_blank:true};
    apply(id);  // reroute any echoes while the new part loads
    await roll(id,false,undefined,'role');if(MX.slots[id]&&MX.slots[id]._blank){retire(id);delete MX.slots[id];await sync()}return}
@@ -7596,7 +7605,7 @@ window.MASHUP.main=function(){
    MX.order.forEach(id=>{const o=old[id],n=(sv.slots||{})[id];if(o&&n&&partId(o)===partId(n)&&(sv.roles||{})[id]===MX.roles[id])keep[id]=o;else{out('undone',id,{by},o);retire(id)}});
    const refade=new Set();  // (a part kept playing whose fades or direction changed: its loop again, as it was then)
    // (and a chopper's asks of a deal still loading, _gen _find _roll1, are dropped: the chops it had are back, not found again)
-   restore(sv,true);Object.entries(keep).forEach(([id,o])=>{const q=MX.slots[id];if(q){const shape=x=>TR.fades(x).join()+TR.back(x)+BLEND.tenvOf(x),f=shape(o);MX.slots[id]=Object.assign(o,q);if(!q.pr)delete o.pr;delete o._gen;delete o._find;delete o._roll1;UNDO_OPT.forEach(k=>{if(q[k]==null)delete o[k]});if(shape(o)!==f)refade.add(id)}});MX.order.forEach(id=>{if(!keep[id])out('restored',id,{by})});
+   restore(sv,true);Object.entries(keep).forEach(([id,o])=>{const q=MX.slots[id];if(q){const shape=x=>TR.fades(x).join()+TR.back(x)+BLEND.tenvOf(x),f=shape(o);MX.slots[id]=Object.assign(o,q);if(!q.pr)delete o.pr;delete o._gen;delete o._find;delete o._roll1;delete o._whole;delete o._hand;UNDO_OPT.forEach(k=>{if(q[k]==null)delete o[k]});if(shape(o)!==f)refade.add(id)}});MX.order.forEach(id=>{if(!keep[id])out('restored',id,{by})});
    // stored at once (not after the renders below, which can take a while: a reload meanwhile keeps the step)
    save();MX.info=null;await sync();MX.order.forEach(apply);refade.forEach(id=>{if(MX.on&&MX.slots[id]?._s)startSrc(id)});resolveSel()}catch(e){toast('undo: '+e.message)}finally{UN.busy=false}
   save();markSave();draw();toast(d<0?'undone · ⌘⇧Z to redo':'redone')}
@@ -7669,13 +7678,14 @@ window.MASHUP.main=function(){
    const id=box.dataset.mxwave,p=MX.slots[id],row=e.target.closest('.mxsax,.mxprb'),grid=e.target.closest('.mxsg');const open=!grid&&!row&&!e.target.closest('button');  // (the waveform under the steps: a plain drag selects there too)
    if(!prOK(id,p)||!(row||open||(grid&&e.shiftKey)))return;
    if(row||open)e.preventDefault();const q=e.altKey?4:1,s=stepAt(box,e.clientX,q);ad={id,box,q,s0:s,s1:s,moved:false,band:e.target.closest('[data-mxprband]')?.dataset.mxprband,ptr:e.pointerId}});
-  window.addEventListener('pointermove',e=>{if(!ad||e.pointerId!==ad.ptr)return;
+  const move=e=>{if(!ad||e.pointerId!==ad.ptr)return;ad.last=e;
    if(!ad.box.isConnected){const nb=document.querySelector(`.mxsteps[data-mxwave="${CSS.escape(ad.id)}"]`);if(nb)ad.box=nb}  // (the row was drawn again under the drag: carry on in the new one)
    const s=stepAt(ad.box,e.clientX,ad.q);if(s===ad.s1&&!ad.moved)return;ad.s1=s;if(s!==ad.s0)ad.moved=true;if(!ad.moved)return;
    const L=+getComputedStyle(ad.box).getPropertyValue('--n')||16,a=Math.min(ad.s0,s),b=Math.max(ad.s0,s)+1/ad.q;
    let sel=ad.box.querySelector('.mxprsel');if(!sel){sel=document.createElement('span');sel.className='mxprsel';ad.box.appendChild(sel)}
    let tip=ad.box.querySelector('.trtip');if(!tip){tip=document.createElement('span');tip.className='trtip mxprtip';ad.box.appendChild(tip)}
-   sel.style.left=(a/L*100)+'%';sel.style.width=((b-a)/L*100)+'%';tip.textContent=barTxt(a,b);tip.style.left=Math.max(0,Math.min(ad.box.clientWidth-tip.offsetWidth,a/L*ad.box.clientWidth))+'px'});
+   sel.style.left=(a/L*100)+'%';sel.style.width=((b-a)/L*100)+'%';tip.textContent=barTxt(a,b);tip.style.left=Math.max(0,Math.min(ad.box.clientWidth-tip.offsetWidth,a/L*ad.box.clientWidth))+'px'};
+  window.addEventListener('pointermove',move);redrawn.push(()=>{if(ad&&ad.last)move(ad.last)});
   const end=e=>{if(!ad||e.pointerId!==ad.ptr)return;const d=ad;ad=null;d.box.querySelectorAll('.mxprsel,.mxprtip').forEach(x=>x.remove());if(e.type!=='pointerup')return;
    if(d.moved){MX._prDragged=true;setTimeout(()=>{MX._prDragged=false},0);prOpen(d.id,Math.min(d.s0,d.s1),Math.max(d.s0,d.s1)+1/d.q);return}
    if(d.band){const [id,k]=d.band.split(':'),x=(MX.slots[id]?.pr||[])[+k];if(x)prOpen(id,x[0],x[1])}};
@@ -7704,7 +7714,7 @@ window.MASHUP.main=function(){
  async function kdSave(id,reset){const p=MX.slots[id];if(!p)return;const kind=kindOf(id);
   try{const r=await api('api/stems/kind_default_save',{kind,data:reset?null:kdCapture(p,kind)});kdMap.m=r&&r.defaults||kdMap();toast(reset?`New ${TR.name(kind)} tracks start as built in`:`New ${TR.name(kind)} tracks will start like this`);draw()}catch(e){toast('default: '+e.message)}}
  // a new Vocal Chopper's built-in start (when none is saved): its numbers and its Variations, for every hit
- var VC_START={vbars:4,res:16,density:0.25,run:[1,2],accAmt:35,vary:35,drift:20,fill:4,acond:{fx:[{fx:'repeat',fw:0.4,ab:[1,3]},{fx:'reverse',fw:0.3,ab:[1,4]},{fx:'glide',gd:4,fw:0.15,ab:[1,3]},{fx:'glide',gd:-5,fw:0.15,ab:[1,5]}]}};   // (Pitch: off)
+ var VC_START={vbars:4,res:16,...(chopWords.NEW?{words:1,n:2,...chopWords.START}:{density:0.25,run:[1,2],accAmt:35,vary:35,drift:20,fill:4,acond:{fx:[{fx:'repeat',fw:0.4,ab:[1,3]},{fx:'reverse',fw:0.3,ab:[1,4]},{fx:'glide',gd:4,fw:0.15,ab:[1,3]},{fx:'glide',gd:-5,fw:0.15,ab:[1,5]}]}})};   // (Pitch: off; a line of whole words starts as it was liked by ear: nothing left to chance)
 // a header number for the slicer (length, layers, step): the drag number's look and feel, over a short list of values (index units).
 // It carries data-sk<kind> and a .value, so the change handler below reads it as it did the select it replaced.
 function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0]),x[1]]);const i=Math.max(0,vals.findIndex(x=>x[0]===String(cur)));
@@ -7786,7 +7796,7 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
  window.CRATE.PAT=PAT;window.CRATE.skGridEdit={move:(id,st,dr,ds,cp)=>skMove(id,new Set(st),dr,ds,cp),remove:(id,st)=>skRemove(id,new Set(st)),duplicate:(id,st)=>{skSetSel(id,new Set(st));skDuplicate(id)},
   resize:(id,st,k0,d)=>vcResize(id,new Set(st),k0,d),add:skAddAt,dbl:skToggleAt,
   copy:(id,st)=>{const g=skGrid(id);MX.skClip=PAT.copy(g.pat,new Set(st))},paste:(id,at)=>{if(MX.skClip&&MX.skClip.hits.length)skPaste(id,at)}};
- window.CRATE.TR=TRACKS;window.CRATE.explore=explore;window.CRATE.mxLive=numLive;window.CRATE.vary=vary;window.CRATE.cuts=cuts;window.CRATE.behind=behind;window.CRATE.skTune=SKT;window.CRATE.mxSig=sig;window.CRATE.MX=MX;window.CRATE.mxState=state;window.CRATE.mxSave=save;window.CRATE.mxRoll=roll;window.CRATE.mxRollAll=rollAll;window.CRATE.mxPlay=play;window.CRATE.mxSync=sync;window.CRATE.lyPut=lyPut;window.CRATE.lyKey=lyKey;window.CRATE.mxRefreshSongs=refreshSongs;Object.assign(window.CRATE,{rkPlan,rkPasses,rackPads,rkComplete,rkSlice,rkStarter,skVarOut,skVarSig,skSetCond,skSetTrackVar,skLoops:vyLoops,acNow:()=>AC.currentTime,skPass:(id,k)=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?skPassOf(V,k):null},skPassInput:id=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?JSON.parse(JSON.stringify(V.V)):null},skSkipReq:id=>MX.slots[id]?skipReq(MX.slots[id]):null,mdAuto,mdSetPlen:(id,b)=>{const p=MX.slots[id];if(p&&mdSetPlen(p,b)){mdEdited(id);return true}return false},VC_RECORD:()=>VC_RECORD,vcStart:o=>{if(o!==undefined)VC_START=o||{};return JSON.parse(JSON.stringify(VC_START))},kdCapture,TK,tkF,kindOf,mxSnap:snap,lyPart,skipLoops,skFrom,skRun,skDens,skMelody,skDockPaint,vcKey,vcRelease,vcTuneToggle,vcWheelSet,vcPassOf,vcNote,vcSung,vcDebug,vcRetune,vcBake,vcChopBuf,vcAddAt,vcHit,vcCommit,vcMidi,vcChops,vcGen:(p,seed)=>GEN.fresh(p,seed),vcOwnStep,vcTarget,skIsVC,mdKnobMidi:v=>{const id=vcTarget();if(id){cancelAnimationFrame(vcSpring.r||0);vcWheelSet(id,Math.round(Math.max(0,Math.min(1,v))*7),true)}},skEmpty:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skEmpty(p,l):null},skOnChops:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skOnChops(p,l):null},skGen:(id,seed)=>{const p=MX.slots[id];return isSk(p)?GEN.fresh(p,seed):null},skOk,skDensify,GEN})}
+ window.CRATE.TR=TRACKS;window.CRATE.explore=explore;window.CRATE.mxLive=numLive;window.CRATE.vary=vary;window.CRATE.cuts=cuts;window.CRATE.behind=behind;window.CRATE.chopWords=chopWords;window.CRATE.chopVoices=chopVoices;window.CRATE.skTune=SKT;window.CRATE.mxSig=sig;window.CRATE.MX=MX;window.CRATE.mxState=state;window.CRATE.mxSave=save;window.CRATE.mxRoll=roll;window.CRATE.mxRollAll=rollAll;window.CRATE.mxPlay=play;window.CRATE.mxSync=sync;window.CRATE.lyPut=lyPut;window.CRATE.lyKey=lyKey;window.CRATE.mxRefreshSongs=refreshSongs;Object.assign(window.CRATE,{rkPlan,rkPasses,rackPads,rkComplete,rkSlice,rkStarter,skVarOut,skVarSig,skSetCond,skSetTrackVar,skLoops:vyLoops,acNow:()=>AC.currentTime,skPass:(id,k)=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?skPassOf(V,k):null},skPassInput:id=>{const p=MX.slots[id],V=p&&skVarNow(p);return V?JSON.parse(JSON.stringify(V.V)):null},skSkipReq:id=>MX.slots[id]?skipReq(MX.slots[id]):null,mdAuto,mdSetPlen:(id,b)=>{const p=MX.slots[id];if(p&&mdSetPlen(p,b)){mdEdited(id);return true}return false},VC_RECORD:()=>VC_RECORD,vcStart:o=>{if(o!==undefined)VC_START=o||{};return JSON.parse(JSON.stringify(VC_START))},kdCapture,TK,tkF,kindOf,mxSnap:snap,lyPart,skipLoops,skFrom,skRun,skDens,skMelody,skDockPaint,vcKey,vcRelease,vcTuneToggle,vcWheelSet,vcPassOf,vcNote,vcSung,vcDebug,vcRetune,vcBake,vcChopBuf,vcAddAt,vcHit,vcCommit,vcMidi,vcChops,vcGen:(p,seed)=>GEN.fresh(p,seed),vcOwnStep,vcTarget,skIsVC,mdKnobMidi:v=>{const id=vcTarget();if(id){cancelAnimationFrame(vcSpring.r||0);vcWheelSet(id,Math.round(Math.max(0,Math.min(1,v))*7),true)}},skEmpty:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skEmpty(p,l):null},skOnChops:(id,j)=>{const p=MX.slots[id],l=p?.loops?.[j];return l?skOnChops(p,l):null},skGen:(id,seed)=>{const p=MX.slots[id];return isSk(p)?GEN.fresh(p,seed):null},skOk,skDensify,GEN})}
 // ---------- sliders: keep each one's fill (--a .. --b, see studio.css) in step with its value. The fill runs from the
 // minimum, or from zero when the range spans it (EQ, tune, dB), so "all the way down" and "0" both look off.
 {const paint=el=>{const mn=+el.min||0,mx=el.max===''?100:+el.max,v=+el.value,span=mx-mn||1,p=Math.max(0,Math.min(1,(v-mn)/span)),z=mn<0&&mx>0?(0-mn)/span:0;
@@ -7916,7 +7926,7 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
 // server that was not restarted) this file asks for them, in this order, and the Mashup starts once they are in (on the
 // tab it was on: a redraw while they load stores the tab it shows, which has no Mashup yet).
 {const base=((document.currentScript&&document.currentScript.src)||'').replace(/studio\.js(\?.*)?$/,'')||'studio/',
-  parts=['mx-rooms.js','mx-slider.js','mx-live.js','mx-open.js','mx-layers.js','mx-voice.js','mx-rack.js','mx-pattern.js','mx-generate.js','mx-ideas.js','mx-slicer.js','mx-grid.js','mx-chopper.js',
+  parts=['mx-rooms.js','mx-slider.js','mx-live.js','mx-open.js','mx-layers.js','mx-voice.js','mx-rack.js','mx-pattern.js','mx-generate.js','mx-ideas.js','mx-slicer.js','mx-grid.js','mx-words.js','mx-chopper.js','mx-chopvoices.js',
    'mx-melody.js','mx-variations.js','mx-areas.js','mx-cuts.js','mx-behind.js','mx-explore.js','mx-vary.js','mx-beat1.js'];
  if(parts.every(f=>window.MASHUP[f.slice(3,-3)]))window.MASHUP.main();
  else{let tab=null;try{tab=localStorage.getItem('dcTab')}catch(e){}

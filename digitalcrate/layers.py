@@ -162,7 +162,7 @@ SKIP_DEFAULT_KEYS = ("count", "n", "res", "run", "density", "db", "fx", "var")
 
 KIND_SOURCE_KEYS = ("plen", "n", "track", "sample", "bar0", "k", "off", "ct", "cut", "xf", "loops", "seq", "chops", "vsig", "nst", "coff",
                     "ccond", "cond", "pads", "pitch", "pseed", "wauto", "artist", "title", "why", "bars", "imp", "handChops",
-                    "trim", "steps", "pr", "semis", "bounce", "order", "kit", "hk", "hup", "rseed", "cnotes", "ctgt", "acc",
+                    "trim", "steps", "pr", "semis", "bounce", "order", "kit", "hk", "hup", "rseed", "cnotes", "ctgt", "acc", "words", "wnote", "wvel",
                     "stem", "from", "lock", "mute", "solo", "since", "every", "loopA", "shotCond", "shotFill", "shotSeed", "handVel")
 
 

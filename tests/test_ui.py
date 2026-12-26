@@ -404,11 +404,12 @@ def test_taste_and_activity_pages_render(site, browser):
             assert "about 16.0 GB" in pg.evaluate("mashNote(200)")
         if path == "taste":  # every recommender's measurement, and the switch between models
             pg.wait_for_selector("text=How well each recommender predicts you", timeout=60000)
-            assert pg.locator("[data-reco]").count() == 10   # (stemfit has three choices: new, chords, old)
+            assert pg.locator("[data-reco]").count() == 12   # (mashup and stemfit have three choices each)
+            assert "a voice in them" in pg.locator("div:has(> [data-reco=voices]) > .sub").inner_text()
             pg.click("[data-reco=mashup][data-val=w0]")
             pg.wait_for_selector("[data-reco=mashup][data-val=w0].on", timeout=60000)
             got = json.load(urllib.request.urlopen(site["base"] + "api/taste/explain", timeout=120))
-            assert got["settings"]["current"] == dict(samples="new", mashup="w0", fit="new", stemfit="new")
+            assert got["settings"]["current"] == dict(samples="new", mashup="w0", fit="new", stemfit="new", voices="new")
             pg.click("[data-reco=mashup][data-val=new]")
             pg.wait_for_selector("[data-reco=mashup][data-val=new].on", timeout=60000)
     pg.close()
@@ -3024,6 +3025,11 @@ def _drag(page, x0, x1, y):
         page.mouse.move(x0 + (x1 - x0) * k / 5, y)
     page.mouse.up()
 
+def _drawn_again(page, box):
+    """The tracks drawn again under a drag held still, as when another track's render comes in: a new row in the old one's place."""
+    page.evaluate("async s=>{document.querySelector(s)._was=1;await CRATE.mxSync()}", box)
+    page.wait_for_function("s=>!document.querySelector(s)._was", arg=box, timeout=10000)
+
 def test_loop_drags_and_snaps(site, page):
     _mixer(site, page)
     page.click('#trview [data-trview="song"]')
@@ -3034,6 +3040,8 @@ def test_loop_drags_and_snaps(site, page):
     e = _edge(page, "drums")
     page.mouse.move(e["xb"], e["y"]); page.mouse.down(); page.mouse.move(e["xb"] + e["bar"], e["y"]); page.mouse.move(e["xb"] + 2.2 * e["bar"], e["y"])
     assert page.evaluate("__calls.filter(c=>c[0]==='api/stems/render').length") == 0 and "6 bars" in page.inner_text('[data-mxwave="drums"] .trtip')
+    _drawn_again(page, '[data-mxwave="drums"]')
+    assert "6 bars" in page.inner_text('[data-mxwave="drums"] .trtip')                         # (still there, with no move of the pointer)
     page.mouse.up()
     page.wait_for_function("CRATE.MX.slots.drums.n===6&&CRATE.MX.slots.drums.bar0===4&&!CRATE.MX.slots.drums._loading")
     assert abs(page.evaluate("CRATE.MX.slots.drums.buf.duration") - 6 * 2.4) < 0.01          # six bars at 100 bpm
@@ -6203,6 +6211,8 @@ def test_a_pitch_area_on_a_one_shot(site, page):
     page.mouse.move(a["x"] + a["width"] / 2, a["y"] + a["height"] / 2); page.mouse.down()
     page.mouse.move(b["x"] + b["width"] / 2, b["y"] + b["height"] / 2, steps=6)
     assert "bar 1.3 to 1.4" in page.inner_text(f'[data-mxwave="{os}"] .trtip')   # where the area runs, while dragging
+    _drawn_again(page, f'[data-mxwave="{os}"]')
+    assert "bar 1.3 to 1.4" in page.inner_text(f'[data-mxwave="{os}"] .trtip') and page.locator(f'[data-mxwave="{os}"] .mxprsel').count() == 1
     page.click(f'[data-tredit="{os}:pitch"]')                                          # the Pitch button: the whole cycle
     _open_pending_pitch(page)
     page.wait_for_function("CRATE.MX.pr&&CRATE.MX.pr.data&&!CRATE.MX.pr.loading", timeout=30000)
@@ -7130,7 +7140,10 @@ def test_a_pitch_area_on_one_of_two_pieces_of_the_same_bars(site, page):
     y = s["y"] + s["height"] * 0.6
     page.keyboard.down("Shift")
     page.mouse.move(s["x"] + s["width"] * 0.53, y); page.mouse.down()
-    page.mouse.move(s["x"] + s["width"] * 0.97, y, steps=8); page.mouse.up()
+    page.mouse.move(s["x"] + s["width"] * 0.97, y, steps=8)
+    _drawn_again(page, '[data-mxpcstrip="vocals"]')
+    assert page.locator('[data-mxpcstrip="vocals"] .mxprsel').count() == 1
+    page.mouse.up()
     page.keyboard.up("Shift")
     _open_pending_pitch(page)
     page.wait_for_function("CRATE.MX.pr&&CRATE.MX.pr.data&&!CRATE.MX.pr.loading", timeout=30000)

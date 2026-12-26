@@ -28,6 +28,7 @@
 // - a fixed rank for the density: each step's place of the bar drawn at random, any 16th as likely as the downbeat,
 //   the same at the same place of every bar; the density keeps the top of it;
 // - a step whose voice does not sound there goes to another that does (the one before it down-weighted), else rests.
+// STEPGEN.words({lens, steps, res, density, run, seed}) -> {seq, nst, wvel}: a Vocal Chopper's pattern of whole words (below, before words()).
 (function (G) {
   'use strict';
   const HOME = 0.4, STAY = 0.5;
@@ -156,5 +157,41 @@
     return { acc };
   }
 
-  G.STEPGEN = { generate, pattern, nest, feel, rng, pickW, HOME, STAY, stay, PLACE, PUSH, LEAN, v: 1 };
+  // A line of whole words, not of steps: over two bars a phrase, its opening again, then room; each word held for as long as it is, or until the next.
+  //   lens: how long each word is (steps); density: 0.5 the phrase as it is, about four a bar, 1 a word on every 8th that is free; run: [the least, the most] steps one is held
+  //   seq: the word a step holds, -1 a rest; nst: 1 where one starts; wvel: there, how hard it is sung (100: as it is)
+  // Every place has a rank, fixed by the seed: fewer words are the first of them, more words the same ones and others between.
+  const PHRASE = [[[0, 3, 6, 10], [0, 3, 6]], [[2, 4, 8, 11], [2, 4, 8]], [[0, 4, 7, 10], [0, 4, 7]], [[0, 6, 8, 12], [0, 6, 8]], [[0, 4, 6, 11], [0, 4, 6]], [[2, 6, 8, 11], [2, 6, 10]], [[0, 3, 8, 11], [0, 3, 8]], [[0, 6, 10, 12], [0, 6]]];
+  function words(o) {
+    const L = (o.lens || []).map(x => Math.max(1, +x || 1)), V = L.length, N = Math.max(1, o.steps | 0), R = Math.max(4, o.res | 0 || 16), u = R / 16, n = Math.max(1, Math.round(N / R));
+    const seq = new Array(N).fill(-1), nst = new Array(N).fill(0), wvel = new Array(N).fill(null), rnd = rng(o.seed | 0 || 1), [lo, hi] = Array.isArray(o.run) ? runOf(o.run) : [2 * u, 8 * u];
+    if (!V) return { seq, nst, wvel };
+    const at = x => Math.round(x * u), first = Math.floor(rnd() * PHRASE.length), other = (first + 1 + Math.floor(rnd() * (PHRASE.length - 1))) % PHRASE.length, slots = [];
+    // the places: {s, rank, two: which two bars, k: which of the phrase's words}; the third time round (of four) is another phrase
+    for (let two = 0; two * 2 < n; two++) {
+      const P = PHRASE[two % 4 === 2 ? other : first], b = two * 32, one = n - two * 2 < 2, order = [0, 4, 1, 2, 5, 3, 6, 7];
+      [...(one ? P[0].slice(0, 3) : P[0]).map((x, k) => [x, k, k]), ...(one ? [] : P[1].map((x, k) => [16 + x, k === P[1].length - 1 && k ? P[0].length : k, 4 + k]))].forEach(([x, k, q]) => slots.push({ s: b + x, k: k + (two % 4 === 2 ? 8 : 0), rank: order.indexOf(q) * 100 + two, two }));
+    }
+    slots.sort((a, b) => a.s - b.s);
+    const base = slots.slice(), more = [];   // (between them, on the 8ths: the first bar of two before the second, the room at its end last)
+    for (let s = 0; s < n * 16; s += 2) if (base.every(x => Math.abs(x.s - s) >= 2)) more.push({ s, k: -1, rank: 1000 + (s % 32 >= 16 ? 200 : 0) + (s % 32 >= 24 ? 200 : 0) + Math.floor(rnd() * 100), two: Math.floor(s / 32) });
+    // which word is sung where: the long ones where there is time for them; the opening comes back with its own words
+    const who = new Map(), gap = i => (i + 1 < base.length ? base[i + 1].s : n * 16) - base[i].s, uses = L.map(() => 0);
+    base.map((x, i) => [gap(i) + rnd() * 0.5, x]).sort((a, b) => b[0] - a[0]).forEach(([g, x]) => {
+      if (who.has(x.k)) return; let best = 0, low = Infinity; const i = base.indexOf(x), by = [i - 1, i + 1].filter(q => base[q]).map(q => who.get(base[q].k));
+      L.forEach((l, j) => { const v = uses[j] * 6 + (by.includes(j) ? 12 : 0) + Math.max(0, l / u - g) * 2 + Math.max(0, g - l / u) * 0.3 + rnd(); if (v < low) { low = v; best = j; } }); who.set(x.k, best); uses[best]++;
+    });
+    const short = L.map((l, j) => [l, j]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+    more.forEach(x => { x.j = short[Math.floor(rnd() * Math.ceil(V / 2))]; }); base.forEach(x => { x.j = who.get(x.k); });
+    const D = Math.max(0, Math.min(1, o.density == null ? 0.5 : +o.density || 0)), K = Math.round(D <= 0.5 ? D * 2 * base.length : base.length + (D - 0.5) * 2 * more.length), on = [...base, ...more].sort((a, b) => a.rank - b.rank || a.s - b.s).slice(0, K).sort((a, b) => a.s - b.s);
+    on.forEach((x, i) => {
+      const s = at(x.s), e = i + 1 < on.length ? at(on[i + 1].s) : N; if (s >= N) return;
+      let j = x.j; if (x.k < 0) for (let q = 0; q < V && (i && on[i - 1].j === j || i + 1 < on.length && on[i + 1].j === j); q++) j = x.j = (j + 1) % V;
+      const len = Math.max(1, Math.min(e - s, Math.max(lo, Math.min(hi, Math.ceil(L[j] - 1e-6))))); for (let q = 0; q < len; q++) seq[s + q] = j;
+      nst[s] = 1; wvel[s] = (x.s % 8 === 0 ? 112 : x.s % 4 === 0 ? 102 : x.s % 2 === 0 ? 94 : 84) - (x.k < 0 ? 12 : 0) - (i + 1 === on.length || on[i + 1].s - x.s > 6 ? 4 : 0);
+    });
+    return { seq, nst, wvel };
+  }
+
+  G.STEPGEN = { generate, words, pattern, nest, feel, rng, pickW, HOME, STAY, stay, PLACE, PUSH, LEAN, v: 1 };
 })(typeof self !== 'undefined' ? self : this);

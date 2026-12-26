@@ -25,10 +25,11 @@
  // a cell is one lit step of one lane: {s, lane, start (a note begins there: a chopper's), and the kind's fields}
  // step fields: one a step on a mono grid (a slicer's or chopper's rule, a one-shot's gate and strength: p.vel, as a rack
  // pad's, only under 1); place fields: one a lane a step
- const STEP={shot:['gate','v','cond','manual'],rack:[],slice:['cond'],chop:['cond']},PLACE={shot:[],rack:['v','flam','pin','cond'],slice:['chop'],chop:[]};
+ const STEP={shot:['gate','v','cond','manual'],rack:[],slice:['cond'],chop:['cond','wnote','wvel']},PLACE={shot:[],rack:['v','flam','pin','cond'],slice:['chop'],chop:[]};
  // what the kind's own removal of a hit leaves at its place (the rest it takes out with it)
  const WAIT={shot:[],rack:['cond'],slice:['cond','chop'],chop:['cond']};
- const DEF={v:1,flam:0,pin:0,cond:null,gate:null,manual:null};
+ const WORD=['wnote','wvel'];   // (what a chopper of whole words keeps where a word starts: its note, how hard it is sung)
+ const DEF={wnote:null,wvel:null,v:1,flam:0,pin:0,cond:null,gate:null,manual:null};
  const MONO=k=>k!=='rack',key=(P,lane,s)=>P.mono?String(s):lane+':'+s;
  // a slicer layer's order as it plays (skOrder's repair, made here without writing it back): null when it has none
  const orderOf=(l,cyc)=>!l||!Array.isArray(l.order)?null:skIsOrder(l.order,cyc)?l.order:skFixOrder(l.order,cyc);
@@ -45,20 +46,20 @@
   else{const cyc=(p.n||1)*(p.res||16),seq=Array.isArray(p.seq)?p.seq:[],cond=Array.isArray(p.cond)?p.cond:[],L=p.loops||[];
    P={kind,cyc,steps:seq.length,res:p.res||16,rows:kind==='chop'?vcChops(p).length:L.length,mono};
    const st=kind==='chop'?vcStartsOf(p):null,O=kind==='slice'?L.map(l=>orderOf(l,cyc)):[];
-   seq.forEach((j,s)=>{if(!(j>=0))return;const c={s,lane:j,start:st?!!st[s]:true,cond:clone(cond[s]||null)};if(kind==='slice')c.chop=O[j]?O[j][s]:s;cells.set(String(s),c)});
+   seq.forEach((j,s)=>{if(!(j>=0))return;const c={s,lane:j,start:st?!!st[s]:true,cond:clone(cond[s]||null)};if(kind==='slice')c.chop=O[j]?O[j][s]:s;else if(p.words)WORD.forEach(f=>{const v=Array.isArray(p[f])?p[f][s]:null;if(v!=null)c[f]=v});cells.set(String(s),c)});
    cond.forEach((c,s)=>{if(c&&!cells.has(String(s)))put(String(s),'cond',c)});
    O.forEach((o,j)=>{if(o)o.forEach((c,s)=>{if(c!==s&&seq[s]!==j)put(j+':'+s,'chop',c)})})}
   return {P,cells,keep}}
  // the cells as hits (a chopper's notes joined: a cell that begins none goes on with the one before)
  function hitsOf(P,cells){const out=[],fields=[...STEP[P.kind],...PLACE[P.kind]];
   if(P.kind==='chop'){const cs=[...cells.values()].sort((a,b)=>a.s-b.s);let h=null;
-   cs.forEach(c=>{if(h&&!c.start&&h.lane===c.lane&&h.s+h.len===c.s){h.len++;h.conds.push(c.cond||null);return}h={s:c.s,len:1,lane:c.lane,v:1,conds:[c.cond||null]};out.push(h)});
+   cs.forEach(c=>{if(h&&!c.start&&h.lane===c.lane&&h.s+h.len===c.s){h.len++;h.conds.push(c.cond||null);return}h={s:c.s,len:1,lane:c.lane,v:1,conds:[c.cond||null]};WORD.forEach(f=>{if(c[f]!=null)h[f]=c[f]});out.push(h)});
    out.forEach(h=>{if(h.conds.some(Boolean))h.conds=clone(h.conds);else delete h.conds});return out}
   cells.forEach(c=>{const h={s:c.s,len:1,lane:c.lane,v:c.v??1};fields.forEach(f=>{const v=c[f];if(f==='v')return;if(f==='chop'){if(v!==undefined)h.chop=v}else if(v!=null&&v!==0)h[f]=clone(v)});out.push(h)});return out}
  // a pattern's hits as cells (each hit's steps; a later hit on a mono step takes it)
  function cellsOf(pat){const P=pat,cells=new Map(),fields=[...STEP[P.kind],...PLACE[P.kind]];
   (pat.hits||[]).forEach(h=>{for(let i=0;i<(h.len||1);i++){const s=h.s+i,c={s,lane:h.lane,start:i===0&&!h.tie};
-   if(P.kind==='chop')c.cond=clone((h.conds||[])[i]||(i===0&&h.cond)||null);
+   if(P.kind==='chop'){c.cond=clone((h.conds||[])[i]||(i===0&&h.cond)||null);if(!i)WORD.forEach(f=>{if(h[f]!=null)c[f]=h[f]})}
    else fields.forEach(f=>{c[f]=f==='v'?h.v??1:f==='chop'?h.chop:clone(h[f]??DEF[f])});
    if(P.mono)cells.delete(String(s));cells.set(key(P,h.lane,s),c)}});return cells}
  const meta=P=>({kind:P.kind,cyc:P.cyc,steps:P.steps,res:P.res,rows:P.rows,mono:P.mono});
@@ -73,7 +74,7 @@
   const cyc=P.cyc,ln=new Set(),steps=new Set();[A,B].forEach(M=>M.forEach(c=>{steps.add(c.s);ln.add(c.lane)}));[KA,KB].forEach(k=>Object.keys(k).forEach(x=>{const [a,b]=x.split(':');if(b==null)steps.add(+a);else{ln.add(+a);steps.add(+b)}}));
   if(P.mono){const S=[...steps].sort((a,b)=>a-b),on=s=>{const c=A.get(String(s));return c?c.lane:-1},to=s=>{const c=B.get(String(s));return c?c.lane:-1};
    const moved=S.filter(s=>on(s)!==to(s));
-   if(K==='chop'){const N=Math.max(P.steps,...S.map(s=>s+1)),a=startsOf(A,N),b=startsOf(B,N);if(moved.length||S.some(s=>a[s]!==b[s])){if(!Array.isArray(p.seq))p.seq=[];vcNst(p);moved.forEach(s=>{p.seq[s]=to(s)});B.forEach(c=>{if(c.s<p.nst.length)p.nst[c.s]=b[c.s]?1:0});n++}}
+   if(K==='chop'){const N=Math.max(P.steps,...S.map(s=>s+1)),a=startsOf(A,N),b=startsOf(B,N);if(moved.length||S.some(s=>a[s]!==b[s])){if(!Array.isArray(p.seq))p.seq=[];vcNst(p);moved.forEach(s=>{p.seq[s]=to(s);WORD.forEach(f=>{if(Array.isArray(p[f]))p[f][s]=null})});B.forEach(c=>{if(c.s<p.nst.length)p.nst[c.s]=b[c.s]?1:0});n++}}
    else if(K==='slice'){if(moved.length&&!Array.isArray(p.seq))p.seq=[];moved.forEach(s=>{p.seq[s]=to(s)});n+=moved.length}
    else if(moved.length){const st=new Set(p.steps||[]);moved.forEach(s=>{if(to(s)>=0)st.add(s);else{st.delete(s);if(p.gate)delete p.gate[s];if(p.vel)delete p.vel[s];if(p.handVel)delete p.handVel[s];if(p.shotCond)p.shotCond[s]=null}});p.steps=[...st].sort((a,b)=>a-b);n++}
    // a field: what the step held after the move (taken out: what the kind's removal leaves), what it holds now
@@ -84,7 +85,7 @@
     }else if(f==='cond'&&K==='shot'){
      if(!p.shotCond)p.shotCond=Array(cyc).fill(null);
      p.shotCond[s]=clone(v);
-    }else if(f==='cond')skPutCond(p,s,v);else if(f==='gate'){const g=p.gate||(p.gate={});if(v==null)delete g[s];else g[s]=v}
+    }else if(WORD.includes(f)){if(!Array.isArray(p[f]))p[f]=new Array(P.steps).fill(null);p[f][s]=v}else if(f==='cond')skPutCond(p,s,v);else if(f==='gate'){const g=p.gate||(p.gate={});if(v==null)delete g[s];else g[s]=v}
     else if(f==='v'){if(v>=1){if(p.vel)delete p.vel[s]}else (p.vel||(p.vel={}))[s]=v}}));
    if(K==='slice')ln.forEach(j=>S.forEach(s=>{const v=placeVal(P,B,KB,j,s,'chop');if(v===undefined)return;const o=orderOf(p.loops[j],cyc),w=o?o[s]:s;if(v!==w){skPutChop(p,j,s,v);n++}}))}
   else{const pads=p.pads||[];
@@ -122,7 +123,7 @@
  // takes its rule along, and its chop on its own row (on another layer's row it plays that layer's own chop there); a
  // note's piece begins a note where the selection begins one
  function move(pat,places,dRow,dStep,copy){const w=work(pat),src=pick(w,places);if(!src.length)return null;[dRow,dStep]=delta(w.P,src,dRow,dStep);if(!dRow&&!dStep)return null;
-  const inS=new Set(src.map(c=>key(w.P,c.lane,c.s))),moved=src.map(c=>({...clone(c),s:c.s+dStep,lane:c.lane+dRow,start:c.start||!inS.has(key(w.P,c.lane,c.s-1)),...(w.P.kind==='slice'?{chop:dRow?c.s+dStep:c.chop}:{})}));
+  const inS=new Set(src.map(c=>key(w.P,c.lane,c.s))),moved=src.map(c=>({...clone(c),s:c.s+dStep,lane:c.lane+dRow,start:c.start||!inS.has(key(w.P,c.lane,c.s-1)),...(w.P.kind==='slice'?{chop:dRow?c.s+dStep:c.chop}:{}),...(dRow&&c.wnote!=null?{wnote:null}:{})}));   // (another word: its own note)
   if(!copy)src.forEach(c=>{w.cells.delete(key(w.P,c.lane,c.s));STEP[w.P.kind].includes('cond')?(w.keep[String(c.s)]=Object.assign(w.keep[String(c.s)]||{},{cond:null})):PLACE[w.P.kind].includes('cond')&&(w.keep[c.lane+':'+c.s]=Object.assign(w.keep[c.lane+':'+c.s]||{},{cond:null}))});
   moved.forEach(c=>put(w,c));return done(w,moved.map(c=>w.P.mono?c.s:c.lane+':'+c.s))}
  // ⌘D: the selection copied right after its own span, each with its chop and rule; what they land on gives way

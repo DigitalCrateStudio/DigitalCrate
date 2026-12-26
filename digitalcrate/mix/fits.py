@@ -215,7 +215,7 @@ def top_fits(role, state, slot=None, n=None, top=12, rec=None, song=None):
         return out
     slot = slot or role
     lib, con = library(), _db()
-    sco = scoring(con)
+    sco = scoring(con, role)
     w = sco["w"]
     cur = (state.get("slots") or {}).get(slot) or {}
     n = int(n or cur.get("n") or 4)
@@ -223,7 +223,7 @@ def top_fits(role, state, slot=None, n=None, top=12, rec=None, song=None):
     playing = {int(p["track"]) for sid, _, p in _parts(state, lib) if sid != slot}
     tgt = stem_target(state, n, slot, lib, con) if role in PITCHED else None  # (worked out once)
     cands = _candidates(role, state, lib, sco["taste"], target, w, n, playing, slot=slot, plus=sco["plus"], con=con,
-                        tgt=tgt)
+                        tgt=tgt, voices=sco.get("voices") if role == "vocals" else None)
     ear = _heard(state)
     pitched = role in PITCHED and (any(sid != slot and s_ in PITCHED and sid in ear for sid, s_, _ in _parts(state, lib))
                                    or tgt[0] == "new" and tgt[1] is not None)

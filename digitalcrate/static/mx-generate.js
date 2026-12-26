@@ -20,6 +20,7 @@
 //   read(p) -> seq     the pattern as a voice a step (-1: a rest); write(p, seq): a sequence written back (the density)
 //   put(p, seq, seed)  a press's sequence written, with its seed (null: no pattern could be made)
 //   feel(p, seed)*     the press's feel (a slicer's and chopper's accents)
+//   own(p, seed)*      a pattern the kind makes itself, written into the part (a chopper's of whole words): true when it did
 //   done(id, what)     kept as an edit ('press', 'density'): the kind's redraw, undo step and selection
 // A press: a new seed (1 + Math.random's draw), the sequence (the pattern at the density), put, feel, done. The density:
 // the part's sequence nested again along the pattern of its last press (p.rseed), so down then up gives the same steps;
@@ -37,11 +38,11 @@
  function fresh(p,seed){const o=opt(p);if(!o)return null;const pat=pattern(p,seed);
   const out=pat?nest(p,new Array(o.steps(p)).fill(-1),pat,o.dens(p)):o.alone?o.alone(p,seed):null;return out&&o.after?o.after(p,out):out}
  // a press's change to the part, not yet kept (a chopper's new chops run it inside their own step): false when none
- function make(p){const o=opt(p);if(!o||o.can&&!o.can(p))return false;const seed=1+Math.floor(Math.random()*2147483646);o.put(p,fresh(p,seed),seed);if(o.feel)o.feel(p,seed);return true}
+ function make(p){const o=opt(p);if(!o||o.can&&!o.can(p))return false;const seed=1+Math.floor(Math.random()*2147483646);if(o.own&&o.own(p,seed))return true;o.put(p,fresh(p,seed),seed);if(o.feel)o.feel(p,seed);return true}
  // the Generate button
  function press(id){const p=MX.slots[id];if(make(p))opt(p).done(id,'press')}
  // the density moved (d: 0..1)
- function density(id,d){const p=MX.slots[id],o=opt(p);if(!o)return;p.density=d;const pat=p.rseed?pattern(p,p.rseed):null;
+ function density(id,d){const p=MX.slots[id],o=opt(p);if(!o)return;p.density=d;if(o.own&&o.own(p,p.rseed||1)){o.done(id,'density');return}const pat=p.rseed?pattern(p,p.rseed):null;
   if(pat||o.thin)o.write(p,nest(p,o.read(p),pat,o.dens(p)));o.done(id,'density')}
  const GEN={kind,pattern,nest,fresh,make,press,density};
  return {GEN};

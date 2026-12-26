@@ -46,7 +46,7 @@ def _item(stem, track=None, bar0=None, n=None, sample=None):
 
 def _deal_ctx(state, slot, stem, n, target, lib=None):
     """Where a deal happened: the slot, its role, the mixer's tempo, key (set, and the one fitted to), the bars, and the
-    other parts playing as [track, stem, bar0, n, k, semis]."""
+    other parts playing as [track, stem, bar0, n, k, semis]; samples: the one-shots, pads and kits playing, by their samples."""
     lib = library() if lib is None else lib
     others = []
     for sid, s_, p in _parts(state, lib):
@@ -57,8 +57,10 @@ def _deal_ctx(state, slot, stem, n, target, lib=None):
         except Exception:
             sm = None
         others.append([int(p["track"]), s_, int(p["bar0"]), int(p.get("n") or 4), float(p.get("k") or 1), sm])
+    samples = sorted({str(q["sample"]) for sid, p in (state.get("slots") or {}).items() if sid != slot and isinstance(p, dict) and not p.get("mute")
+                      for q in [p, *(x for x in p.get("pads") or [] if isinstance(x, dict) and not x.get("mute"))] if q.get("sample")})
     return dict(slot=slot, role=stem, bpm=float(state.get("bpm") or 0) or None, key=state.get("key") or None,
-                target=_kname(target), n=n, others=others)
+                target=_kname(target), n=n, others=others, **({"samples": samples} if samples else {}))
 
 
 def _fill(rec, ctx, pool, probs, chosen, policy):

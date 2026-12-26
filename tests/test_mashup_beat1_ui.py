@@ -316,6 +316,7 @@ def test_a_slicer_layer_and_a_chopper_loop(opened, site):
     page.click("#mxoffer")
     page.wait_for_function("([s,v])=>CRATE.MX.slots[s].loops[0].bar0===4.25&&CRATE.MX.slots[v].loops[0].bar0===4.25", arg=[s, v])
     page.wait_for_function("CRATE.MX.order.every(id=>!CRATE.MX.slots[id]._loading)")
+    page.click(f'[data-vvopen="{v}:0"]')
     page.click(f'[data-vcpick="{v}:0"]')
     page.click(f'.vcpick [data-mxbeat1="{v}~0"]')
     page.wait_for_selector(".mt-beat.mt-on")

@@ -804,6 +804,8 @@ kinds with a button.
 | File | What it holds |
 |---|---|
 | `static/mx-vary.js` | Vary across snapshots, `MASHUP.vary(hooks)`: `plan()` (pure: which treatment each snapshot gets), the list, and hearing a line in its snapshot. While you listen, `save()` and `sig()` answer with the mix from before (`held()`), so nothing is stored and no undo step is made |
+| `static/mx-words.js` | A Vocal Chopper of whole words, `MASHUP.words(hooks)`: how early, how loud and on which note a word is played (from `slicetune.js`), when the notes are chosen against the other tracks (`api/stems/under`), Generate's line. The chopper schedules and plays |
+| `static/mx-chopvoices.js` | A chopper's voices, `MASHUP.chopVoices(hooks)`: the chips, a phrase heard by itself, Next, and the list to choose from (`api/stems/voices`). Took over the loop chips, Use… and the loop's die from `mx-chopper.js` |
 | `static/mx-cuts.js` | Shorter cuts, `MASHUP.cuts(hooks)`: `of()` (pure: which pieces of a sample's words are worth hearing, and their names) and the words asked of the server |
 | `static/mx-behind.js` | the voices a one-shot can answer (asked of the server once each), and how long and how loud its own sound is |
 | `static/mx-areas.js` | the renders of a one-shot's pitch areas, moved out of `studio.js`, and those of a cut that is only being heard |

@@ -622,22 +622,28 @@ Drums and Tops.
 
 ### Vocal Chopper tracks
 
-**＋ → Vocal Chopper** adds a track for vocal chops: a few vocal loops from different songs, their silences cut out and
-what is sung joined into one waveform, cut into chops at its syllables and words. You play the chops, sequence them in
+**＋ → Vocal Chopper** adds a track for vocal chops: phrases from different songs, their silences cut out and
+what is sung joined into one waveform, cut into chops that are whole words. You play the chops, sequence them in
 a piano roll under the waveform, and every chop is sung in the mixer's key. Nothing needs a click to start: as it is
-added it deals two songs' vocals (each song's whole vocal, whatever its tempo), shows **finding chops…** on the waveform while
-the server joins them, highlights the chops it found, and writes a first sequence, playing from the next bar if the
-mix is playing. A vocals Step Slicer saved before there was a Vocal Chopper opens as one.
+added it deals two songs' vocals (whatever their tempo; the first from the voices you kept, when one suits the mix), shows
+**finding chops…** on the waveform while the server joins them, highlights the words it found, and writes a line of them,
+playing from the next bar if the mix is playing. A vocals Step Slicer saved before there was a Vocal Chopper opens as one.
 
-- **The loops** sit above the waveform, each tinted with the color its part of the waveform has. Each plays at its
-  own song's speed and pitch (the chopper's vocals are dealt whatever their tempo). **Loops** in the header (a number
-  you drag up or down, 1 to 8) sets how many are joined; **Bars** (1, 2, 4, 8, 16 or **All**, to start) how much of
-  its song each loop takes: All is every sung part of the song. A loop's **die** deals another vocal in its place, the track's die deals them all, and **×** takes one out.
-  Its **▾** opens its song under the loops to pick its bars there (◀ ▶ step to the sung bars before or after). Its
-  name, then **Use…**, puts another vocal in its place: a Vocals track's bars from this mix, one of your bounced
-  vocals, or a vocal loop from your library. Its **st** number moves that song's chops up or down (−12 to +12
-  semitones, in the key while Tune is on) without cutting them again. When a loop changes, only its own chops are
-  found again; the others stay where you left them.
+- **Whole words.** Each chop begins where a word begins and ends where it ends. A word is played a little early, so that its
+  vowel lands on the step, and rings out unless the next one cuts it off; an effect is drawn once a word; the words are made
+  equally loud. Their notes are chosen against the chords the other tracks play, when the line is made: by a deal, **Generate** or new
+  words, and by **⋯ → Notes from the chords** after you changed the other tracks. They never change by themselves. A chopper from before whole
+  words plays as it always did, until **⋯ → Find chops** makes it one of words (one undo step), or the track's die deals it anew.
+- **Its voices** sit above the waveform, a chip each, tinted with the color its part of the waveform has. Click a chip to hear its phrase as
+  it is sung, in the mix's time and key: from the next bar line while the mix plays, the chopper's own line waiting until it is over; click
+  again to stop. **Next** puts the next voice that suits the mix in its place. **Choose…** opens a list of voices that suit it, those you
+  kept first: ▶ plays one, a click takes it, the heart keeps it for next time (in Layers), **More voices** goes on. Type in its field for any
+  song, bounced vocal or vocal loop you have. **Its bars…** opens the song itself to pick which bars it takes (◀ ▶ step to the sung bars
+  before or after). Changing one voice leaves the others, the pattern, the effects and the settings; its words take the old ones' keys
+  (one with fewer words sings them on more than one key).
+  The **st** number moves that voice's chops up or down (−12 to +12 semitones, in the key while Tune is on), and **×** takes the voice out.
+  **Loops** in the header (1 to 8) sets how many there are; **Bars** (1, 2, 4, 8, 16 or **All**) how much of its song each takes. The track's
+  die deals them all.
 - **Clean vocals.** A chopper sings each song's lead vocal alone, its backing voices and then its reverb and echoes
   taken off (a karaoke model, then a de-reverb model held gentle, steadied and under 6 kHz only, so it adds no hiss:
   [`models/README.md`](../models/README.md)). They are made once a
@@ -660,7 +666,7 @@ mix is playing. A vocals Step Slicer saved before there was a Vocal Chopper open
   place with the chops where they were, without stopping.
 - **Clear chops** (in **⋯**, or **⌘A** with the pointer over the waveform, then **Backspace**) takes every chop and
   its notes out in one step, and the roll says to click the waveform. From then on the chopper is chopped by hand:
-  loops dealt later bring no chops of their own. **Find chops** (in **⋯**) brings the found chops and a new sequence
+  loops dealt later bring no chops of their own. **Find chops** (in **⋯**) brings the words it finds and a new line
   back. Editing chops (adding, moving, resizing, taking one out) never rewrites the sequence: every note stays on its
   chop; only **Generate**, a new deal and **Find chops** write a new one.
 - **The piano roll** has a row for each chop, each on its own key: chop 1 on **C3**, chop 2 on **C♯3**, and so
@@ -673,7 +679,9 @@ mix is playing. A vocals Step Slicer saved before there was a Vocal Chopper open
   it stops at the next note's start. drag a hit to move it (to another row, it becomes that
   chop), **⌥-drag** or **⌘D** to copy, double-click or **Backspace** to take it out, **⇧-click** or a drag across
   empty steps to select more, and **⌘A** selects every hit. A selection stays lit while it plays.
-- **Generate** writes a new sequence: a home chop and a one-bar motif, the runs starting where
+- **Generate** writes a new line of words: a phrase over two bars, its opening again, then room, each word held for as long as it is or
+  until the next. **density** is how many there are (50 % is about four a bar), **run** how long one is held, at least and at most, in steps.
+  In a chopper from before whole words it writes a sequence of chops: a home chop and a one-bar motif, the runs starting where
   a chop was sung in its own bar more often than anywhere else, phrases over longer sequences ending in a fill, and
   the chop changing more often than it repeats. A hit lasts as long as its note. **density** (a drag number in the header, like **Accent**; 14 of 16 steps to
   start) is how much of the sequence plays: drag it down and the weakest steps go, back up and the same ones return.

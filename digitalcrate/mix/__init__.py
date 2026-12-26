@@ -21,7 +21,8 @@ Each module imports only from the ones above it in MODULES:
     loops         one-shot loops and drum racks to audio
     vclean        a Vocal Chopper's vocals cleaned (lead only, reverb off), made in the background once a song
     voice         when a voice sings, phrase by phrase: where another track can answer it
-    words         the words of a vocal sample: where each begins, stops and has died away
+    words         whole words in a vocal: where they begin and end, how early they are played, a sample's words
+    singers       voices for a chopper: phrases that suit the mix, those you kept first (chop_voices)
     vchop         the Vocal Chopper: its material (vocal loops' sounding bits joined), its passes and its audio
     breath        the breath conductor, Submerge's hall, the stretched shadow (Spatial FX on the page; docs/plans/spatial-fx.md)
     strip         the play strip's run as its auto plays it, for the export's "strip" layout
@@ -31,4 +32,4 @@ Each module imports only from the ones above it in MODULES:
     saved         saved mixes
 """
 MODULES = ("core", "kinds", "common", "hits", "ssmap", "groove", "prep", "render", "slicetune", "align", "keys", "cycles", "deals", "dice",
-           "pitch", "samples", "fits", "loops", "vclean", "voice", "words", "vchop", "breath", "strip", "slicer_live", "reference", "live_export", "saved")
+           "pitch", "samples", "fits", "loops", "vclean", "voice", "words", "singers", "vchop", "breath", "strip", "slicer_live", "reference", "live_export", "saved")

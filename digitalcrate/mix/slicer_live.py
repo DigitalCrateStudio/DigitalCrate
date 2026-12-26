@@ -209,9 +209,9 @@ def _layer_audio(p, i, bpm, groove=None, key=None):
     return y, False
 
 
-def simpler(path, dest, start, end, name, reverse=False):
+def simpler(path, dest, start, end, name, reverse=False, release=4):
     """A Simpler (Live's own default preset, a sample part from one of its factory presets) playing frames start..end of
-    a WAV under dest, once per note (Classic mode, no loop, a 4 ms release so a short note ends cleanly), at 0 dB with
+    a WAV under dest, once per note (Classic mode, no loop, a short release, 4 ms unless given, so a short note ends cleanly), at 0 dB with
     the velocity changing nothing. reverse: Simpler's own Reverse. -> the OriginalSimpler element"""
     import re
     import xml.etree.ElementTree as ET
@@ -245,7 +245,7 @@ def simpler(path, dest, start, end, name, reverse=False):
     als._set(dev, "Player/LoopModulators/LoopOn/Manual", "false")
     als._set(dev, "VolumeAndPan/Volume/Manual", 0)
     als._set(dev, "VolumeAndPan/VolumeVelScale/Manual", 0)
-    als._set(dev, "VolumeAndPan/Envelope/ReleaseTime/Manual", 4)
+    als._set(dev, "VolumeAndPan/Envelope/ReleaseTime/Manual", release)
     als._set(dev, "UserName", name)
     lp = dev.find("LastPresetRef")
     if lp is not None:
@@ -402,9 +402,9 @@ def build_chopper(p, bpm, parts, reg, dest, groove=None, key=None, *, passes=Non
                     raise ValueError("Fixed MIDI needs more pads than this track allows. Render this pattern as audio.")
                 reg["keys"][k] = None
             else:
-                if tag:
-                    z = V.chop_audio(cache, mat, pl["f0"], pl["hop"], h["A"], h["B"], nt, pl["mode"])
-                    f = parts / (_safe(f"Chopper - {base}")[:48] + f" {sig[:6]} c{h['j'] + 1} {tag}.wav")
+                if tag or pl["words"]:   # (a word: evened with the others in its own file)
+                    z = V.chop_audio(cache, mat, pl["f0"], pl["hop"], h["A"], h["B"], nt, pl["mode"]) * np.float32(h.get("even", 1))
+                    f = parts / (_safe(f"Chopper - {base}")[:48] + f" {sig[:6]} c{h['j'] + 1} {tag}{'w' if pl['words'] else ''}.wav")
                     if not f.exists():
                         sf.write(str(f), z.T, C.SR, subtype="FLOAT")
                     a, b = 0, max(1, z.shape[1]) - 1
@@ -413,7 +413,7 @@ def build_chopper(p, bpm, parts, reg, dest, groove=None, key=None, *, passes=Non
                 nm = f"chop {h['j'] + 1}" + (f" {V.note_name(nt['tgt'])}" if nt["tgt"] is not None else
                                              f" {nt['shift']:+g} st" if nt["shift"] else "") + {"rev": " rev", "stut": " stutter"}.get(kind, "")
                 reg["pads"].append(dict(name=nm, file=f, note=note, gain=1.0, mute=False,
-                                        device=(lambda f=f, a=a, b=b, nm=nm, rev=kind == "rev": simpler(f, dest, a, b, nm, rev))))
+                                        device=(lambda f=f, a=a, b=b, nm=nm, rev=kind == "rev", ms=round(V.WORD_CUT * 1000) if pl["words"] else 4: simpler(f, dest, a, b, nm, rev, ms))))
                 reg["keys"][k] = note
         if reg["keys"][k] is None:
             continue
@@ -421,6 +421,12 @@ def build_chopper(p, bpm, parts, reg, dest, groove=None, key=None, *, passes=Non
         if "startBeat" in h:
             t0 = (h["k"] * cyc * sb + h["startBeat"]) % (cyc * pl["P"] * sb)
             D = h["endBeat"] - h["startBeat"]
+            if pl["words"]:
+                if h["late"]:   # (backwards: it ends where the next begins)
+                    long = V.chop_audio(cache, mat, pl["f0"], pl["hop"], h["A"], h["B"], nt, pl["mode"]).shape[1] / C.SR * float(bpm) / 60
+                    t0, D = (t0 + max(0.0, D - long)) % (cyc * pl["P"] * sb), min(D, long)
+                if D < 0.02 * float(bpm) / 60:
+                    continue
         vel = max(1, min(127, int(round(h.get("vel", NOTE_VEL)))))   # (Generate's feel: its accent; it lasts as long as its note)
         if kind == "stut":
             r = int((h["fx"] or {}).get("n") or STUTTER_N)

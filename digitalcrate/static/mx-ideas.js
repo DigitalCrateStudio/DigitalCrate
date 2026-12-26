@@ -2,7 +2,7 @@
 // A part of the Mashup in a file of its own: studio.js calls MASHUP.ideas() and gets back IDEAS. No page and no audio: a serialized part and a
 // seed in. Its draw is stepgen.js's (window.STEPGEN).
 //
-// IDEAS.ideas(part, {seed, bpm, range, pins, avoid, busy, sounds, voices, rings, loud}) -> {ideas: [{id, move, name, say, part, changed, differs, hand}], why, short}
+// IDEAS.ideas(part, {seed, bpm, range, pins, avoid, busy, sounds, voices, rings, loud, lens, sung, under, key}) -> {ideas: [{id, move, name, say, part, changed, differs, hand}], why, short}
 //   seed: the same seed gives the same ideas; "more" is the next one. avoid: parts shown already: nothing like them comes back
 //   bpm: the mixer's (how long a sound rings in steps); range: [from, to) in steps, else all of it
 //   pins: steps that stay as they are, lit or not (s, or 'lane:s' for one pad)
@@ -10,7 +10,9 @@
 //   voices: when the mix's voices sing: [{beats, phrases: [[start, end]], loud}], each over its own loop, in beats, loud in dB as it is heard (the
 //     server's, mix/voice.py, and its track's level); rings, loud: how many seconds this part's sound is heard, and how loud it is
 //   sounds: a slicer's: per layer, true at a step where it sounds (its chop there isn't empty)
-//   changed: [{s, lane, what: 'in' | 'out' | 'level' | 'length'}], counted on the idea's own steps ({what: 'every'}: the part's every)
+//   lens, sung, under, key: a Vocal Chopper's (one with whole words): each word's length in steps, the note it was sung on (MIDI or null), what the other tracks
+//     hold in each beat ([[12 weights]]), the mixer's key
+//   changed: [{s, lane, what: 'in' | 'out' | 'level' | 'length' | 'note'}], counted on the idea's own steps ({what: 'every'}: the part's every)
 //   hand: a kit's: how it is played, in words. differs: how far from the original, by ear
 //   why: in plain words, when there are fewer than three; short: {move: why it was left out}
 // IDEAS.hear(part, {bpm}) -> what a pattern sounds like; IDEAS.apart(a, b) -> how far two of those are apart, 0 to 1
@@ -22,17 +24,17 @@
 // have a shape comes back longer, said over before it changes, where its kind can be (LONGEST).
 //
 // What was liked by ear: space, the same thing said again, longer pieces. Left out since: a run of 16ths at the end (a kit, a slicer: stilted),
-// another slicer layer for half a bar (off kilter), a stutter before a hit (stiff), a hit said again right after it (not noticed), half-time (stilted). A Vocal Chopper has none until its own groove is right.
+// another slicer layer for half a bar (off kilter), a stutter before a hit (stiff), a hit said again right after it (not noticed), half-time (stilted). A Vocal Chopper has ideas once its chops are whole words (p.words).
 (window.MASHUP=window.MASHUP||{}).ideas=function(){
   'use strict';
-  const FAR = { shot: 0.4, slice: 0.4, rack: 0.3 }, LONGEST = { shot: 16, rack: 4, slice: 0 }, BACK = ['snare', 'clap'], HATS = ['hat', 'shaker'], SOFT = 0.5, UNDER = 3;   // (UNDER: dB an answer is under the voice)
+  const FAR = { shot: 0.4, slice: 0.4, chop: 0.4, rack: 0.3 }, LONGEST = { shot: 16, rack: 4, slice: 0, chop: 8 }, BACK = ['snare', 'clap'], HATS = ['hat', 'shaker'], SOFT = 0.5, UNDER = 3;   // (UNDER: dB an answer is under the voice)
   const clone = x => JSON.parse(JSON.stringify(x)), range = n => Array.from({ length: n }, (_, i) => i);
   const has = o => o && Object.keys(o).length > 0;
 
   // ------------------------------------------------------------------ a part as hits, and back
   // a hit: {s, lane, v, len (a slicer's piece), gate, set (its strength is yours)}; fixed(lane, s): not to be touched
   function read(p, o) {
-    const kind = kindOf(p), n = Math.max(1, p.n | 0 || 1), R = kind === 'slice' ? p.res || 16 : 16, cyc = n * R, held = new Set((o.pins || []).map(String));
+    const kind = kindOf(p), n = Math.max(1, p.n | 0 || 1), R = kind === 'slice' || kind === 'chop' ? p.res || 16 : 16, cyc = n * R, held = new Set((o.pins || []).map(String));
     const P = { kind, n, R, cyc, part: p, lanes: 1, hits: [], held };
     if (kind === 'shot') {
       P.ring = ring(p, o.bpm); P.hold = !!p.hold; P.long = P.hold || P.ring >= 24;
@@ -46,8 +48,8 @@
       p.pads.forEach((x, j) => (x.steps || []).forEach(s => { P.hits.push({ s, lane: j, v: (x.vel || {})[s] ?? 1, set: (x.vel || {})[s] != null }); if (x.mute || (x.pins || {})[s] || (x.cond || [])[s] || (x.flam || []).includes(s)) held.add(j + ':' + s); }));
       P.off = p.pads.map(x => !!x.mute || x.sample == null);
     } else {
-      P.lanes = p.loops.length;
-      notes(p).forEach(h => { P.hits.push({ ...h, v: 1 }); range(h.len).forEach(i => { if ((p.cond || [])[h.s + i]) held.add(String(h.s + i)); }); });
+      P.lanes = kind === 'chop' ? (p.chops || []).length : p.loops.length; P.lens = o.lens || []; P.sung = o.sung || []; P.under = o.under || []; P.key = o.key;
+      notes(p).forEach(h => { P.hits.push({ ...h, v: 1, ...(kind === 'chop' ? { note: (p.wnote || [])[h.s] ?? null, vel: (p.wvel || [])[h.s] ?? null } : {}) }); range(h.len).forEach(i => { if ((p.cond || [])[h.s + i]) held.add(String(h.s + i)); }); });
     }
     P.voices = (o.voices || []).filter(v => v && v.beats > 0 && (v.phrases || []).length); P.rings = o.rings ? o.rings * (o.bpm || 100) / 15 : P.ring; P.loud = o.loud;
     const [lo, hi] = o.range || [0, cyc];
@@ -86,6 +88,11 @@
     } else {
       const N = n * P.R, seq = new Array(N).fill(-1); hits.forEach(h => range(h.len).forEach(i => { if (h.s + i < N) seq[h.s + i] = h.lane; }));
       p.seq = seq; if (Array.isArray(p.acc)) p.acc = p.acc.map((a, s) => seq[s] === P.part.seq[s] ? a : 0);
+      if (P.kind === 'chop') {
+        const by = f => { const a = new Array(N).fill(null); hits.forEach(h => { if (h.s < N && h[f] != null) a[h.s] = Math.round(h[f]); }); return a; };
+        p.nst = new Array(N).fill(0); hits.forEach(h => { if (h.s < N) p.nst[h.s] = 1; }); p.wnote = by('note'); p.wvel = by('vel'); delete p.acc; if (k > 1 && Array.isArray(p.cond)) p.cond = many(p.cond);
+        ['wnote', 'wvel'].forEach(f => { if (!p[f].some(x => x != null)) delete p[f]; });
+      }
     }
     return p;
   }
@@ -101,7 +108,7 @@
     S.first = Math.min(...hits.map(h => h.s)); S.keep = h => h.s === S.first;
     S.add = (s, o, from) => {   // from: the step of the hit it copies
       if (from != null && P.note(s) !== P.note(from)) return false;
-      const h = { s, lane: 0, v: 1, ...(P.kind === 'slice' ? { len: 1 } : {}), ...o }, L = h.len || 1;
+      const h = { s, lane: 0, v: 1, ...(P.kind === 'slice' || P.kind === 'chop' ? { len: 1 } : {}), ...o }, L = h.len || 1;
       if (s < 0 || s + L > S.end || range(L).some(i => !S.free(h.lane, s + i) || (P.kind === 'rack' ? S.at(s + i, h.lane) : S.at(s + i)))) return false;
       S.hits.push(h); return true;
     };
@@ -260,14 +267,61 @@
   const split = hits => [].concat(...hits.map(h => range(h.len).map(i => ({ s: h.s + i, lane: h.lane }))));
   const join = cells => { const out = []; cells.slice().sort((a, b) => a.s - b.s).forEach(c => { const l = out[out.length - 1]; if (l && l.lane === c.lane && l.s + l.len === c.s) l.len++; else out.push({ s: c.s, lane: c.lane, len: 1, v: 1 }); }); return out; };
 
-  const MOVES = { shot: SHOT, rack: RACK, slice: SLICE };
+  // ---- a chopper's words, against what the other tracks hold (slicetune.js has the rules of their notes)
+  const TUNE = () => window.SLICETUNE, median = a => { const z = a.filter(x => x != null).sort((x, y) => x - y); return z.length ? z[z.length >> 1] : null; };
+  const tuned = P => !P.key || !TUNE() ? 'it needs the mix\'s key' : P.part.cmode === 'sung' || P.part.autotune === false || P.part.tune && P.part.tune.off ? 'Tune is off, so its words keep the notes they were sung on' : has(P.part.pitch) && P.part.pitch.some(Boolean) ? 'its melody is drawn already' : median(P.sung) == null ? 'its words have no notes' : null;
+  // the hits as slicetune's events, in beats
+  const inBeats = (S, hits) => hits.map(h => ({ h, j: h.lane, b: h.s / (S.R / 4), d: Math.min(h.len, S.P.lens[h.lane] > 0 ? S.P.lens[h.lane] : h.len) / (S.R / 4), t: h.note }));
+  const CHOP = {
+    line: {   // (heard: the best of one chopper's versions, as good as any of two others')
+      name: 'A line that climbs', bars: () => 8, can: P => tuned(P) || (P.hits.length < 3 ? 'there are too few words for a line' : P.most < 8 ? 'its length can\'t change' : null),
+      make(S) {
+        const { P, rnd } = S, T = TUNE(), K = T.keyOf(P.key), sc = T.SCALE[K.minor ? 'minor' : 'major'], pc = x => ((x - K.root) % 12 + 12) % 12, mid = median(S.hits.map(h => P.sung[h.lane])), keep = [], peak = 0.4 + 0.3 * rnd(), swing = 5 + 2 * rnd();
+        const busy = S.hits.length > 8 * S.n, first = new Map(); let changed = 0, higher = 0;
+        for (let two = 0; two * 2 < S.n; two++) {
+          const from = two * 8, turn = two % 4; let U = inBeats(S, S.hits).filter(e => e.b >= from && e.b < from + 8).sort((a, b) => a.b - b.b); if (busy && turn % 2) U = U.filter(e => e.b < from + 6 || P.stay(e.h));
+          // its phrases: where it pauses, else its two bars
+          let ph = []; U.forEach(e => { const l = ph[ph.length - 1], p = l && l[l.length - 1]; if (p && e.b - p.b - p.d < 1.2) l.push(e); else ph.push([e]); }); if (ph.length < 2) ph = [U.filter(e => e.b < from + 4), U.filter(e => e.b >= from + 4)];
+          ph.forEach((E, k) => {
+            const n = E.length, top = Math.max(0, Math.min(n - 1, Math.round((n - 1) * (k ? 0.3 : peak))));
+            E.forEach((e, i) => {
+              if (P.stay(e.h)) { keep.push(e); return; }
+              if (turn === 3 && k) { changed++; return; }   // (the last time only its first half is said)
+              const x = i <= top && top ? i / top : 1 - (i - top) / Math.max(1, n - 1 - top), end = i === n - 1, sung = P.sung[e.j];
+              const want = end ? (k || turn % 2 ? mid - 4 : mid + 1) : mid - 3 + swing * x + (turn === 2 ? 3 : 0);   // (a question, then its answer)
+              e.h.vel = Math.max(40, Math.min(127, 68 + 44 * x + (turn === 2 ? 8 : turn === 1 ? -10 : 0) + (i === top ? 8 : 0)));
+              if (sung != null) {
+                const w = T.heldUnder(P.under, e.b, e.d), c = T.wordChord(w, K), ring = T.wordRing([...keep, e], keep.length, S.n * 4), last = keep.length ? keep[keep.length - 1].t : null; let best = null, low = Infinity;
+                for (let q = Math.ceil(sung - 5); q <= sung + 5; q++) { if (!sc.includes(pc(q)) || (T.wordHeld(e) || end) && !c.includes(((q % 12) + 12) % 12)) continue; const v = Math.abs(q - want) + 0.6 * Math.max(0, Math.abs(q - sung) - 2) + 8 * Math.max(0, T.wordRub(q, w, ring) - 0.2) + (q === last ? 2.5 : 0); if (v < low - 1e-9) { low = v; best = q; } }
+                if (best !== null) { e.t = e.h.note = best; if (turn === 0) first.set(e.b % 8, best); else if (turn === 2 && best > (first.get(e.b % 8) ?? best)) higher++; }
+              }
+              changed++; keep.push(e);
+            });
+          });
+        }
+        S.hits = keep.map(e => e.h); return changed > 2 ? 'Each phrase climbs to one word and comes down, louder as it climbs. Every two bars differ: said, said again with another ending, said ' + (higher ? 'higher' : 'louder') + ', then only half of it.' : null;
+      } },
+    order: {   // (heard: the best of the first three)
+      name: 'Other words, same rhythm', bars: () => 2, can: P => new Set(P.hits.map(h => h.lane)).size < 3 && P.lanes < 3 ? 'it needs three different words' : null,
+      make(S) {
+        const { P, rnd } = S, a = runs(S), d = 1 + Math.floor(rnd() * (P.lanes - 1)), room = i => (i + 1 < a.length ? a[i + 1].s : S.end) - a[i].s, T = TUNE(), moved = []; let k = 0;
+        a.forEach((h, i) => {
+          if (h.s < S.end / 2 || P.stay(h)) return; const long = j => P.lens[j] > 0 ? P.lens[j] : h.len, to = range(P.lanes).map(q => (h.lane + d + q) % P.lanes).filter(j => j !== h.lane && (!i || a[i - 1].lane !== j) && (i + 1 >= a.length || a[i + 1].lane !== j));
+          const j = to.find(j => long(j) <= room(i) + 0.5) ?? to[0]; if (j == null) return; h.lane = j; h.len = Math.max(1, Math.min(room(i), Math.ceil(long(j) - 1e-6))); h.note = null; moved.push(h); k++;
+        });
+        if (k < 2) return null;
+        if (!tuned(P)) { const seq = new Array(S.end).fill(-1), nst = new Array(S.end).fill(0); a.forEach(h => { range(h.len).forEach(i => { if (h.s + i < S.end) seq[h.s + i] = h.lane; }); nst[h.s] = 1; }); const w = T.wordNotes({ seq, nst, res: S.R, dur: P.lens, sung: P.sung, under: P.under, key: P.key }); moved.forEach(h => { h.note = w[h.s]; }); }
+        return 'The second half keeps the rhythm and sings other words to it.';
+      } } };
+
+  const MOVES = { shot: SHOT, rack: RACK, slice: SLICE, chop: CHOP };
   // what comes first, by what the part is: the move that changes most about it for the better
-  const ORDER = { shot: ['answer', 'room', 'half', 'cut', 'breathe', 'rest', 'behind'], rack: ['kick', 'out'], slice: ['longer', 'halves', 'air'] };
+  const ORDER = { shot: ['answer', 'room', 'half', 'cut', 'breathe', 'rest', 'behind'], rack: ['kick', 'out'], slice: ['longer', 'halves', 'air'], chop: ['line', 'order'] };
 
   function changes(P, a, b, n) {   // hit by hit, on the idea's steps
     const key = h => h.lane + ':' + h.s, was = new Map(), now = new Map(b.map(h => [key(h), h])), out = [];
     range(n / P.n).forEach(k => a.forEach(h => was.set(h.lane + ':' + (h.s + k * P.cyc), h)));
-    now.forEach((h, k) => { const o = was.get(k); if (!o) out.push({ s: h.s, lane: h.lane, what: 'in' }); else if (o.v !== h.v) out.push({ s: h.s, lane: h.lane, what: 'level' }); else if ((o.len || 1) !== (h.len || 1) || o.gate !== h.gate) out.push({ s: h.s, lane: h.lane, what: 'length' }); });
+    now.forEach((h, k) => { const o = was.get(k); if (!o) out.push({ s: h.s, lane: h.lane, what: 'in' }); else if (o.note !== h.note) out.push({ s: h.s, lane: h.lane, what: 'note' }); else if (o.v !== h.v || o.vel !== h.vel) out.push({ s: h.s, lane: h.lane, what: 'level' }); else if ((o.len || 1) !== (h.len || 1) || o.gate !== h.gate) out.push({ s: h.s, lane: h.lane, what: 'length' }); });
     was.forEach((h, k) => { if (!now.has(k)) { const [j, s] = k.split(':').map(Number); out.push({ s, lane: j, what: 'out' }); } });
     return out.sort((x, y) => x.s - y.s || x.lane - y.lane);
   }
@@ -275,7 +329,7 @@
   function ideas(input, o) {
     o = o || {}; const part = input == null ? null : clone(input), none = why => ({ ideas: [], why, short: {} });
     const kind = part && kindOf(part); if (!kind) return none('Put a sound on the track first.');
-    if (!ORDER[kind]) return none('There are no ideas for a Vocal Chopper yet.');
+    if (kind === 'chop' && !part.words) return none('Its chops start and stop in the middle of words. Press Find chops for whole ones, then there are ideas.');
     if (!window.STEPGEN) return none('Still loading. Try again in a moment.');
     if (part.lock) return none('This track is locked. Unlock it to look for ideas.');
     const P = read(part, o); if (!P.hits.length) return none('There is nothing in the pattern yet.');
@@ -312,7 +366,7 @@
   //   how long it rings (bars), w how much of the ear it takes (a kick more than a hat)
   // apart() -> 0: the same, 1: nothing in common. Hits are paired, each at most once: on the same place a pair counts in full, a 16th off a
   //   third, an 8th off a tenth; less for another level (4 dB: a sixth less) and another length (half as long: a tenth less for a hit, four
-  //   tenths for a sound of a bar or more, or a slicer's piece, which is cut off and leaves silence); another sound on the same place counts
+  //   tenths for a sound of a bar or more, or a slicer's piece, which is cut off and leaves silence); a word on another note counts for six tenths; another sound on the same place counts
   //   for a quarter, since the rhythm is still there. What is left unpaired is what changed. Taken bar by bar, over the bars where either
   //   plays, and averaged by cubes: a bar that is all new is heard, a few hits spread over four bars are not. A kit is heard whole and by its
   //   parts (the kick, the backbeat, the hats, the rest): half the one, half the part that changed most, a hat's counting a third of a kick's.
@@ -345,7 +399,8 @@
     }
     if (kind) {
       const R = p.res || 16, ac = num(p.accAmt, 50) / 100;
-      notes(p).forEach(h => hits.push({ t: h.s / R, lane: h.lane, v: Array.isArray(p.acc) && !p.acc[h.s] ? 1 - 0.38 * ac * 2 * (ac < 0.5 ? 1 : 0.5 / ac) : 1, len: h.len / R, w: 1, on: true }));
+      const w = kind === 'chop' && p.words, vel = w && p.wvel, own = w && p.wnote;
+      notes(p).forEach(h => hits.push({ t: h.s / R, lane: h.lane, note: own ? own[h.s] ?? null : null, v: vel ? Math.max(0.15, 1 + (num(vel[h.s], 100) - 100) / 50 * ac) : Array.isArray(p.acc) && !p.acc[h.s] ? 1 - 0.38 * ac * 2 * (ac < 0.5 ? 1 : 0.5 / ac) : 1, len: h.len / R, w: 1, on: true }));
       return { n, R, hits };
     }
     return { n, R: 16, hits };
@@ -353,7 +408,7 @@
   const db = v => 20 * Math.log10(Math.max(0.03, v));
   const sure = (a, b) => {   // what a pair counts for (0..1), but for its time and sound
     const l = Math.min(1, Math.abs(db(a.v) - db(b.v)) / 24), hi = Math.max(a.len, b.len), lo = Math.min(a.len, b.len);
-    return (1 - l) * (1 - (a.on ? 0.7 : 0.2 + 0.6 * Math.min(1, Math.max(0, hi - 0.25) / 0.75)) * (1 - lo / hi));
+    return (a.note != null && b.note != null && a.note !== b.note ? 0.6 : 1) * (1 - l) * (1 - (a.on ? 0.7 : 0.2 + 0.6 * Math.min(1, Math.max(0, hi - 0.25) / 0.75)) * (1 - lo / hi));
   };
   const gcd = (a, b) => b ? gcd(b, a % b) : a;
   function apart(A, B) {

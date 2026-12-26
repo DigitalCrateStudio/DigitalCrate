@@ -44,6 +44,11 @@
   const at=btn&&btn.isConnected?btn.getBoundingClientRect():null;S_.keys.add(key);draw();
   const r=await lyApi('layer_save',{role:R,key,part:lyPart(id,p),source:lySrc(p),bpm:MX.bpm,song_key:MX.key||(MX.info&&MX.info.key)||''});
   if(r&&r.layer)lyPop(r.layer,at)}
+ // a voice kept from a chopper's list (mx-chopvoices.js), as the heart on a Vocals track keeps its part; again: taken out
+ const lyVoice=v=>({track:v.track,bar0:v.bar0||0,n:Math.max(1,Math.round((v.n||4)/(v.k||1))),k:v.k||1,artist:v.artist||'',title:v.title||''});
+ async function lyMark(v){const p=lyVoice(v),key=lyKey('vocals',p),S_=lyS();if(S_.keys.has(key)){S_.keys.delete(key);await lyApi('layer_unfav',{key});return}
+  S_.keys.add(key);const r=await lyApi('layer_save',{role:'vocals',key,part:{stem:'vocals',...p,off:0,ct:0,db:0},source:lySrc(p),bpm:MX.bpm,song_key:MX.key||(MX.info&&MX.info.key)||''});if(!r)S_.keys.delete(key)}
+ lyMark.has=v=>lyS().keys.has(lyKey('vocals',lyVoice(v)));
  async function lyNope(id){const p=MX.slots[id],R=role(id);if(!has(p))return;const k=lyKind(R),lib=k==='sample'&&lyLib(p),key=lyKey(R,p),S_=lyS();
   if(lib?TASTE.disliked.has(p.sample):p.rated===-1){if(lib){out('nope',id,{value:0});toggleDislike(p.sample,p.sid)}else{p.rated=0;out('rated',id,{value:0})}setTimeout(draw,60);return}
   if(S_.keys.has(key)){S_.keys.delete(key);lyApi('layer_unfav',{key})}  // (a dislike takes a favorite back)
@@ -126,5 +131,5 @@
    if(d.lyuntag)return lyApi('layer_tags',{id:x.id,tags:x.tags.filter(t=>t!==d.t)});
    if(d.lyunfav)return lyApi('layer_unfav',{id:x.id})})}
  document.addEventListener('click',e=>{if(e.target.closest&&e.target.closest('.tabs button'))setTimeout(lyVis,0)},true);
- return {lyS,lyKey,lyPart,LY_GROUPS,lyIn,lyLoad,rateHTML,lyFav,lyNope,lyOpen,lyVis,lyDraw,lyPut,lySvg};
+ return {lyS,lyKey,lyPart,LY_GROUPS,lyIn,lyLoad,rateHTML,lyFav,lyNope,lyOpen,lyVis,lyDraw,lyPut,lySvg,lyMark};
 };

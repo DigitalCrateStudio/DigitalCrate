@@ -314,6 +314,18 @@ def _gain(p):
         return 1.0
 
 
+def under(state, slot=None, bars=8, lib=None, con=None):
+    """What the tracks you hear but slot hold in each beat of so many bars (at most 8, the longest cycle they make within that): [[12 weights, C first]],
+    a note as loud as its track is set, the loudest 1. [] with nothing pitched heard. A chopper's words take their notes from it (slicetune.js wordNotes)."""
+    lines, _, _ = _cycle_lines(state, slot, lib, con)
+    out = np.zeros((Q * max(1, min(8, int(bars or 8))), 12))
+    for P, tones, level in lines:
+        for q, row in enumerate(out):
+            for i in tones[q % P]:
+                row[i] = max(row[i], level)
+    return (out / out.max()).round(3).tolist() if out.any() else []
+
+
 def _cycle_long(state, n, skip=None, lib=None, con=None, every=1):
     """What each note is worth in each bar of the cycle the tracks you hear make together: their loops of their own
     lengths (a stem part's bars or a splice's pieces, a one-shot's cycle and how often it comes, a pad held through),

@@ -360,19 +360,18 @@ def test_the_pitch_tab_is_the_choppers_with_in_key_and_auto(vpage):
         page.locator(f'[data-mxrow="{sid}"]').screenshot(path=os.path.join(SHOTS, "pitch-tab.png"))
 
 
-def test_use_lists_song_and_bars_never_files_and_takes_a_vocal_in_a_loops_place(vpage):
-    """A loop's name opens Use…: the mix's Vocals tracks by song and bars (never a file's name); one picked takes that
-    loop's place, the waveform is made again and its chops found again."""
+def test_the_list_has_the_mixs_own_vocals_and_takes_one_in_a_voices_place(vpage):
+    """Choose… lists the mix's Vocals tracks too, by song (never a file's name); one clicked takes that voice's place, the waveform is
+    made again and its chops found again."""
     page = vpage
     add_track(page, "vocals")
     page.wait_for_function("CRATE.MX.order.some(s=>CRATE.MX.roles[s]==='vocals'&&CRATE.MX.slots[s]&&CRATE.MX.slots[s].track!=null)", timeout=60000)
     sid = _chopper(page)
-    page.click(f'[data-skmenu="{sid}:0"]')
-    page.click(f'[data-skuse="{sid}:0"]')
-    items = page.locator(f'[data-vcuse^="{sid}:0:"]')
-    assert items.count() >= 1
+    page.click(f'[data-vvopen="{sid}:0"]')
+    items = page.locator(".vcv-row", has_text="in this mix").locator(".vcv-use")
+    items.first.wait_for()
     texts = items.all_inner_texts()
-    assert all(re.search(r"— .+ · bars? \d+(–\d+)?", t) for t in texts) and not any(re.search(r"\.(wav|flac|aif)", t, re.I) for t in texts), texts
+    assert all(re.search(r"^Singer \d — Song \d", t) for t in texts) and not any(re.search(r"\.(wav|flac|aif)", t, re.I) for t in texts), texts
     v = page.evaluate("(()=>{const s=CRATE.MX.order.find(s=>CRATE.MX.roles[s]==='vocals'&&CRATE.MX.slots[s]&&CRATE.MX.slots[s].track!=null);const v=CRATE.MX.slots[s];return [v.track,v.bar0]})()")
     key0 = page.evaluate(f"{P}._vm.key")
     items.first.click()
@@ -730,7 +729,7 @@ def test_its_loops_take_their_whole_songs_and_bars_sets_them(vpage):
     assert page.evaluate(f"{P}.loops.map(l=>[l.n,l.bar0])") == [[999, 0], [999, 0]]
     from conftest import sknum_val, set_sknum
     assert sknum_val(page, "vcbars", sid) == "999" and page.locator(f'[data-vcbars="{sid}"] output').inner_text() == "All"
-    assert "whole song" in page.locator(f'[data-skmenu="{sid}:0"]').inner_text()
+    assert "whole song" in page.locator(f'[data-vvhear="{sid}:0"]').get_attribute("title")
     bits = page.evaluate(f"{P}._vm.bits")
     assert max(b[4] for b in bits if b[0] == 0) > 40                                      # (its song's last bars are in it: 48 s a song here)
     ch = page.evaluate(f"{P}.chops")
@@ -741,7 +740,7 @@ def test_its_loops_take_their_whole_songs_and_bars_sets_them(vpage):
 
 
 def test_a_loops_bars_are_picked_on_its_song_and_only_its_chops_are_found_again(vpage):
-    """A loop's ▾ opens its song's vocal as a stem track's waveform shows its song (the same picture and drags); the
+    """Choose…, then Its bars…, opens a voice's song's vocal as a stem track's waveform shows its song (the same picture and drags); the
     lit bars dragged later: that loop is dealt from there, its chops found again, the other loop's chops kept where
     their sound is. ▶ and ◀ step to the song's next and previous sung part."""
     page = vpage
@@ -751,6 +750,7 @@ def test_a_loops_bars_are_picked_on_its_song_and_only_its_chops_are_found_again(
     set_sknum(page, "vcbars", sid, 4)
     page.wait_for_function(f"{P}.loops.every(l=>l.n===4)&&!!{P}._vm&&JSON.parse({P}._vm.key).loops.every(l=>l.n===4)&&!{P}._vload", timeout=60000)
     page.wait_for_function(READY, timeout=60000)
+    page.click(f'[data-vvopen="{sid}:0"]')
     page.click(f'[data-vcpick="{sid}:0"]')
     wave = page.locator(f'.vcpick .trwave[data-mxwave="{sid}~0"]')
     page.wait_for_function(f"document.querySelector('.vcpick .trwave[data-mxwave=\"{sid}~0\"]').classList.contains('has-picture')", timeout=20000)
@@ -763,7 +763,6 @@ def test_a_loops_bars_are_picked_on_its_song_and_only_its_chops_are_found_again(
     bar0 = page.evaluate(f"{P}.loops[0].bar0")
     b = wave.bounding_box()
     x0 = page.evaluate(f"""(()=>{{const box=document.querySelector('[data-mxwave="{sid}~0"]'),l={P}.loops[0],v=l._v,r=box.getBoundingClientRect();return r.left+r.width*0.5}})()""")
-    page.keyboard.press("Escape")
     wave.focus()
     page.keyboard.press("ArrowLeft" if bar0 > 0 else "ArrowRight")                     # (the waveform's own keys: a bar earlier)
     page.wait_for_function(f"{P}.loops[0].bar0!=={bar0}&&!!{P}._vm&&JSON.parse({P}._vm.key).loops[0].bar0==={P}.loops[0].bar0&&!{P}._vload", timeout=60000)
@@ -1465,7 +1464,7 @@ def test_a_loops_own_die_keeps_its_chop_count_on_its_keys_and_the_roll(vpage):
     sid = _chopper(page)
     page.evaluate("CRATE.MX.on&&CRATE.mxPlay(false)")
     page.evaluate(f"""(()=>{{const p={P},m=p._vm,L=[];for(const b of m.bits){{const n=b[0]===0?3:4;
-      for(let t=b[5];t+0.3<b[6]&&L.filter(x=>x.l===b[0]).length<n;t+=0.6)L.push({{l:b[0],c:[t/m.dur,(t+0.25)/m.dur]}})}}
+      for(let t=b[5]+.01;t+0.3<b[6]&&L.filter(x=>x.l===b[0]).length<n;t+=0.6)L.push({{l:b[0],c:[t/m.dur,(t+0.25)/m.dur]}})}}
       CRATE.vcCommit({SID},L.map(x=>({{c:x.c,from:-1}})),null);p.seq=CRATE.vcGen(p,3);CRATE.mxSave()}})()""")
     page.evaluate("CRATE.mxSync()")
     page.wait_for_function(f"{P}.chops.length===7")
@@ -1474,7 +1473,7 @@ def test_a_loops_own_die_keeps_its_chop_count_on_its_keys_and_the_roll(vpage):
     assert sorted(lp()) == [0, 0, 0, 1, 1, 1, 1]
     keys0 = [j for j, l in enumerate(lp()) if l == 0]
     seq0, ch0, song0 = page.evaluate(f"{P}.seq"), page.evaluate(f"{P}.chops"), page.evaluate(f"{P}.loops[0].track")
-    page.click(f'[data-skdie="{sid}:0"]')
+    page.click(f'[data-vvnext="{sid}:0"]')
     page.wait_for_function(f"{P}.loops[0].track!=={song0}&&!!{P}._vm&&JSON.parse({P}._vm.key).loops[0].track==={P}.loops[0].track&&!{P}._vload&&{P}.chops.length===7", timeout=90000)
     page.wait_for_timeout(500)
     assert [j for j, l in enumerate(lp()) if l == 0] == keys0 and page.evaluate(f"{P}.seq") == seq0
@@ -1652,15 +1651,14 @@ def test_an_effect_on_all_steps_is_the_tracks_own_and_stays_on(vpage):
 
 
 def test_a_new_chopper_starts_from_its_built_in_settings_and_a_saved_default(vpage):
-    """With nothing saved, a new chopper starts from its built-in settings (4 bars, 1/16, density 25 %, run 1–2, Accent 35 %,
-    every hit's Repeat 40 %, Reverse 30 %, Glides 15 %, Pitch off, Change chops 35, Density drift 20 %, Fill every 4) and its roll is not
-    empty; "Save as default for new Vocal Chopper tracks" makes the next one start like this one; Reset default goes back."""
+    """With nothing saved, a new chopper starts from its built-in settings (whole words, 2 bars of them, 4 bars of a song, 1/16, density 50 %, run 2–8) with
+    nothing left to chance (no effects on every hit, no Change chops, drift or fill, the Accent as written), and its roll is not empty; "Save as default for new Vocal Chopper tracks" makes the next one start like this one; Reset default goes back."""
     page = vpage
     page.evaluate(f"CRATE.vcStart({json.dumps(page.builtin)})")
     sid = _chopper(page)
-    p = page.evaluate(f"(()=>{{const p={P};return {{vbars:p.vbars,res:p.res,density:p.density,run:p.run,accAmt:p.accAmt,vary:p.vary,drift:p.drift,fill:p.fill,fx:p.acond.fx.length,hits:p.seq.filter(j=>j>=0).length}}}})()")
-    assert p == {"vbars": 4, "res": 16, "density": 0.25, "run": [1, 2], "accAmt": 35, "vary": 35, "drift": 20, "fill": 4, "fx": 4, "hits": p["hits"]} and p["hits"] > 0
-    page.evaluate(f"CRATE.TR.set({SID},'vcdens',50);CRATE.TR.set({SID},'vcacc',70)")
+    p = page.evaluate(f"(()=>{{const p={P};return {{words:p.words,n:p.n,vbars:p.vbars,res:p.res,density:p.density,run:p.run,accAmt:p.accAmt,vary:p.vary,drift:p.drift,fill:p.fill,fx:p.acond?.fx?.length||0,hits:p.seq.filter(j=>j>=0).length}}}})()")
+    assert p == {"words": 1, "n": 2, "vbars": 4, "res": 16, "density": 0.5, "run": [2, 8], "accAmt": None, "vary": None, "drift": None, "fill": None, "fx": 0, "hits": p["hits"]} and p["hits"] > 0
+    page.evaluate(f"CRATE.TR.set({SID},'vcacc',70)")
     page.click(f'[data-mxrow="{sid}"] [data-trmore]')
     page.click(f'[data-mxkdsave="{sid}"]')
     page.wait_for_function("CRATE.mxState&&true")
@@ -1668,7 +1666,7 @@ def test_a_new_chopper_starts_from_its_built_in_settings_and_a_saved_default(vpa
     add_track(page, "vchop")
     page.wait_for_function("Object.keys(CRATE.MX.slots).filter(k=>CRATE.skIsVC(CRATE.MX.slots[k])).length===2")
     sid2 = page.evaluate("Object.keys(CRATE.MX.slots).filter(k=>CRATE.skIsVC(CRATE.MX.slots[k])).pop()")
-    page.wait_for_function(f"CRATE.MX.slots['{sid2}'].density===0.5&&CRATE.MX.slots['{sid2}'].accAmt===70", timeout=20000)
+    page.wait_for_function(f"CRATE.MX.slots['{sid2}'].words===1&&CRATE.MX.slots['{sid2}'].density===0.5&&CRATE.MX.slots['{sid2}'].accAmt===70", timeout=20000)
     assert page.evaluate(f"CRATE.MX.slots['{sid2}'].vbars") == 4
     page.click(f'[data-mxrow="{sid2}"] [data-trmore]')
     page.click(f'[data-mxkdreset="{sid2}"]')
@@ -1676,7 +1674,37 @@ def test_a_new_chopper_starts_from_its_built_in_settings_and_a_saved_default(vpa
     add_track(page, "vchop")
     page.wait_for_function("Object.keys(CRATE.MX.slots).filter(k=>CRATE.skIsVC(CRATE.MX.slots[k])).length===3")
     sid3 = page.evaluate("Object.keys(CRATE.MX.slots).filter(k=>CRATE.skIsVC(CRATE.MX.slots[k])).pop()")
-    assert page.evaluate(f"CRATE.MX.slots['{sid3}'].density") == 0.25
+    assert page.evaluate(f"CRATE.MX.slots['{sid3}'].accAmt??null") is None
+
+
+def test_what_you_set_on_a_chopper_stays_when_it_becomes_one_of_words(vpage):
+    """An old chopper's chance effects, Movement and Accent are its own: Find chops makes its chops whole words and leaves them. So does a start you
+    saved yourself: a new chopper has what it says."""
+    page = vpage
+    keep = dict(accAmt=35, vary=35, drift=20, fill=4, acond=dict(fx=[dict(fx="repeat", fw=.4, ab=[1, 3]), dict(fx="reverse", fw=.3, ab=[1, 4])]))
+    sid = _chopper(page)
+    page.evaluate("CRATE.MX.on&&CRATE.mxPlay(false)")
+    page.evaluate(f"(()=>{{Object.assign({P},{json.dumps(keep)});CRATE.mxSave()}})()")
+    has = f"(p=>Object.fromEntries({json.dumps(list(keep))}.map(k=>[k,p[k]])))"
+    assert not page.evaluate(f"{P}.words")
+    page.click(f'[data-mxrow="{sid}"] [data-trmore]')
+    page.click(f'[data-mxvcfind="{sid}"]')
+    page.wait_for_function(f"{P}.words===1&&!{P}._vload&&{P}.chops.length>0", timeout=60000)
+    assert page.evaluate(f"{has}({P})") == keep
+    page.click(f'[data-mxrow="{sid}"] [data-trmore]')
+    page.click(f'[data-mxkdsave="{sid}"]')
+    page.wait_for_timeout(800)
+    page.evaluate(f"CRATE.vcStart({json.dumps(page.builtin)})")
+    add_track(page, "vchop")
+    last = "CRATE.MX.slots[CRATE.MX.order.at(-1)]"
+    page.wait_for_function(f"{last}!=={P}&&{last}.words===1&&({last}.chops||[]).length>0&&!{last}._vload", timeout=60000)
+    try:
+        assert page.evaluate(f"{has}({last})") == keep
+    finally:
+        new = page.evaluate("CRATE.MX.order.at(-1)")
+        page.click(f'[data-mxrow="{new}"] [data-trmore]')
+        page.click(f'[data-mxkdreset="{new}"]')
+        page.wait_for_timeout(500)
 
 
 
@@ -1746,7 +1774,7 @@ def test_no_path_but_the_user_changes_a_variation(vpage):
     set_sknum(page, "vcbars", sid, 2); same("Bars")
     page.click(f'[data-mxrow="{sid}"] [data-trmore]'); page.click(f'[data-mxvcclean="{sid}"]'); same("Clean vocal")
     k0 = page.evaluate(f"{P}._vm.key")
-    page.click(f'[data-skdie="{sid}:0"]')
+    page.click(f'[data-vvnext="{sid}:0"]')
     page.wait_for_function(f"{P}._vm&&{P}._vm.key!=={json.dumps(k0)}", timeout=90000); same("a song's own die")
     k1 = page.evaluate(f"{P}._vm.key")
     page.click(f'[data-mxroll="{sid}"]')

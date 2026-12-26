@@ -273,9 +273,10 @@ def test_why_there_are_none_and_no_button_on_a_chopper(go):
     assert not page.evaluate("CRATE.explore.button('a')")   # an empty track
 
 
-def test_a_chopper_has_none_yet(go):
+def test_a_chopper_from_before_whole_words_is_told_how_to_get_them(go):   # (one of words: test_chop_voices_ui.py)
     page = go("skip", slots={"a": dict(SLOTS["skip"], **{"from": "vocals"})})
-    assert page.locator('[data-mxrow="a"]').count() == 1 and page.locator('[data-xopen="a"]').count() == 0
+    page.click('[data-xopen="a"]')
+    assert "Press Find chops" in page.locator(".mxx").inner_text() and page.locator(".mxx-name").count() == 1
 
 
 def test_undo_a_snapshot_and_a_track_taken_out_end_it(go):

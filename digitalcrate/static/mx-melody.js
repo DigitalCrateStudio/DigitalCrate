@@ -3,7 +3,7 @@
 // MASHUP.melody(hooks) where this code stood, with what it needs of the Mashup by name, and gets back what it calls.
 (window.MASHUP=window.MASHUP||{}).melody=function({TR,isSk,MX,role,UN,barLenM,signs,draw,L,skFrom,SK_PLENS,skPlen,
   skPsteps,skKey,skOrder,skPutStart,skGrid,skEdited,skContour,skSel,skSetSel,skIsVC,VC_RECORD,vcTuneOn,vcWauto,vcSung,
-  vcRetune,skChanged,skPaintSel}){
+  vcRetune,skChanged,skPaintSel,words}){
  // ---------- a vocals slicer's melody (p.pitch, the Tune: skPitch), edited in its Pitch editor (mdHTML) for the steps
  // selected in the lane (a melody longer than the cycle: its own steps in the lane's repeats), written by Auto or by a
  // recording of the Pitch knob (mdRecTick); its notes are marked on the lit steps (skipRow). The key's notes and names:
@@ -108,7 +108,7 @@
    if(ds.mdw!=null){const k=+ds.mdw,v=Math.max(0,Math.min(100,+t.value||0))/100;each(x=>{const o=alt(x,k);if(!o)return;if(v===1)delete o.w;else o.w=v});return}
    if(ds.mdglide){const v=Math.max(0,+t.value||0);each(x=>{if(v)x.g=v;else delete x.g});return}
    if(ds.mdvoice){const p=MX.slots[ds.mdvoice];if(!p)return;if(t.value==='keep')p.formant='keep';else delete p.formant;if(skIsVC(p))vcRetune(ds.mdvoice);mdEdited(ds.mdvoice);return}   // (Voice: shifts with pitch, or keeps its tone)
-   if(ds.mdcmode){const p=MX.slots[ds.mdcmode];if(!p)return;if(t.value==='sung')p.cmode='sung';else delete p.cmode;delete p.cnotes;if(skIsVC(p))vcRetune(ds.mdcmode);mdEdited(ds.mdcmode);return}   // (Chop notes: spread across the key, or as sung; notes set by hand go)
+   if(ds.mdcmode){const p=MX.slots[ds.mdcmode];if(!p)return;if(t.value==='sung')p.cmode='sung';else delete p.cmode;delete p.cnotes;if(p.words&&words)words.choose(ds.mdcmode,p);if(skIsVC(p))vcRetune(ds.mdcmode);mdEdited(ds.mdcmode);return}   // (Chop notes: spread across the key, or as sung; notes set by hand go)
 });
   L.addEventListener('click',e=>{if(st.tab!=='M'||!e.target.closest)return;const b=e.target.closest('[data-mdaltadd],[data-mdaltx],[data-mdclear],[data-mdauto],[data-mdrec]');if(!b)return;const ds=b.dataset;
    if(ds.mdauto){const r=mdAuto(ds.mdauto);if(r===null)toast('the voices\' pitch is still being read: Auto in a moment');else if(!r)toast('no lit step with a voice to give notes');return}

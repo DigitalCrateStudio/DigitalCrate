@@ -730,10 +730,12 @@
   // when Vary is on, the line seen as one layer whose chop at each step is the chop it plays (a rest: the one before),
   // its empty chops the numbers that are no chop, as a drum rack's pads are (rackPass), so Vary changes chops.
   // -> {seq: the chop a step plays this pass, fx: each step's effect}
+  // With C.words (whole words: p.words) a step a word is held over draws nothing and stays with it, and the pass says where words start (st: chopRuns' own).
   function chopPass(C, k) {
     const seq0 = (C.seq || []).map(j => Number.isInteger(j) && j >= 0 && j < (C.count | 0) ? j : -1), cyc = seq0.length, n = C.count | 0, seed = C.seed || 1;
     const layers = Array.from({ length: n }, () => ({ order: null, em: null }));
-    const r = vary({ seq: seq0, cond: C.cond || null, layers, fill: C.fill || 0, vary: 0, drift: C.drift || 0, seed }, k);
+    const held = C.words ? heldSteps(seq0, C.nst) : null, cond = held && C.cond ? C.cond.map((c, s) => held[s] ? null : c) : C.cond || null;
+    const r = vary({ seq: seq0, cond, layers, fill: C.fill || 0, vary: 0, drift: C.drift || 0, seed }, k);
     let seq = r.seq;
     if (C.vary && n) {
       const lead = seq.slice(), first = lead.findIndex(j => j >= 0), W = Math.max(cyc, n);   // (more chops than steps: the line padded with rests, so any chop can be drawn)
@@ -745,8 +747,24 @@
       if (o) seq = seq.map((j, s) => j >= 0 ? o[s] : -1);
     }
     let fx = r.fx;
+    if (held) return worded(seq, fx, held);
     if (Array.isArray(C.nst)) { fx = fx.slice(); for (let s = 1; s < cyc; s++) if (seq[s] >= 0 && seq[s - 1] === seq[s] && C.nst[s] && !fx[s]) fx[s] = { fx: 'again' }; }   // (a note that begins right after the same chop's: a hit of its own)
     return repeats({ seq, fx }, null, true);
+  }
+  // a line of words: the steps that only hold the word before them (Python: _held); and a pass of them (Python: _worded): Drift and Vary move a word, not a
+  // step of it; its effect is over all of it; Repeat says all of it again where there is room
+  function heldSteps(seq, nst) { const n = Array.isArray(nst) ? nst : null; return seq.map((j, s) => s > 0 && j >= 0 && seq[s - 1] === j && !(n && n[s])); }
+  function worded(seq0, fx0, held) {
+    const seq = seq0.slice(), fx = fx0.slice(), N = seq.length;
+    held.forEach((h, s) => { if (h) { seq[s] = seq[s - 1]; fx[s] = null; } });
+    const st = seq.map((j, s) => j >= 0 && !held[s]), was = seq.slice();
+    for (let s = 0; s < N; s++) {
+      if (!st[s] || !(was[s] >= 0) || !fxOf(fx[s], 'repeat')) continue;
+      fx[s] = fxWithout(fx[s], 'repeat');
+      let L = 1; while (s + L < N && held[s + L]) L++;
+      for (let i = 0; i < L; i++) { const t = s + L + i; if (t >= N || was[t] >= 0 || seq[t] >= 0) break; seq[t] = was[s]; fx[t] = i ? null : fx[s]; st[t] = !i; }
+    }
+    return { seq, fx: fx.map(f => f ? fxWithout(f, 'repeat') : f), st };
   }
   // the repeat effect laid out on a pass (r: vary's or chopPass's {seq, orders, fx}; V: vary's input, its layers' orders;
   // held: a chopper's, a hit its run of steps, else a slicer's, a hit a step):
@@ -777,11 +795,13 @@
   }
   // a pass's hits: runs of one chop over consecutive steps (a held note), a step with an effect a hit of its own.
   // -> [[first step, steps, chop, its effect or null]]
-  function chopRuns(seq, fx) {
+  // st: a chopper's with words: where each starts
+  function chopRuns(seq, fx, st) {
     const runs = [];
     for (let s = 0; s < seq.length; s++) {
       const j = seq[s];
       if (!(j >= 0)) continue;
+      if (st) { const l = runs[runs.length - 1]; if (st[s] || !l || l[0] + l[1] !== s) runs.push([s, 1, j, fx && fx[s] || null]); else l[1]++; continue; }
       const l = runs[runs.length - 1], f = fx && fx[s] || null;
       if (!f && l && (!l[3] || l[3].fx === 'again') && l[2] === j && l[0] + l[1] === s) l[1]++;   // (a multi with 'again': its own hit)   // ('again': a note's own beginning, its tail goes on)
       else runs.push([s, 1, j, f]);
@@ -881,7 +901,60 @@
     return out;
   }
 
-  const API = { F, MAXC, XR, GMAX, slopes, rng, passSeed, cleanNote, cleanStep, clean, resize, restep, pick, resolve, resolveAt, win, sig, anchor, rootOf, prep, detAt, reorder, fxAt, ratios, plan, marks, bake, midiOf,
+  // ---- a chopper's whole words (p.words; Python: mix/words.py word_feel, word_gain, word_vel, word_hits: keep them together)
+  const WORD_CUT = 0.04, WORD_END = 0.01, WORD_LEAD = 0.2, WORD_LEVEL = 0.35, FELT = 0.25;   // (s: the fade where the next word cuts one off, and at its own end; how early one is played at most; ...)
+  // a word's own audio (chs: its channels, before Tune) -> {lead: how long after its start its vowel is felt (s), level: how loud it is}. The vowel's band
+  // (350 to 1800 Hz) in steps of 4 ms: felt where it first comes to half the level of its loudest within FELT
+  function wordFeel(chs, sr) {
+    const C = Array.isArray(chs) ? chs : [chs], n = Math.min(C[0].length, Math.trunc(WORD_LEVEL * sr)), m = new Float64Array(n);
+    if (!n) return { lead: 0, level: 0 };
+    let sq = 0; for (let i = 0; i < n; i++) { let v = 0; for (const c of C) v += c[i]; m[i] = v / C.length; sq += m[i] * m[i]; }
+    const hp = Math.exp(-2 * Math.PI * 350 / sr), lp = 1 - Math.exp(-2 * Math.PI * 1800 / sr), h = Math.max(1, Math.floor(0.004 * sr + 0.5)), level = Math.sqrt(sq / n);
+    for (let pass = 0; pass < 2; pass++) { let x1 = 0, y = 0, z = 0; for (let i = 0; i < n; i++) { const x = m[i]; y = hp * (y + x - x1); x1 = x; z += lp * (y - z); m[i] = z; } }
+    const k = Math.min(Math.floor(n / h), Math.trunc(FELT / 0.004)); if (k < 3) return { lead: 0, level };
+    const e0 = Array.from({ length: k }, (_, q) => { let s = 0; for (let i = q * h; i < (q + 1) * h; i++) s += m[i] * m[i]; return s / h; }), e = e0.map((v, q) => 0.25 * e0[Math.max(0, q - 1)] + 0.5 * v + 0.25 * e0[Math.min(k - 1, q + 1)]);
+    const top = Math.max(...e); return { lead: top > 0 ? Math.min(WORD_LEAD, e.findIndex(v => v >= 0.25 * top) * h / sr) : 0, level };
+  }
+  // the gain that evens a word with the part's others; a word's strength (wvel) as a gain, by the Accent
+  function wordGain(level, levels) { const z = levels.filter(x => x > 0).sort((a, b) => a - b), n = z.length >> 1; return !z.length || !(level > 0) ? 1 : Math.min(2, Math.max(0.5, (z.length % 2 ? z[n] : (z[n - 1] + z[n]) / 2) / level)); }
+  function wordVel(v, accAmt) { return v === null || v === undefined ? 1 : Math.min(1.6, Math.max(0.15, 1 + (v - 100) / 100 * (accAmt ?? 50) / 50)); }
+  // when a pass's words start and stop: runs (chopRuns), next (the next pass's first, or null), leadOf(j) (s). A reversed one swells to its end, so it isn't
+  // played early -> [{s0, L, j, f, lead, after: the lead of the word that starts where this one ends, or null}]
+  function wordHits(runs, next, cyc, leadOf) {
+    const early = r => fxOf(r[3], 'reverse') ? 0 : leadOf(r[2]);
+    return runs.map((r, i) => { const last = i === runs.length - 1, n = last ? next : runs[i + 1], at = r[0] + r[1] - (last ? cyc : 0); return { s0: r[0], L: r[1], j: r[2], f: r[3], lead: early(r), after: n && n[0] === at ? early(n) : null }; });
+  }
+  // ---- the notes words sing against the other tracks (the page's alone: they are chosen once and kept, p.wnote). under: what the others hold in each beat,
+  // [[12 weights]] (the server's: mix/cycles.py under); a note rubs a semitone from another, a tritone half as much
+  const RUB = [0, 1, 0.22, 0.05, 0.03, 0.04, 0.5], pc12 = x => ((Math.round(x) % 12) + 12) % 12, rub = (a, b) => { const d = pc12(a - b); return RUB[Math.min(d, 12 - d)]; };
+  function heldUnder(under, b, d) { const w = new Array(12).fill(0); if (!under || !under.length) return w; const n = Math.max(1, Math.ceil(b + d - 1e-6) - Math.floor(b)); for (let k = 0; k < n; k++) under[(Math.floor(b) + k) % under.length].forEach((v, i) => w[i] += v / n); return w; }
+  // how hard note t rubs at beat b for d beats: against what is held, and against the words still ringing (before: [[note, share]])
+  function wordRub(t, w, before) { let m = 0; w.forEach((v, i) => { if (v > 0.12) m = Math.max(m, rub(t, i) * Math.sqrt(v)); }); (before || []).forEach(([n, v]) => { if (n !== t) m = Math.max(m, rub(t, n) * v); }); return m; }
+  // the key's triad that holds most of w (nothing held: the key's own) -> its three notes, 0..11
+  function wordChord(w, K) {
+    const sc = SCALE[K.minor ? 'minor' : 'major'], T = sc.map((x, i) => [x, sc[(i + 2) % 7], sc[(i + 4) % 7]].map(v => (K.root + v) % 12)); if (!w.some(v => v > 0)) return T[0];
+    let best = T[0], top = -1; T.forEach(t => { const v = w[t[0]] * 1.2 + w[t[1]] + w[t[2]]; if (v > top + 1e-9) { top = v; best = t; } }); return best;
+  }
+  // the words before i that still sound in the room, 12 dB down after two beats: E [{b, d, t}] in beats of a loop of `beats`
+  function wordRing(E, i, beats) { const e = E[i], out = []; E.forEach((q, k) => { if (k === i || q.t == null) return; const d = ((e.b - q.b - q.d) % beats + beats) % beats; if (d < 2.5) out.push([q.t, 0.6 * Math.pow(10, -d * 6 / 20)]); }); return out; }
+  const wordHeld = e => e.d >= 0.9 || Math.abs(e.b - Math.round(e.b)) < 0.01;
+  // a line's words in beats: [{s, j, b, d, t: null}], d as long as each is heard (dur: steps a chop)
+  function wordEvents(seq, nst, res, dur) { const h = heldSteps(seq, nst), E = [], q = res / 4; seq.forEach((j, s) => { if (!(j >= 0)) return; if (h[s]) E[E.length - 1].L++; else E.push({ s, j, L: 1 }); }); return E.map(e => ({ s: e.s, j: e.j, b: e.s / q, d: Math.min(e.L, dur && dur[e.j] > 0 ? dur[e.j] : e.L) / q, t: null })); }
+  // each word's note: from its chop's note spread across the key, a word held for a beat or on a beat to the nearest of the chord heard under it, any other
+  // only as far as it must to rub against nothing; none further than 6 semitones from where it was sung unless it must
+  function wordNotes({ seq, nst, res, dur, sung, under, key }) {
+    const K = keyOf(key), out = seq.map(() => null); if (!K) return out;
+    const E = wordEvents(seq, nst, res, dur), beats = seq.length / (res / 4), own = chopSpread(sung, K), sc = SCALE[K.minor ? 'minor' : 'major'];
+    E.forEach(e => { e.t = own[e.j] ?? null; });
+    for (let round = 0; round < 2; round++) E.forEach((e, i) => {   // (twice: the first words hear the last ones ring)
+      if (e.t === null) return; const w = heldUnder(under, e.b, e.d), c = wordChord(w, K), ring = wordRing(E, i, beats); let best = e.t, low = Infinity;
+      for (let x = Math.min(e.t, Math.ceil(sung[e.j])) - 6; x <= Math.max(e.t, Math.floor(sung[e.j])) + 6; x++) { if (!sc.includes(pc12(x - K.root)) || wordHeld(e) && !c.includes(pc12(x))) continue; const v = Math.abs(x - e.t) + 0.35 * Math.max(0, Math.abs(x - sung[e.j]) - 3) + 3 * Math.max(0, Math.abs(x - sung[e.j]) - 6) + 8 * Math.max(0, wordRub(x, w, ring) - 0.2); if (v < low - 1e-9) { low = v; best = x; } }
+      e.t = best;
+    });
+    E.forEach(e => { out[e.s] = e.t; }); return out;
+  }
+
+  const API = { WORD_CUT, WORD_END, WORD_LEAD, heldSteps, wordFeel, wordGain, wordVel, wordHits, wordNotes, wordEvents, wordChord, wordRub, wordRing, wordHeld, heldUnder, SCALE, F, MAXC, XR, GMAX, slopes, rng, passSeed, cleanNote, cleanStep, clean, resize, restep, pick, resolve, resolveAt, win, sig, anchor, rootOf, prep, detAt, reorder, fxAt, ratios, plan, marks, bake, midiOf,
     fold, chopReg, LN, draw, PLAYS, cleanCond, conds, trackOf, altOf, stepPass, rackPass, vary, fxSig, cut, passes, chopPass, chopRuns, repeats, fxList, cleanFx, fxKey, cleanLoopAb, fxOf, fxWithout, fxWith, keyOf, chopSnap, chopNote, chopSpread, feelOn, feelRuns, chopBend, chopGlide };
   G.SLICETUNE = API;
 

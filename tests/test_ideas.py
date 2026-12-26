@@ -189,7 +189,7 @@ def test_a_range_is_all_that_changes_and_the_length_stays(tmp_path):
 
 def test_when_there_is_nothing_to_do_it_says_why(tmp_path):
     say = lambda part, **o: ideas(tmp_path, part, o)[0]
-    for part, word in ((None, "Put a sound"), (dict(SHOT, lock=True), "locked"), (dict(SHOT, steps=[]), "nothing in the pattern"), (CHOPPER, "no ideas for a Vocal Chopper"),
+    for part, word in ((None, "Put a sound"), (dict(SHOT, lock=True), "locked"), (dict(SHOT, steps=[]), "nothing in the pattern"), (CHOPPER, "in the middle of words"),
                        (dict(SHOT, steps=[40]), "past its end")):
         r = say(part)
         assert not r["ideas"] and word in r["why"]

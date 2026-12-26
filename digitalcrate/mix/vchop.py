@@ -6,6 +6,8 @@ A chopper is a Step Slicer part whose from is "vocals": {loops (the vocal loops 
 each step plays, -1 a rest), chops ([[a, b]]: its highlighted sections, as fractions of its material), the slicer's
 Variations (cond, fill, vary, drift, pseed), a melody (pitch, plen), wauto (the wheel's recorded offsets, one a melody
 step), wheel (semitones, -7..7), tune (the Vocals track's {amt, spd, off}: on, all the way, hard, by default; autotune False, saved before: off), formant ("keep": its tone kept; else it shifts with its pitch, tape-style)}.
+words: 1: its chops are whole words (words.py), each sung through from its start, early by its lead, with an effect a word; then wnote (the note the word
+that starts at a step sings, MIDI or null) and wvel (how hard, 1 to 127). A chopper without it, saved before, plays as it always did.
 Every hit is hard-tuned into the key by default (the chop's sung note, or its melody note in its own register, plus
 the wheel, snapped to the key's scale), by the same engine as the slicer's drawn Tune (slicetune.tune_bake); with Tune
 off a hit is moved tape-style by the wheel (and its melody note) instead.
@@ -26,6 +28,7 @@ from .common import load_audio, octaves, ramp_down, ramp_up, song_bars
 from .hits import bend_read, CUT, groove_shift, Hit, LINEAR, mix_hits, ONCE, tape, voice, WIN, write_loop  # noqa: F401  (bend_read: the wheel's, vchop.bend_read too)
 from .render import clean_tenv
 from .vclean import vclean_audio, vclean_loops
+from .words import held_in, loop_words, word_feel, word_gain, word_hits, word_vel, WORD_HELD, WORD_CUT, WORD_END, WORDS_LOOP
 from .slicetune import (_js_round, chop_register, skip_repeats, skip_fx_of, skip_fx_without, skip_cond_clean, contour_prep, key_root, pitch_clean, pitch_resolve_at, skip_conds, skip_passes,
                         skip_track, skip_vary, tune_bake)
 
@@ -41,6 +44,7 @@ VC_XS = 0.002     # s: a stutter's repeats' fades
 VC_RECORD = False  # the chopper's Record shelved: a line it saved (wauto) is not played, rendered or exported
 VC_PROPOSE = 5    # chops proposed on a new material (a new chopper, its 🎲, Find chops): the best five, spread over it
 VC_LONG = 1.2     # s: a proposed chop at most (a syllable or a word, not a phrase)
+VC_WORDS_V = 2    # bump when the whole words found change
 VC_XO = 0.005     # s: a hit's fade where it stops (its note's end or its chop's, whichever is first: never a step's)
 VC_SCALE = {"major": (0, 2, 4, 5, 7, 9, 11), "minor": (0, 2, 3, 5, 7, 8, 10)}
 NAMES = ("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
@@ -57,7 +61,12 @@ def chop_pass(C_, k):
     seq0 = [int(j) if _isint(j) and 0 <= j < n else -1 for j in (C_.get("seq") or [])]
     cyc, seed = len(seq0), C_.get("seed") or 1
     layers = [{"order": None, "em": None} for _ in range(n)]
-    r = skip_vary({"seq": seq0, "cond": C_.get("cond") or None, "layers": layers, "fill": C_.get("fill") or 0, "vary": 0,
+    ns = C_.get("nst")
+    held = _held(seq0, ns) if C_.get("words") else None   # (words: the steps a word is held over: it goes on there, whatever they draw)
+    cond = C_.get("cond") or None
+    if held and cond:
+        cond = [None if h else c for h, c in zip(held, cond)]
+    r = skip_vary({"seq": seq0, "cond": cond, "layers": layers, "fill": C_.get("fill") or 0, "vary": 0,
                    "drift": C_.get("drift") or 0, "seed": seed}, k)
     seq = r["seq"]
     if C_.get("vary") and n:
@@ -76,7 +85,9 @@ def chop_pass(C_, k):
         o = v["orders"][0]
         if o:
             seq = [o[s] if j >= 0 else -1 for s, j in enumerate(seq)]
-    fx, ns = r["fx"], C_.get("nst")
+    fx = r["fx"]
+    if held:
+        return _worded(seq, fx, held)
     if isinstance(ns, (list, tuple)):   # (a note that begins right after the same chop's: a hit of its own)
         fx = list(fx)
         for s in range(1, cyc):
@@ -85,11 +96,47 @@ def chop_pass(C_, k):
     return skip_repeats({"seq": seq, "fx": fx}, None, True)
 
 
-def chop_runs(seq, fx):
-    """A pass's hits (slicetune.js chopRuns): [[first step, steps, chop, its effect or None]]."""
+def _held(seq, nst):
+    """A line of words: the steps that only hold the word before them (its note goes on: slicetune.js heldSteps)."""
+    ns = nst if isinstance(nst, (list, tuple)) else None
+    return [s > 0 and j >= 0 and seq[s - 1] == j and not (ns and s < len(ns) and ns[s]) for s, j in enumerate(seq)]
+
+
+def _worded(seq, fx, held):
+    """A pass of whole words (slicetune.js worded): Drift and Vary move a word, not a step of it; its effect is over all of it; Repeat says all of it
+    again where there is room. -> {seq, fx, st: where a word starts}"""
+    seq, fx = list(seq), list(fx)
+    for s, h in enumerate(held):
+        if h:
+            seq[s], fx[s] = seq[s - 1], None
+    st = [j >= 0 and not h for j, h in zip(seq, held)]
+    seq0 = list(seq)
+    for s, j in enumerate(seq0):
+        if not (st[s] and skip_fx_of(fx[s], "repeat")) or j < 0:
+            continue
+        fx[s] = skip_fx_without(fx[s], "repeat")
+        L = 1
+        while s + L < len(seq0) and held[s + L]:
+            L += 1
+        for i in range(L):
+            t = s + L + i
+            if t >= len(seq0) or seq0[t] >= 0 or seq[t] >= 0:
+                break
+            seq[t], fx[t], st[t] = j, fx[s] if i == 0 else None, i == 0
+    return {"seq": seq, "fx": [skip_fx_without(f, "repeat") if f else f for f in fx], "st": st}
+
+
+def chop_runs(seq, fx, st=None):
+    """A pass's hits (slicetune.js chopRuns): [[first step, steps, chop, its effect or None]]. st: a chopper's with words: where each starts."""
     runs = []
     for s, j in enumerate(seq):
         if not (_isint(j) and j >= 0):
+            continue
+        if st:
+            if st[s] or not runs or runs[-1][0] + runs[-1][1] != s:
+                runs.append([s, 1, int(j), (fx[s] if fx and s < len(fx) else None) or None])
+            else:
+                runs[-1][1] += 1
             continue
         f = (fx[s] if fx and s < len(fx) else None) or None
         l = runs[-1] if runs else None
@@ -415,7 +462,68 @@ def _rel(f):
         return str(f)
 
 
-def material(loops, n, res, bpm, key=None, groove=None, tenv=100, clean=None):
+def material(loops, n, res, bpm, key=None, groove=None, tenv=100, clean=None, words=False):
+    """_material(), and with words the chops it proposes are whole words (words.loop_words): chops, notes and lprop hold those alone."""
+    m = _material(loops, n, res, bpm, key, groove, tenv, clean)
+    return dict(m, **_word_chops(m)) if words else m
+
+
+def _every_loop(ch, by):
+    """The chops picked, each loop that has words with its fair share of them (two of five, for two loops): the best it has in place of the least of
+    the loop with most, so no voice of a chopper is one you never hear. by: each loop's words [[a, b, score]], samples. -> [[a, b]] in order"""
+    W = [sorted((w[:3] for w in ws), key=lambda w: -w[2]) for ws in by]
+    at = {(a, b): (i, sc) for i, ws in enumerate(W) for a, b, sc in ws}
+    ch = [tuple(c) for c in ch]
+    fair = len(ch) // max(1, sum(1 for ws in W if ws))
+    for i, ws in enumerate(W):
+        for a, b, _ in ws:
+            mine = [c for c in ch if at.get(c, (None,))[0] == i]
+            most = max(range(len(W)), key=lambda j: sum(at.get(c, (None,))[0] == j for c in ch))
+            if len(mine) >= fair or most == i:
+                break
+            if (a, b) not in ch:
+                ch.remove(min((c for c in ch if at.get(c, (None,))[0] == most), key=lambda c: at[c][1]))
+                ch.append((a, b))
+    return [list(c) for c in sorted(ch)]
+
+
+def _word_chops(m):
+    """A material's whole words in place of its syllables, kept beside it: {chops, notes, lprop} as _material gives them."""
+    import soundfile as sf
+    from pathlib import Path
+    keep = Path(m["file"]).with_suffix(".words.json")
+    try:
+        got = json.loads(keep.read_text())
+        if got.pop("v") == VC_WORDS_V:
+            return got
+    except (OSError, ValueError, KeyError):
+        pass
+    y = sf.read(m["file"], dtype="float32", always_2d=True)[0].T
+    M = y.shape[1]
+    px = lambda f: int(round(f * M))
+    spans, lprop, every = [[int(b[5] * C.SR), int(b[6] * C.SR)] for b in m["bits"]], [], []
+    by = []
+    for lp in m["lprop"]:
+        w = loop_words(y, [[px(a), px(b)] for a, b, *_ in lp], [x[3] for x in lp], spans)
+        w = [[a, b, round(lp[k][2] - 20 * (1 - clean) + (6 if held_in(m["f0"], m["hop"], a / C.SR, b / C.SR) >= WORD_HELD else 0), 3), note, clean] for a, b, note, k, clean in w]
+        lprop.append([[round(a / M, 6), round(b / M, 6), sc, note] for a, b, sc, note, _ in w])
+        every += w
+        by.append(w)
+    good = every      # the cleanest that are enough: words cut out of a voice that never pauses only when there is little else
+    for clean, enough in ((1, VC_PROPOSE), (0.5, VC_PROPOSE), (0.25, WORDS_LOOP)):
+        if sum(w[4] >= clean for w in every) >= enough:
+            good = [w for w in every if w[4] >= clean]
+            break
+    ch = spread_chops([w[:3] for w in good], M, VC_PROPOSE, [w[3] for w in good])
+    ch = _every_loop(ch, by)
+    note = {(a, b): n for a, b, _, n, _ in every}
+    got = dict(chops=[[round(a / M, 6), round(b / M, 6)] for a, b in ch], notes=[note[a, b] for a, b in ch], lprop=lprop)
+    with _cache_output(keep) as tmp:
+        tmp.write_text(json.dumps(dict(got, v=VC_WORDS_V)))
+    return got
+
+
+def _material(loops, n, res, bpm, key=None, groove=None, tenv=100, clean=None):
     """A chopper's material: each loop rendered as a vocals layer (loops.render, or bounce_render for a bounced one),
     level-matched (skip_gain), its Transients shaped (tenv < 100), its true silences cut out (sung_spans: under -50 dBFS
     for more than 0.2 s, 30 ms kept either side) and the rest, in bits, each faded 5 ms in and out and joined end to end
@@ -660,6 +768,12 @@ def chopper_fields(p):
         ns = None
     if ns:
         out["nst"] = ns
+    if p.get("words"):   # (whole words, their notes and strengths: a chopper without hashes as before)
+        out["words"] = 1
+        for f, lo, hi in (("wnote", 0, 127), ("wvel", 1, 127)):
+            v = _by_step(p.get(f), cyc_of(p), lo, hi)
+            if v:
+                out[f] = v
     if p.get("formant") == "keep":   # (a chopper's voice shifts with its pitch unless kept)
         out["formant"] = "keep"
     ct = _clean_ctgt(p.get("ctgt"), len(ch))
@@ -671,6 +785,24 @@ def chopper_fields(p):
         cyc = 16
     out.update(feel_fields(p, cyc))
     return out
+
+
+def cyc_of(p):
+    try:
+        return max(1, int(p.get("n") or 1)) * max(1, int(p.get("res") or 16))
+    except (TypeError, ValueError):
+        return 16
+
+
+def _by_step(v, cyc, lo, hi):
+    """A whole number a step as saved (wnote, wvel), None where there is none; None when it says nothing or isn't the cycle's."""
+    if not isinstance(v, (list, tuple)) or len(v) != cyc:
+        return None
+    out = []
+    for x in v:
+        ok = isinstance(x, (int, float)) and not isinstance(x, bool) and x == x and lo <= x <= hi
+        out.append(int(_js_round(float(x))) if ok else None)
+    return out if any(x is not None for x in out) else None
 
 
 def chop_feel(p, cyc):
@@ -709,13 +841,13 @@ def chop_audio(cache, mat, f0, hop, A, B, note, mode="keep"):
     return z
 
 
-def chop_hit(z, D, f, vel=100, bend=None, steps=None, glide=0.0, at=0):
+def chop_hit(z, D, f, vel=100, bend=None, steps=None, glide=0.0, at=0, out=None):
     """A chopper's hit for the hit renderer (mix/hits.py), landing at frame `at`: its chop's audio z (from its start),
     D samples at most, faded in from the line and out over its last 5 ms (WIN windows: nothing is cut to a step; a
     chop's tail is its own); reverse: read the note window backwards from its end; stutter n: the first floor(D/n) of it
     n times, each 0.8 of the last, with 2 ms windows and the 4 ms one at its end (slicetune.skip_cut's). vel: its
     accent's velocity (100: as it is). bend: the wheel's semitones a step (bend_read, steps samples a step), none or
-    all 0: as it is."""
+    all 0: as it is. out: seconds of its fade where it stops (VC_XO)."""
     X, XS = max(2, int(_js_round(VC_X * C.SR))), max(2, int(_js_round(VC_XS * C.SR)))
     st = skip_fx_of(f, "stutter")
     # vcHit backs up by the note duration in the reversed buffer. Here the
@@ -724,7 +856,7 @@ def chop_hit(z, D, f, vel=100, bend=None, steps=None, glide=0.0, at=0):
     end = min(D, z.shape[1]) if reverse else None
     return Hit(at=at, src=z, b=end, n=D, reverse=reverse, bend=(bend, steps, glide) if bend and any(bend) and steps else None,
                stutter=(st.get("n") or 4) if st else 0, gain=float(vel) / 100,
-               fade=(WIN, X, X if st else max(2, int(_js_round(VC_XO * C.SR))), XS))
+               fade=(WIN, X, X if st else max(2, int(_js_round((VC_XO if out is None else out) * C.SR))), XS))
 
 
 def hit_audio(z, D, f, vel=100, bend=None, steps=None, glide=0.0):
@@ -806,22 +938,26 @@ def chop_plan(p, bpm, groove=None, key=None, passes=None, pass_offset=0):
     ctgt = [None if c is None or sung[j] is None else c - 12 * int(_js_round((c - sung[j]) / 12)) for j, c in enumerate(ctgt)]   # (a spread note: within 6 of where it was sung)
     fe = chop_feel(p, cyc)
     nst = _clean_nst(p.get("nst"), cyc)   # (where its notes begin: the roll's notes, not its runs)
+    words = bool(p.get("words"))
+    wnote, wvel = (_by_step(p.get("wnote"), cyc, 0, 127), _by_step(p.get("wvel"), cyc, 1, 127)) if words else (None, None)
     hits = []
     for k in range(P):
         source_pass = pass_offset + k
         r = chop_pass({"seq": seq, "cond": cond, "count": len(chops), "fill": t["fill"], "vary": t["vary"],
-                       "drift": t["drift"], "seed": t["seed"], "nst": nst}, source_pass)
+                       "drift": t["drift"], "seed": t["seed"], "nst": nst, **({"words": 1} if words else {})}, source_pass)
         mel = pitch_resolve_at(pitch, t["seed"], cyc, source_pass, 0) if pitch else None
         fx = [skip_fx_without(f, "stutter") for f in r["fx"]]   # (a chopper has no stutter: one saved before plays plain)
-        for s0, L, j, f in chop_runs(r["seq"], fx):
+        for s0, L, j, f in chop_runs(r["seq"], fx, r.get("st")):
             a, b = chops[j]
             m_ = mel["tgt"][s0] if mel else None
             W = lambda i: wauto[i % len(wauto)] if wauto and wauto[i % len(wauto)] is not None else wheel
             pf = skip_fx_of(f, "pitch")
             off = trans + coff[j] + semis[j] + (pf.get("d") or 0 if pf else 0)   # (its loop's song pitch, its own offset, the Transpose, a pitch effect)
-            vel, note = fe(s0), chop_note(sung[j], m_, off, K, tune)   # (its own note; the wheel bends it, a step at a time)
+            vel = 100 * word_vel(wvel[s0], _amt(p, "accAmt", 0, 100, 50)) if wvel else fe(s0)
+            note = chop_note(sung[j], m_, off, K, tune)   # (its own note; the wheel bends it, a step at a time)
             if tune and K and sung[j] is not None and m_ is None:   # (its note, spread or as sung, plus the offsets, in the key)
-                tg = float(chop_snap((ctgt[j] if ctgt[j] is not None else sung[j]) + off, K))
+                own = wnote[s0] if wnote and wnote[s0] is not None else ctgt[j]   # (a word's note was chosen for its place)
+                tg = float(chop_snap((own if own is not None else sung[j]) + off, K))
                 note = {"tgt": tg, "shift": round(tg - sung[j], 2)}
             bend = [chop_bend(note["tgt"], W(source_pass * cyc + s0 + m), K, tune) for m in range(L)]
             if note["tgt"] is not None and amt < 1:   # (Strength under 100 %: that share of the way, tape-style)
@@ -842,7 +978,17 @@ def chop_plan(p, bpm, groove=None, key=None, passes=None, pass_offset=0):
     profile = LP._groove_arg(p.get("hitGroove"))
     feel = shot_feel(p)
     timed = bool(profile or feel.get("shotSwing") or feel.get("shotTime"))
-    if timed or feel:
+    if words:   # (how early each word is played, how it is evened with the others)
+        feels = [word_feel(mat[:, int(_js_round(a * M)):int(_js_round(b * M))]) for a, b in chops]
+        gains, at = [word_gain(x[1], [y[1] for y in feels]) for x in feels], {}
+        for h in hits:
+            at.setdefault(h["k"], []).append(h)
+        for k in range(P):
+            row, nxt = [[h["s0"], h["L"], h["j"], h["fx"]] for h in at.get(k, ())], next(iter(at.get((k + 1) % P, ())), None)
+            nxt = [nxt["s0"], nxt["L"], nxt["j"], nxt["fx"]] if nxt else None
+            for h, w in zip(at.get(k, ()), word_hits(row, nxt, cyc, lambda j: feels[j][0])):
+                h.update(lead=w["lead"], after=w["after"], even=gains[h["j"]], late=bool(skip_fx_of(h["fx"], "reverse")))
+    if timed or feel or words:
         # Resolve each boundary on its own grid step. The last edge shares
         # the next pass's first offset, even across a held note.
         beat_seconds = 60 / float(bpm)
@@ -858,11 +1004,14 @@ def chop_plan(p, bpm, groove=None, key=None, passes=None, pass_offset=0):
         for h in hits:
             start, gain = boundary(h["s0"])
             h["vel"] *= gain
-            if timed:
+            if timed or words:
                 h["startBeat"] = start
                 h["endBeat"] = boundary(h["s0"] + h["L"])[0]
+            if words:
+                h["startBeat"] -= h["lead"] / beat_seconds
+                h["endBeat"] -= (h["after"] or 0) / beat_seconds
     N = int(round(n * 4 * 60.0 / float(bpm) * C.SR))
-    return dict(profile=profile, timed=timed, meta=meta, mat=mat, chops=chops, sung=sung, cyc=cyc, N=N, P=P, n=n, res=res, mode=mode, f0=f0, hop=hop, hits=hits,
+    return dict(profile=profile, timed=timed or words, words=words, meta=meta, mat=mat, chops=chops, sung=sung, cyc=cyc, N=N, P=P, n=n, res=res, mode=mode, f0=f0, hop=hop, hits=hits,
                 glide=spd / 1000)
 
 
@@ -887,8 +1036,16 @@ def vchop_loop(p, bpm, out, groove=None, key=None, passes=None, pass_offset=0):
         else:
             a0 = int(_js_round(h["s0"] * N / cyc))
             D = int(_js_round((h["s0"] + h["L"]) * N / cyc)) - a0
-        hits.append(chop_hit(z, D, h["fx"], h.get("vel", 100), h.get("bend"), D / h["gsteps"] if h.get("gsteps") else N / cyc,   # (a glide's steps: evenly over the hit)
-                             pl.get("glide", 0), at=(h["k"] * N + a0) % (N * P)))
+        fade = None
+        if pl["words"]:
+            if h["late"]:   # (backwards: it swells into what comes next)
+                a0, D = a0 + max(0, D - z.shape[1]), min(D, z.shape[1])
+            if D < int(0.02 * C.SR):   # (the next one is already there)
+                continue
+            fade = WORD_CUT if D < z.shape[1] else WORD_END
+        hits.append(chop_hit(z, D, h["fx"], h.get("vel", 100) * h.get("even", 1), h.get("bend"),
+                             (min(D, z.shape[1]) if pl["words"] else D) / h["gsteps"] if h.get("gsteps") else N / cyc,   # (a glide's steps: evenly over the hit; over a word, for as long as it sounds)
+                             pl.get("glide", 0), at=(h["k"] * N + a0) % (N * P), out=fade))
     # An early first hit begins at the end of the preceding cycle.
     write_loop(out, mix_hits(hits, N * P, ONCE if pl["timed"] else CUT), "FLOAT")
     return pl["n"] * 4 * P
