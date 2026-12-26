@@ -2245,7 +2245,8 @@ def test_all_of_it_plays_through_with_no_seam_and_follows_a_change(make):
     pg.click("[data-mt=all]")
     pg.wait_for_function("SHELL.mixtape.hearing&&SHELL.mixtape.hearing.s==='play'")
     assert pg.inner_text("[data-mt=all] b") == "Stop" and pg.is_visible(".mt-tape .mt-now")
-    pg.evaluate("window.LOG=[];window.T=setInterval(()=>{const h=SHELL.mixtape.hearing;if(h&&h.a)LOG.push([AC.currentTime,h.a.currentTime,h.s])},15)")
+    # (the clock steps a block at a time, and may between the two readings: those are not a pair)
+    pg.evaluate("window.LOG=[];window.T=setInterval(()=>{const h=SHELL.mixtape.hearing,t=AC.currentTime;if(!h||!h.a)return;const at=h.a.currentTime;if(AC.currentTime===t)LOG.push([t,at,h.s])},15)")
     pg.wait_for_function("SHELL.mixtape.hearing.a.currentTime>8.6", timeout=30000)
     assert pg.evaluate("SHELL.mixtape.current") == "3>4"                # the join that sounds is the one shown
     log, heard = pg.evaluate("LOG"), pg.evaluate("HEARD")
