@@ -203,8 +203,6 @@ def save(rel, params, name=None):
     y, p = render(rel, params)
     row = store(parent, rel, y, p, name)
     try:  # the settings it was made with, so the edit can be opened again from the original
-        if "edit_params" not in {r[1] for r in con.execute("PRAGMA table_info(samples)")}:
-            con.execute("ALTER TABLE samples ADD COLUMN edit_params TEXT")
         con.execute("UPDATE samples SET edit_params=? WHERE id=?", (json.dumps(clean_params(params)), row["id"]))
         con.commit()
     except Exception:

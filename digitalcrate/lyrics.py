@@ -26,12 +26,6 @@ MIN_DUR = 0.8
 BAD = {"thank you", "you", "thank you for watching", "thanks for watching", "so", "the", "oh", "bye", "music", ""}
 
 
-def _db(con):
-    con.execute("""CREATE TABLE IF NOT EXISTS words (sample_id TEXT PRIMARY KEY, text TEXT, words TEXT,
-                   how TEXT, model TEXT, lang TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
-    return con
-
-
 def _clean(r):
     """Whisper's result -> (text, [[word, start, end], ...]) keeping only what's likely really sung."""
     keep = []
@@ -64,7 +58,7 @@ def _load16(path):
 
 def run(limit=None, con=None, quiet=False):
     from tqdm import tqdm
-    con = _db(con or connect())
+    con = con or connect()
     done = {r[0] for r in con.execute("SELECT sample_id FROM words")}
     rows = [r for r in con.execute(f"""SELECT id, path, track_id, start, dur, kind FROM samples
               WHERE category IN ({",".join("?" * len(CATS))}) AND path NOT LIKE '_Reference/%'

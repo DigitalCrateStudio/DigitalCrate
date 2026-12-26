@@ -2,7 +2,8 @@
 import numpy as np
 
 from .. import songkeys
-from .core import DRUM_ROLES, NOTES
+from ..pitches import read_key
+from .core import DRUM_ROLES
 from .common import pc_shift
 from .prep import library
 from .render import clean_cut, src_bars
@@ -11,15 +12,8 @@ from .render import clean_cut, src_bars
 # ---------------------------------------------------------------- harmony
 
 def parse_key(key):
-    """'Fm' / 'F#' / 'A#m' -> (pitch class, 'minor' | 'major'), or None."""
-    if not key:
-        return None
-    k = key.strip()
-    minor = k.endswith("m")
-    name = k[:-1] if minor else k
-    flats = {"Db": "C#", "Eb": "D#", "Gb": "F#", "Ab": "G#", "Bb": "A#"}
-    name = flats.get(name, name)
-    return (NOTES.index(name), "minor" if minor else "major") if name in NOTES else None
+    """'Fm' / 'F#' / 'A#m' -> (pitch class, 'minor' | 'major'), or None (pitches.read_key)."""
+    return read_key(key)
 
 
 def key_semis(m, target, bar0=None, ns=None, key=None):

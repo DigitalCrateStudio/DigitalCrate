@@ -19,6 +19,7 @@ import re
 import numpy as np
 
 from .. import config as C
+from ..pitches import root_of
 from .common import octaves
 from .groove import OFF_GRID, song_map
 from .prep import library
@@ -62,13 +63,6 @@ def _num(v):
         return bool(np.isfinite(float(v)))
     except (TypeError, ValueError):
         return False
-
-
-def _c01(v):
-    try:
-        return max(0.0, min(1.0, float(v or 0)))
-    except (TypeError, ValueError):
-        return 0.0
 
 
 def _js_round(x):
@@ -213,11 +207,7 @@ def pitch_anchor(hz, root):
 
 def key_root(key):
     """A key's root as a pitch class (slicetune.js rootOf), or None."""
-    m = re.match(r"^\s*([A-Ga-g])([#♯b♭]?)", str(key or ""))
-    if not m:
-        return None
-    pc = {"c": 0, "d": 2, "e": 4, "f": 5, "g": 7, "a": 9, "b": 11}[m[1].lower()]
-    return (pc + {"#": 1, "♯": 1, "b": -1, "♭": -1}.get(m[2], 0)) % 12
+    return root_of(key)
 
 
 from .render import TUNE_FOLD, contour_fold   # (the register fold lives in render, which tunes Vocals tracks with it)
@@ -545,41 +535,6 @@ def skip_reorder(y, order, xin):
     return out
 
 
-def skip_tuned(y, q, frm, steps, bpm, key, xin, pitch, seed=1, mode="keep", groove=None, n=0, psteps=None, cut=None):
-    """One of a slicer's loops as the mixer plays its pass n when the slicer has a melody: y (2, N), its render; q: the
-    loop {track, bar0, n, k, semis, order}; xin: its chops' fade in (loops.skip_xin); pitch, seed, mode: the slicer's
-    melody (p.pitch), its seed (p.pseed) and formants ('keep' or 'move', p.formant). Its chops cut in (skip_reorder),
-    then sung to the melody in its own register (tune_bake). None when it has nothing to tune (not vocals, no melody, no
-    key, nothing voiced): the caller plays it as before. psteps: the melody's own length in steps (p.plen; else the
-    cycle's), pass n singing its steps n*steps.. round it (pitch_resolve_at); cut: (order, fx), the pass's chops and
-    effects (skip_vary) in place of the loop's own order."""
-    if frm != "vocals" or not pitch or q.get("bounce"):   # (a bounced layer is audio as it was made: no song's contour to follow)
-        return None
-    root = key_root(key)
-    if root is None:
-        return None
-    pitch = pitch_clean(pitch, psteps or steps)
-    if not pitch:
-        return None
-    try:
-        hop, hz = layer_contour(q["track"], "vocals", q["bar0"], q.get("n") or 1, bpm, q.get("semis") or 0,
-                                q.get("k") or 1, groove=groove)
-    except (FileNotFoundError, KeyError, OSError, ValueError):
-        return None
-    res = pitch_resolve_at(pitch, seed, steps, n, pitch_anchor(hz, root))
-    if not res:
-        return None
-    if cut is not None:
-        order, fx = cut
-        z = skip_cut(y, order, xin, fx) if order or fx else y
-        mr = contour_reorder(contour_prep(hz), hop, C.SR, y.shape[1], order, fx)
-    else:
-        order = q.get("order")
-        z = skip_reorder(y, order, xin) if order else y
-        mr = contour_reorder(contour_prep(hz), hop, C.SR, y.shape[1], order)
-    return tune_bake(z, C.SR, mr, hop, res, "move" if mode == "move" else "keep")
-
-
 # ---- the melody's own length (slicetune.js win, resolveAt): p.pitch may run longer or shorter than the cycle
 def pitch_win(steps, cyc, n):
     """Pass n's steps of a melody of its own length: its steps n*cyc .. n*cyc+cyc-1, round it."""
@@ -670,19 +625,6 @@ def skip_fx_list(c):
         return []
     f = c["fx"]
     return [e for e in f if isinstance(e, dict)] if isinstance(f, list) else [{"fx": f, "fw": c.get("fw"), "fxn": c.get("fxn"), "gd": c.get("gd")}]
-
-
-def skip_ab_clean(v):
-    """A step's plays as saved (slicetune.js cleanAb): "fill" | "nofill" | [a, b] of SKIP_PLAYS, or None (every pass)."""
-    if v in ("fill", "nofill"):
-        return v
-    if isinstance(v, (list, tuple)) and len(v) >= 2:
-        try:
-            a, b = int(_js_round(float(v[0]))), int(_js_round(float(v[1])))
-        except (TypeError, ValueError):
-            return None
-        return [a, b] if (a, b) in SKIP_PLAYS else None
-    return None
 
 
 def skip_ab_on(ab, k, F=0):
@@ -1034,16 +976,6 @@ def rack_pass(R, k):
             keep.append(x)
         res.append(keep)
     return res
-
-
-def _fx_sig1(f):
-    return "r" if f["fx"] == "reverse" else f"g{f['d']}" if f["fx"] == "glide" else "a" if f["fx"] == "again" else "p" if f["fx"] == "repeat" \
-        else f"q{f['d']}" if f["fx"] == "pitch" else f"s{f['n']}"
-
-
-def skip_fx_sig(fx):
-    return ",".join(("+".join(_fx_sig1(x) for x in f["list"]) if f.get("fx") == "multi" else _fx_sig1(f)) if f else ""
-                    for f in fx) if fx and any(fx) else ""
 
 
 def skip_repeats(r, V=None, held=False):

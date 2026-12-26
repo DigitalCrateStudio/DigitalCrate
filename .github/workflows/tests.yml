@@ -34,7 +34,7 @@ jobs:
         run: .venv/bin/python -m pytest -q
 
   ui:
-    # the app in a real browser, on a throwaway library mined from synthetic songs (every test marked ui), in three
+    # the app in a real browser, on a throwaway library mined from synthetic songs (every test marked ui), in four
     # parts side by side so the whole takes about as long as test_ui.py alone
     if: ${{ !github.event.repository.private }}
     runs-on: macos-latest
@@ -45,7 +45,8 @@ jobs:
         part:
           - { name: main, args: "tests/test_ui.py" }
           - { name: chopper, args: "tests/test_vocal_chopper.py tests/test_vc_backspace_anywhere.py" }
-          - { name: rest, args: "tests/ --ignore=tests/test_ui.py --ignore=tests/test_vocal_chopper.py --ignore=tests/test_vc_backspace_anywhere.py" }
+          - { name: mixtape, args: "tests/test_mixtape_ui.py" }
+          - { name: rest, args: "tests/ --ignore=tests/test_ui.py --ignore=tests/test_mixtape_ui.py --ignore=tests/test_vocal_chopper.py --ignore=tests/test_vc_backspace_anywhere.py" }
     name: ui (${{ matrix.part.name }})
     steps:
       - uses: actions/checkout@v4

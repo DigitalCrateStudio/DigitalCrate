@@ -263,7 +263,6 @@ def test_mining_files_and_flags_new_hits(lib):
     from digitalcrate import percussion as PC
     from digitalcrate.process import MOOD_PROMPTS
     con = DB.connect()
-    con.execute("ALTER TABLE tracks ADD COLUMN drums_done INTEGER")  # (as percussion.run adds it)
     con.execute("INSERT INTO tracks (id, path, artist, title, policy) VALUES (2, 'x.wav', 'A', 'C', 'source')")
     row = con.execute("SELECT * FROM tracks WHERE id=2").fetchone()
     items = []

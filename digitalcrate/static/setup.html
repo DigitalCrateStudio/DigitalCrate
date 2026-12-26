@@ -41,8 +41,8 @@ async function load(){try{S=await api('api/setup/state')}catch(e){$('app').inner
 const toolsWarn=()=>{const miss=Object.entries(S.tools).filter(([,v])=>!v).map(([k])=>k);return miss.length?`<div class="card warn"><h2>⚠ Missing: ${miss.join(', ')}</h2>
  <div class="sub">DigitalCrate needs these to read and stretch audio. In Terminal run <code>brew install ${miss.join(' ')}</code>, then reload this page. (The installer normally does this.)</div></div>`:''};
 function draw(){clearTimeout(timer);const job=S.job;
- if(location.pathname==='/setup'&&!(job&&job.running))return drawFolders();
- if(S.configured&&(job&&(job.running||!S.has_library)||!S.has_library))return drawMine();
+ if(location.pathname==='/setup'&&!(job&&job.running&&!job.open))return drawFolders();
+ if(S.configured&&(job&&(job.running&&!(job.open&&S.has_library)||!S.has_library)||!S.has_library))return drawMine();
  if(S.configured&&S.has_library&&location.pathname!=='/setup'){location.href='/';return}
  drawFolders()}
 function drawFolders(){const settings=S.configured;
@@ -70,8 +70,8 @@ function drawMine(){const job=S.job,run=job&&job.running,failed=job&&!job.runnin
  const step=job?.step?.[0]||(run?1:0),p=job?.progress;
  $('app').innerHTML=toolsWarn()+`<div class="card done"><h2><span class="num">✓</span>Folders</h2><div class="sub">Music: ${esc(S.music)}<br>Samples: ${esc(S.library)} · <a href="/setup" id="chg">change</a></div></div>
  <div class="card"><h2><span class="num">3</span>Mine your first samples</h2>
- ${run||failed?'':`<div class="sub">DigitalCrate listens to a few hundred of your songs, picks the most promising, and cuts samples from them. You can mine more later from Import. The first time, it also downloads its listening models (about 2 GB).</div>
- <div class="sizes">${[[10,'A quick look','about 10 minutes'],[25,'A good start','about 25 minutes'],[60,'A real crate','about an hour']].map(([n,t,d])=>`<button class="size${SIZE===n?' on':''}" data-n="${n}"><b>${n} songs</b><span class="sub">${t} · ${d}</span></button>`).join('')}</div>
+ ${run||failed?'':`<div class="sub">DigitalCrate listens to a few hundred of your songs, picks the most promising, and cuts samples from them. The library opens then, and what the other tools need of these songs is made behind it. You can mine more later from Import. The first time, it also downloads its listening models (about 2 GB).</div>
+ <div class="sizes">${[[10,'A quick look','about 15 minutes'],[25,'A good start','about 40 minutes'],[60,'A real crate','about an hour and a half']].map(([n,t,d])=>`<button class="size${SIZE===n?' on':''}" data-n="${n}"><b>${n} songs</b><span class="sub">${t} · ${d}</span></button>`).join('')}</div>
  <div class="row"><button class="go" id="start">Start mining</button><span class="sub">Times are for a recent Apple Silicon Mac.</span></div>`}
  ${run?`<ul class="steps">${STEPS.map((s,k)=>`<li class="${k+1<step?'past':k+1===step?'now':''}">${k+1<step?'✓':k+1===step?'▸':'·'} ${s}</li>`).join('')}</ul>
  ${p?`<div class="bar"><i style="width:${Math.round(p[0]/p[1]*100)}%"></i></div><div class="sub" style="margin-top:6px">${p[0]} of ${p[1]}${job.eta&&job.eta!=='?'?` · about ${esc(job.eta)} left`:''}${job.now?` · ${esc(job.now)}`:''}</div>`:'<div class="sub" style="margin-top:6px">starting…</div>'}

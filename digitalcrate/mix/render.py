@@ -1,5 +1,6 @@
 """Rendering a part: n bars of one stem at the mixer's tempo and key, cleaned, cut, pitched by areas (render())."""
 import hashlib
+import math
 import re
 import threading
 from contextlib import nullcontext
@@ -49,11 +50,17 @@ def fade_loop(y, fi, fo, beat):
     return y
 
 
+def half_up(x):
+    """A number to the nearest whole one, a half going up: JavaScript's Math.round, so what the page plays and what is
+    rendered of it land on the same step (Python's round takes a half to the even one)."""
+    return math.floor(x + 0.5)
+
+
 def clean_tenv(v):
     """A stem track's Transients (BL.tenvOf: Live's Transient Envelope), 0..100; 100 (or none) for none."""
     try:
-        return max(0, min(100, int(round(float(v)))))
-    except (TypeError, ValueError):
+        return max(0, min(100, half_up(float(v))))
+    except (TypeError, ValueError, OverflowError):
         return 100
 
 
@@ -813,14 +820,14 @@ PR_MAX = 12  # semitones an area can move, either way
 def _pr_s(v):
     """An area's shift, to a cent: a whole number where it is one (so whole-semitone areas read, write and key the
     render cache as they always did)."""
-    v = round(float(v), 2)
+    v = half_up(float(v) * 100) / 100
     return int(v) if v == int(v) else v
 
 
 def _pr_n(v):
     """A place in 16th steps, to a quarter of a step: a whole number where it is one (so whole-step areas read and
     write as they always did)."""
-    v = round(float(v) * 4) / 4
+    v = half_up(float(v) * 4) / 4
     return int(v) if v == int(v) else v
 
 

@@ -450,14 +450,55 @@ def curves(y, sr=C.SR):
 def key_near(chs, a, b, dur, filed=None):
     """The key around a..b seconds, looking wider until the chords are clear -> dict(pc, scale, name, camelot, major: the
     major key with the same notes, from: here / near / song / guess / file, sure: 0..1), or None (no chords and none on file)."""
+    home = _by_fifth(chs)
     for frm, lo, hi, around in (("here", a, b, keycheck.AROUND), ("near", a, b, 45.0), ("song", 0, dur, 0.0)):
         h = keycheck.heard(chs, lo, hi, around=around) if chs else None
+        if home is not None:
+            cover = _covers(chs, lo - around, hi + around, home)
+            if cover is not None and cover[home] >= max(keycheck.LEAN[0], cover.max() - keycheck.CLEAR):
+                clear = max(0.0, float(cover[home] - np.delete(cover, home).max()))
+                return _key((home + 9) % 12, "minor", frm, N.SURE[frm] * (0.7 + 0.3 * min(1.0, clear / 0.2)))
         if h:
             pc, scale = keycheck.named(h, filed)
             sure = N.SURE[frm] * (0.7 + 0.3 * min(1.0, h["clear"] / 0.2))
             return _key(pc, scale, frm, sure)
     g = _between(chs, filed)
     return _key(*g, "guess", N.SURE["guess"]) if g else _key(*filed, "file", N.SURE["file"]) if filed else None   # (on file: right 6 times in 10)
+
+
+def _covers(chs, lo, hi, home=None):
+    """How well the chords of those seconds sit in each of the 12 major keys, 0..1, or None: too few of them. home: the one
+    whose relative minor's major fifth counts as one of its chords (_by_fifth)."""
+    from ..songkeys import _WEIGHT, parse
+    got = [(parse(n), min(e, hi) - max(s, lo)) for s, e, n in chs if s < hi and e > lo]
+    got = [(c, w) for c, w in got if c and w > 0]
+    secs = sum(w for _, w in got)
+    if secs < keycheck.MIN_SECS:
+        return None
+    fits = lambda c, k: N.FIFTH["counts"] if k == home and c == ((k + 4) % 12, False) else _WEIGHT.get(((c[0] - k) % 12, c[1]), 0.0)
+    return np.array([sum(w * fits(c, k) for c, w in got) / secs for k in range(12)])
+
+
+def _by_fifth(chs):
+    """Is the song in a minor key whose fifth is a major chord (E over A minor)? No major key has it, so a song that keeps to
+    that chord looks like one in the key of its fifth. -> the major key with that minor's notes, or None. Only where the
+    rest of its chords are that key's too, and where the fifth isn't heard as minor as well: then it is the chord reader that wavers."""
+    from ..songkeys import _WEIGHT, parse
+    long, F = {}, N.FIFTH
+    for s, e, n in chs or ():
+        if c := parse(n):
+            long[c] = long.get(c, 0.0) + e - s
+    plain, best = _covers(chs or (), -np.inf, np.inf), None
+    for k in range(12) if plain is not None else ():
+        root, secs = (k + 4) % 12, sum(long.values())
+        fifth, wavers = long.get((root, False), 0.0), long.get((root, True), 0.0)
+        rest = sum(w for c, w in long.items() if ((c[0] - k) % 12, c[1]) in _WEIGHT and c != (root, True))
+        if fifth < F["least"] * secs or wavers > F["wavers"] * fifth or rest < F["rest"] * secs:
+            continue
+        cover = _covers(chs, -np.inf, np.inf, k)
+        if cover[k] >= keycheck.COVER and cover[k] >= np.delete(plain, k).max() + F["clear"] and (best is None or cover[k] > best[0]):
+            best = cover[k], k
+    return best and best[1]
 
 
 def _between(chs, filed):

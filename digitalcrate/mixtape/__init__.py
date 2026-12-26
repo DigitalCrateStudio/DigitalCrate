@@ -11,7 +11,11 @@
     plan       suggest, evaluate, groups, bridges, swaps, after: the answers a page needs
     downbeat   which beat is beat 1, by more than one listener
     timeline   which bar of which song sounds when, at what tempo
+    parts      joins made of the songs' voice, music, bass and drums, each changing hands on a line of its own (numbers.STEMS)
+    places     where in a song a join can be built: drops, stretches without drums, bars that can go round
+    weave      every join of a Mixtape made of the songs' parts, one close on the other
     preview    one join as sound: the two songs apart on one clock, and the blends (numbers.BLENDS: made by recipe)
+    whole      the whole Mixtape as sound, in pieces: to play it through, and to save it as a file
     web        what the page asks the server, a function per call (serve.py: /api/mixtape/...)
     pictures   waveforms of songs and joins, and a blend as curves, for the page to draw
     work       what goes on behind it: songs being read, previews being made
@@ -27,12 +31,17 @@ The calls (feats is what features() returns; every answer is ready for JSON; ids
                    beat1 {moved, by: you or found, sure} or null: no bars,
                    tempo {bpm, first, last, also, grid, meter, trust, played},
                    key {start, end (as played), start_was, end_was: {name, camelot, sure} or null, unsure}, fixed [names of your corrections]}]
-           joins [{a, b, on, word (Off the beat: the beats can't be brought together), chosen (the blend is yours), cost, blend (slow, xfade, filter; off the beat echo, cut, fade), bass, out, into (bars, or null),
+           joins [{a, b, on, word (Off the beat: the beats can't be brought together), chosen (the blend is yours), cost, blend (numbers.BLENDS, xfade, filter, numbers.STEMS; off the beat echo, cut, fade, quiet), bass, out, into (bars, or null),
                    bars, bars_b (as heard, rounds included), out_s, into_s, secs, count, short (a or b: whose room it is limited by),
                    swap (the bar of the overlap the bass has changed hands on; null: the old song's leaves with it), style (close,
                    different, far, or null: not known),
                    loop: {side: a or b, from (bar), bars, times (played in all)} or null: when that song reaches bar from + bars it
                    goes back to from,
+                   hand {of, voice, music, bass, drums: [the old one leaves from, to, the new one comes from, to]} in bars of the overlap, or
+                   null: it is not made of the songs' parts; voice, music, drums: the one bar each is known by (swap: the bass's),
+                   bridge {from, bars}: bars of the new song's chords that go round under the old one, or null,
+                   moves (both, a or b: who goes to the other's tempo), glide (the bars that takes, null: the usual),
+                   cant {blend: why it can't be made here},
                    styles [{blend, bars, word, say}] the three kinds to offer, best first (choose.py), and yours if it is another,
                    clutter {share, from, to (bars of the overlap), what (chords, voices)} where both songs' chords rub or both sing (clutter.py), or null,
                    tempo {a, b, meet, change_a, change_b (%), pitch}, keys {a, b, unsure}, voices {a, b},
@@ -44,7 +53,7 @@ The calls (feats is what features() returns; every answer is ready for JSON; ids
     groups(feats, limits)                    -> groups [{songs, tempo, say}], alone [{track, nearest, say}]
     bridges(feats, a, b, pool, limits)       -> now (the join as it is), bridges [{track, semis, change, word, cost, joins}], say
     swaps(feats, order, place, pool, limits), after(feats, a, pool, limits)  ->  [the same as bridges' bridges]
-        joins you pass in: a, b, and any of out + into, bars, blend, bass, swap, bpm, loop (false: none)
+        joins you pass in: a, b, and any of out + into, bars, blend, bass, swap, voice, music, drums (the bar each changes on), bpm, moves, glide, loop (false: none)
     timeline(state, feats)
         -> v, length (s), beats, tempo [[beat, sec, bpm]], tracklist [{at, track, artist, title}], problems [{track, say}]
            songs [{track, semis, count, bar (beats of the line in one of its bars), start, end: {beat, sec, song (s), bar}, most (%), markers [[bar, song s, beat, sec]],

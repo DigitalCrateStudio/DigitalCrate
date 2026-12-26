@@ -40,6 +40,26 @@ def tops_ready(track, meta=None):
     return has_tops(track) and tops_prepared(track, meta)
 
 
+def filed(track, path, n):
+    """A song's four stems from the files kept of it, as models.separate gives them (2, n), so nothing separates it twice; None: they
+    aren't kept, are older than its file, or not as long."""
+    import soundfile as sf
+    d, out = core.DIR / f"t{int(track)}", {}
+    try:
+        if not json.loads((d / "meta.json").read_text()).get("separated"):
+            return None
+        for k in STEMS:
+            f = d / f"{k}.flac"
+            i = sf.info(str(f))
+            if i.frames != n or i.samplerate != C.SR or f.stat().st_mtime < Path(path).stat().st_mtime:
+                return None
+            y = sf.read(str(f), dtype="float32", always_2d=True)[0].T
+            out[k] = np.ascontiguousarray(y if len(y) == 2 else np.repeat(y[:1], 2, 0))
+    except (OSError, ValueError, RuntimeError):
+        return None
+    return out
+
+
 def _bar_rms(mono, edges):
     return np.array([np.sqrt(np.mean(mono[a:b] ** 2) + 1e-12) for a, b in zip(edges[:-1], edges[1:]) if b > a])
 

@@ -290,12 +290,6 @@ def key(item):
     return list(item)
 
 
-def _imp_db(con):
-    con.execute("""CREATE TABLE IF NOT EXISTS reco_impressions (id INTEGER PRIMARY KEY, ts REAL, surface TEXT,
-                   policy TEXT, context TEXT, shown TEXT, chosen TEXT)""")
-    return con
-
-
 def impression(con, surface, context, shown, chosen=None, policy=None, ts=None):
     """Record that a surface showed (or dealt) something. shown: [(item, score, probability of being picked)] or
     [dict(item=, score=, p=)] (a dict's other keys, e.g. a candidate's features x, are kept as they are); chosen: the
@@ -311,7 +305,7 @@ def impression(con, surface, context, shown, chosen=None, policy=None, ts=None):
             extra = {}
         rows.append(dict(item=key(it), score=None if sc is None else float(sc), p=None if p is None else float(p),
                          **extra))
-    cur = _imp_db(con).execute(
+    cur = con.execute(
         "INSERT INTO reco_impressions (ts, surface, policy, context, shown, chosen) VALUES (?,?,?,?,?,?)",
         (time.time() if ts is None else ts, surface, json.dumps(policy) if policy is not None else None,
          json.dumps(context or {}), json.dumps(rows), json.dumps(key(chosen)) if chosen is not None else None))
@@ -321,7 +315,7 @@ def impression(con, surface, context, shown, chosen=None, policy=None, ts=None):
 
 def chose(con, impression_id, item):
     """The outcome of an impression: which of the shown items was picked (kept, played...)."""
-    _imp_db(con).execute("UPDATE reco_impressions SET chosen=? WHERE id=?", (json.dumps(key(item)), impression_id))
+    con.execute("UPDATE reco_impressions SET chosen=? WHERE id=?", (json.dumps(key(item)), impression_id))
     con.commit()
 
 
@@ -345,17 +339,11 @@ def impressions(con, surface=None, until=None):
 
 # ---------------------------------------------------------------- outcomes: what happened to what was dealt
 
-def _out_db(con):
-    con.execute("""CREATE TABLE IF NOT EXISTS reco_outcomes (id INTEGER PRIMARY KEY, ts REAL, imp INTEGER, surface TEXT,
-                   item TEXT, action TEXT, value REAL, context TEXT)""")
-    return con
-
-
 def outcome(con, imp, surface, item, action, value=None, context=None, ts=None, commit=True):
     """Record what happened to a shown or dealt item. imp: its impression's id (None when it came from nowhere logged,
     e.g. a mix saved before impressions); surface: the coarse one (samples, mashup, ...); item: as in Interaction.
     -> the outcome's id."""
-    cur = _out_db(con).execute(
+    cur = con.execute(
         "INSERT INTO reco_outcomes (ts, imp, surface, item, action, value, context) VALUES (?,?,?,?,?,?,?)",
         (time.time() if ts is None else ts, None if imp is None else int(imp), surface, json.dumps(key(item)), action,
          None if value is None else float(value), json.dumps(context or {})))

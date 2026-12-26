@@ -24,10 +24,7 @@ SUBTYPES["Percussion"] = _PS
 
 
 def _db():
-    con = connect()
-    con.execute("""CREATE TABLE IF NOT EXISTS overrides (sample_id TEXT PRIMARY KEY, category TEXT, subtype TEXT,
-                   old_category TEXT, old_subtype TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
-    return con
+    return connect()
 
 
 def overrides():
@@ -106,7 +103,6 @@ def move_sample(con, row, cat, sub):
                         con.execute("UPDATE rack_beats SET kit=? WHERE rowid=?",
                                     (kit_sig(x.get("sample") for x in json.loads(state).get("pads") or []), rid))
         # anything else that remembered the old path (a sketch draft in the browser, a cached page) still finds it
-        con.execute("CREATE TABLE IF NOT EXISTS moved (old TEXT PRIMARY KEY, new TEXT)")
         con.execute("UPDATE moved SET new=? WHERE new=?", (new_rel, old_rel))
         con.execute("INSERT OR REPLACE INTO moved VALUES (?,?)", (old_rel, new_rel))
     con.execute("UPDATE samples SET category=?, subtype=?, path=? WHERE id=?", (cat, sub, new_rel, row["id"]))

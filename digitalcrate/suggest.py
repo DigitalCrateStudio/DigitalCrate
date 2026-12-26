@@ -211,13 +211,6 @@ def _types(move_id):
 _LAST = {}  # (sample path, move) -> what the last suggestion rendered: embeddings for rating it without re-rendering
 
 
-def _rdb(con):
-    con.execute("""CREATE TABLE IF NOT EXISTS edit_ratings (ts REAL, path TEXT, sample_id TEXT, source TEXT, move TEXT,
-                   family TEXT, material TEXT, arm TEXT, params TEXT, delta BLOB, close REAL, rating INTEGER,
-                   reason TEXT)""")
-    return con
-
-
 def param_families(p):
     """Which kinds of edit a set of editor settings contains (also for your own edits, which have no move id)."""
     f = set()
@@ -251,7 +244,7 @@ def _param_feats(p):
 
 def rate(rel, rating, reason=None, params=None, move=None, family=None, material=None, arm=None, source="suggestion"):
     """👍 (+1) / 👎 (−1) on an edit, with an optional reason. A reason sent shortly after a 👎 completes that rating."""
-    con = _rdb(connect())
+    con = connect()
     s = con.execute("SELECT id, category FROM samples WHERE path=?", (rel,)).fetchone()
     if s is None:
         raise ValueError("not a library sample")
@@ -287,7 +280,7 @@ def rate(rel, rating, reason=None, params=None, move=None, family=None, material
 
 
 def _ratings(con):
-    return _rdb(con).execute("SELECT * FROM edit_ratings ORDER BY ts").fetchall()
+    return con.execute("SELECT * FROM edit_ratings ORDER BY ts").fetchall()
 
 
 def _learned(con, material):

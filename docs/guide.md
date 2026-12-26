@@ -9,14 +9,14 @@ New to it? The [3-minute video](../README.md) at the top of the README shows the
 
 ## Contents
 
-- [First session](#first-session)
+- [First session](#first-session) · [Importing](#importing)
 - [Browse](#browse) · [Sketchpad](#sketchpad) · [Drum lane](#drum-lane) · [Chords](#chords) · [Chop](#chop) ·
   [Drum Racks from songs](#drum-racks-from-songs) · [Drum check](#drum-check)
 - [Mixtape](#mixtape): whole songs in the best order, one running into the next
 - [Mashup](#mashup): [getting started](#getting-started) · [tracks and parts](#tracks-and-parts) ·
   [mixing and effects](#mixing-and-effects) · [Spatial FX](#spatial-fx) · [the dice and fits](#the-dice-and-fits) ·
   [one-shots and pads](#one-shots-and-pads) · [drum rack tracks](#drum-rack-tracks) · [Step Slicer tracks](#step-slicer-tracks) ·
-  [Vocal Chopper tracks](#vocal-chopper-tracks) · [Variations](#variations) · [Explore](#explore) ·
+  [Vocal Chopper tracks](#vocal-chopper-tracks) · [Sample Chops tracks](#sample-chops-tracks) · [Variations](#variations) · [Explore](#explore) ·
   [shaping and splicing](#shaping-and-splicing) · [snapshots and the play strip](#snapshots-and-the-play-strip) ·
   [layers](#layers) · [export to Ableton](#export-to-ableton) · [how Mashup works](#how-mashup-works)
 - [Search](#search) · [Editing](#editing) · [Taste](#taste) · [Scout](#scout) · [Organizing](#organizing) ·
@@ -38,10 +38,28 @@ New to it? The [3-minute video](../README.md) at the top of the README shows the
 4. **Sketch.** **Add to sketch** (A) puts it in the [Sketchpad](#sketchpad), in the tray at the foot of the window;
    **Sketches** has ready-made kits. **Open in Live** writes the sketch for Ableton, or drag a single row into Live by
    its grip.
-5. **Mashup.** Prepare some songs (tick **Also prepare them for Mashup** in **Import**, *Your music folder*, or run
-   `digitalcrate stems`), then open **Mashup** and see [getting started](#getting-started).
-6. **More music.** **Import** takes a link or a file, mines more of your music folder, and has [Scout](#scout), which
-   finds new sources on YouTube.
+5. **Mashup.** Every song you import is ready for it: open **Mashup** and see [getting started](#getting-started).
+6. **More music.** **Import** takes a link, a file or a folder, mines more of your music folder, and has [Scout](#scout), which
+   finds new sources on YouTube. One import makes [all that any tool needs](#importing).
+
+## Importing
+
+However a song comes in (a link, a file, a folder, your music folder, or Scout's **Add source**), one import prepares it for
+every tool. There is nothing to tick, and nothing to prepare later:
+
+- **Samples**, tagged, with the words of the vocals, and **drum hits and loops** for Drum Racks.
+- **Stems** at full length, with hats and cymbals by themselves, and the song's bars, chords, groove, tuning and sections:
+  Mashup, the samplers and the Mixtape's joins use these. A song without a steady 4/4 has nothing to line up, so it gives
+  samples only.
+- **For the Mixtape**, the tempo and key it starts and ends with, and its waveform.
+- **For the Vocal Chopper**, the vocals' pitch, and the vocals cleaned of backing voices and echo. The cleaning is the
+  slowest step. It runs last, when everything else can already be used.
+
+You can stop or pause it at any time: it goes on where it was. Adding a song again makes only what it lacks. A step that
+fails doesn't cost the song the others, and is tried again the next time.
+
+**Songs you imported before** may lack some of this. **Import**, *Library analysis*, **Bring the songs you imported before up to
+date** makes what is missing, using the stems they have (`digitalcrate ready`; `ready --list` says what is missing).
 
 ## Browse
 
@@ -158,18 +176,16 @@ tempo and key. It's a prototype. See the [Mashup plan](plans/stems.md).
 
 ### Getting started
 
-- **Prepare songs first.** `digitalcrate stems` separates the sources of your favorites plus some random mined songs
-  (a few minutes a song, about 65 MB each) and keeps their stems. Reference-only artists are never used. Hip-hop gives
+- **Songs you [import](#importing) are ready for Mashup.** For songs mined before that, `digitalcrate stems` separates the sources
+  of your favorites plus some random mined songs (a few minutes a song, about 65 MB each) and keeps their stems. Reference-only artists are never used. Hip-hop gives
   vocals only.
   - `digitalcrate stems --new-artists --random 100` takes songs by artists Mashup has nothing from yet, one song an
     artist.
   - `digitalcrate stems "/path/to/album" "/path/to/another"` takes every mined song under those folders, as after an
     ingest.
   - Open **songs prepared for Mashup** to put a song's stem straight into a track.
-- **Mining for Mashup too:** in **Import**, *Your music folder*, **Also prepare them for Mashup** keeps each mined song's stems
-  as well. It uses the separation mining already makes: about 80 MB and a minute more a song. A song with no drums,
-  which mining leaves whole, is separated for Mashup too, about 2 minutes more. Songs with no steady 4/4 are left
-  out. From the command line: `digitalcrate process … --mashup`.
+- Songs with no steady 4/4 are left out: there is nothing to line up. From the command line, `digitalcrate process … --mashup`
+  keeps the stems of the songs it mines, and `process … --everything` makes all an import makes.
 - **Keys within a song:** a long piece can pass through several keys. Each prepared song has a chord for every bar
   and a key for each stretch, and a part is shifted by the key of its own bars (the track shows it). Songs prepared
   earlier get this from `digitalcrate stems --chords-only` (about a second a song).
@@ -243,7 +259,7 @@ the track's name in the Live set. A mix saved before numbers is numbered when it
     snapshots…** puts the track into other snapshots (see [snapshots](#snapshots-and-the-play-strip)). **Empty this
     track** takes out its part. **Plays** changes the role, and **Remove the track** removes it.
 - **＋** (the round button under the tracks) adds another track, up to 48. It opens the kinds of track, each with what it plays: a stem role, a
-  **one-shot**, a **vocal one-shot**, a **pad**, a **drum rack**, a **Vocal Chopper** or a **Step Slicer**. Double-click one to add it (or
+  **one-shot**, a **vocal one-shot**, a **pad**, a **drum rack**, a **Vocal Chopper**, a **Step Slicer** or **Sample Chops**. Double-click one to add it (or
   move to it with the arrows and press Enter); Esc closes it. A vocal one-shot track is a one-shot track that is dealt voices only (Vocals and Vocal
   Atmospheres); you can still put any sample on it yourself. Drag a track by its name to move it up or down.
 - **Move the loop.** The waveform shows the whole stem, with the loop lit and the rest gray. Drag the right edge to
@@ -715,6 +731,46 @@ playing from the next bar if the mix is playing. A vocals Step Slicer saved befo
   and the Live set render it from the same joined waveform: in Live, each chop on its own key from C3 up as an
   instrument, and a MIDI clip of its hits, every loop's variations written out (glides play as their first note).
 
+### Sample Chops tracks
+
+**＋ → Sample Chops** adds a track that takes sixteen bars of one song without its drums, at the mixer's tempo, and
+cuts them into sixteen chops, one on each of the keys **1 2 3 4 · Q W E R · A S D F · Z X C V**. You play the chops on
+the keys and record what you play into a lane under the waveform. Nothing needs a click to start: as it is added it
+deals a song, shows **loading its song…** while the server fits its sixteen bars, and marks the chops.
+
+- **Where the chops are cut.** **Chop** in the header: **chord changes** starts a chop wherever the song's chords
+  change (found once, on the 8th-note grid, and kept with the track); **8th notes** cuts sixteen 8th notes in a row,
+  two bars, from **From bar** (drag it up or down). Each of the two keeps its own braces.
+- **Playing.** Select the track and press a key, or press a pad beside the waveform. One chop sounds at a time: a new
+  one takes over from the last. **Play** says what a key does:
+  - **hold** (to start): the chop sounds while the key is down, no further than its End.
+  - **one shot**: Start to End, whatever the key does.
+  - **loop**: to the Loop end, then round from the Loop start for as long as the key is down.
+  - **back and forth**: the same, going backward to the Loop start and forward again.
+- **The braces.** The waveform shows all sixteen bars, a tab with its key at each chop's **Start** and a flag at the
+  selected chop's **End**; in the two looping ways the **Loop start** and **Loop end** show too. Drag one on the
+  waveform, or drag its number under the waveform up or down: a millisecond a pixel, a tenth of that with Shift. A
+  Start moves freely, not by 8th notes. Until its End is moved a chop runs to the next chop's Start; until the loop's
+  braces are moved it is the last 200 ms before the End. A double-click on a number puts it back. **Fade** is the
+  crossfade where a loop turns (30 ms to start).
+- **The song's tempo.** **BPM** in the header is the tempo the song is stretched to: the mixer's to start with. Drag it up or down
+  (two pixels a BPM, a tenth of that with Shift) while you play, and all sixteen bars speed up or slow down with their pitch kept.
+  The sound follows about half a second behind your hand, and a chop you are holding carries on from the same place. Every
+  Start, End and loop stays where it is in the bars, and the lane stays at the mixer's tempo. A double-click goes back to the
+  mixer's. The die keeps the tempo for the next song.
+- **Looking closer.** Hold ⌘ and scroll, or pinch, over the waveform to look closer or wider, and scroll or drag
+  sideways to move along the song. **Zoom to chop** fits the selected chop; **Show all** goes back to the sixteen bars.
+- **Attack, Decay, Sustain, Release** (drag up or down) shape every note. **Instruments**, **Bass** and **Vocals**
+  turn the song's layers on and off (one always stays on; its drums are never there).
+- **The lane** under the waveform is two bars of 16th notes, a row per chop. A click writes a note and plays it; a
+  click on a note takes it out. With **Record** on the mix plays and what you play on the keys is written in, each
+  note as long as the key was down: on the nearest 16th, allowing for the time the sound takes to reach your ears,
+  and a hit that is a little late goes to the line before it rather than the next. Stopping the mix turns Record off.
+- **The die** deals another song and keeps the lane, the way of playing, the envelope and the layers; the braces
+  start again. The track's ↶ ↷ go back through its songs.
+- **Out.** The play strip and the Live set render the lane as a two-bar audio loop. It is not bounced to a layer,
+  the Master Groove does not move its notes, and it has no MIDI in the Live set.
+
 ### Variations
 
 One-shots, vocal one-shots, pads, drum racks, Step Slicers and Vocal Choppers share one **Variations** tab (after
@@ -1076,25 +1132,65 @@ your last choices are kept. **⇩ save the Live set…** then asks where to save
 for making a mix at a desk, not for playing one live.
 
 - **Add songs** searches your whole music folder, mined or not. A new song is read once in the background, a few seconds each: its
-  tempo, bars, keys and loudness.
-- **Suggest an order** finds the smoothest one. A song that can't fit without being sped up or slowed down more than 4% goes to
+  tempo, bars, keys and loudness. Each song shows its tempo, as far as it is known: one that was never read or prepared has none yet.
+  **Clear**, at the right above the songs, empties the list, and is one step to undo.
+- **Suggest an order** finds the smoothest one. A song that can't fit without being sped up or slowed down past the limit (4%, unless you change it) goes to
   **Not placed**, with the reason; drag it up to use it anyway. Drag any song to move it. Nothing else moves.
 - **Between two songs** is one word: **Easy**, **Works**, **Rough**, or **Off the beat** when their tempos can't be matched. A join
   you select is drawn large, the old song above and the new one below on the same bar lines, lows, mids and highs in three
-  shades. What the blend turns down is faint. **Closer** shows four bars, to compare single hits. A click plays from there.
+  shades. What the blend turns down is faint. The glass at the
+  picture's corner shows four bars, to compare single hits. A click plays from there.
 - **Shaping a join:** drag the shaded overlap to move it (4 bars at a time, ⌥ for one), its right edge for the length, the new
-  song's wave to slide it by itself, or the dashed line to change where the bass changes hands. Under the picture are three
-  styles to choose from, the suggested one first, with the rest under **More styles**: slow blend, crossfade, filter sweep, echo
-  out, cut and long fade. A join you changed says so, and **Suggest again** takes it back. **Suggest an order** keeps what you
+  song's wave to slide it by itself, or the dashed line to change where the bass changes hands. Its length is also the number
+  under the picture: drag it up or down, or click it to type. **Suggest an order** keeps what you
   shaped as long as the two songs stay neighbors.
+- **Styles made of whole songs:** *Slow blend*, *Crossfade*, *Filter sweep*, *EQ blend* (highs, then mids, then lows change hands), *Bass
+  swap* (both play in full, the bass goes from one to the other on a line), *Loop* (a few bars of the old song go round under the
+  new one), *Echo out*, *Cut* and *Long fade*.
+- **Styles made of their parts:** for two songs whose stems are kept, voice, music, bass and drums change hands one by one, and never
+  two voices or two basses at once. *Stem transition* (drums, bass, music, voice, with the drums narrowed until the bass lands),
+  *Vocal swap* (the new voice over the old music), *Acapella* (the old voice over the new music), *Chord loop* (a few bars of the
+  new song that fit go round first, for two songs whose chords clash), *Breakdown* (the old beat stops before the new one starts: the one
+  for tempos that don't meet) and *Drop swap* (the old song's build, the new song's drop). The picture has a row for each part; drag
+  the dashed line in a row to change where that part goes over. A style that can't be made of two songs is gray and says why.
+- **Trying another style:** the styles stand beside **Play**, the suggested one first, with the rest under **More**. Click one, or press 1 to 4, and the
+  music goes on in it from the same place. While you listen to a join, the others in the row are made ready, so that a swap is heard at once. A style
+  you shaped is found again as you left it. The line under them says why it suits the two songs.
+- **Leaving a part out:** click a row's name (**Voice**, **Music**, **Bass**, **Drums**) at the picture: *Both*, *Only* one of
+  the two, or *Neither*. It holds for this join, and stays when you choose another style made of parts.
+- **Fix** is for a join that sounds wrong: say what you hear (the chords clash, it comes in too early or too late, a voice is cut off, too much at
+  once) and it changes one thing and says which. The same again goes a step further. **Start over**, there too, goes back to what was suggested.
+- **A song's tempo and key**, by its name at the picture, are a button, for when the app has the key wrong: the keys it is most often mistaken for come
+  first, then all 24. What you choose is kept for that song in every Mixtape, and the join is worked out again. **As it was found** takes it back.
+- **Why**, under the picture, has the reasons in full, and what the colors mean.
+- **Meets at**, on the picture's tempo line: who moves (both, or one of the two all the way) and over how many bars, or at once on the line.
+- **Weave** asks which songs first. **BPM** is the tempo they are around and **±** how far from it they may be: 7% to start with, 15% at
+  most. The list shows only the songs in that range, and none is sped up or slowed down by more than that to meet its neighbors.
+  **Key ±** is how far one may be shifted to fit, in semitones. It opens around the songs already in your list, which are ticked from the
+  start (at any tempo, when they are too far apart for one range); the ✕ after the tempo shows every song. Tick some, or all of them:
+  those outside the range don't count. What
+  you ticked becomes the list: in the order it had, or, when some of it is new, in the smoothest one. New songs are read first: as soon as three
+  are, they are woven and **Play all** plays them, and the rest follow behind them as they are read, with what is there already left as it is. It
+  sets up every join at once so the songs run into each other: the new song's music comes in under the old
+  one, the old music goes, then the drums change (narrowed until the bass lands), then the bass, and the voices last, one after the
+  other. Where the chords of the two clash, the music of both is left out for a while: voice, bass and drums carry the join, and the new song's chords come in once the
+  old voice and bass are gone. The joins are placed to follow close on each other, so there is nearly always something of the next song on its way in. It
+  replaces joins you shaped yourself, and all of it, the songs you picked included, is one step to undo. Two songs whose tempos are too far apart, or that have no stems yet, keep the join they had,
+  and it says which.
+- **The whole mixtape as a strip:** once a join is made of parts, the strip above the songs has a row each for voice, music, bass and drums, and a
+  color for each song. Drag a white line to change where that part goes over. Click a join to select it, or double-click to play from there.
+- **Play all** plays the mixtape from start to finish. While it plays, a click on the strip goes there, and a change to a join is heard as soon as it is
+  ready. Space stops.
+- **Export audio** saves the mixtape as one file (WAV, 24-bit) in `Mixtapes`, in your Ableton samples folder, and shows it in
+  Finder. It never replaces an earlier one: the next is called *2*. The same button stops it.
 - **Beat 1:** joins line songs up by the first beat of the bar, and the app sometimes has it on the wrong beat. **Beat 1**, on a
-  song's row and by its name at the picture, plays a few seconds with a click on every beat and a higher one on beat 1. If that
+  song's row and under its tempo and key at the picture, plays a few seconds with a click on every beat and a higher one on beat 1. If that
   isn't where you count one, **Earlier** and **Later** move it; **That's right** keeps it for the song, in every Mixtape. Songs the
   app isn't sure of get a quiet **Check beat 1** in the first minutes, and the count at the top walks through them.
-- **Keep these apart:** for two songs that don't suit each other. The next order you ask for won't put them together. The name's
+- **These two don't suit each other**, under **Fix**, keeps two songs apart. The next order you ask for won't put them together. The name's
   menu lists the pairs, and **Let them meet** undoes one.
 - **Tempo:** each song keeps its own. Around a join both move to a tempo between the two over 8 bars, and back. A song may also be
-  shifted a semitone where that undoes a clash, shown as *+1*.
+  shifted a semitone (more, if **Key ±** under **Weave** says so) where that undoes a clash, shown as *+1*.
 - **Keys:** Up and Down walk the joins, Space plays or stops, Left and Right move the join (⇧ changes its length), ⌘Z and ⇧⌘Z undo
   and redo, ⌘S saves.
 - **Copy as text** copies the running order. What isn't saved survives a reload, marked *Unsaved*.
@@ -1247,9 +1343,8 @@ In **Import**. Finds new music to sample on YouTube. Nothing enters the library 
   YouTube at the best one.
 - **More like this** on a good find listens through its channel and searches built from its title and artist, with titles
   that promise what you're after ("acapella", "drone") first.
-- **Add source** downloads and mines it, and also prepares its stems for Mashup when it has a steady 4/4 (an
-  acapella or a drone is mined but left out of Mashup). Turn off **Stems for Mashup** at the top to skip
-  that (`ingest --no-mashup` from the command line).
+- **Add source** downloads it and prepares it for every tool ([Importing](#importing)). An acapella or a drone without a steady
+  4/4 gives samples but is left out of Mashup.
 - Dismissing one and **Add source** both teach the ranking: closer to what you added, further from what you dismissed.
 - **Dig deeper** repeats a search further down YouTube's results.
 - The daily run deletes the previews of finds over 14 days old that you skipped or added (or that were filtered out);
@@ -1341,6 +1436,8 @@ track.
 - **Vocal Chopper:** with a Vocal Chopper selected in Mashup, **A W S E D F T G Y H U J K O L P ;** play its chops from
   C3 up (Live's computer keyboard: **Z X** octave, **C V** velocity), MIDI notes from C3 (60) up play them too, and
   pitch bend and the mod wheel turn its wheel. **⌘A** over its waveform selects every chop.
+- **Sample Chops:** with a Sample Chops track selected in Mashup, **1 2 3 4 · Q W E R · A S D F · Z X C V** play its
+  sixteen chops, top row first. With **Record** on, what you play is written into its lane.
 
 ## How it works
 
@@ -1409,7 +1506,7 @@ flowchart LR
 scan [--root DIR]                  catalog the music folder
 scout                              rank tracks for sample-worthy material
 process [filters]                  --artist A --match S --genre G --all --top N [--for vocals|pads|rnb]
-                                   --drum-only --reprocess --mashup --words --build
+                                   --drum-only --reprocess --mashup --words --build --everything
 drums --top N                      mine percussion
 build                              moods, compatibility, kits, folder views, Browser.html
 serve [--port 8765] · open · app   the app
@@ -1418,7 +1515,8 @@ status                             how many tracks are in each state
 trash [--empty]                    deleted samples
 taste                              how well the taste model predicts you (reco eval --task sample_taste --quick)
 reco eval [--task T] [--quick]     every recommender on held-out data (read-only); reco eval --show, reco log
-ingest URL|FILE|FOLDER [--drums]   add a source and mine it (--no-mashup: don't keep its stems for Mashup)
+ingest URL|FILE|FOLDER …           add sources and prepare them for every tool (--samples-only: just cut samples)
+ready [--list] [--limit N]         bring songs imported before up to date: whatever a tool still needs of them
 export --favorites|--kit K|--ids … [--rack] [--key Fm --bpm 124]
 backup [--install] [--restore ZIP]
 ytscout "query" [--mode voice|pads|guided]   also --more VIDEO_ID, --auto (the daily finds)

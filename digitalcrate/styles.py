@@ -116,7 +116,6 @@ def tag_mined(con, row):
     if _OFF:
         return
     try:
-        _db(con)
         if con.execute("SELECT 1 FROM styles WHERE track_id=?", (row["id"],)).fetchone():
             return
         _session()
@@ -130,15 +129,9 @@ def tag_mined(con, row):
         print("    styles failed:", str(e)[:100], flush=True)
 
 
-def _db(con):
-    con.execute("""CREATE TABLE IF NOT EXISTS styles (track_id INTEGER PRIMARY KEY, top TEXT, probs BLOB, emb BLOB,
-                   created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
-    return con
-
-
 def run(limit=None, con=None):
     from tqdm import tqdm
-    con = _db(con or connect())
+    con = con or connect()
     rows = con.execute("""SELECT t.id, t.path, t.duration FROM tracks t LEFT JOIN styles s ON s.track_id=t.id
                           WHERE s.track_id IS NULL AND t.status != 'duplicate'
                           ORDER BY (t.status='done') DESC, t.id""").fetchall()[:limit]

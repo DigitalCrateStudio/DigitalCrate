@@ -188,13 +188,6 @@ def run_method(meth, y, semis, speed, material):
 
 
 # ---------------------------------------------------------------- render + votes
-def _db():
-    con = connect()
-    con.execute("""CREATE TABLE IF NOT EXISTS shootout_votes (clip TEXT, sample TEXT, task TEXT, method TEXT,
-                   material TEXT, rating INTEGER, created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
-    return con
-
-
 def _match(z, ref):
     rr = np.sqrt(np.mean(ref ** 2)) + 1e-9
     z = z * (rr / (np.sqrt(np.mean(z ** 2)) + 1e-9))
@@ -320,7 +313,7 @@ def vote(clip, rating):
     for it in man["items"]:
         for c in it["clips"]:
             if c["clip"] == clip:
-                con = _db()
+                con = connect()
                 con.execute("DELETE FROM shootout_votes WHERE clip=?", (clip,))
                 if rating:
                     con.execute("INSERT INTO shootout_votes(clip, sample, task, method, material, rating) "
@@ -332,10 +325,10 @@ def vote(clip, rating):
 
 
 def votes():
-    return {r["clip"]: r["rating"] for r in _db().execute("SELECT clip, rating FROM shootout_votes")}
+    return {r["clip"]: r["rating"] for r in connect().execute("SELECT clip, rating FROM shootout_votes")}
 
 
 def results():
-    rows = _db().execute("""SELECT material, method, AVG(rating) avg, COUNT(*) n FROM shootout_votes
+    rows = connect().execute("""SELECT material, method, AVG(rating) avg, COUNT(*) n FROM shootout_votes
                             GROUP BY material, method ORDER BY material, avg DESC""").fetchall()
     return [dict(r) for r in rows]

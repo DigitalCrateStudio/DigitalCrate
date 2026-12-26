@@ -15,7 +15,7 @@ import json
 import math
 
 from .core import rvb_clean
-from .kinds import CHOPPER, is_rack, is_shot, is_skip, js_true as _js, RACK_PAD_MORE, shot_feel, shot_phrase, slicer_kind
+from .kinds import CHOPPER, is_rack, is_schop, is_shot, is_skip, js_true as _js, RACK_PAD_MORE, shot_feel, shot_phrase, slicer_kind
 
 MAX_SNAPS = 16                                                         # BL.MAX_SNAPS
 LETTERS = "".join(chr(65 + k) for k in range(MAX_SNAPS))               # BL.LETTERS: a snapshot's letter, A to P
@@ -104,9 +104,21 @@ def _rack_plays(p):
     return is_rack(p) and any(x and _js(x.get("sample")) and len(x.get("steps") or []) and not _js(x.get("mute")) for x in p["pads"])
 
 
+def _schop_plays(p):
+    from .schop import chops_play
+    return chops_play(p)
+
+
+def _schop_sig(p):
+    """What a Sample Chops part plays, as one text (BL.schopSig)."""
+    from .schop import chops_fields
+    return json.dumps(chops_fields(p), sort_keys=True)
+
+
 def audible(p):
-    """BL.audible: there, not muted, holding a song part, a rack with something to play or a one-shot track with steps."""
-    return bool(p) and p.get("mute") is not True and (p.get("track") is not None or _rack_plays(p) or _skip_plays(p)
+    """BL.audible: there, not muted, holding a song part, a rack with something to play, Sample Chops with a note in
+    its lane or a one-shot track with steps."""
+    return bool(p) and p.get("mute") is not True and (p.get("track") is not None or _rack_plays(p) or _skip_plays(p) or _schop_plays(p)
                                                      or (is_shot(p) and len(p.get("steps") or []) > 0))
 
 
@@ -135,6 +147,10 @@ def part_sig(p):
     """BL.partSig: everything a one-shot track sets (two parts with the same are the same audio and the same mix)."""
     if is_skip(p):
         return json.dumps(["skip", _skip_sig(p), _js(p.get("mute")), _or(p.get("db"), 0),
+                           _or(p.get("eq"), [0, 0, 0]), _or(p.get("dly"), 0), _or(p.get("dt"), "1/8"), 0.35 if p.get("fb") is None else p.get("fb"),
+                           p.get("eqOn") is not False, p.get("dlyOn") is not False, _or(p.get("rev"), 0), p.get("revOn") is not False])
+    if is_schop(p):
+        return json.dumps(["schop", _schop_sig(p), _js(p.get("mute")), _or(p.get("db"), 0),
                            _or(p.get("eq"), [0, 0, 0]), _or(p.get("dly"), 0), _or(p.get("dt"), "1/8"), 0.35 if p.get("fb") is None else p.get("fb"),
                            p.get("eqOn") is not False, p.get("dlyOn") is not False, _or(p.get("rev"), 0), p.get("revOn") is not False])
     if not (p and (p.get("track") is not None or _js(p.get("sample")) or _js(p.get("pads")))):
@@ -207,6 +223,8 @@ def same_audio(a, b):
         return audible(a) and audible(b) and is_skip(a) and is_skip(b) and _skip_sig(a) == _skip_sig(b) and _tenv(a.get("tenv")) == _tenv(b.get("tenv"))
     if is_rack(a) or is_rack(b):
         return audible(a) and audible(b) and is_rack(a) and is_rack(b) and _rack_sig(a) == _rack_sig(b)
+    if is_schop(a) or is_schop(b):
+        return audible(a) and audible(b) and is_schop(a) and is_schop(b) and _schop_sig(a) == _schop_sig(b)
     semis = lambda p: _num(p.get("off")) + _num(p.get("ct")) / 100
     return (audible(a) and audible(b) and a.get("stem") == b.get("stem") and a.get("track") == b.get("track")
             and (a.get("bounce") or None) == (b.get("bounce") or None)

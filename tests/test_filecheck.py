@@ -40,7 +40,7 @@ def _styled(con, songs):
 
 
 def test_an_unsure_song_takes_its_artists_family_only_when_they_agree(lib):
-    con = styles._db(DB.connect())
+    con = DB.connect()
     _styled(con, [("Ann", None, SOUL), ("Ann", None, SOUL), ("Ann", None, UNSURE),         # 2 of 3: soul
                   ("Bob", None, SOUL), ("Bob", None, FOLK), ("Bob", None, UNSURE),         # split
                   ("Cy", None, SOUL), ("Cy", None, UNSURE)]                               # one song is not enough
@@ -53,7 +53,7 @@ def test_an_unsure_song_takes_its_artists_family_only_when_they_agree(lib):
 
 
 def test_a_song_nothing_speaks_for_is_other_not_a_guess(lib):
-    con = styles._db(DB.connect())
+    con = DB.connect()
     _styled(con, [("Eve", None, None), ("Eve", "Folk", None), ("Fay", None, None), ("Gil", None, SOUL)])
     rows = [dict(track_id=i, artist=a, genre=None) for i, a in ((1, "Eve"), (3, "Fay"), (4, "Gil"))]
     assert genre.assign(rows, None) == ["Folk", "Other", "Soul & R&B"]
@@ -145,7 +145,7 @@ def _put(con, root, sid, track, emb, cat="Vocals", sub="Phrases", pref="VoxPhras
 @pytest.fixture
 def filed(lib):
     """Song 1 is a solo piano, 2 a singer, 3 separated; 4 and 5 for the genres."""
-    con = styles._db(DB.connect())
+    con = DB.connect()
     for i, artist, sep in ((1, "Piano", 0), (2, "Singer", 0), (3, "Band", 1), (4, "New", 0), (5, "Mine", 0)):
         con.execute("INSERT INTO tracks (id, path, artist, title, separated, status) VALUES (?,?,?,'T',?,'done')",
                     (i, f"{i}.wav", artist, sep))
@@ -157,9 +157,8 @@ def filed(lib):
     _put(con, lib, "eee001", 4, VOICE, "Chords & Keys", "Free", "Keys")
     _put(con, lib, "eee002", 5, VOICE)
     con.execute("INSERT INTO overrides (sample_id, category, subtype) VALUES ('bbb002', 'Vocals', 'Phrases')")   # yours
-    lyrics._db(con).execute("INSERT INTO words (sample_id, text) VALUES ('bbb003', 'come back to me')")
+    con.execute("INSERT INTO words (sample_id, text) VALUES ('bbb003', 'come back to me')")
     p4 = con.execute("SELECT path FROM samples WHERE id='bbb004'").fetchone()[0]
-    con.execute("CREATE TABLE IF NOT EXISTS moved (old TEXT PRIMARY KEY, new TEXT)")
     con.execute("INSERT INTO moved VALUES ('somewhere/else.wav', ?)", (p4,))
     con.commit()
     return lib
@@ -216,7 +215,7 @@ def test_the_page_says_what_a_song_was(lib):
 
 
 def test_artists_whose_tags_disagree_are_listed_not_changed(lib):
-    con = styles._db(DB.connect())
+    con = DB.connect()
     _styled(con, [("Hal", "Soundtrack", SOUL)] * 5 + [("Ida", "Soundtrack", SOUL)] * 4 + [("Mine", "Folk", SOUL)] * 6)
     assert F.tags_to_look_at(con, genre.overrides()) == [
         dict(artist="Hal", tags="Soundtrack", sounds="Soul & R&B", songs=5, of=5)]
@@ -228,9 +227,7 @@ def test_apply_moves_everything_that_points_at_a_clip_and_undo_restores_it(filed
     con = DB.connect()
     p = con.execute("SELECT path FROM samples WHERE id='bbb001'").fetchone()[0]
     con.execute("INSERT INTO favorites (path, sample_id) VALUES (?, 'bbb001')", (p,))
-    con.execute("CREATE TABLE IF NOT EXISTS collection_items (collection TEXT, path TEXT, sample_id TEXT, added_at REAL)")
     con.execute("INSERT INTO collection_items VALUES ('c', ?, 'bbb001', 0)", (p,))
-    con.execute("CREATE TABLE IF NOT EXISTS stem_mixes (name TEXT PRIMARY KEY, state TEXT, updated_at TEXT)")
     con.execute("INSERT INTO sketches (name, state) VALUES ('s', ?)", (json.dumps({"lanes": [{"path": p}]}),))
     con.execute("INSERT INTO stem_mixes VALUES ('m', ?, '')", (json.dumps({"slots": {"vox": {"sample": p}}}, ensure_ascii=False),))
     con.commit()

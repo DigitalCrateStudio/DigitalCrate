@@ -4,6 +4,7 @@ import sqlite3
 
 import pytest
 
+from conftest import tables
 from digitalcrate import config as C, keycheck as K
 
 
@@ -67,10 +68,11 @@ def lib(tmp_path, monkeypatch):
         c.execute("INSERT INTO samples VALUES (?,1,?,?,20,6,?,?,?,'sample',?)", (i, f"Vocals/é {i}.wav", cat, key, scale, cam, parent))
     c.execute("INSERT INTO samples VALUES ('unread',2,'Vocals/u.wav','Vocals',20,6,'G','major','9B','sample',NULL)")
     c.execute("INSERT INTO sketches VALUES ('s', ?)", (json.dumps(dict(lanes=[dict(path="Vocals/é kept.wav")])),))
+    tables(c, "key_check", "moved")
     c.commit(); c.close()
     monkeypatch.setattr(C, "DATA_DIR", data)
     monkeypatch.setattr(C, "MUSIC_ROOT", tmp_path)
-    monkeypatch.setattr(recat, "_db", con)
+    monkeypatch.setattr(K, "connect", con)
     (tmp_path / "a.mp3").write_bytes(b"x")
     (data / K.DIR / "1.json").write_text(json.dumps(dict(mtime=(tmp_path / "a.mp3").stat().st_mtime, chords=C_MAJ)))
     return con

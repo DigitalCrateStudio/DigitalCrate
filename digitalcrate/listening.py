@@ -20,13 +20,6 @@ PIECES = ["kick", "snare", "rim_clap", "hat_closed", "hat_open", "shaker", "ride
           "wood_metal", "orchestral", "not_drum", "unsure"]
 
 
-def _db():
-    con = connect()
-    con.execute("CREATE TABLE IF NOT EXISTS pair_votes (trial TEXT PRIMARY KEY, rating INTEGER, ts REAL)")
-    con.execute("CREATE TABLE IF NOT EXISTS drum_labels (sample_id TEXT PRIMARY KEY, pieces TEXT, ts REAL)")
-    return con
-
-
 # ------------------------------------------------------------------ pair test
 
 ROUNDS = {1: ("clap", "learned"), 2: ("clap", "blend")}
@@ -36,7 +29,7 @@ ROUND = 2
 def _make_pairs(excl=(), n_src=24, per=3, seed=None):
     from . import build as B
     from .genre import assign
-    con = _db()
+    con = connect()
     d = B.load(con)
     if d.get("Fa") is None:
         raise RuntimeError("no learned pairing model yet: run `digitalcrate build` first")
@@ -99,7 +92,7 @@ def pair_manifest(excl=(), new=False):
 
 
 def pair_vote(trial, rating):
-    con = _db()
+    con = connect()
     if rating:
         con.execute("INSERT OR REPLACE INTO pair_votes VALUES (?,?,?)", (trial, int(rating), time.time()))
     else:
@@ -114,7 +107,7 @@ def pair_results():
         return {}
     m = json.loads(PAIR_FILE.read_text())
     A, Bm = m.get("modes", ["clap", "learned"])
-    v = {r["trial"]: r["rating"] for r in _db().execute("SELECT * FROM pair_votes")}
+    v = {r["trial"]: r["rating"] for r in connect().execute("SELECT * FROM pair_votes")}
     out = {A: [], Bm: []}
     wins = {"current": 0, "new": 0, "tie": 0}
     for t in m["trials"]:
@@ -142,7 +135,7 @@ def pair_results():
 def drum_manifest(per=8, new=False):
     if DRUM_FILE.exists() and not new:
         return json.loads(DRUM_FILE.read_text())
-    con = _db()
+    con = connect()
     rows = con.execute("""SELECT id, path, subtype FROM samples WHERE category='Percussion' AND kind='oneshot'
                           AND parent_id IS NULL""").fetchall()
     rng = random.Random(1)
@@ -159,38 +152,8 @@ def drum_manifest(per=8, new=False):
     return m
 
 
-def drum_round2(n_repeat=20, n_uncertain=40, seed=2):
-    """Round 2: some hits you already labelled (shuffled in, to measure how consistent labels are), plus the hits
-    the classifier trained on your labels is least sure about (they teach it the most)."""
-    from .drumclass import Model, training_set
-    con = _db()
-    ids, E, Y, W = training_set(con)
-    model = Model(E, Y, W)
-    rows = con.execute("""SELECT id, path, subtype, clap FROM samples WHERE category='Percussion' AND kind='oneshot'
-                          AND parent_id IS NULL""").fetchall()
-    done = {r["sample_id"].split("#")[0] for r in con.execute("SELECT sample_id FROM drum_labels")}
-    cand = [r for r in rows if r["id"] not in done]
-    P = model.probs(np.stack([np.frombuffer(r["clap"], np.float16).astype(np.float32) for r in cand]))
-    top2 = np.sort(P, 1)[:, -2:]
-    margin = top2[:, 1] - top2[:, 0]  # small gap between the two likeliest pieces = unsure
-    rng = random.Random(seed)
-    unsure = [cand[k] for k in np.argsort(margin)[: n_uncertain * 3]]
-    rng.shuffle(unsure)
-    pick = unsure[:n_uncertain]
-    lab = [r for r in rows if r["id"] in done]
-    rng.shuffle(lab)
-    items = [dict(id=r["id"], path=r["path"], subtype=r["subtype"]) for r in pick] + \
-            [dict(id=r["id"] + "#r2", path=r["path"], subtype=r["subtype"]) for r in lab[:n_repeat]]
-    rng.shuffle(items)
-    if DRUM_FILE.exists():
-        DRUM_FILE.rename(DRUM_FILE.with_name("drumlabel-round1.json"))
-    m = dict(created=time.time(), round=2, pieces=PIECES, items=items)
-    DRUM_FILE.write_text(json.dumps(m))
-    return m
-
-
 def drum_vote(sample_id, pieces):
-    con = _db()
+    con = connect()
     if pieces is None:
         con.execute("DELETE FROM drum_labels WHERE sample_id=?", (sample_id,))
     else:
@@ -200,4 +163,4 @@ def drum_vote(sample_id, pieces):
 
 
 def drum_labels():
-    return {r["sample_id"]: json.loads(r["pieces"]) for r in _db().execute("SELECT * FROM drum_labels")}
+    return {r["sample_id"]: json.loads(r["pieces"]) for r in connect().execute("SELECT * FROM drum_labels")}

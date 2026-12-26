@@ -4,7 +4,7 @@ import json
 from .core import _db, DRUM_ROLES, _warn
 from .prep import library
 from .keys import _role
-from .deals import _mixes, outcomes, saved_parts
+from .deals import outcomes, saved_parts
 from .dice import log
 from .fits import info
 
@@ -19,7 +19,7 @@ def save_mix(name, state, expected=None):
     """Store a combination under name (replacing one of that name). expected: the updated_at the page opened it with;
     when given and the row's is different now (saved from another window since), nothing is written: Changed.
     -> the row's new updated_at."""
-    con = _mixes(_db())
+    con = _db()
     try:
         con.execute("BEGIN IMMEDIATE")
         r = con.execute("SELECT updated_at FROM stem_mixes WHERE name=?", (name,)).fetchone()
@@ -82,7 +82,7 @@ def mixes(name=None, full=False):
     """The saved combinations, newest first: names, dates and how many tracks and snapshots each has (the menu), or with
     each one's state ready to open (full, or the one called name). Readying a state measures its parts (as_saved): too
     slow to do for all of them to list. (The counts are read by SQLite, without loading the states here.)"""
-    con = _mixes(_db())
+    con = _db()
     if name is None and not full:
         return [dict(name=r["name"], updated_at=r["updated_at"], tracks=r["tracks"], snaps=r["snaps"])
                 for r in con.execute(
@@ -97,6 +97,6 @@ def mixes(name=None, full=False):
 
 
 def delete_mix(name):
-    con = _mixes(_db())
+    con = _db()
     con.execute("DELETE FROM stem_mixes WHERE name=?", (name,))
     con.commit()

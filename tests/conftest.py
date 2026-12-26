@@ -2,6 +2,7 @@
 reads them once), and a guard fails any test that opens, lists or writes the real library, music or Live folders."""
 import atexit
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -19,7 +20,7 @@ for _f in (Path(os.environ.get("DIGITALCRATE_CONFIG", Path(__file__).resolve().p
         continue
     _REAL |= {Path(str(_cfg[k])).expanduser() for k in ("music", "library", "found_sounds", "ableton_samples", "mashups")
               if _cfg.get(k)}
-for _k in ("LIBRARY", "MUSIC", "FOUND", "ABLETON_SAMPLES", "MASHUPS"):
+for _k in ("LIBRARY", "MUSIC", "FOUND", "ABLETON_SAMPLES", "MASHUPS", "MIXTAPES"):
     os.environ[f"DIGITALCRATE_{_k}"] = str(_SCRATCH / _k.lower())
 (_SCRATCH / "digitalcrate.toml").write_text("")
 os.environ["DIGITALCRATE_CONFIG"] = str(_SCRATCH / "digitalcrate.toml")  # exists, so ~/.config's is never read either
@@ -118,6 +119,18 @@ def _earlier_layout():
     Browser.new_context, Browser.new_page = context, page
 
 
+def tables(con, *names):
+    """These tables, as db.py has them, in a small database a test makes by itself. -> con"""
+    from digitalcrate import db
+    for n in names:
+        con.execute(re.search(rf"CREATE TABLE IF NOT EXISTS {n} \([\s\S]*?\);", db.SCHEMA)[0])
+        have = {r[1] for r in con.execute(f"PRAGMA table_info({n})")}
+        for c in db.COLUMNS.get(n, "").split(","):
+            if c.strip() and c.split()[0] not in have:
+                con.execute(f"ALTER TABLE {n} ADD COLUMN {c}")
+    return con
+
+
 def tone(freqs, secs=4.0, sr=SR):
     """A soft stereo chord: sum of sines with a gentle attack and release."""
     t = np.arange(int(secs * sr)) / sr
@@ -179,6 +192,7 @@ def stems_scratch(tmp_path, monkeypatch):
         return c
     monkeypatch.setattr(stems, "DIR", tmp_path / "stems")
     monkeypatch.setattr(stems, "CACHE", tmp_path / "stems" / "cache")
+    tables(_con(), "stem_events", "stem_mixes", "sample_notes", "track_tuning", "reco_impressions", "reco_outcomes").close()
     monkeypatch.setattr(stems, "connect", _con)
     reset_stems_caches(stems)
     yield stems

@@ -340,6 +340,7 @@ def judge(feats, order, limits=None, joins=(), semis=None, apart=()):
     and what the songs have no room for is brought to the nearest that fits. Every join says as well
         by          suggested, or you
         suggested   {out, into, bars, blend}: what it would be without your hand in it
+        mute        which parts are left out (parts.MUTES), or None
         room        {out: [from, to], into: [from, to], bars: [lengths]}: what the songs have room for as it stands (None: no bars to count)
     apart: [[a, b], ...], songs you keep apart: your order stands, and their join says so (apart: true)"""
     away = _pairs(apart, feats)

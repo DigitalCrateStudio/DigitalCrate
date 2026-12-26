@@ -29,6 +29,7 @@ from collections import Counter, defaultdict
 import numpy as np
 
 from . import config as C
+from .db import connect
 
 VOICES = ("Vocals", "Vocal Atmospheres")
 LOOK_VOICE = 1.0     # voice_scores above this in an instrument folder: listed as perhaps a voice
@@ -215,14 +216,6 @@ def report(genres, new, tags, moves, voices, bleed, examples=20):
 
 # ------------------------------------------------------------------ apply and undo
 
-def _db():
-    from .recat import _db
-    con = _db()
-    con.execute("CREATE TABLE IF NOT EXISTS file_check (kind TEXT, id TEXT, data TEXT, ts REAL, PRIMARY KEY (kind, id))")
-    con.commit()
-    return con
-
-
 def _note(con, kind, id_, data):
     con.execute("INSERT OR REPLACE INTO file_check VALUES (?,?,?,?)", (kind, str(id_), json.dumps(data), time.time()))
 
@@ -232,10 +225,9 @@ def apply(moves=(), new=None):
     midway can be undone. A clip you moved, or anything else changed, since the dry run is skipped."""
     from . import styles as ST
     from .recat import recategorise
-    con = _db()
+    con = connect()
     done = dict(styles=0, moved=0, skipped=0)
     for tid, res in (new or {}).items():
-        ST._db(con)
         if con.execute("SELECT 1 FROM styles WHERE track_id=?", (tid,)).fetchone():
             continue
         _note(con, "styles", tid, {})
@@ -260,7 +252,7 @@ def apply(moves=(), new=None):
 def undo():
     """Put back everything apply changed. A clip you moved or deleted since is left as you have it."""
     from .recat import recategorise
-    con = _db()
+    con = connect()
     res = dict(undone=0, styles=0, kept=0)
     for r in con.execute("SELECT * FROM file_check ORDER BY ts DESC, rowid DESC").fetchall():
         d = json.loads(r["data"])

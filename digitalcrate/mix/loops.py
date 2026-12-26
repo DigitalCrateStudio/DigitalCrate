@@ -1,6 +1,7 @@
 """One-shot loops, drum racks and step slicers rendered to audio: shot_source, oneshot_warp, oneshot_loop, rack_*, skip_*."""
 import hashlib
 import json
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -1091,13 +1092,10 @@ def oneshot_loop(p, bpm, key, out, areas=True):
                 h = hit(1.0, y1[:, :int(gap)])
         else:
             h = ring(local, gate.get(local, 1.0))
-        h.at = a
         gain = vel.get(local, 1.0)
         if feel.get("shotDynamics"):
             gain *= feel_offset_gain(feel, local, step / C.SR)[1]
             gain = max(0., min(1., gain))
-        if gain != 1.0:
-            h.gain = gain
-        hits.append(h)
+        hits.append(replace(h, at=a, gain=gain if gain != 1.0 else h.gain))
     write_loop(out, mix_hits(hits, N, ONCE), "PCM_24")   # (one that rings past the end: into the start of the next time round, once)
     return beats

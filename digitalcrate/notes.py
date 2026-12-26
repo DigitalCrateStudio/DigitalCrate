@@ -79,11 +79,6 @@ def clear(f, cents=None):
     return clear_chroma(_notes12(f, cents))
 
 
-def _tables(con):
-    con.execute("CREATE TABLE IF NOT EXISTS sample_notes (path TEXT PRIMARY KEY, fine BLOB, cents REAL, clarity REAL)")
-    con.execute("CREATE TABLE IF NOT EXISTS track_tuning (track INTEGER PRIMARY KEY, cents REAL, clarity REAL)")
-
-
 _N = dict(n=-1, got={})
 _T = dict(n=-1, got={})
 
@@ -100,7 +95,6 @@ def _key(con, table):
 def notes(con):
     """{sample path: (profile, cents, clarity, clear)} of every sample measured so far (a sample moved since it was
     measured: under its new path too)."""
-    _tables(con)
     n = _key(con, "sample_notes")
     if _N["n"] != n:
         got = {}
@@ -117,7 +111,6 @@ def notes(con):
 
 def song_tuning(con):
     """{track: (cents, clarity)} of the songs prepared for Mashup."""
-    _tables(con)
     n = _key(con, "track_tuning")
     if _T["n"] != n:
         _T.update(n=n, got={int(t): (c, q) for t, c, q in con.execute("SELECT track, cents, clarity FROM track_tuning")})
@@ -172,7 +165,6 @@ def _song(track):
 def missing(con):
     """(sample paths, tracks) not measured yet: the one-shot and pad pools, and the songs prepared for Mashup."""
     from . import stems as SM
-    _tables(con)
     have = {r[0] for r in con.execute("SELECT path FROM sample_notes")}
     pool = {r["path"] for r in SM._oneshots(con)["rows"]} | {r["path"] for r in SM._pads(con)["rows"]}
     tuned = {r[0] for r in con.execute("SELECT track FROM track_tuning")}

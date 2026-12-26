@@ -54,7 +54,7 @@ ALL, ONCE, CUT = "all", "once", "cut"
 CHOKE_HOLD, CHOKE_FALL = 0.06, 0.004   # (seconds: a choked hit falls by e^-t/0.004 and is gone 60 ms after the next hit)
 
 
-@dataclass
+@dataclass(frozen=True)
 class Hit:
     at: int                     # where it lands: its first frame in the loop (placed round the loop as mix_hits' wrap says)
     src: np.ndarray             # the audio it plays from, (channels, frames)

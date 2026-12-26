@@ -85,13 +85,6 @@ def adjust(cands, secs):
     return cands
 
 
-def _db():
-    con = connect()
-    con.execute("CREATE TABLE IF NOT EXISTS sections (track_id INTEGER PRIMARY KEY, secs TEXT, model TEXT, "
-                "created_at TEXT DEFAULT CURRENT_TIMESTAMP)")
-    return con
-
-
 def save(con, track_id, secs):
     con.execute("INSERT OR REPLACE INTO sections(track_id, secs, model) VALUES (?,?,?)",
                 (track_id, json.dumps(secs), MODEL))
@@ -99,7 +92,7 @@ def save(con, track_id, secs):
 
 
 def by_track(con=None):
-    con = con or _db()
+    con = con or connect()
     try:
         return {r["track_id"]: json.loads(r["secs"]) for r in con.execute("SELECT track_id, secs FROM sections")}
     except Exception:
@@ -111,7 +104,7 @@ def run(limit=None):
     if not available():
         print("All-In-One isn't installed: see models/README.md (song sections)", flush=True)
         return
-    con = _db()
+    con = connect()
     rows = con.execute("""SELECT t.id, t.path FROM tracks t WHERE t.status='done'
                           AND t.id NOT IN (SELECT track_id FROM sections)
                           AND t.id IN (SELECT track_id FROM samples)""").fetchall()

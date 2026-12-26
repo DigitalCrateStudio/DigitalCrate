@@ -14,7 +14,8 @@ clearly say otherwise, and a change of key has to hold for a while (a borrowed c
 """
 import numpy as np
 
-NOTES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+from .pitches import SHARPS as NOTES
+
 _ROOT = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 # how strongly a chord says "this major key" (by its root's distance above the tonic, and whether it is minor)
 _WEIGHT = {(0, False): 1.0, (9, True): 1.0, (7, False): 0.9, (5, False): 0.8, (2, True): 0.8, (4, True): 0.7}

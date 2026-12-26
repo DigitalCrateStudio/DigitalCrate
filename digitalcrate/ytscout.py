@@ -51,22 +51,6 @@ def log(m):
     print(m, flush=True)
 
 
-def _db():
-    con = connect()
-    con.execute("""CREATE TABLE IF NOT EXISTS yt_scout (id TEXT PRIMARY KEY, query TEXT, url TEXT, title TEXT,
-                   channel TEXT, duration REAL, views INTEGER, score REAL, vocal REAL, neg REAL, taste REAL,
-                   best_at REAL, snippet TEXT, status TEXT, created_at TEXT DEFAULT CURRENT_TIMESTAMP)""")
-    cols = {r[1] for r in con.execute("PRAGMA table_info(yt_scout)")}
-    # queries: every search a video turned up in; mode: voice / pads / guided scoring; emb: CLAP of its best
-    # moments (what ✕ and add source learn from); moments: up to 3 previews; auto/seen: the daily inbox
-    for c, t in (("queries", "TEXT"), ("mode", "TEXT"), ("style", "TEXT"), ("emb", "BLOB"), ("moments", "TEXT"),
-                 ("channel_id", "TEXT"), ("auto", "INTEGER"), ("seen", "INTEGER"), ("via", "TEXT"),
-                 ("expanded", "INTEGER")):
-        if c not in cols:
-            con.execute(f"ALTER TABLE yt_scout ADD COLUMN {c} {t}")
-    return con
-
-
 def _ytdlp():
     return str(Path(sys.executable).parent / "yt-dlp")
 
@@ -161,7 +145,7 @@ def _listen(label, ents, n, mode, style, auto=False, via=None):
     from scipy.signal import resample_poly
     from .audio import decode
     from .models import clap
-    con = _db()
+    con = connect()
     cl = clap()
     pos, neg_, room = {"voice": (VOCAL, NEG, ROOM), "pads": (PAD, PAD_NEG, PAD_ROOM)}.get(mode, (VOCAL, GUIDED_NEG, ROOM))
     tv, tn, tr = (cl.embed_text(tuple(x)) for x in (pos, neg_, room))
@@ -249,7 +233,7 @@ def _listen(label, ents, n, mode, style, auto=False, via=None):
 
 
 def run(query, n=15, mode="voice", style=None, auto=False):
-    con = _db()
+    con = connect()
     known = sum(1 for r in con.execute("SELECT query, queries FROM yt_scout")
                 if query in (r["queries"] or r["query"] or "").split("|"))
     # dig past what's already been scouted (and what the filters drop), so repeating a search brings n *new* ones
@@ -270,7 +254,7 @@ def _clean(title):
 def more(vid, n=15, auto=False):
     """More like a good find: its channel's other uploads (a channel that posts one great acapella usually posts
     more), interleaved with a search built from its title, scored the way it was."""
-    con = _db()
+    con = connect()
     r = con.execute("SELECT * FROM yt_scout WHERE id=?", (vid,)).fetchone()
     if not r:
         raise SystemExit("no such find")
@@ -339,7 +323,7 @@ def auto_due(hours=20):
 def auto_plan(con=None):
     """Up to 3 searches: more like your latest add, your most productive search again (it digs deeper), and one
     you haven't tried, in the mode you add from most."""
-    con = con or _db()
+    con = con or connect()
     rows = [dict(r) for r in con.execute("SELECT id, query, mode, style, status, expanded FROM yt_scout")]
     plan = []
     added = [r for r in rows if r["status"] == "ingested"]
@@ -404,7 +388,7 @@ def prune(days=PRUNE_DAYS):
     -> (files, bytes) deleted."""
     if not DIR.is_dir():
         return 0, 0
-    con = _db()
+    con = connect()
     old = {r[0] for r in con.execute(f"""SELECT id FROM yt_scout WHERE status IN ({','.join('?' * len(PRUNE))})
                                          AND created_at < datetime('now', ?)""", (*PRUNE, f"-{int(days)} days"))}
     con.close()
@@ -430,7 +414,7 @@ def _unit(v):
 def results(query=None, limit=400):
     """Every find, ranked within its own mode (voice, pads and style scores aren't on one scale) plus what your ✕
     and add source have taught it: closer to what you added, further from what you dismissed."""
-    con = _db()
+    con = connect()
     rows = [dict(r) for r in con.execute("SELECT * FROM yt_scout")]
     newly = [r["id"] for r in rows if r["status"] == "scored" and unwanted(r["title"], r["channel"], r["duration"], r["mode"])]
     if newly:  # finds from before the filters
@@ -470,18 +454,18 @@ def results(query=None, limit=400):
 
 
 def learned(con=None):
-    con = con or _db()
+    con = con or connect()
     r = con.execute("SELECT COALESCE(SUM(status='ingested'),0), COALESCE(SUM(status='skipped'),0) FROM yt_scout").fetchone()
     return dict(added=r[0], dismissed=r[1])
 
 
 def mark(vid, status):
-    con = _db()
+    con = connect()
     con.execute("UPDATE yt_scout SET status=?, seen=1 WHERE id=?", (status, vid))
     con.commit()
 
 
 def mark_seen(ids):
-    con = _db()
+    con = connect()
     con.executemany("UPDATE yt_scout SET seen=1 WHERE id=?", [(i,) for i in ids])
     con.commit()

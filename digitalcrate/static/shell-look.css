@@ -377,3 +377,20 @@ body.sh2 .mxaddpick{border:0;background:none}body.sh2 .mxaddpick:hover{backgroun
 body.sh2 .mxaddpick[aria-selected=true]{background:var(--raise);box-shadow:var(--hl),var(--dr)}
 body.sh2 .mxadddot{display:block;width:9px;height:9px;margin:0 auto;border-radius:50%}
 body.sh2 .lyp{background:var(--card);border-left:0;box-shadow:-10px 0 30px rgba(10,13,19,.5)}
+/* ---- Sample Chops in this layout: its waveform and lane are sunk windows, its numbers and buttons the layout's own;
+   the track you are on shows all of it, a slim one only its header ---- */
+body.sh2.mash main .scbox{background:none;padding:8px 0 0;gap:8px;--scamb:var(--amb)}
+body.sh2.mash main .trk:not(.selected,.mxbus) .scbox{display:none}
+body.sh2.mash main .scnum{border:0;border-radius:6px;background:var(--wellc);box-shadow:var(--sink)}
+body.sh2.mash main .scnum.cur{box-shadow:var(--sink),inset 0 0 0 1px var(--lit)}
+body.sh2.mash main .scwave,body.sh2.mash main .sclane{background:var(--win);border-radius:8px;box-shadow:var(--sink)}
+body.sh2.mash main .sclane{padding:5px 6px;--lp:5px}
+body.sh2.mash main .sclc{background:var(--tray)}body.sh2.mash main .sclr.alt .sclc{background:var(--field)}
+body.sh2.mash main .scpad,body.sh2.mash main .scvb,body.sh2.mash main .sclay{border:0;background:var(--raise);box-shadow:var(--hl),var(--dr);color:var(--ink2)}
+body.sh2.mash main .scpad{border-radius:7px}
+body.sh2.mash main .scpad.sel{box-shadow:var(--hl),var(--dr),inset 0 0 0 1.5px var(--tc)}
+body.sh2.mash main .scpad.on{background:var(--tc);color:#10140f}
+body.sh2.mash main .sclay[aria-pressed=true]{background:var(--field);box-shadow:var(--sink);color:var(--lit)}
+body.sh2.mash main .sclay.off{background:none;box-shadow:none;border:1px dashed var(--line)}
+body.sh2.mash main .scrh,body.sh2.mash main .scph{width:1px;background:var(--amb);box-shadow:none}
+body.sh2.mash main .trh .tbtn.screc.on{color:#ff8f8f}

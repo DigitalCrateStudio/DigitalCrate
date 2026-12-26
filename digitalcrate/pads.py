@@ -24,6 +24,7 @@ import numpy as np
 
 from . import config as C
 from .db import connect
+from .pitches import SHARPS as NOTES_SHARP
 
 STRINGS = "Strings & Orchestral"
 PADS = "Pads & Atmospheres"
@@ -169,21 +170,12 @@ def find(y, sr, bar_times=None, min_bars=2, max_bars=8, free_min=6.0, free_max=1
 
 # ---------------------------------------------------------------- library pass
 
-def _db():
-    con = connect()
-    cols = {r[1] for r in con.execute("PRAGMA table_info(samples)")}
-    for c, t in (("chords", "TEXT"), ("pad_still", "REAL"), ("pad_steady", "REAL")):
-        if c not in cols:
-            con.execute(f"ALTER TABLE samples ADD COLUMN {c} {t}")
-    return con
-
-
 def run(redo=False, move=True):
     """Label the chords of every long sustained sample, and move the ones that aren't pads (unless you moved them
     yourself: manual recategorisations always win)."""
     from .audio import decode
     from .recat import move_sample, overrides
-    con = _db()
+    con = connect()
     q = f"""SELECT * FROM samples WHERE (category IN (?,?) AND kind != 'oneshot' OR category=? AND kind='oneshot')
             {'' if redo else 'AND chords IS NULL'}"""
     rows = con.execute(q, (PADS, STRINGS, PADS)).fetchall()
@@ -220,7 +212,6 @@ def run(redo=False, move=True):
 
 # ---------------------------------------------------------------- playable + MIDI
 
-NOTES_SHARP = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 PC = {"C": 0, "D♭": 1, "D": 2, "E♭": 3, "E": 4, "F": 5, "F♯": 6, "G": 7, "A♭": 8, "A": 9, "B♭": 10, "B": 11}
 
 
@@ -265,7 +256,7 @@ def playable(rel, reveal=True):
     import soundfile as sf
     from .ableton import simpler
     from .loopfind import export_loop, write_smpl
-    con = _db()
+    con = connect()
     r = con.execute("SELECT * FROM samples WHERE path=?", (rel,)).fetchone()
     if r is None:
         raise ValueError("no such sample")

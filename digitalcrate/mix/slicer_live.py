@@ -90,11 +90,6 @@ def _chance(x, default=1.0):
         return default
 
 
-def _fx_kind(x):
-    x = str(x or "").lower()
-    return "stutter" if x.startswith("stut") else "reverse" if x.startswith("rev") else "repeat" if x == "repeat" else None
-
-
 def empty_map(y, steps, frm):
     """Which of a layer's chops are empty (silent) in its loop y (2, N): loops.skip_empty, the page's skEmpty
     (studio.js). -> [bool] * steps (True: empty)"""
@@ -253,10 +248,6 @@ def simpler(path, dest, start, end, name, reverse=False, release=4):
             lp.remove(c)
         ET.SubElement(lp, "Value")
     return dev
-
-
-def _slug(s):
-    return hashlib.sha1(str(s).encode()).hexdigest()[:8]
 
 
 def _fixed_plan(p, empty, passes, pass_offset, *, bpm=120):

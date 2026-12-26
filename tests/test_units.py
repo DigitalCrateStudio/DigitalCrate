@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from conftest import SR, tone
+from conftest import SR, tables, tone
 from digitalcrate import genre
 from digitalcrate.conform import parse_key
 from digitalcrate.stretch import repitch, shift
@@ -4209,27 +4209,6 @@ def test_stems_for_named_folders(monkeypatch, tmp_path):
     assert stems.choose_folders(con, [" "]) == []
 
 
-def test_ingest_keeps_mashup_stems(monkeypatch, tmp_path):
-    """A source added by ingest (the scout's add source, the add source box) is mined with its stems kept for Mashup,
-    unless mashup=False (ingest --no-mashup)."""
-    from digitalcrate import ingest as I, process as P
-
-    class Con:
-        def execute(self, q, a=()):
-            class R:
-                def __iter__(s): return iter([{"id": 1, "policy": None}])
-                def fetchone(s): return [0]
-            return R()
-    (tmp_path / "a.flac").write_bytes(b"")
-    monkeypatch.setattr(I, "catalogue", lambda files, meta=None: [1])
-    monkeypatch.setattr(I, "connect", lambda: Con())
-    got = []
-    monkeypatch.setattr(P, "run", lambda *a, **k: got.append(k.get("mashup")))
-    I.ingest(str(tmp_path), rebuild=False)
-    I.ingest(str(tmp_path), rebuild=False, mashup=False)
-    assert got == [True, False]
-
-
 def test_ingest_takes_several_folders(monkeypatch, tmp_path):
     """ingest FOLDER FOLDER...: the audio files of every target are catalogued together (one mining run, one rebuild),
     a single target still works, and a missing one is an error."""
@@ -4257,6 +4236,7 @@ def test_saved_mashups_list_names_and_open_one_with_its_state(monkeypatch, tmp_p
     def _con():
         c = sqlite3.connect(tmp_path / "t.sqlite"); c.row_factory = sqlite3.Row
         return c
+    tables(_con(), "stem_mixes")
     monkeypatch.setattr(stems, "connect", _con)
     readied = []
     monkeypatch.setattr(stems, "as_saved", lambda st: readied.append(st["bpm"]) or dict(st, ready=True))
@@ -4295,7 +4275,7 @@ def test_jobs_run_below_the_app(monkeypatch, tmp_path):
         m.setattr(subprocess, "Popen", P)
         serve.start_job("ingest", ["/music/x"], "x")
     assert got["cmd"][-2:] == ["ingest", "/music/x"] and got["env"]["DC_PRIORITY"] == "10,utility"
-    code = ("from digitalcrate.__main__ import _priority; import ctypes, os; _priority('{}'); "
+    code = ("from digitalcrate.memguard import priority; import ctypes, os; priority('{}'); "
             "print(os.getpriority(os.PRIO_PROCESS, 0), ctypes.CDLL(None).getiopolicy_np(0, 0))")
     run = lambda spec: subprocess.run([sys.executable, "-c", code.format(spec)], capture_output=True, text=True,
                                       cwd=str(C.PROJECT_DIR), env=dict(os.environ, DC_PRIORITY="")).stdout.split()

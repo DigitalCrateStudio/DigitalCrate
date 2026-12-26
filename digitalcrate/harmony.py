@@ -16,9 +16,8 @@ import math
 import numpy as np
 
 from . import config as C
+from .pitches import FLATS, MIXED as NAMES
 
-NAMES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
-FLATS = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"]
 SHARP_KEYS = {("major", k) for k in (7, 2, 9, 4, 11, 6)} | {("minor", k) for k in (4, 11, 6, 1, 8)}
 SUFFIX = {"": "", "m": "", "dim": "°", "m7b5": "ø7", "maj7": "maj7", "m7": "7", "7": "7", "sus2": "sus2", "sus4": "sus4",
           "add9": "add9", "madd9": "add9", "maj9": "maj9", "m9": "9", "9": "9", "13": "13", "m11": "11"}

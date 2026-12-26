@@ -2,6 +2,7 @@
 import numpy as np
 import pytest
 
+from conftest import tables
 from test_reco import STATE, mashup  # noqa: F401  (the throwaway stem mixer)
 
 SR = 22050
@@ -45,7 +46,7 @@ def test_what_a_note_is_worth_against_a_bar(mashup, monkeypatch):
     path = con.execute("SELECT path FROM samples WHERE chroma IS NOT NULL AND parent_id IS NULL LIMIT 1").fetchone()[0]
     f = np.zeros(36, np.float32)
     f[9] = 1.0                                                         # D#, in tune
-    N._tables(con)
+    tables(con, "sample_notes", "track_tuning")
     con.execute("INSERT INTO sample_notes VALUES (?, ?, 0, 0.3)", (path, f.tobytes()))
     con.commit()
     state["slots"] = dict(state["slots"], os1=dict(stem="oneshot", sample=path, semis=0, steps=[16], n=2))
@@ -66,7 +67,7 @@ def test_the_fit_prefers_chord_tones_and_tunes_the_sample(mashup, monkeypatch):
     monkeypatch.setattr(live, "policy", lambda s: "new")
     state = dict(STATE, key="C")
     rows = stems._oneshots(con)["rows"]
-    N._tables(con)
+    tables(con, "sample_notes", "track_tuning")
 
     def put(i, pos, cents):
         f = np.full(36, 0.01, np.float32)
@@ -98,7 +99,7 @@ def test_a_noisy_sample_with_a_little_on_the_chord_scores_below_a_clear_one(mash
     monkeypatch.setitem(lib[1], "chords", ["C"] * (len(lib[1]["bars"]) - 1))
     monkeypatch.setattr(live, "policy", lambda s: "new")
     rows = [r for r in stems._oneshots(con)["rows"] if r["category"] != "Percussion"][:2]
-    N._tables(con)
+    tables(con, "sample_notes", "track_tuning")
     for r, floor, top in ((rows[0], 0.01, 1.0), (rows[1], 0.3, 0.5)):      # clear G; noise with a little more on G
         f = np.full(36, floor, np.float32)
         f[3 * 7] = top
@@ -121,7 +122,7 @@ def _measured(con, path, pos, cents):
     from digitalcrate import notes as N
     f = np.full(36, 0.01, np.float32)
     f[pos] = 1.0
-    N._tables(con)
+    tables(con, "sample_notes", "track_tuning")
     con.execute("INSERT OR REPLACE INTO sample_notes VALUES (?, ?, ?, 0.3)", (path, f.tobytes(), cents))
     con.commit()
     N._N["n"] = -1
@@ -156,7 +157,7 @@ def test_a_retune_past_half_a_semitone_scores_the_note_it_lands_on(mashup, monke
     monkeypatch.setitem(lib[1], "chords", ["C"] * (len(lib[1]["bars"]) - 1))
     monkeypatch.setattr(live, "policy", lambda s: "new")
     rows = stems._oneshots(con)["rows"]
-    N._tables(con)
+    tables(con, "sample_notes", "track_tuning")
     con.execute("INSERT INTO track_tuning VALUES (1, -18, 0.3)")
     con.commit()
     N._T["n"] = -1
@@ -229,7 +230,7 @@ def test_stem_parts_fit_by_their_chords_and_come_tuned(mashup, monkeypatch):
     assert tgt[0] == "new" and tgt[1].shape == (4, 12)
     same, out = stems.chord_fit(lib[3], 0, 4, 0, 1, tgt[1]), stems.chord_fit(lib[4], 0, 4, 0, 1, tgt[1])
     assert same == pytest.approx(1.0) and out < 0.4 and 0 <= out
-    N._tables(con)
+    tables(con, "sample_notes", "track_tuning")
     con.execute("INSERT INTO track_tuning VALUES (1, 0, 0.3)")
     con.execute("INSERT INTO track_tuning VALUES (3, 30, 0.3)")
     con.execute("INSERT INTO track_tuning VALUES (4, 5, 0.3)")
@@ -261,7 +262,7 @@ def _plays(monkeypatch, lib, track, notes):
 
 def _tuned(con, **cents):
     from digitalcrate import notes as N
-    N._tables(con)
+    tables(con, "sample_notes", "track_tuning")
     for t, c in cents.items():
         con.execute("INSERT OR REPLACE INTO track_tuning VALUES (?, ?, 0.3)", (int(t[1:]), c))
     con.commit()
@@ -459,7 +460,7 @@ def _fine(*pcs, floor=0.01):
 
 def _put_fine(con, path, f):
     from digitalcrate import notes as N
-    N._tables(con)
+    tables(con, "sample_notes", "track_tuning")
     con.execute("UPDATE samples SET key_from='none' WHERE path=?", (path,))   # played as it is: no shift to the key
     con.execute("INSERT OR REPLACE INTO sample_notes VALUES (?, ?, 0, 0.3)", (path, f.tobytes()))
     con.commit()

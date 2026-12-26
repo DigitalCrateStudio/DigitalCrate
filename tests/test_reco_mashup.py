@@ -5,6 +5,7 @@ import sqlite3
 import numpy as np
 import pytest
 
+from conftest import tables
 from digitalcrate import stems
 from digitalcrate.reco import eval as E
 from digitalcrate.reco.models import mashup as M
@@ -31,8 +32,7 @@ def tdir(k=4):
 def _db(path, events):
     con = sqlite3.connect(path)
     con.row_factory = sqlite3.Row
-    con.execute("""CREATE TABLE stem_events (ts REAL, kind TEXT, stem TEXT, track INTEGER, bar0 INTEGER, n INTEGER,
-                   x TEXT, y INTEGER, w REAL)""")
+    tables(con, "stem_events")
     con.executemany("INSERT INTO stem_events VALUES (?,?,?,?,?,?,?,?,?)", events)
     con.commit()
     return con

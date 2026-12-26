@@ -23,6 +23,7 @@ class Task:
     primary = ("auc",)
     ks = (5, 10)
     min_class = 10  # fewer positives or negatives than this measured: "too little data", not a number
+    min_pos = 18    # forward in time: about this many positives a chunk (eval.forward)
     ranking = False
 
     def __init__(self):

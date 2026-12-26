@@ -248,15 +248,6 @@ def export_loop(out, r, src_frames, root=None):
         return None
 
 
-def _db():
-    con = connect()
-    cols = {r[1] for r in con.execute("PRAGMA table_info(samples)")}
-    for c in ("loop_start", "loop_end", "loop_q", "loop_xf"):
-        if c not in cols:
-            con.execute(f"ALTER TABLE samples ADD COLUMN {c} REAL")
-    return con
-
-
 def todo(con, redo=False):
     q = f"""SELECT id, path FROM samples WHERE category IN ({','.join('?' * len(KEEP))}) AND kind != 'loop'
             AND dur >= 1.5 {'' if redo else 'AND loop_q IS NULL'}"""
@@ -266,7 +257,7 @@ def todo(con, redo=False):
 def run(redo=False):
     """Find sustain loops for sustained samples without one (loop_q = 0: looked, no clean loop)."""
     from .audio import decode
-    con = _db()
+    con = connect()
     rows = todo(con, redo)
     print(f"TASK finding sustain loops in {len(rows)} samples", flush=True)
     found = 0

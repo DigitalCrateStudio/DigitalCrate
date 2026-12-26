@@ -70,7 +70,6 @@ def mining(lib, monkeypatch):
     monkeypatch.setattr(P, "bars", lambda tk, y, mix: (np.arange(0, 20, 2.4), "grid"))
     monkeypatch.setattr(P, "find_candidates", lambda *a: ([], {}))
     monkeypatch.setattr(pads, "find", lambda *a, **k: [])
-    monkeypatch.setattr(P, "_COLUMNS", [])  # (the columns go on this test's own database)
     con = DB.connect()
     con.execute("INSERT INTO tracks (id, path, artist, title, duration, status, policy) "
                 "VALUES (1, 'song.flac', 'A', 'T', 20, 'done', 'source')")

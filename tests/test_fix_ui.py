@@ -3,6 +3,8 @@ import sqlite3
 
 import numpy as np
 
+from conftest import tables
+
 
 def test_notes_key_works_on_the_apps_row_connection(tmp_path):
     """db.connect() returns sqlite3.Row rows, which can't be added together: the notes' key (with a moved table) must
@@ -11,7 +13,7 @@ def test_notes_key_works_on_the_apps_row_connection(tmp_path):
     con = sqlite3.connect(tmp_path / "n.sqlite")
     con.row_factory = sqlite3.Row
     N._N["n"] = N._T["n"] = -1
-    N._tables(con)
+    tables(con, "sample_notes", "track_tuning")
     f = np.zeros(36, np.float32)
     con.execute("INSERT INTO sample_notes VALUES ('Vocals/a.wav', ?, 0.0, 0.5)", (f.tobytes(),))
     con.execute("CREATE TABLE moved (old TEXT PRIMARY KEY, new TEXT)")

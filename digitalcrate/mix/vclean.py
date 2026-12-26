@@ -45,7 +45,7 @@ def vclean_make(track):
     if os.environ.get("DIGITALCRATE_NO_VCLEAN"):
         raise RuntimeError("cleaning vocals is off (DIGITALCRATE_NO_VCLEAN)")
     r = subprocess.run([sys.executable, "-m", "digitalcrate.mix.vclean", str(int(track))], capture_output=True, text=True,
-                       env=dict(os.environ, DC_PRIORITY="10,utility"))   # (as a job the app starts: __main__._priority)
+                       env=dict(os.environ, DC_PRIORITY="10,utility"))   # (as a job the app starts: memguard.priority)
     if r.returncode or not vclean_ready(track):
         raise RuntimeError(((r.stderr or r.stdout).strip().splitlines() or ["no file written"])[-1])
 
@@ -221,9 +221,9 @@ def vclean_song(track):
 
 
 if __name__ == "__main__":
-    from ..__main__ import _priority
+    from ..memguard import priority
     from ..memguard import wait
-    _priority()
+    priority()
     wait("cleaning vocals")
     vclean_song(int(sys.argv[1]))
 

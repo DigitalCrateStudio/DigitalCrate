@@ -6,7 +6,8 @@ import time
 import numpy as np
 import pytest
 
-from digitalcrate.db import SCHEMA
+from conftest import tables
+from digitalcrate.db import SCHEMA, _columns
 from digitalcrate.reco import eval as E
 from digitalcrate.reco import log as L
 from digitalcrate.reco.tasks import MashupPart, NewSongs, SampleTaste
@@ -21,14 +22,7 @@ def _library(path, n_tracks=12, per=5, seed=0):
     con = sqlite3.connect(path)
     con.row_factory = sqlite3.Row
     con.executescript(SCHEMA)
-    con.execute("""CREATE TABLE stem_events (ts REAL, kind TEXT, stem TEXT, track INTEGER, bar0 INTEGER, n INTEGER,
-                   x TEXT, y INTEGER, w REAL)""")
-    con.execute("""CREATE TABLE edit_ratings (ts REAL, path TEXT, sample_id TEXT, source TEXT, move TEXT, family TEXT,
-                   material TEXT, arm TEXT, params TEXT, delta BLOB, close REAL, rating INTEGER, reason TEXT)""")
-    con.execute("CREATE TABLE IF NOT EXISTS collection_items (collection TEXT, path TEXT, sample_id TEXT, added_at REAL)")
-    con.execute("CREATE TABLE stem_mixes (name TEXT PRIMARY KEY, state TEXT, updated_at TEXT)")
-    for c, t in (("mode", "TEXT"), ("seen", "INTEGER"), ("emb", "BLOB")):  # added to yt_scout by ytscout._db
-        con.execute(f"ALTER TABLE yt_scout ADD COLUMN {c} {t}")
+    _columns(con)
     paths = []
     for t in range(1, n_tracks + 1):
         con.execute("INSERT INTO tracks (id, path, artist, title, bpm, key) VALUES (?,?,?,?,?,?)",
@@ -229,6 +223,7 @@ def test_impressions_round_trip(tmp_path):
     con = sqlite3.connect(tmp_path / "i.sqlite")
     con.row_factory = sqlite3.Row
     assert L.impressions(con) == []                                             # no table yet: nothing, no error
+    tables(con, "reco_impressions")
     a, b = ("part", 3, "bass", 8, 4), ("part", 5, "bass", 0, 4)
     i = L.impression(con, "mashup", dict(bpm=90, key="Am"), [(a, 1.2, 0.7), dict(item=b, score=0.4, p=0.3)],
                      policy=dict(model="W0", version=1))
@@ -258,13 +253,12 @@ class _Draw:
 def mashup(twelve_songs, monkeypatch):
     """The stem mixer on its own throwaway database: 12 prepared songs and 50 one-shots and pads over 10 of them."""
     from digitalcrate import taste
-    from digitalcrate.db import SCHEMA
     stems = twelve_songs
     monkeypatch.setattr(stems, "SHOWN", 3)          # so that some candidates fall outside what an impression lists
     monkeypatch.setattr(taste, "cached_scores", lambda: {})
     con = stems.connect()
     con.executescript(SCHEMA)
-    con.execute("ALTER TABLE samples ADD COLUMN parent_id TEXT")                    # (as db.connect adds it)
+    _columns(con)
     for t in range(1, 11):
         con.execute("INSERT INTO tracks (id, path, artist, title) VALUES (?, ?, ?, ?)", (t, f"m/{t}.wav", f"A{t}", f"T{t}"))
     rng = np.random.default_rng(1)

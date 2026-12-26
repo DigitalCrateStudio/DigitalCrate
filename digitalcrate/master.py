@@ -274,10 +274,6 @@ def _f(key, title, value, verdict, why, todo="", live=(), detail=""):
     return dict(key=key, title=title, value=value, verdict=verdict, why=why, todo=todo, live=list(live), detail=detail)
 
 
-def _sgn(x):
-    return f"{x:+.1f}".replace("+0.0", "0").replace("-0.0", "0")
-
-
 def _half_down(x):
     return math.floor(x * 2 + 1e-9) / 2
 

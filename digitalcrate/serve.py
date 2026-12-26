@@ -19,6 +19,7 @@ from urllib.parse import unquote
 
 from . import config as C
 from .db import connect
+from .warn import warn
 
 FAV_DIR = C.LIB_ROOT / "Favorites"
 JOBS = {}  # id -> dict(target, proc, log)
@@ -40,7 +41,7 @@ _SLOW = {}   # the takes groups, by library size
 _STATS = {}  # the Activity page's library stats ("s": one dict, swapped whole, so a reader never sees half of it)
 
 
-LABELS = dict(pads="pads", grain="separation grain", stems="stems for Mashup", sections="song sections",
+LABELS = dict(ready="everything every tool needs", pads="pads", grain="separation grain", stems="stems for Mashup", sections="song sections",
               styles="styles", lyrics="words", loops="sustain loops", process="mining", drums="drums",
               ytscout="scout", ingest="adding a source", reco="measuring recommenders")
 
@@ -91,7 +92,7 @@ def start_job(kind, args, target):
         C.DATA_DIR.mkdir(parents=True, exist_ok=True)
         logf = C.DATA_DIR / f"{kind}_{jid}.log"
         cmd = [sys.executable, "-u", "-m", "digitalcrate", kind] + args
-        env = dict(os.environ, DC_PRIORITY=priority(kind))  # (the job lowers its own: __main__._priority)
+        env = dict(os.environ, DC_PRIORITY=priority(kind))  # (the job lowers its own: memguard.priority)
         if kind in BACKGROUND:  # library-wide passes: a few cores and low priority, so the app stays quick meanwhile
             env.update({k: "3" for k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS",
                                          "OPENBLAS_NUM_THREADS", "DC_THREADS")})
@@ -189,7 +190,7 @@ def activity():
         ps = subprocess.run(["ps", "-axo", "pid=,etime=,command="], capture_output=True, text=True).stdout
         for l in ps.splitlines():
             pid, et, cmd = l.strip().split(None, 2)
-            if "python" in cmd.split()[0].rsplit("/", 1)[-1].lower() and "digitalcrate" in cmd and re.search(r"digitalcrate\W+(process|firstrun|drums|scout|build|ingest|transform|mangle|lyrics|styles|embed|beats|credits|reloop)\b|process import run|\.build import", cmd) \
+            if "python" in cmd.split()[0].rsplit("/", 1)[-1].lower() and "digitalcrate" in cmd and re.search(r"digitalcrate\W+(process|ready|firstrun|drums|scout|build|ingest|transform|mangle|lyrics|styles|embed|beats|credits|reloop)\b|process import run|\.build import", cmd) \
                     and int(pid) not in mine and "grep" not in cmd:
                 out.append(dict(id="pid" + pid, kind="terminal", target=cmd[-160:], running=True, elapsed=et, external=True))
     except Exception:
@@ -198,6 +199,7 @@ def activity():
 
 
 TASKS = {  # library-wide analyses the Processing page can start: (label, SQL for done, SQL for total)
+    "ready": ("Bring the songs you imported before up to date: all that any tool needs of them", None, None),
     "sections": ("Find song sections (intro, verse, chorus, break, outro)", "SELECT COUNT(*) FROM sections",
                  "SELECT COUNT(*) FROM tracks WHERE status='done' AND id IN (SELECT track_id FROM samples)"),
     "pads": ("Sort real pads (1-2 chords, still) from strings & orchestral passages",
@@ -229,16 +231,19 @@ def analysis():
     con, out = connect(), []
     running = {j["kind"] for j in activity() if j["running"]}
     for k, (label, done_q, total_q) in TASKS.items():
-        if k == "pads":
-            from .pads import _db as _pads_db
-            _pads_db()  # its columns
         if k == "sections":
             from .sections import available
             if not available():  # optional: only offered once All-In-One is installed
                 continue
+        if k == "ready":
+            from .ready import behind, imported
+            total = len(imported(con))
+            out.append(dict(task=k, label=label, done=total - len(behind(con)), total=total, running=k in running))
+            continue
         try:
             done = con.execute(done_q).fetchone()[0]
-        except Exception:  # its table doesn't exist until the first run
+        except Exception as e:
+            warn(f"library analysis: {k}", e)
             done = 0
         if total_q is None:  # credits: the unmined songs in genres where sampling is likely
             from .batches import _pool
@@ -252,8 +257,8 @@ def analysis():
     return out
 
 
-def start_ingest(target, drums, mashup=True):
-    return start_job("ingest", [target] + (["--drums"] if drums else []) + ([] if mashup else ["--no-mashup"]), target)
+def start_ingest(target):
+    return start_job("ingest", [target], target)
 
 
 def _tail(f, n=65536):
@@ -489,6 +494,17 @@ def stem_loop(req):
     return f, with_tops, tune_pending
 
 
+class Missing(ValueError, KeyError):
+    """A request without a field it needs."""
+    __str__ = ValueError.__str__
+
+
+class Request(dict):
+    """What a request carries: a field asked for as req["bpm"] that isn't there is named to whoever sent it."""
+    def __missing__(self, k):
+        raise Missing(f"the request lacks “{k}”")
+
+
 class Handler(SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -609,12 +625,17 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(call(req))
         except web.saved.Changed as e:  # (updated_at: what is there now)
             return self._json({"error": str(e), "changed": True, "updated_at": e.at}, 409)
-        except ValueError as e:
-            return self._json({"error": str(e)}, 400)
         except Exception as e:
-            import traceback
-            traceback.print_exc()
-            return self._json({"error": f"something went wrong in the app ({type(e).__name__})"}, 400)
+            return self._failed(e)
+
+    def _failed(self, e):
+        """The answer to a request that went wrong. 400 with the reason: it was refused on purpose (a ValueError, a file that
+        isn't there, a field left out). 500: the app itself failed, and the whole trace is in _data/page_errors.log."""
+        if isinstance(e, ValueError) or isinstance(e, FileNotFoundError) and e.errno is None:
+            return self._json({"error": str(e)}, 400)
+        server_error(self.path.partition("?")[0], e)
+        own = isinstance(e, (RuntimeError, OSError)) and str(e)   # (it says what is the matter: the drive, a tool that is missing)
+        return self._json({"error": own or f"something went wrong in the app ({type(e).__name__})"}, 500)
 
     def do_GET(self):
         if not self._ours():
@@ -626,7 +647,7 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e:  # (an API error goes back to the page as one, not as a dropped connection)
             if not self.path.startswith("/api/"):
                 raise
-            return self._json({"error": str(e)}, 500)
+            return self._failed(e)
 
     def _get(self):
         from . import app
@@ -641,6 +662,7 @@ class Handler(SimpleHTTPRequestHandler):
                 txt = f.read_text(errors="ignore") if f.is_file() else ""
                 steps = re.findall(r"^STEP (\d)/4 (.+)$", txt, re.M)
                 st["job"]["step"] = [int(steps[-1][0]), steps[-1][1]] if steps else None
+                st["job"]["open"] = "BUILD DONE" in txt  # (the library can be used: what is left goes on behind it)
             return self._json(st)
         page, _, query = self.path.partition("?")
         if page in ("/", "/setup", "/Browser.html") and (page == "/setup" or not app.configured()
@@ -739,7 +761,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(onsets(parse_qs(urlparse(self.path).query)["path"][0]))
         from urllib.parse import parse_qs, urlparse
         u = urlparse(self.path)
-        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        q = Request({k: v[0] for k, v in parse_qs(u.query).items()})
         try:
             if u.path == "/api/search":
                 from .search import text_search
@@ -815,9 +837,9 @@ class Handler(SimpleHTTPRequestHandler):
                 from .shootout import manifest, votes, results
                 return self._json(dict(manifest(q.get("round")), votes=votes(), results=results()))
             if u.path == "/api/pairtest":
-                from .listening import pair_manifest, _db as listen_db
+                from .listening import pair_manifest
                 m = pair_manifest([g for g in q.get("excl", "").split("|") if g], new=q.get("new") == "1")
-                v = {r["trial"]: r["rating"] for r in listen_db().execute("SELECT * FROM pair_votes")}
+                v = {r["trial"]: r["rating"] for r in connect().execute("SELECT * FROM pair_votes")}
                 return self._json(dict(m, votes=v))
             if u.path == "/api/pairtest/results":
                 from .listening import pair_results
@@ -834,7 +856,7 @@ class Handler(SimpleHTTPRequestHandler):
             if u.path == "/api/sketches":
                 return self._json([dict(r) for r in _sketch_db().execute("SELECT * FROM sketches ORDER BY updated_at DESC")])
         except Exception as e:
-            return self._json({"error": str(e)}, 400)
+            return self._failed(e)
         if u.path == "/api/backup":  # how the backups stand (the page warns when they are late)
             from .backup import last_backup
             return self._json(last_backup())
@@ -882,6 +904,9 @@ class Handler(SimpleHTTPRequestHandler):
         n = int(self.headers.get("Content-Length", 0))
         try:
             req = json.loads(self.rfile.read(n) or b"{}")
+            if not isinstance(req, dict):
+                raise ValueError("a request is an object: {…}")
+            req = Request(req)
             from .taste import log_event
             path = unquote(req.get("path") or "")  # (a null path is no path)
             if self.path == "/api/pagelog":
@@ -1032,6 +1057,11 @@ class Handler(SimpleHTTPRequestHandler):
                 if what == "skiploop":  # a step slicer's cycle as one loop at the tempo (the play strip plays it)
                     skip = req.get("skip") or {}
                     f = SM.skip_render(skip, float(req.get("bpm") or 100), groove=skip.get("groove"))
+                    return self._json(dict(url=str(f.relative_to(C.LIB_ROOT))))
+                if what == "schop":  # Sample Chops' material: its song's sixteen bars a layer, the chord changes found on them
+                    return self._json(SM.chops_material(req.get("song"), float(req.get("bpm") or 100)))
+                if what == "schoploop":  # a Sample Chops lane as one loop at the tempo (the play strip plays it)
+                    f = SM.schop_render(req.get("schop") or {}, float(req.get("bpm") or 100))
                     return self._json(dict(url=str(f.relative_to(C.LIB_ROOT))))
                 if what == "vchop":  # a Vocal Chopper's material: its vocal loops' sounding bits joined, chops proposed on it
                     m = SM.material(req.get("loops") or [], req.get("n") or 1, req.get("res") or 16, float(req.get("bpm") or 100),
@@ -1292,8 +1322,7 @@ class Handler(SimpleHTTPRequestHandler):
                     if any(j["running"] and j["kind"] in ("firstrun", "process", "terminal") for j in activity()):
                         return self._json({"error": "a mining run is already going; stop it first"}, 409)
                     f = save_batch(plan)
-                    args = ["--ids-file", str(f)] + (["--words"] if req.get("words", True) else []) \
-                        + (["--build"] if req.get("build", True) else []) + (["--mashup"] if req.get("mashup") else [])
+                    args = ["--ids-file", str(f), "--everything"]
                     label = f"{plan['n']} songs · {plan['mode']} · {plan['artists']} artists"
                     return self._json({"job": start_job("process", args, label)})
             elif self.path == "/api/activity/pause":
@@ -1327,7 +1356,7 @@ class Handler(SimpleHTTPRequestHandler):
             elif self.path == "/api/activity/stop":
                 return self._json({"stopped": stop_job(req["id"])})
             elif self.path == "/api/ingest":
-                return self._json({"job": start_ingest(req["target"], bool(req.get("drums")), bool(req.get("mashup", True)))})
+                return self._json({"job": start_ingest(req["target"])})
             elif self.path == "/api/export":
                 from .export import export, favorites_paths, kit_paths
                 scope = req.get("scope")
@@ -1352,7 +1381,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({"error": "not found"}, 404)
             return self._json({"ok": True})
         except Exception as e:
-            return self._json({"error": str(e)}, 400)
+            return self._failed(e)
 
 
 HTTPD = None
@@ -1411,6 +1440,22 @@ def page_error(req):
 
 
 _PAGE_LOG = threading.Lock()
+_FAILED = {}   # (address, error) -> when it was last logged
+
+
+def server_error(path, e):
+    """A request the app failed on: its trace goes where the page's own errors go. The same one once a minute (the page
+    asks some things every few seconds)."""
+    import traceback
+    what, now = (path, repr(e)[:200]), time.time()
+    if now - _FAILED.get(what, 0) < 60:
+        return
+    if len(_FAILED) > 200:
+        _FAILED.clear()
+    _FAILED[what] = now
+    tb = traceback.format_exc()
+    print(tb, file=sys.stderr, flush=True)
+    page_error(dict(kind="server", msg=f"{path}: {type(e).__name__}: {e}", stack=tb[-4000:]))
 
 
 def _scout_daily():

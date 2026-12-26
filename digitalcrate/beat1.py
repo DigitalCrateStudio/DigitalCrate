@@ -48,7 +48,6 @@ def fixes(con, ids=None):
 def correct(track, **fix):
     """Keep a correction to a song (None: take it back), beside the others it has."""
     with closing(db.connect()) as con:
-        con.execute("CREATE TABLE IF NOT EXISTS mixtape_songs (track INTEGER PRIMARY KEY, fix TEXT, updated_at TEXT)")
         had = fixes(con, [track]).get(track, {})
         now = {k: v for k, v in dict(had, **fix).items() if v is not None}
         if now:

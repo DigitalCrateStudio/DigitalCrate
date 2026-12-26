@@ -106,22 +106,26 @@ def set_path(key, value):
 
 
 def first_run(n_scout=400, n_mine=25):
-    """Scan → scout a random sample of songs → mine the most promising → build the page."""
+    """Scan → scout a random sample of songs → mine the most promising → build the page, then make what the other tools need of them."""
     from .scan import scan
     from .scout import scout, RANK_SQL
     from .process import run
     from .build import build
+    from .ready import run as ready
     print("STEP 1/4 Reading your music folder", flush=True)
     scan()
     print(f"STEP 2/4 Listening to {n_scout} songs for the most promising ones", flush=True)
     scout(limit=n_scout, shuffle=True)
     print(f"STEP 3/4 Mining the {n_mine} most promising songs", flush=True)
     w, order = RANK_SQL["vocals"]
-    run(f"scout_done=1 AND {w}", (), limit=n_mine, order_by=order)
+    did = []
+    run(f"scout_done=1 AND {w}", (), limit=n_mine, order_by=order, mashup=True, after=lambda con, row: did.append(row["id"]))
     print("STEP 4/4 Building your library", flush=True)
     print("BUILDING the browser page…", flush=True)
     build()
-    print("BUILD DONE", flush=True)
+    print("BUILD DONE", flush=True)  # (the setup page opens the library here; the rest goes on behind it)
+    if did:
+        ready(did)
 
 
 # ---------------- the window ----------------

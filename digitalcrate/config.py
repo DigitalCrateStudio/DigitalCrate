@@ -1,7 +1,7 @@
 """Paths and tunable parameters for the sample miner.
 
 Paths come from `digitalcrate.toml` in the project root (copy `digitalcrate.example.toml`), overridable with environment
-variables DIGITALCRATE_MUSIC, DIGITALCRATE_LIBRARY, DIGITALCRATE_FOUND, DIGITALCRATE_ABLETON_SAMPLES, DIGITALCRATE_MASHUPS.
+variables DIGITALCRATE_MUSIC, DIGITALCRATE_LIBRARY, DIGITALCRATE_FOUND, DIGITALCRATE_ABLETON_SAMPLES, DIGITALCRATE_MASHUPS, DIGITALCRATE_MIXTAPES.
 """
 import os
 import tomllib
@@ -30,6 +30,7 @@ FOUND_DIR = _path("found_sounds", "DIGITALCRATE_FOUND", LIB_ROOT.parent / "Found
 ABLETON_SAMPLES = _path("ableton_samples", "DIGITALCRATE_ABLETON_SAMPLES",
                         "~/Music/Ableton/User Library/Samples/DigitalCrate")  # export destination
 MASHUPS_DIR = _path("mashups", "DIGITALCRATE_MASHUPS", ABLETON_SAMPLES / "Mashups")   # Mashup exports (Live sets and their parts)
+MIXTAPES_DIR = _path("mixtapes", "DIGITALCRATE_MIXTAPES", ABLETON_SAMPLES / "Mixtapes")   # Mixtapes saved as audio
 DATA_DIR = LIB_ROOT / "_data"
 # the Mashup's render cache (_data/stems/cache) is kept under this many GB, least recently used files deleted first; 0: no cap
 RENDER_CACHE_GB = float(os.environ.get("DIGITALCRATE_RENDER_CACHE_GB") or _cfg.get("render_cache_gb", 6))

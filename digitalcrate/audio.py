@@ -6,9 +6,8 @@ import soundfile as sf
 from scipy.signal import resample_poly
 
 from .config import SR
+from .pitches import MIXED as PITCHES, pc_of  # noqa: F401  (read from here by most)
 
-PITCHES = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
-_ALIASES = {"Db": "C#", "D#": "Eb", "Gb": "F#", "G#": "Ab", "A#": "Bb", "Cb": "B", "Fb": "E", "E#": "F", "B#": "C"}
 
 
 def decode(path, sr=SR):
@@ -41,11 +40,6 @@ def write_wav(path, y, fade_in=0.005, fade_out=0.03, sr=SR):
         y *= 0.891 / peak  # normalise to -1 dBFS
     path.parent.mkdir(parents=True, exist_ok=True)
     sf.write(str(path), y.T, sr, subtype="PCM_24")
-
-
-def pc_of(name):
-    name = _ALIASES.get(name, name)
-    return PITCHES.index(name)
 
 
 def camelot(pc, scale):

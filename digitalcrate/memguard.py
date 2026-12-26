@@ -6,6 +6,7 @@ laptop that's already running Live and a browser a few of them at once push macO
     wait(what)    before loading models: wait while memory is low (up to 10 minutes, then go ahead anyway)
     breathe()     between items of a long library pass: wait while memory is low, and on 16 GB Macs or smaller also
                   while a job you started (mining, ingest, scout) is running, so the two don't compete
+    priority()    a job the app starts gives way to playing and browsing: a lower CPU and disk priority
 DIGITALCRATE_NO_MEMWAIT=1 (the tests) never waits for memory.
 """
 import fcntl
@@ -147,3 +148,26 @@ def yield_if_paused():
     print("PAUSED: stopping here; it starts again where it left off when you resume", flush=True)
     print("TASK DONE (paused)", flush=True)
     sys.exit(0)
+
+
+IOPOL = {"utility": 4, "throttle": 3}  # macOS disk priorities (sys/resource.h IOPOL_*)
+
+
+def priority(spec=None):
+    """A job the app starts asks for a lower priority (serve.start_job: DC_PRIORITY="<nice>,<utility|throttle>"): CPU
+    by nice, the disk by macOS's I/O policy, so playing and browsing stay quick while it runs. Both cost nothing on an
+    idle machine. (Not the background band, PRIO_DARWIN_BG: that keeps a job on the efficiency cores, ~3x slower.)"""
+    spec = spec if spec is not None else os.environ.get("DC_PRIORITY")
+    if not spec:
+        return
+    nice, _, io = spec.partition(",")
+    try:
+        os.nice(max(0, int(nice or 0) - os.getpriority(os.PRIO_PROCESS, 0)))
+    except (OSError, ValueError):
+        pass
+    if io in IOPOL:
+        try:
+            import ctypes
+            ctypes.CDLL(None).setiopolicy_np(0, 0, IOPOL[io])  # IOPOL_TYPE_DISK, IOPOL_SCOPE_PROCESS
+        except (OSError, AttributeError):
+            pass  # (not macOS)

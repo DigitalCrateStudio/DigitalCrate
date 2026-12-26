@@ -208,6 +208,8 @@ def test_a_loops_pitch_is_heard_at_once_and_then_as_rendered(fx):
 
 def test_tune_says_it_is_working(fx):
     page = fx("vocals", tune={"amt": .5, "spd": 0})
+    # (until its singing is tracked the page asks for the tuned loop again every 2.5 s, which would be held here too)
+    page.wait_for_function("(p=>!p._tunePoll&&p.buf&&!p._loading)(CRATE.MX.slots.vocals)", timeout=60000)
     page.click("#mxplay")
     late = held_back(page)
     held = late.held

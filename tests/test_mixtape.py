@@ -125,6 +125,28 @@ def test_any_stretch_you_choose_is_measured():
 
 # ------------------------------------------------------------------ one join
 
+def _round(names, secs=240.0, step=2.0):
+    """These chords, one after the other, over and over."""
+    return [[float(t), float(t + step), names[i % len(names)]] for i, t in enumerate(np.arange(0, secs, step))]
+
+
+def test_a_minor_key_with_a_major_fifth_is_that_minor_key():
+    """VI iv V V, the tonic hardly ever played: the fifth is what is heard most, and no major key has it."""
+    names = lambda f: {f["key"]["whole"]["name"], f["key"]["start"]["name"], f["key"]["end"]["name"]}
+    assert names(song(chs=_round(["E", "C#m", "D#", "D#"]))[1]) == {"Abm"}
+    assert names(song(chs=_round(["F", "Dm", "E", "E"]))[1]) == {"Am"}
+    # a chord heard now as major, now as minor says nothing of the kind, nor does one that passes
+    assert names(song(chs=_round(["Fm", "F", "Fm", "Eb"]))[1]) == names(song(chs=_round(["Fm", "Fm", "Fm", "Eb"]))[1])
+    assert names(song(chs=_round(["C", "Am", "F", "G"] * 3 + ["C", "E", "F", "G"]))[1]) == {"C"}
+
+
+def test_a_minor_key_with_a_major_fifth_clashes_with_the_major_key_on_its_tonic():
+    """A flat minor into F minor (the notes of A flat major): three notes apart, though E flat major would be one."""
+    x = {1: song(1, chs=_round(["E", "C#m", "D#", "D#"]))[1], 2: song(2, chs=_round(["Fm", "Fm", "Eb", "Fm"]))[1]}
+    key = next(w for w in evaluate(x, [1, 2], Limits(key=0))["joins"][0]["why"] if w["what"] == "key")
+    assert key["cost"] > N.AGAINST and "three notes differ" in key["say"]
+
+
 def test_keys_round_the_circle():
     assert [int(steps_apart(0, k)) for k in range(12)] == [0, 5, 2, 3, 4, 1, 6, 1, 4, 3, 2, 5]
 
@@ -683,7 +705,7 @@ def test_a_join_shaped_in_part_keeps_the_rest_and_fits_the_songs():
     assert (x["out"], x["into"], x["bars"], x["by"]) == (60, j["into"], j["bars"], "you") and x["suggested"] == j["suggested"]
     x = first(dict(bars=8))
     assert (x["out"] + 8, x["into"], x["bars"]) == (j["out"] + j["bars"], j["into"], 8)
-    assert first(dict(bars=13))["bars"] == 16 and first(dict(bars=10 ** 6))["bars"] == 48 and first(dict(bars=-3))["bars"] == 4
+    assert first(dict(bars=13))["bars"] == 16 and first(dict(bars=10 ** 6))["bars"] == N.FITS[-1] and first(dict(bars=-3))["bars"] == 4
     n = len(F[1]["bars"]) - 1
     x = first(dict(out=10 ** 6, into=-50))
     assert (x["out"] + x["bars"], x["into"]) == (n, 0)
