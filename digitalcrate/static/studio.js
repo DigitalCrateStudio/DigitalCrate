@@ -2697,7 +2697,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
   BL.isSkip = p => !!p && p.track == null && Array.isArray(p.loops);
   // Sample Chops (static/mx-schop.js): told by its lines; what it plays, as a request carries it and as one text
   BL.isSchop = p => !!p && p.track == null && Array.isArray(p.lines);
-  BL.schopOut = p => ({ song: p.song, lines: p.lines, lay: p.lay, cutby: p.cutby, bar8: p.bar8, braces: p.braces, way: p.way, xfade: p.xfade, adsr: p.adsr, taps: (p.taps || []).map(n => ({ s: n.s, j: n.j, len: n.len })) });
+  BL.schopOut = p => ({ song: p.song, lines: p.lines, lay: p.lay, cutby: p.cutby, bar8: p.bar8, braces: p.braces, way: p.way, xfade: p.xfade, adsr: p.adsr, sbpm: p.sbpm, brbpm: p.brbpm, taps: (p.taps || []).map(n => ({ s: n.s, j: n.j, len: n.len })) });
   BL.schopSig = p => JSON.stringify(BL.schopOut(p));
   BL.schopPlays = p => BL.isSchop(p) && !!p.song && (p.taps || []).length > 0;
   BL.skipPlays = p => BL.isSkip(p) && (p.from === 'vocals' ? p.loops.length > 0 && (p.seq || []).some(j => j >= 0 && j < (p.chops || []).length) : (p.seq || []).some(j => j >= 0 && j < p.loops.length && !!p.loops[j]));   // (a Vocal Chopper's steps are its chops)
@@ -5770,7 +5770,7 @@ window.MASHUP.main=function(){
   rack:{...TK_MIX,...TK_SONG,pads:'C',n:'P',every:'C',run:'S',density:'S',rseed:'C',fill:'S',vary:'S',drift:'S',pseed:'C',swing:'S',human:'S',seed:'S',tall:'S',wide:'S'},
   skip:TK_SLICE,   // the Step Slicer (loops: its layers, each a song's loop; cond: its steps' conditions)
   vchop:{...TK_SLICE,loops:'C',vsig:'C',chops:'C',coff:'C',ccond:'C',nst:'C',wauto:'C',handChops:'C',ctgt:'D',vbars:['S',4],trans:'S',cmode:'S',clean:'S',vnew:'S',autotune:'I',cnotes:'R'},   // (its loops are its material: undo keeps the track and loads it again, its chops as they were; autotune: Tune off, saved before Tune had settings, read and never written)
-  schop:{...TK_MIX,song:'P',n:'P',lines:'C',lay:'C',cutby:'C',bar8:'C',braces:'C',way:'C',xfade:'C',adsr:'C',taps:'C'},   // Sample Chops (song: the sixteen bars it cuts; lines: where its chord-change chops begin; taps: its lane's notes; static/mx-schop.js)
+  schop:{...TK_MIX,song:'P',n:'P',lines:'C',lay:'C',cutby:'C',bar8:'C',braces:'C',way:'C',xfade:'C',adsr:'C',taps:'C',sbpm:'C',brbpm:'C'},   // Sample Chops (song: the sixteen bars it cuts; sbpm: its own tempo; brbpm: the one its braces were set at; lines: where its chord-change chops begin; taps: its lane's notes; static/mx-schop.js)
   bus:{v:'I',name:'I',savedSig:'I',snapsOf:'I',num:'I',numNext:'I',bpm:'S',key:'S',groove:'S',grooveHits:['S',false],names:'S',fx:'S',reverb:'S',master:'S',glue:'S',duck:'S',autoHold:['S',8],breath:'S',
    order:'C',roles:'C',slots:'C',snaps:'C',trans:'C',sel:'C',loose:'C'}};   // the Mix bus: the saved mix's own fields
  Object.keys(TK).forEach(k=>{TK[k]=Object.fromEntries(Object.entries(TK[k]).map(([f,v])=>[f,Array.isArray(v)?{is:v[0],def:v[1]}:{is:v}]))});

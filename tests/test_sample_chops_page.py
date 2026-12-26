@@ -49,7 +49,8 @@ def random_parts(n, rnd):
             return rnd.choice([None, {}, dict(a=pick(400), b=pick(400), ls=pick(2000), le=pick(2000))])
         out.append(dict(lines=lines, cutby=rnd.choice(["chords", "chords", "eighths", None]), bar8=rnd.choice([0, 3, 14, 99, -2, 2.7, None, "x"]),
                         braces=rnd.choice([None, dict(chords=[brace() for _ in range(rnd.choice([0, 5, 16]))],
-                                                      eighths=[brace() for _ in range(rnd.choice([0, 16]))])])))
+                                                      eighths=[brace() for _ in range(rnd.choice([0, 16]))])]),
+                        brbpm=rnd.choice([None, 120, 93.4, 0, "x"])))
     return out
 
 

@@ -6,12 +6,14 @@
 #include "signalsmith-stretch.h"
 
 extern "C" long ss_map(const float *in, int ch, long inLen, const long *pin, const long *pout, int n,
-                       float *out, long outLen, double sr, int cheaper) {
+                       float *out, long outLen, double sr, int cheaper, double semis) {
     // in: ch rows of inLen samples; pin/pout: n map points, pin[0] = pout[0] = 0, both increasing, pin[n-1] <= inLen;
     // out: ch rows of outLen samples, outLen >= pout[n-1] + the output latency. Returns the output latency: the
     // aligned result is out[.., outLat : outLat + pout[n-1]] (the first outLat samples are the engine's warm-up).
+    // semis: the semitones it is shifted by.
     signalsmith::stretch::SignalsmithStretch<float> st;
     if (cheaper) st.presetCheaper(ch, (float)sr); else st.presetDefault(ch, (float)sr);
+    if (semis != 0) st.setTransposeSemitones((float)semis);
     const long inLat = st.inputLatency(), outLat = st.outputLatency();
     std::vector<const float *> ip(ch);
     std::vector<float *> op(ch);

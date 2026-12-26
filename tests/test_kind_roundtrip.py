@@ -177,7 +177,7 @@ CHOPPER = MIX + """;(p)=>{const C=p.chops.length,cyc=(p.n||1)*(p.res||16);Object
   nst:Array.from({length:cyc},(_,s)=>p.seq[s]>=0&&s%2===0?1:0),fill:2,vary:-20,drift:15,pseed:4,
   wauto:Array.from({length:cyc},(_,s)=>s%8===0?2:null),pitch:""" + melody(16) + """})}"""
 
-SCHOP = MIX + """;(p)=>{Object.assign(p,{lay:['other','bass'],cutby:'eighths',bar8:3,way:'pong',xfade:45,adsr:{a:5,d:200,s:70,r:120},
+SCHOP = MIX + """;(p)=>{Object.assign(p,{lay:['other','bass'],cutby:'eighths',bar8:3,way:'pong',xfade:45,sbpm:104.5,brbpm:120,adsr:{a:5,d:200,s:70,r:120},
   braces:{chords:[{a:12.5,b:-40,ls:null,le:null},{a:0,b:null,ls:300,le:480}],eighths:[{a:-3,b:null,ls:null,le:null}]},
   taps:[{s:0,j:0,len:2},{s:6,j:5,len:3},{s:20,j:12,len:1}]})}"""
 
@@ -331,7 +331,7 @@ SET = {
     "step_slicer": ["cond", "acond", "pitch", "pseed", "formant", "plen", "fill", "vary", "drift", "acc", "accAmt", "run", "density"],
     "vocal_chopper": ["chops", "vsig", "vbars", "ctgt", "trans", "tune", "formant", "vnew", "coff", "ccond", "acond", "nst", "wauto",
                       "clean", "handChops", "pitch", "acc", "accAmt"],
-    "sample_chops": ["song", "lines", "lay", "cutby", "bar8", "way", "xfade", "adsr", "braces", "taps"],
+    "sample_chops": ["song", "lines", "lay", "cutby", "bar8", "way", "xfade", "adsr", "braces", "taps", "sbpm", "brbpm"],
     "mix_bus": ["fx", "reverb", "master", "glue", "duck", "names", "breath", "autoHold"],
 }
 

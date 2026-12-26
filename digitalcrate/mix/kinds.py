@@ -264,7 +264,7 @@ SHOT_KEYS = ("sample", "steps", "every", "n", "trim", "warp", "fin", "fout", "of
 # Optional playback fields retain legacy keys when unset.
 SHOT_VARS = ("vel", "loopA", "shotCond", "shotFill", "shotSeed", "shotSwing", "shotTime", "shotDynamics", "feelSeed")
 SKIP_KEYS = ("from", "loops", "seq", "res", "n")
-SCHOP_KEYS = ("song", "lines", "lay", "cutby", "bar8", "braces", "way", "xfade", "adsr", "taps", "n")   # (schop.py's docstring says what each is)
+SCHOP_KEYS = ("song", "lines", "lay", "cutby", "bar8", "braces", "way", "xfade", "adsr", "taps", "sbpm", "brbpm", "n")   # (schop.py's docstring says what each is)
 SKIP_LAYER_KEYS = ("track", "bar0", "n", "k", "semis", "order")   # (a slicer layer's, as the render keeps it; "bounce" only when set)
 
 # A track's level and effects: what the mixer and the export apply after the render (BLEND.fxFields and the rest).

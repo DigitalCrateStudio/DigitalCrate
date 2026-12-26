@@ -15,11 +15,15 @@ and is 200 ms long), way ("hold": from Start while the note lasts and no further
 "loop": Start to the loop's end, then round from the loop's start; "pong": the same, going backward to the loop's
 start and forward again), xfade (ms: the crossfade where a loop turns or jumps), adsr ({a, d, s, r}: attack, decay and
 release in ms, sustain in percent), taps ([{s, j, len}]: a note on step s of the lane's 32 sixteenths plays key j for
-len steps), n (the lane's bars: 2)}.
+len steps), sbpm (the song's own tempo here, 40 to 240: the sixteen bars are stretched to it, their pitch kept, and the
+lane stays at the mixer's; none: the mixer's tempo), brbpm (the tempo the braces' ms were set at: at another they move
+with the audio, so a chop stays where it is in the bars), n (the lane's bars: 2)}.
 One voice: a new note sends the sounding one into its release.
 """
 import hashlib
 import json
+from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from math import floor, isfinite, pi
 
 import numpy as np
@@ -32,6 +36,7 @@ from .hits import write_loop
 from .kinds import is_schop
 from .prep import library, TARGET_RMS
 from .render import src_bars
+from .ssmap import ss_map
 
 SC_V = 1           # bump when a Sample Chops render sounds different (its cache is keyed by it)
 SC_KEYS = 16       # chops, one a key
@@ -45,6 +50,7 @@ SC_HARMONY = ("other", "bass")           # (what the chord changes are heard on,
 SC_WAYS = ("hold", "shot", "loop", "pong")
 SC_ADSR = dict(a=2, d=300, s=100, r=20)  # (ms, ms, percent, ms)
 SC_XFADE = 30      # ms
+SC_BPM = (40, 240)   # the slowest and the fastest a song can be set to
 
 
 def _cl(lo, v, hi):
@@ -122,17 +128,25 @@ def clean_song(v):
 def _stem_bars(track, stem, bar0, n):
     """n of a song's bars of one stem as they are, two channels; None when the song has no such file."""
     f = core.DIR / f"t{int(track)}" / f"{stem}.flac"
-    if not f.is_file():
-        return None
-    y = song_bars(f, library()[int(track)]["bars"], bar0, n, C.SR)[0]
-    return np.repeat(y, 2, 0) if y.shape[0] == 1 else y[:2]
+    return _file_bars(str(f), f.stat().st_mtime_ns, tuple(library()[int(track)]["bars"]), bar0, n) if f.is_file() else None
+
+
+@lru_cache(maxsize=len(SC_STEMS))   # (one song's: the next tempo of a drag is stretched from them at once)
+def _file_bars(f, changed, bars, bar0, n):
+    y = song_bars(f, bars, bar0, n, C.SR)[0]
+    y = np.repeat(y, 2, 0) if y.shape[0] == 1 else y[:2]
+    y.setflags(write=False)
+    return y
 
 
 def _to_length(y, semis, N):
     """Audio stretched to exactly N frames and shifted by semis (its tempo to the mixer's, its key to the mix's)."""
     if semis or abs(N / max(1, y.shape[1]) - 1) > 1e-4:
-        from ..stretch import signalsmith
-        y = signalsmith(y, float(semis), N / max(1, y.shape[1]))
+        z = ss_map(y, [0, y.shape[1]], [0, N], N, semis=float(semis))
+        if z is None:   # (no compiler here: the same stretch through its Python binding, a layer at a time)
+            from ..stretch import signalsmith
+            z = signalsmith(y, float(semis), N / max(1, y.shape[1]))
+        y = z
     return (y[:, :N] if y.shape[1] >= N else np.pad(y, ((0, 0), (0, N - y.shape[1])))).astype(np.float32)
 
 
@@ -140,7 +154,7 @@ def chops_layers(song, bpm):
     """The sixteen bars a part cuts, a cached file a layer (core.CACHE sc-<hash>-<stem>.wav, and sc-<hash>.json):
     sixteen of the mixer's bars of the song from its first bar (k of the song's to each), at bpm, shifted by the
     song's semitones. One gain for all the layers, so their balance stays the song's; together they are as loud as a
-    stem's loop (prep.TARGET_RMS). The chord changes are found on them once (chord_lines).
+    stem's loop (prep.TARGET_RMS). The chord changes are found on them once a song (chord_lines), whatever the tempo.
     A song that is gone, or one with none of the layers: ValueError.
     -> {files: {stem: path}, lines: [sixteen], dur: seconds}"""
     s = clean_song(song)
@@ -162,19 +176,25 @@ def chops_layers(song, bpm):
         except (OSError, ValueError, KeyError, TypeError):
             pass
     N = _rnd(SC_BARS * 240.0 / bpm * C.SR)
-    got = {}
-    for st in SC_STEMS:
-        y = _stem_bars(track, st, bar0, src_bars(SC_BARS, k))
-        if y is not None and y.shape[1] > 1:
-            got[st] = _to_length(y, semis, N)
+    raw = {st: _stem_bars(track, st, bar0, src_bars(SC_BARS, k)) for st in SC_STEMS}
+    raw = {st: y for st, y in raw.items() if y is not None and y.shape[1] > 1}
+    with ThreadPoolExecutor(len(SC_STEMS)) as ex:   # (the stretcher lets go of Python: the layers take as long as one)
+        got = dict(zip(raw, ex.map(lambda y: _to_length(y, semis, N), raw.values())))
     if not got:
         raise ValueError("that song has no instruments, bass or vocals to cut")
     whole = sum(got.values())
     rms, peak = float(np.sqrt(np.mean(whole ** 2) + 1e-12)), float(np.abs(whole).max() + 1e-9)
     level = min(TARGET_RMS / rms, 0.9 / peak, 60.0)
-    harm = [got[st] for st in SC_HARMONY if st in got] or list(got.values())
-    lines = chord_lines(sum(harm).mean(0), C.SR, bpm)
     core.CACHE.mkdir(parents=True, exist_ok=True)
+    found = core.CACHE / f"sc-{hashlib.sha1(json.dumps([SC_V, track, bar0, k]).encode()).hexdigest()[:16]}-lines.json"
+    try:
+        lines = clean_lines(json.loads(found.read_text()))
+    except (OSError, ValueError):
+        lines = None
+    if not lines:
+        lines = chord_lines(sum([got[st] for st in SC_HARMONY if st in got] or list(got.values())).mean(0), C.SR, bpm)
+        with _cache_output(found) as tmp:
+            tmp.write_text(json.dumps(lines))
     f = files(got)
     for st, out in f.items():
         with _cache_output(out) as tmp:
@@ -199,10 +219,16 @@ def clean_lay(v, have=SC_STEMS):
     return on or [st for st in SC_STEMS if st in have]
 
 
+def sample_bpm(p, bpm):
+    """The tempo a part's song is stretched to: its own, or the mixer's (bpm)."""
+    v = _num(p.get("sbpm"))
+    return float(_cl(SC_BPM[0], v, SC_BPM[1]) if v else bpm)
+
+
 def chops_mix(p, bpm):
-    """The sixteen bars a part plays at bpm: its layers that are switched on, summed. -> (2, N) float32"""
+    """The sixteen bars a part plays in a mix at bpm: its layers that are switched on, summed. -> (2, N) float32"""
     import soundfile as sf
-    m = chops_layers(p.get("song"), bpm)
+    m = chops_layers(p.get("song"), sample_bpm(p, bpm))
     return sum(sf.read(str(m["files"][st]), dtype="float32", always_2d=True)[0].T for st in clean_lay(p.get("lay"), m["files"]))
 
 
@@ -218,14 +244,17 @@ def chop_lines(p):
 
 def chop_times(p, bpm):
     """Each key's braces in seconds from the top of the sixteen bars: [{a, b, ls, le, g}] (mx-schop.js scTimes).
-    Start is kept from before the song; End after Start and inside the bars; the loop's two inside them."""
+    bpm: the song's tempo (sample_bpm). Start is kept from before the song; End after Start and inside the bars; the
+    loop's two inside them. What was set in ms was set at brbpm: it is as far along the bars at any other tempo."""
+    at = _num(p.get("brbpm"))
+    r = at / bpm if at and at > 0 else 1.0
     e8 = 240.0 / bpm / 8
     dur = SC_LINES * e8
     lines = chop_lines(p)
     br = (p.get("braces") or {}).get("eighths" if p.get("cutby") == "eighths" else "chords")
     br = br if isinstance(br, list) else []
     o = [br[j] if j < len(br) and isinstance(br[j], dict) else {} for j in range(SC_KEYS)]
-    starts = [max(0.0, e * e8 + (_num(o[j].get("a")) or 0) / 1000) for j, (e, _) in enumerate(lines)]
+    starts = [max(0.0, e * e8 + (_num(o[j].get("a")) or 0) / 1000 * r) for j, (e, _) in enumerate(lines)]
     out = []
     for j, (e, n) in enumerate(lines):
         g = e * e8
@@ -233,9 +262,9 @@ def chop_times(p, bpm):
         a = starts[j]
         nxt = starts[j + 1] if j + 1 < SC_KEYS else g_end
         ob, ols, ole = _num(o[j].get("b")), _num(o[j].get("ls")), _num(o[j].get("le"))
-        b = _cl(a + SC_GAP, nxt if ob is None else g_end + ob / 1000, dur)
-        le = b if ole is None else _cl(a + 0.02, g + ole / 1000, b)
-        ls = _cl(a + 0.005, le - SC_LOOP if ols is None else g + ols / 1000, le - 0.01)
+        b = _cl(a + SC_GAP, nxt if ob is None else g_end + ob / 1000 * r, dur)
+        le = b if ole is None else _cl(a + 0.02, g + ole / 1000 * r, b)
+        ls = _cl(a + 0.005, le - SC_LOOP * r if ols is None else g + ols / 1000 * r, le - 0.01)
         out.append(dict(a=a, b=b, ls=ls, le=le, g=g))
     return out
 
@@ -328,7 +357,8 @@ def voice_audio(mix, sr, chop, way, fade, env, off, loops=None):
 def lane_audio(mix, sr, bpm, p):
     """The lane's cycle as audio: each note a voice from its step, let go at the first of the note's end, the chop's
     End (hold; shot stops only there) and the next note, which sends it into its release. What sounds past the end of
-    the cycle comes round to its start. mix: the sixteen bars at bpm, (ch, N). -> (ch, the lane's samples) float32"""
+    the cycle comes round to its start. bpm: the mixer's; mix: the sixteen bars at the song's (chops_mix), (ch, N).
+    -> (ch, the lane's samples) float32"""
     bars = SC_LANE
     steps, sl = 16 * bars, 240.0 / bpm / 16
     total = _rnd(steps * sl * sr)
@@ -338,7 +368,7 @@ def lane_audio(mix, sr, bpm, p):
         return out.astype(np.float32)
     way = p.get("way") if p.get("way") in SC_WAYS else "hold"
     fade = _cl(0, _num(p.get("xfade")) if _num(p.get("xfade")) is not None else SC_XFADE, 200)
-    env, chops, loops = clean_adsr(p.get("adsr")), chop_times(p, bpm), {}
+    env, chops, loops = clean_adsr(p.get("adsr")), chop_times(p, sample_bpm(p, bpm)), {}
     for i, (s, j, ln) in enumerate(taps):
         c = chops[j]
         nxt = (taps[i + 1][0] if i + 1 < len(taps) else taps[0][0] + steps) - s
@@ -364,7 +394,8 @@ def chops_play(p):
 
 def chops_fields(p):
     """What a part plays, as its render's cache key and the play strip's "same audio" read it: its song, the layers
-    it names, the way it is cut with that way's braces, how a chop plays and the lane's notes."""
+    it names, the way it is cut with that way's braces, how a chop plays, the lane's notes and the song's own
+    tempo."""
     eighths = p.get("cutby") == "eighths"
     br = (p.get("braces") or {}).get("eighths" if eighths else "chords")
     br = [[_num((x or {}).get(f) if isinstance(x, dict) else None) for f in ("a", "b", "ls", "le")] for x in (br if isinstance(br, list) else [])][:SC_KEYS]
@@ -373,7 +404,7 @@ def chops_fields(p):
     return [clean_song(p.get("song")), clean_lay(p.get("lay")),
             ["eighths", _cl(0, int(_num(p.get("bar8")) or 0), SC_BARS - 2)] if eighths else ["chords", clean_lines(p.get("lines"))],
             br, p.get("way") if p.get("way") in SC_WAYS else "hold", _cl(0, _num(p.get("xfade")) if _num(p.get("xfade")) is not None else SC_XFADE, 200),
-            clean_adsr(p.get("adsr")), clean_taps(p.get("taps"))]
+            clean_adsr(p.get("adsr")), clean_taps(p.get("taps")), sample_bpm(p, 0), _num(p.get("brbpm"))]
 
 
 def schop_loop(p, bpm, out):

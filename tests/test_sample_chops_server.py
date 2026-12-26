@@ -211,6 +211,15 @@ def test_only_one_note_a_step_and_only_notes_inside_the_lane():
     assert np.abs(lane(part())).max() == 0
 
 
+def test_at_another_tempo_every_brace_is_as_far_along_the_bars():
+    p = part(brbpm=120, braces=dict(chords=[dict(a=40, b=-60, ls=300, le=500), {}, dict(a=-25)]))
+    at = SC.chop_times(p, 120)
+    for bpm in (60, 97.5, 180):
+        for was, now in zip(at, SC.chop_times(p, bpm)):
+            assert all(abs(now[k] * bpm - was[k] * 120) < 1e-6 for k in ("a", "b", "ls", "le", "g"))
+    assert SC.sample_bpm(p, 101) == 101 and SC.sample_bpm(dict(p, sbpm=90), 101) == 90 and SC.sample_bpm(dict(p, sbpm=900), 101) == 240
+
+
 # ---------------------------------------------------------------- the sixteen bars and the lane's loop
 @pytest.fixture
 def song(tmp_path, monkeypatch, stems_scratch):
@@ -279,6 +288,20 @@ def test_the_lane_is_rendered_as_a_two_bar_loop_of_the_layers_that_are_on(song, 
     assert SC.schop_render(dict(p, way="loop"), BPM) != f and SC.schop_render(p, 100) != f
     assert json.dumps(SC.chops_fields(p), default=str)               # (a cache key: it can be written down)
     assert SC.chops_play(p) and not SC.chops_play(part()) and not SC.chops_play(dict(p, song={}))
+
+
+def test_a_songs_own_tempo_stretches_it_whole_and_leaves_the_lane_and_the_pitch(song, tmp_path):
+    import soundfile as sf
+    p = part(way="shot", cutby="eighths", brbpm=BPM, taps=[dict(s=0, j=0, len=4), dict(s=16, j=0, len=4)])
+    own = dict(p, sbpm=BPM / 2)
+    assert SC.chops_mix(own, BPM).shape[1] == 2 * N16
+    a, b = SC.schop_render(p, BPM), SC.schop_render(own, BPM)
+    ya, yb = (sf.read(str(f), dtype="float32", always_2d=True)[0][:, 0] for f in (a, b))
+    assert a != b and len(ya) == len(yb) == int(round(2 * BAR * SR))   # the lane is the mix's still
+    heard = lambda y: float((np.abs(y[:at(16)]) > 0.02).mean())  # noqa: E731
+    assert 1.8 < heard(yb) / heard(ya) < 2.2                                 # the same chop, twice as long
+    top = lambda y: int(np.argmax(np.abs(np.fft.rfft(y[1000:9192] * np.hanning(8192)))))  # noqa: E731
+    assert top(ya) == top(yb)                                          # and as high
 
 
 def test_the_live_set_gets_the_lane_as_an_audio_clip_and_leaves_out_a_part_with_no_notes(song, tmp_path, monkeypatch, stems_scratch):

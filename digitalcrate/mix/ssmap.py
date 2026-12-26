@@ -8,7 +8,7 @@ sources' hash, and loaded with ctypes. No compiler, a failed build or one over B
 plays unwarped; the build is tried once a run (about a second), one thread at a time.
 
     ss_map(y, P, T, N)   y (channels, frames) float32 -> (channels, N): input positions P mapped to output positions
-                         T (same length, both increasing from 0, T[-1] = N); None when the shim cannot be built
+                         T (same length, both increasing from 0, T[-1] = N), shifted by semis; None when the shim cannot be built
 """
 import ctypes
 import hashlib
@@ -83,7 +83,7 @@ def _load():
                 lib.ss_map.restype = ctypes.c_long
                 lib.ss_map.argtypes = [ctypes.POINTER(ctypes.c_float), ctypes.c_int, ctypes.c_long,
                                        ctypes.POINTER(ctypes.c_long), ctypes.POINTER(ctypes.c_long), ctypes.c_int,
-                                       ctypes.POINTER(ctypes.c_float), ctypes.c_long, ctypes.c_double, ctypes.c_int]
+                                       ctypes.POINTER(ctypes.c_float), ctypes.c_long, ctypes.c_double, ctypes.c_int, ctypes.c_double]
                 _lib = lib
         except (OSError, AttributeError) as e:
             print(f"ssmap: cannot load the build, parts play unwarped: {e}", flush=True)
@@ -91,7 +91,7 @@ def _load():
         return _lib
 
 
-def ss_map(y, P, T, N, cheaper=False):
+def ss_map(y, P, T, N, cheaper=False, semis=0.0):
     lib = _load()
     if lib is None:
         return None
@@ -107,6 +107,6 @@ def ss_map(y, P, T, N, cheaper=False):
     out = np.zeros((ch, total + 8192), np.float32)   # (room for the warm-up and the flushed tail)
     lat = lib.ss_map(y.ctypes.data_as(ctypes.POINTER(ctypes.c_float)), ch, M,
                      pin.ctypes.data_as(ctypes.POINTER(ctypes.c_long)), pout.ctypes.data_as(ctypes.POINTER(ctypes.c_long)), n,
-                     out.ctypes.data_as(ctypes.POINTER(ctypes.c_float)), out.shape[1], float(C.SR), int(cheaper))
+                     out.ctypes.data_as(ctypes.POINTER(ctypes.c_float)), out.shape[1], float(C.SR), int(cheaper), float(semis))
     z = out[:, lat:lat + total]
     return z[:, :N] if z.shape[1] >= N else np.pad(z, ((0, 0), (0, N - z.shape[1])))

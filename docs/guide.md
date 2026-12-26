@@ -745,6 +745,11 @@ deals a song, shows **loading its song…** while the server fits its sixteen ba
   Start moves freely, not by 8th notes. Until its End is moved a chop runs to the next chop's Start; until the loop's
   braces are moved it is the last 200 ms before the End. A double-click on a number puts it back. **Fade** is the
   crossfade where a loop turns (30 ms to start).
+- **The song's tempo.** **BPM** in the header is the tempo the song is stretched to: the mixer's to start with. Drag it up or down
+  (two pixels a BPM, a tenth of that with Shift) while you play, and all sixteen bars speed up or slow down with their pitch kept.
+  The sound follows about half a second behind your hand, and a chop you are holding carries on from the same place. Every
+  Start, End and loop stays where it is in the bars, and the lane stays at the mixer's tempo. A double-click goes back to the
+  mixer's. The die keeps the tempo for the next song.
 - **Looking closer.** Hold ⌘ and scroll, or pinch, over the waveform to look closer or wider, and scroll or drag
   sideways to move along the song. **Zoom to chop** fits the selected chop; **Show all** goes back to the sixteen bars.
 - **Attack, Decay, Sustain, Release** (drag up or down) shape every note. **Instruments**, **Bass** and **Vocals**
