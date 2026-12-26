@@ -1,0 +1,63 @@
+name: page tests on Linux (trial)
+
+# A trial, started by hand (Actions, this name, Run workflow): the page tests of tests.yml on GitHub's Linux machines, which
+# are easy to get when its Macs are not. The app itself is for the Mac. If all parts pass here a few times, they move
+# to tests.yml in place of the Mac ones; the other tests stay on a Mac.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: linux-trial-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        part:
+          - { name: main, args: "tests/test_ui.py" }
+          - { name: chopper, args: "tests/test_vocal_chopper.py tests/test_vc_backspace_anywhere.py" }
+          - { name: mixtape, args: "tests/test_mixtape_ui.py" }
+          - { name: shell, args: "tests/test_shell_ui.py tests/test_dialogs_ui.py tests/test_page_errors_ui.py tests/test_page_parts.py" }
+          - { name: kinds, args: "tests/test_kind_roundtrip.py tests/test_kind_names.py tests/test_pattern_model.py tests/test_pattern_grid.py tests/test_loop_sections.py tests/test_variations_editor.py" }
+          - { name: tracks, args: "tests/test_chop_voices_ui.py tests/test_words_playback_ui.py tests/test_sliders_ui.py tests/test_explore_ui.py tests/test_vary_ui.py tests/test_cuts_ui.py tests/test_mashup_beat1_ui.py tests/test_sample_chops_ui.py" }
+          # everything not named above, so a new file is never left out
+          - { name: rest, args: "tests/ --ignore=tests/test_ui.py --ignore=tests/test_mixtape_ui.py --ignore=tests/test_vocal_chopper.py --ignore=tests/test_vc_backspace_anywhere.py --ignore=tests/test_shell_ui.py --ignore=tests/test_dialogs_ui.py --ignore=tests/test_page_errors_ui.py --ignore=tests/test_page_parts.py --ignore=tests/test_kind_roundtrip.py --ignore=tests/test_kind_names.py --ignore=tests/test_pattern_model.py --ignore=tests/test_pattern_grid.py --ignore=tests/test_loop_sections.py --ignore=tests/test_variations_editor.py --ignore=tests/test_chop_voices_ui.py --ignore=tests/test_words_playback_ui.py --ignore=tests/test_sliders_ui.py --ignore=tests/test_explore_ui.py --ignore=tests/test_vary_ui.py --ignore=tests/test_cuts_ui.py --ignore=tests/test_mashup_beat1_ui.py --ignore=tests/test_sample_chops_ui.py" }
+    name: ui (${{ matrix.part.name }})
+    steps:
+      - uses: actions/checkout@v4
+      - name: System tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg rubberband-cli libsndfile1 clang
+      - name: What a Mac has and Linux does not
+        run: |
+          # "open" shows a file in the Finder: nothing to show here
+          printf '#!/bin/sh\nexit 0\n' | sudo tee /usr/local/bin/open > /dev/null
+          sudo chmod +x /usr/local/bin/open
+      - uses: astral-sh/setup-uv@v5
+      - name: Models cache (separation, CLAP; about 1.6 GB)
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/huggingface
+            ~/.cache/torch
+            models
+          key: models-${{ runner.os }}-${{ hashFiles('requirements.lock') }}
+      - name: Install
+        run: |
+          uv venv --python 3.11 .venv
+          # the tested set, less what is made for Apple's chips; torch in its processor-only build
+          grep -vE '^(mlx|coremltools|torch|torchaudio|torchvision)([-=]|$)' requirements.lock > lock.txt
+          grep -E '^(torch|torchaudio|torchvision)==' requirements.lock > torch.txt
+          uv pip install --python .venv/bin/python --no-deps -r torch.txt --index-url https://download.pytorch.org/whl/cpu
+          uv pip install --python .venv/bin/python --no-deps -r lock.txt
+          uv pip install --python .venv/bin/python --no-deps -e .
+          uv pip install --python .venv/bin/python --no-deps --no-build-isolation "madmom @ git+https://github.com/CPJKU/madmom@27f032e8947204902c675e5e341a3faf5dc86dae"
+          uv pip install --python .venv/bin/python pytest playwright==1.55.0
+          .venv/bin/python -m playwright install --with-deps chromium
+      - name: Browser tests
+        run: .venv/bin/python -m pytest -q --ui -m ui ${{ matrix.part.args }}
