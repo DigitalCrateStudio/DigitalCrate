@@ -32,11 +32,27 @@ def _dir(t):
 
 
 def meta(t):
-    """The song's Mashup meta, read by itself; {}: its stems aren't kept."""
+    """What the steps ask of the song's Mashup meta; {}: its stems aren't kept."""
+    f = _dir(t) / "meta.json"
     try:
-        return json.loads((_dir(t) / "meta.json").read_text())
+        s = f.stat()
+        return _meta(str(f), s.st_mtime_ns, s.st_size, s.st_ino)
     except (OSError, ValueError):
         return {}
+
+
+@lru_cache(4096)
+def _meta(f, *_):
+    """(A file is read again only once it has changed: the Processing page asks about every song again and again, and reading
+    them all takes most of a second. Its long lists are left out, so what is remembered is small.)"""
+    with open(f) as h:
+        m = json.load(h)
+    out = {"stems": m["stems"], "act": dict.fromkeys(m.get("act") or {}, True)}
+    if "groove" in m:
+        out["groove"] = m["groove"] and {"v": m["groove"].get("v")}
+    if "chords" in m:
+        out["chords"] = True
+    return out
 
 
 def _newer(a, b):

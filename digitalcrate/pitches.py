@@ -9,6 +9,7 @@ here. (The page reads a key's root the same way: static/slicetune.js rootOf.)
     read_key("Fm")     (5, "minor"): "F minor", "f#", "Bb maj", "8A" (Camelot), "E\u266dm" too; None when it is no key
 """
 import re
+from functools import lru_cache
 
 MIXED = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
 SHARPS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -19,6 +20,7 @@ _ROOT = re.compile(r"\s*([A-Ga-g])([#\u266fb\u266d]?)")
 _CAMELOT = re.compile(r"(\d{1,2})([ABab])")
 
 
+@lru_cache(1024)
 def pc_of(name):
     """A pitch by its name, whichever way it is spelled; ValueError when none is called that."""
     if not _ROOT.fullmatch(str(name)):
@@ -26,11 +28,13 @@ def pc_of(name):
     return root_of(name)
 
 
+@lru_cache(1024)
 def root_of(key):
     m = _ROOT.match(str(key or ""))
     return (_LETTER[m[1].upper()] + _SIGN.get(m[2], 0)) % 12 if m else None
 
 
+@lru_cache(1024)
 def read_key(key):
     k = str(key or "").strip()
     m = _CAMELOT.fullmatch(k)
