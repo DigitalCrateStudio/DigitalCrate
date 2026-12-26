@@ -774,19 +774,20 @@ def _drum_parts():
 
 
 def _drum_cell():
-    """Live's default Drum Sampler, and the sample reference a factory Drum Rack's Drum Sampler holds (the default
-    has none)."""
+    """An empty Drum Sampler, and the sample reference a factory Drum Rack's holds: Live's default one, or, where Live
+    comes without that preset, the one in the factory rack with its sample taken out (drum_cell sets the rest)."""
     def make():
-        f = _core() / "Defaults" / "Instruments" / "Drum Sampler.adv"
-        if not f.exists():
-            raise FileNotFoundError("Live's Drum Sampler preset isn't where it is expected")
-        cell = ET.parse(gzip.open(f)).getroot()[0]
         from .ableton import _template
-        ref = next((c.find("UserSample/Value/SampleRef") for c in ET.fromstring(_template()).iter("DrumCell")
-                    if c.find("UserSample/Value/SampleRef") is not None), None)
-        if ref is None or cell.find("UserSample/Value") is None:
+        full = next((c for c in ET.fromstring(_template()).iter("DrumCell")
+                     if c.find("UserSample/Value/SampleRef") is not None), None)
+        f = _core() / "Defaults" / "Instruments" / "Drum Sampler.adv"
+        cell = ET.parse(gzip.open(f)).getroot()[0] if f.exists() else copy.deepcopy(full)
+        if full is None or cell.find("UserSample/Value") is None:
             raise FileNotFoundError("no Drum Sampler with a sample in Live's factory Drum Racks")
-        return cell, ref
+        v = cell.find("UserSample/Value")
+        for c in list(v):
+            v.remove(c)
+        return cell, full.find("UserSample/Value/SampleRef")
     return _cached(("drumcell",), make)
 
 
