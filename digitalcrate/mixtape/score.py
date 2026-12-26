@@ -56,7 +56,7 @@ class Limits:
             return 0.0, 0
         o = self.own.get(tid) or {}
         t, k = o.get("tempo"), o.get("key")
-        return (self.tempo if t is None else float(np.clip(float(t), 0, 2 * N.TEMPO_MOST)),
+        return (self.tempo if t is None else float(np.clip(float(t), 0, N.TEMPO_MOST)),
                 self.key if k is None else int(np.clip(int(k), 0, N.KEY_MOST)))
 
     def json(self):

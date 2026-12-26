@@ -31,6 +31,12 @@ def test_every_join_is_woven_and_they_follow_close_on_one_another():
     assert st["joins"][0]["out"] >= N.PHRASE                                   # (the first song is by itself for a moment)
 
 
+def test_how_far_a_song_may_be_moved_says_which_tempos_can_be_woven():
+    F = ready((100, 0), (112, 0), (134, 0))                                    # 12% and 20% apart: each of two goes half way
+    woven = lambda most: [(j["a"], j["b"]) for j in weave(F, [1, 2, 3], dict(tempo=most))[0]]  # noqa: E731
+    assert woven(4) == [] and woven(7) == [(1, 2)] and woven(15) == [(1, 2), (2, 3)]
+
+
 def test_keys_that_clash_are_no_reason_not_to_weave_the_chords_are_left_out_for_a_while():
     no = dict(key=0, tempo=4, mode="meet")                                     # (nothing may be shifted to fit)
     for keys in ((0, 6), (0, 1)):

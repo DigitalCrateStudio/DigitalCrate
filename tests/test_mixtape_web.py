@@ -249,7 +249,7 @@ def test_songs_kept_apart_are_never_put_together(lib):
     (state(1, 2, apart=[[1]]), "should be a list of pairs"), (state(1, 2, apart=[[1, 1]]), "“Alpha” can't be kept apart from itself"), (state(1, 2, apart=[[1, "x"]]), "not a song"),
     (None, "no Mixtape"), (state(1, 1), "“Alpha” is in the Mixtape twice"), (state(1, aside=[1]), "twice"), (state("x"), "not a song"), (state(1.5), "not a song"),
     (state(*range(1000, 1201)), "up to 200 songs, and this one has 201"), (state(1, 2, limits=dict(mode="fast")), "no tempo mode"),
-    (state(1, 2, limits=dict(tempo="much")), "tempo limit should be a number from 0 to 8"), (state(1, 2, joins=[dict(a=1)]), "a join has"),
+    (state(1, 2, limits=dict(tempo="much")), "tempo limit should be a number from 0 to 15"), (state(1, 2, joins=[dict(a=1)]), "a join has"),
     (state(1, 2, joins=[dict(a=1, b=2, blend="spin")]), "no blend called spin"), (state(1, 2, joins=[dict(a=1, b=2, bars="long")]), "length of a join, in bars, should be a number"),
     (state(1, 2, semis={"1": 9}), "key shift should be a number from -3 to 3"), (state(1, 2, joins=[dict(a=1, b=2, loop=dict(side="c"))]), "repeats")])
 def test_what_makes_no_sense_is_said_plainly(lib, bad, say):

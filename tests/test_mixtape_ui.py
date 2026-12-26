@@ -2010,59 +2010,106 @@ def test_weave_is_one_step_and_says_what_it_could_not_do(make):
     assert pg.errors == []
 
 
-def typed(pg, k, v):
-    pg.click(f".mt-bpm .sh-num >> nth={k}")
-    pg.wait_for_selector(".mt-bpm .sh-type")
-    pg.keyboard.type(v)
-    pg.keyboard.press("Enter")
+def slid(pg, what, v):
+    pg.fill(dict(bpm="#mtbpm", far="#mtfar")[what], str(v))
 
 
 def listed(pg, n):
     pg.wait_for_function("n=>document.querySelectorAll('.mt-dlg .mt-pick').length===n", arg=n)
 
 
-def test_weave_asks_for_a_range_of_tempos_and_the_songs_in_it(make):
+def tempo(pg):
+    """What the two sliders say."""
+    return pg.locator(".mt-dlg .mt-bpm output").all_inner_texts()
+
+
+def test_weave_asks_for_a_tempo_and_how_far_from_it_the_songs_may_be(make):
     stand = Stand()
     stand.taken, stand.unread = True, {2, 5}
     pg = make(stand=stand)                                             # nothing in the list yet
     pg.click("[data-mt=weave]")
-    listed(pg, 12)
-    said = lambda: pg.locator(".mt-bpm .sh-num b").all_inner_texts()  # noqa: E731
+    listed(pg, 8)
     count = lambda: pg.inner_text(".mt-dlg .mt-an")  # noqa: E731
-    assert pg.is_visible(".mt-dlg") and said() == ["min", "max"] and pg.is_disabled("[data-mt=wgo]") and not pg.is_visible("[data-mt=anybpm]")
-    typed(pg, 0, "120")
-    typed(pg, 1, "125")
-    listed(pg, 4)
-    assert sorted(float(x) for x in pg.locator(".mt-dlg .mt-pick .mt-c:last-child").all_inner_texts()) == [120, 122, 124.5, 125]
-    assert count() == "4 songs · 2 more have no tempo yet"
-    b = pg.locator(".mt-bpm .sh-num >> nth=1").bounding_box()          # dragged up, a bpm for each pixel
-    pg.mouse.move(b["x"] + b["width"] - 6, b["y"] + b["height"] / 2)
-    pg.mouse.down()
-    pg.mouse.move(b["x"] + b["width"] - 6, b["y"] + b["height"] / 2 - 3)
-    pg.mouse.up()
-    listed(pg, 7)
-    assert said() == ["120", "128"]
+    assert pg.is_visible(".mt-dlg") and tempo(pg) == ["120", "7%"] and pg.is_disabled("[data-mt=wgo]")
+    assert count() == "8 songs · 112–128 bpm · 2 more have no tempo yet"
+    slid(pg, "far", 2)
+    listed(pg, 3)
+    assert sorted(float(x) for x in pg.locator(".mt-dlg .mt-pick .mt-c:last-child").all_inner_texts()) == [118, 120, 122]
+    pg.focus("#mtfar")                                                 # a slider like any other: the arrows move it half a percent
+    pg.keyboard.press("ArrowRight")
+    assert tempo(pg) == ["120", "2.5%"]
+    slid(pg, "bpm", 125)
+    slid(pg, "far", 3)
+    listed(pg, 6)
+    assert tempo(pg) == ["125", "3%"]
     pg.fill("#mtwq", "paper harbor")                                   # the words and the range together
     listed(pg, 1)
-    typed(pg, 0, "200")
+    slid(pg, "bpm", 170)
     pg.wait_for_selector(".mt-dlg .mt-none")
     assert pg.inner_text(".mt-dlg .mt-none") == "No song that matches has a tempo in that range."
-    typed(pg, 0, "120")
+    slid(pg, "bpm", 125)
     pg.fill("#mtwq", "")
-    listed(pg, 7)
-    pg.click("[data-mt=wall]")                                         # Tick all 7
-    assert count() == "7 songs ticked" and pg.inner_text("[data-mt=wgo]") == "Weave 7 songs" and not pg.is_visible("[data-mt=wall]")
-    typed(pg, 1, "125")
+    listed(pg, 6)
+    pg.click("[data-mt=wall]")                                         # Tick all 6
+    assert count() == "6 songs ticked" and pg.inner_text("[data-mt=wgo]") == "Weave 6 songs" and not pg.is_visible("[data-mt=wall]")
+    slid(pg, "bpm", 122)
+    slid(pg, "far", 2.5)
     listed(pg, 4)
-    assert count() == "4 songs ticked · 3 outside the range" and pg.inner_text("[data-mt=wgo]") == "Weave 4 songs"
+    assert count() == "3 songs ticked · 3 outside 119–125 bpm" and pg.inner_text("[data-mt=wgo]") == "Weave 3 songs"
+    pg.click("[data-mt=anybpm]")                                       # any tempo: every song, the ones not read yet too
+    listed(pg, 12)
+    assert tempo(pg) == ["Any", "2.5%"] and not pg.is_visible("[data-mt=anybpm]") and count() == "6 songs ticked"
+    slid(pg, "bpm", 123)
+    slid(pg, "bpm", 122)
+    listed(pg, 4)
     pg.click("[data-mt=wgo]")
-    pg.wait_for_function("SHELL.mixtape.state.joins.length===3&&SHELL.mixtape.settled")
-    assert not pg.is_visible(".mt-dlg") and order(pg) == [7, 9, 6, 12]    # in an order that goes, not as they were ticked
+    pg.wait_for_function("SHELL.mixtape.state.joins.length===2&&SHELL.mixtape.settled")
+    assert not pg.is_visible(".mt-dlg") and sorted(order(pg)) == [6, 9, 12]
+    got = order(pg)
     assert pg.inner_text("#toast") == "Woven from start to end"
     pg.click("[data-mt=undo]")                                         # picked, put in order and woven: one step
     assert order(pg) == [] and pg.is_disabled("[data-mt=undo]")
     pg.click("[data-mt=redo]")
-    assert order(pg) == [7, 9, 6, 12] and len(shaped(pg)) == 3
+    assert order(pg) == got and len(shaped(pg)) == 2 and pg.errors == []
+
+
+def test_how_far_a_song_may_be_moved_is_what_the_weave_uses(make):
+    stand = Stand()
+    stand.taken = True
+    pg = make(stand=stand, songs=[1, 2, 3])                            # 118, 123 and 128 bpm
+    lim = lambda: pg.evaluate("[SHELL.mixtape.state.limits.tempo,SHELL.mixtape.state.limits.key]")  # noqa: E731
+    go = lambda: (pg.click("[data-mt=wgo]"), pg.wait_for_function("!document.querySelector('.mt-dlg').open&&SHELL.mixtape.state.joins.length===2&&SHELL.mixtape.settled"))  # noqa: E731
+    pg.click("[data-mt=weave]")
+    listed(pg, 10)
+    assert tempo(pg) == ["123", "7%"] and lim() == [4, 1]              # around the songs in the list, and more than a join by itself may move one
+    go()
+    assert lim() == [7, 1] and stand.of("weave")[0]["state"]["limits"]["tempo"] == 7
+    pg.click("[data-mt=undo]")
+    assert lim() == [4, 1] and shaped(pg) == []                        # one step, with the joins
+    pg.click("[data-mt=weave]")
+    assert pg.get_attribute("#mtfar", "max") == "15"
+    slid(pg, "far", 15)
+    assert tempo(pg) == ["123", "15%"]
+    slid(pg, "far", 5)
+    pg.click(".mt-dlg .sh-num")                                        # the key, in semitones
+    pg.wait_for_selector(".mt-dlg .sh-type")
+    pg.keyboard.type("2")
+    pg.keyboard.press("Enter")
+    assert lim() == [4, 1]                                             # nothing is moved until it is woven
+    go()
+    assert lim() == [5, 2]
+    pg.click("[data-mt=weave]")
+    assert tempo(pg) == ["123", "5%"] and "2" in pg.inner_text(".mt-dlg .sh-num")   # woven: as they were chosen for it
+    pg.keyboard.press("Escape")
+    assert lim() == [5, 2] and pg.errors == []
+
+
+def test_songs_too_far_apart_for_one_range_all_stay_ticked(make):
+    pg = make(songs=[1, 2, 10])                                        # (92 bpm: no tempo has all three within 7%)
+    pg.click("[data-mt=weave]")
+    listed(pg, 12)
+    assert tempo(pg) == ["Any", "7%"] and pg.inner_text(".mt-dlg .mt-an") == "3 songs ticked"
+    pg.keyboard.press("Escape")
 
 
 def test_what_is_ticked_is_what_the_list_becomes(make):
@@ -2072,9 +2119,9 @@ def test_what_is_ticked_is_what_the_list_becomes(make):
     pg.click("[data-mt=weave]")
     listed(pg, 12)
     assert pg.inner_text(".mt-dlg .mt-an") == "4 songs ticked" and pg.locator(".mt-dlg .mt-sel").count() == 4
-    typed(pg, 0, "100")
+    slid(pg, "bpm", 123)
     listed(pg, 10)
-    assert pg.inner_text(".mt-dlg .mt-an") == "3 songs ticked · 1 outside the range"
+    assert pg.inner_text(".mt-dlg .mt-an") == "3 songs ticked · 1 outside 115–132 bpm"
     pg.click("[data-mt=wgo]")
     pg.wait_for_function("SHELL.mixtape.state.joins.length===2&&SHELL.mixtape.settled")
     assert order(pg) == [4, 3, 2] and aside(pg) == [11] and not stand.of("suggest")   # the order was his: it stays
@@ -2096,6 +2143,7 @@ def test_songs_picked_to_weave_are_read_first(make):
     stand.taken, stand.unread = True, {2, 5}
     pg = make(stand=stand)
     pg.click("[data-mt=weave]")
+    pg.click("[data-mt=anybpm]")
     listed(pg, 12)
     for t in ("Night Bus Home", "Salt", "Tin Roof"):
         pg.click(f'.mt-dlg .mt-pick:has-text("{t}")')
@@ -2127,13 +2175,12 @@ def test_songs_picked_to_weave_are_read_first(make):
 def test_the_keys_of_the_page_rest_while_it_is_asked(make):
     pg = make(songs=[1, 2, 3])
     pg.click("[data-mt=weave]")
-    listed(pg, 12)
+    listed(pg, 10)
     at = pg.evaluate("SHELL.mixtape.current")
     pg.click("#mtwt")
     for k in (" ", "ArrowDown", "ArrowRight"):
         pg.keyboard.press(k)
     assert pg.evaluate("[SHELL.mixtape.current,SHELL.mixtape.hearing,SHELL.mixtape.state.joins.length]") == [at, None, 0]
-    typed(pg, 0, "120")
     pg.click(".mt-bpm .sh-num >> nth=0")
     pg.wait_for_selector(".mt-bpm .sh-type")
     pg.keyboard.press("Escape")                                        # out of the number, not of the dialog

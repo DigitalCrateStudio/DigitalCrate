@@ -470,7 +470,8 @@ let due=false;const soon=()=>{if(due)return;due=true;queueMicrotask(()=>{due=fal
 const ZONES='#detail,#sk,#modalBody,#mcwrap,#list,#shplace,#shtray';
 let fresh=new Set();
 function tidy(){if(isOpen())arrange();SH.dress.forEach(f=>f());note(seen.takeRecords());if(st.tab!=='M'||VIEW){fresh.forEach(n=>{if(!n.isConnected)return;if(n.nodeType===3){words(n);return}const w=document.createTreeWalker(n,NodeFilter.SHOW_TEXT),l=[];while(w.nextNode())l.push(w.currentNode);l.forEach(words);
-   if(n.closest(ZONES))[n,...n.querySelectorAll('select,input[type=range],input[type=number]')].forEach(x=>{if(x.shProxy)return;if(x.matches('select'))pick(x);else if(x.matches('input[type=range],input[type=number]'))num(x)})})}
+   if(n.closest(ZONES))[n,...n.querySelectorAll('select,input[type=range],input[type=number]')].forEach(x=>{if(x.shProxy||x.dataset.slide!=null)return;   // (data-slide: a slider that stays one)
+    if(x.matches('select'))pick(x);else if(x.matches('input[type=range],input[type=number]'))num(x)})})}
  fresh=new Set();if(isOpen())paintSample();paintTray();syncAll();seen.takeRecords()}
 const note=rs=>rs.forEach(r=>{if(r.target.closest&&r.target.closest('.sh-wv,.mx,#npbar'))return;if(r.type==='characterData')fresh.add(r.target);else r.addedNodes.forEach(n=>{if(n.nodeType===3||n.nodeType===1&&!n.closest('.sh-wv,.mx'))fresh.add(n)})});
 // (where the sketch is, written on every frame of its playing, is not news)

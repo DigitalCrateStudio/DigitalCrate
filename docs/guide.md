@@ -1151,8 +1151,11 @@ for making a mix at a desk, not for playing one live.
   first, then all 24. What you choose is kept for that song in every Mixtape, and the join is worked out again. **As it was found** takes it back.
 - **Why**, under the picture, has the reasons in full, and what the colors mean.
 - **Meets at**, on the picture's tempo line: who moves (both, or one of the two all the way) and over how many bars, or at once on the line.
-- **Weave** asks which songs first. Set a range under **Tempo** (drag *From* and *to* up or down, or click one to type) and the list
-  shows only the songs in it; tick some, or all of them. The songs already in your list are ticked from the start, and those outside the range don't count. What
+- **Weave** asks which songs first. **BPM** is the tempo they are around and **±** how far from it they may be: 7% to start with, 15% at
+  most. The list shows only the songs in that range, and none is sped up or slowed down by more than that to meet its neighbors.
+  **Key ±** is how far one may be shifted to fit, in semitones. It opens around the songs already in your list, which are ticked from the
+  start (at any tempo, when they are too far apart for one range); the ✕ after the tempo shows every song. Tick some, or all of them:
+  those outside the range don't count. What
   you ticked becomes the list: in the order it had, or, when some of it is new, in the smoothest one. New songs are read first. It then
   sets up every join at once so the songs run into each other: the new song's music comes in under the old
   one, the old music goes, then the drums change (narrowed until the bass lands), then the bass, and the voices last, one after the
@@ -1166,7 +1169,7 @@ for making a mix at a desk, not for playing one live.
   ready. Space stops.
 - **Export audio** saves the mixtape as one file (WAV, 24-bit) in `Mixtapes`, in your Ableton samples folder, and shows it in
   Finder. It never replaces an earlier one: the next is called *2*. The same button stops it.
-- **Limits**, above the songs: how far any song may be moved, in tempo (up to 8%) and in key (up to 3 semitones).
+- **Limits**, above the songs: how far any song may be moved, in tempo (up to 15%) and in key (up to 3 semitones).
 - **Beat 1:** joins line songs up by the first beat of the bar, and the app sometimes has it on the wrong beat. **Beat 1**, on a
   song's row and under its tempo and key at the picture, plays a few seconds with a click on every beat and a higher one on beat 1. If that
   isn't where you count one, **Earlier** and **Later** move it; **That's right** keeps it for the song, in every Mixtape. Songs the

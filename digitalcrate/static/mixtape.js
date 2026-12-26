@@ -71,9 +71,9 @@ async function suggest(){if(BUSY||all().length<2)return;const n=++ASKED;clearTim
  catch(e){BUSY=false;draw();if(n===ASKED){trouble(e);judge()}}}
 // every join made of the songs' parts and close on the one before (weave.py): one step with the songs picked for it, and each can still be shaped
 // like any other. GO: they are in the list, and woven once the last of them is read. sort: some are new to it, so an order comes first; J: the list as they left it
-let GO=null;
-function weaveThese(ids){const on=new Set(ids),sort=ids.some(i=>!ST.songs.includes(i)),had=ST.songs.filter(i=>on.has(i));anew(ids);
- const made=change(()=>{ST.songs.forEach(i=>{if(!on.has(i)){delete ST.semis[i];delete WHY[i]}});ST.songs=[...had,...ids.filter(i=>!had.includes(i))];ST.aside=ST.aside.filter(i=>!on.has(i));ids.forEach(i=>{delete WHY[i]})});
+let GO=null;const FAR=7;   // %: how far a song may be sped up or slowed down in a weave, to start with (a join alone: 4)
+function weaveThese(ids,lim){const on=new Set(ids),sort=ids.some(i=>!ST.songs.includes(i)),had=ST.songs.filter(i=>on.has(i));anew(ids);
+ const made=change(()=>{ST.songs.forEach(i=>{if(!on.has(i)){delete ST.semis[i];delete WHY[i]}});ST.songs=[...had,...ids.filter(i=>!had.includes(i))];ST.aside=ST.aside.filter(i=>!on.has(i));ids.forEach(i=>{delete WHY[i]});ST.limits={...ST.limits,...lim}});
  GO={sort,made,J:J()};say('');if(made)reading(true);draw();goOn()}
 function goOn(){if(!GO||BUSY||KNOWN!==REV||all().some(waits))return;const g=GO;GO=null;if(ST.songs.length>1)weave(g)}
 async function weave(g){const n=++ASKED,was=snap();clearTimeout(timer);BUSY='Weaving';draw();
@@ -235,12 +235,14 @@ const el=mk(`<section id="mixtape" class="mt" aria-label="Mixtape" hidden>
    <input id="mtq" type="search" placeholder="Search artist, album or title" aria-label="Search every song" autocomplete="off" spellcheck="false"><div class="mt-al" role="listbox" aria-multiselectable="true" aria-label="Every song"></div>
    <div class="mt-af"><span class="mt-an"></span><span class="sh-sp"></span><button data-mt="clear">Clear</button><button data-mt="put" class="sh-pri">Add</button></div></aside></div>
  <dialog class="mt-dlg mt-card" aria-labelledby="mtwt"><div class="mt-din"><div class="mt-ah"><b id="mtwt">Weave</b><span class="sh-sp"></span><button data-mt="wshut" class="mt-ic" title="Close" aria-label="Close">${I.x}</button></div>
-  <div class="mt-bpm"><span>Tempo</span><input id="mtlo" type="number" min="1" step="1" title="The slowest tempo to weave, in bpm"><input id="mthi" type="number" min="1" step="1" title="The fastest tempo to weave, in bpm"><span>bpm</span><button data-mt="anybpm" class="mt-ic" title="Any tempo" aria-label="Any tempo" hidden>${I.x}</button></div>
+  <div class="mt-bpm" role="group" aria-label="Tempo"><label><span>BPM</span><input id="mtbpm" data-slide type="range" min="60" max="180" step="1" value="120" title="The tempo the songs to weave are around"></label><output for="mtbpm"></output><button data-mt="anybpm" class="mt-ic" title="Any tempo" aria-label="Any tempo">${I.x}</button><label><span>±</span><input id="mtfar" data-slide type="range" min="0" max="15" step="0.5" value="${FAR}" title="How far from it a song may be, and so how much it may be sped up or slowed down to meet its neighbors"></label><output for="mtfar"></output><input id="mtkey" type="number" min="0" max="3" step="1" value="1" title="How far a song may be moved in key to fit its neighbors, in semitones"></div>
   <input id="mtwq" type="search" placeholder="Search artist, album or title" aria-label="Search the songs in this range" autocomplete="off" spellcheck="false"><div class="mt-al" role="listbox" aria-multiselectable="true" aria-label="Songs to weave"></div>
   <div class="mt-af"><span class="mt-an"></span><span class="sh-sp"></span><button data-mt="wall"></button><button data-mt="wnone">Clear</button><button data-mt="wgo" class="sh-pri">Weave</button></div></div></dialog></section>`);
 place.append(el);
 const q=s=>el.querySelector(s),$list=q('.mt-list'),$scroll=q('.mt-scroll'),$name=q('#mtname'),$note=q('.mt-note'),$add=q('.mt-add'),$q=q('#mtq'),$dlg=q('.mt-dlg'),$pane=q('.mt-pane'),$pic=q('.mt-pic'),$tape=q('.mt-tape'),btn=k=>q(`[data-mt=${k}]`);
-const $lo=q('#mtlo'),$hi=q('#mthi');SH.num($lo,{label:'From',none:'min',from:80,span:180});SH.num($hi,{label:'to',none:'max',from:120,span:180});  // (the songs to weave, by tempo: as Browse has it)
+// the songs to weave: around a tempo (AROUND.on; else of any), so far from it that two at the ends of the range still meet with neither moved further than that
+const $bpm=q('#mtbpm'),$far=q('#mtfar'),$semi=q('#mtkey'),AROUND={on:false,his:false};SH.num($semi,{label:'Key ±'});
+const around=()=>{if(!AROUND.on)return null;const f=1+$far.value/100;return[$bpm.value/f,$bpm.value*f]};
 const set=(e,t)=>{if(e.textContent!==t)e.textContent=t};
 const PIC=SH.mixPics.joinPic($pic,t=>hearFrom(t),()=>{const b=btn('closer');b.setAttribute('aria-pressed',PIC.near);b.setAttribute('aria-label',PIC.near?'Whole join':'Closer')},{can:()=>holds(CUR),turns:()=>turning(CUR),pace:b=>pace(b),part:(p,b)=>partMenu(p,b),says:p=>partSays(p),to:(...a)=>handTo(...a),drop:keep=>handDrop(keep)}),TAPE=SH.mixPics.tapePic($tape,k=>pick(k),{seek:t=>{if(!HEAR||HEAR.k!==ALL)return false;allFrom(t);return true},play:allFrom,hold:k=>{pick(k);return holds(k)},to:(...a)=>handTo(...a),drop:keep=>handDrop(keep)});
 
@@ -348,10 +350,10 @@ function tickAll(h){const t=h.a.currentTime,p=h.a.plan,off=j=>Math.max(j.from-t,
 
 // ================= every song there is, to tick some of: adding to the list, and what to weave =================
 // has(s): it can't be ticked, it is there already; said(P): what is said of the ticks; lo, hi: the range of tempos, where there is one
-function picker(box,{has=()=>false,said,lo,hi}){const $al=box.querySelector('.mt-al'),$q=box.querySelector('input[type=search]'),PICK=new Map(),CAT={n:0,rows:[],total:0,unread:0,more:false};let findT=0,lastRow=-1;
- const ranged=()=>!!lo&&(+lo.value>0||+hi.value>0),within=s=>{if(!ranged())return true;const a=+lo.value||0,b=+hi.value||Infinity;return !!s.bpm&&s.bpm>=Math.min(a,b)&&s.bpm<=Math.max(a,b)};
+function picker(box,{has=()=>false,said,span=()=>null,by=[]}){const $al=box.querySelector('.mt-al'),$q=box.querySelector('input[type=search]'),PICK=new Map(),CAT={n:0,rows:[],total:0,unread:0,more:false};let findT=0,lastRow=-1;
+ const ranged=()=>!!span(),within=s=>{const r=span();return !r||!!s.bpm&&s.bpm>=r[0]&&s.bpm<=r[1]};
  async function find(offset){const n=++CAT.n;if(!offset)CAT.end=false;CAT.more=true;
-  try{const r=await call(`songs?q=${encodeURIComponent($q.value.trim())}${ranged()?`&lo=${+lo.value||''}&hi=${+hi.value||''}`:''}&offset=${offset}&n=200`);if(n!==CAT.n)return;
+  try{const r=await call(`songs?q=${encodeURIComponent($q.value.trim())}${ranged()?`&lo=${span()[0].toFixed(3)}&hi=${span()[1].toFixed(3)}`:''}&offset=${offset}&n=200`);if(n!==CAT.n)return;
    CAT.rows=offset?CAT.rows.concat(r.songs):r.songs;CAT.total=r.total;CAT.unread=r.unread||0;CAT.end=!r.songs.length||CAT.rows.length>=r.total;CAT.more=false;r.songs.forEach(s=>{INFO.set(s.id,s);if(PICK.has(s.id))PICK.set(s.id,s)});
    const h=r.songs.map((s,k)=>`<div class="mt-pick${s.why?' mt-no':''}" role="option" tabindex="-1" data-k="${offset+k}"${s.why?' title="It could not be read last time: tick it to try again"':''}><i class="mt-tick">${I.check}</i><span class="mt-nm"><b>${esc(s.title||'Untitled')}</b><span>${esc([s.artist,s.album].filter(Boolean).join(' · '))}</span></span><em></em><span class="mt-c">${s.secs?at(s.secs):''}</span><span class="mt-c"${s.bpm!=null?` title="${s.bpm?'Tempo':'No steady beat'}"`:''}>${s.bpm?dec(s.bpm):s.bpm===0?'–':''}</span></div>`).join('');
    if(offset)$al.insertAdjacentHTML('beforeend',h);else{$al.innerHTML=h||`<p class="mt-none">${ranged()?`No song ${$q.value.trim()?'that matches ':''}has a tempo in that range.`:$q.value.trim()?'No song matches that.':'No songs are cataloged yet. Import, Your music folder adds them.'}</p>`;$al.scrollTop=0;lastRow=-1}marks()}
@@ -361,7 +363,7 @@ function picker(box,{has=()=>false,said,lo,hi}){const $al=box.querySelector('.mt
  function tick(k,range){const can=s=>s&&!has(s),s=CAT.rows[k];if(!can(s))return;const on=!PICK.has(s.id);
   for(let x=range&&lastRow>=0?Math.min(lastRow,k):k,z=range&&lastRow>=0?Math.max(lastRow,k):k;x<=z;x++){const t=CAT.rows[x];if(can(t))on?PICK.set(t.id,t):PICK.delete(t.id)}lastRow=k;marks()}
  const P={PICK,CAT,find,marks,ranged,within,all(){CAT.rows.forEach(s=>{if(!has(s))PICK.set(s.id,s)});marks()},none(){PICK.clear();marks()},open(){find(0);$q.focus();$q.select()}};
- [$q,lo,hi].filter(Boolean).forEach(e=>e.addEventListener('input',()=>{clearTimeout(findT);CAT.n++;CAT.end=false;marks();findT=setTimeout(()=>find(0),140)}));
+ [$q,...by].forEach(e=>e.addEventListener('input',()=>{clearTimeout(findT);CAT.n++;CAT.end=false;marks();findT=setTimeout(()=>find(0),140)}));
  $al.addEventListener('scroll',()=>{if(!CAT.more&&!CAT.end&&$al.scrollTop+$al.clientHeight>$al.scrollHeight-600)find(CAT.rows.length)});
  $al.addEventListener('mousedown',e=>{if(e.shiftKey)e.preventDefault()});
  $al.addEventListener('click',e=>{const r=e.target.closest('.mt-pick');if(r)tick(+r.dataset.k,e.shiftKey)});
@@ -376,13 +378,19 @@ function addPicked(){const ids=[...ADD.PICK.keys()].filter(i=>!all().includes(i)
  reading(true);$scroll.scrollTop=$scroll.scrollHeight}
 // what to weave: the songs of the list are ticked from the start, and what is ticked is what the list becomes. A range counts only the ticks inside it
 const MOST=200,inRange=()=>[...WV.PICK.values()].filter(WV.within);
-const WV=picker($dlg,{lo:$lo,hi:$hi,said(P){const n=[...P.PICK.values()].filter(P.within).length,no=P.PICK.size-n,un=P.ranged()&&P.CAT.unread,free=P.CAT.end&&P.CAT.total<=MOST&&P.CAT.rows.some(s=>!P.PICK.has(s.id));
- set(q('.mt-dlg .mt-an'),n>MOST?`${many(n,'song')} ticked. A Mixtape holds ${MOST}`:[n?`${many(n,'song')} ticked`:P.CAT.total?many(P.CAT.total,'song'):'',no?`${no.toLocaleString()} outside the range`:'',!n&&un?`${un.toLocaleString()} more ${un===1?'has':'have'} no tempo yet`:''].filter(Boolean).join(' · '));
+const WV=picker($dlg,{span:around,by:[$bpm,$far],said(P){tempoSaid();const n=[...P.PICK.values()].filter(P.within).length,no=P.PICK.size-n,un=P.ranged()&&P.CAT.unread,free=P.CAT.end&&P.CAT.total<=MOST&&P.CAT.rows.some(s=>!P.PICK.has(s.id));
+ set(q('.mt-dlg .mt-an'),n>MOST?`${many(n,'song')} ticked. A Mixtape holds ${MOST}`:[n?`${many(n,'song')} ticked`:P.CAT.total?many(P.CAT.total,'song'):'',no?`${no.toLocaleString()} outside ${rangeSaid()}`:!n&&P.ranged()?rangeSaid():'',!n&&un?`${un.toLocaleString()} more ${un===1?'has':'have'} no tempo yet`:''].filter(Boolean).join(' · '));
  btn('anybpm').hidden=!P.ranged();btn('wall').hidden=!free;set(btn('wall'),`Tick all ${P.CAT.total}`);btn('wnone').hidden=!P.PICK.size;btn('wgo').disabled=n<2||n>MOST;set(btn('wgo'),n>1?`Weave ${many(n,'song')}`:'Weave')}});
-function weaveOpen(){if(BUSY)return;WV.PICK.clear();ST.songs.forEach(i=>WV.PICK.set(i,INFO.get(i)||{id:i}));$dlg.showModal();SH.syncAll();WV.open();if(ST.songs.length)fresher(ST.songs)}
-async function fresher(ids){try{const r=await call(`songs?ids=${ids.join(',')}&n=200`);r.songs.forEach(s=>{INFO.set(s.id,s);if(WV.PICK.has(s.id))WV.PICK.set(s.id,s)});WV.marks()}catch(e){}}  // (a tempo that was not known before it was read)
-function weaveGo(){const ids=inRange().map(s=>s.id);if(ids.length<2)return;$dlg.close();weaveThese(ids)}
-function anyTempo(){if(!$lo.value&&!$hi.value)return;$lo.value=$hi.value='';SH.syncAll()}
+function weaveOpen(){if(BUSY)return;WV.PICK.clear();ST.songs.forEach(i=>WV.PICK.set(i,INFO.get(i)||{id:i}));$far.value=ST.joins.some(j=>j.blend==='weave')?ST.limits.tempo:Math.max(FAR,ST.limits.tempo);$semi.value=ST.limits.key;middle();$dlg.showModal();SH.syncAll();WV.open();if(ST.songs.length)fresher(ST.songs)}
+async function fresher(ids){try{const r=await call(`songs?ids=${ids.join(',')}&n=200`);r.songs.forEach(s=>{INFO.set(s.id,s);if(WV.PICK.has(s.id))WV.PICK.set(s.id,s)});if(middle())WV.find(0);WV.marks()}catch(e){}}  // (a tempo that was not known before it was read)
+function weaveGo(){const ids=inRange().map(s=>s.id);if(ids.length<2)return;$dlg.close();weaveThese(ids,{tempo:+$far.value,key:$semi.value===''?1:+$semi.value})}
+function anyTempo(his=false){AROUND.on=false;AROUND.his=his;tempoSaid()}
+const rangeSaid=()=>{const[a,b]=around();return`${Math.round(a)}–${Math.round(b)} bpm`};
+function tempoSaid(){const[a,b]=$dlg.querySelectorAll('.mt-bpm output');set(a,AROUND.on?$bpm.value:'Any');set(b,`${+$far.value}%`);$bpm.classList.toggle('mt-any',!AROUND.on);$bpm.setAttribute('aria-valuetext',AROUND.on?`${$bpm.value} bpm`:'Any tempo');$far.setAttribute('aria-valuetext',`${+$far.value}%`);btn('anybpm').hidden=!AROUND.on;SH.syncAll()}
+// it opens around the middle of the songs in the list, unless that would leave one of them out (or the tempo is as you set it): true when it moved
+function middle(){if(AROUND.his)return false;const was=around()+'',bpm=[...WV.PICK.values()].map(s=>s.bpm),known=bpm.filter(Boolean);AROUND.on=true;
+ if(known.length)$bpm.value=Math.sqrt(Math.min(...known)*Math.max(...known));else $bpm.value=120;if(!WV.PICK.size||![...WV.PICK.values()].every(WV.within))AROUND.on=!WV.PICK.size;tempoSaid();return was!==around()+''}
+$bpm.addEventListener('input',()=>{AROUND.on=AROUND.his=true},true);
 $dlg.addEventListener('pointerdown',e=>{if(e.target===$dlg)$dlg.close()});
 
 // ================= moving and removing =================
@@ -492,7 +500,7 @@ function pace(b){const j=JOINS.get(CUR),k=CUR,now=nowOf(k),m=now.moves||'both',g
  openMenu(b,[{head:'Who moves'},...[['both','Both','They meet in between'],['a',a,'All the way to the next song’s tempo'],['b',c,'It starts at the first song’s tempo']].map(([x,t,note])=>({t,note,on:x===m,act:()=>shape(k,{moves:x})})),
   {sep:1},{head:'How long that takes'},...GLIDES.map(n=>({t:n?many(n,'bar'):'At once',note:n===8?'Usual':n?'':'On the line, with no glide',on:n===g,act:()=>shape(k,{glide:n})}))],{cls:'mt-stylesm'})}
 // how far any song may be moved to fit its neighbors: numbers, so they are dragged
-function limits(b){const box=mk(`<div class="mt-limits"><label><span>Tempo, at most</span><input type="range" min="0" max="8" step="0.5" value="${ST.limits.tempo}"><output></output></label><label><span>Key, at most</span><input type="range" min="0" max="3" step="1" value="${ST.limits.key}"><output></output></label></div>`),[t,k]=box.querySelectorAll('input'),[u,v]=box.querySelectorAll('output');
+function limits(b){const box=mk(`<div class="mt-limits"><label><span>Tempo, at most</span><input type="range" min="0" max="15" step="0.5" value="${ST.limits.tempo}"><output></output></label><label><span>Key, at most</span><input type="range" min="0" max="3" step="1" value="${ST.limits.key}"><output></output></label></div>`),[t,k]=box.querySelectorAll('input'),[u,v]=box.querySelectorAll('output');
  const told=()=>{u.textContent=`${+t.value}%`;v.textContent=many(+k.value,'semitone')};told();const m=openMenu(b,[box]);if(!m)return;
  [[t,'tempo'],[k,'key']].forEach(([e,x])=>{SH.num(e);e.addEventListener('input',told,true);e.addEventListener('change',()=>change(()=>{ST.limits={...ST.limits,[x]:+e.value}},'limit'+x))});SH.syncAll()}
 // how long both are heard is a number: dragged up and down through the lengths there is room for (the picture goes along), or typed
@@ -562,7 +570,7 @@ function facts(b){const id=+b.dataset.song,s=SONGS.get(id);if(!s)return;const no
  openMenu(b,[{head:`The key of ${nameOf(id).title}`},...near.map(([t,note])=>({t,note:`${note}: often mixed up`,act:()=>keyIs(id,t)})),...(yourKey(s)?[{t:'As it was found',note:'Take your correction back',act:()=>keyIs(id,null)}]:[]),{sep:1},box,...(s.beat1?[{sep:1},{t:'Beat 1',note:'Hear where its bars start, and move it if it is wrong',act:()=>beatOpen(id,b.closest('.mt-ca')?'mt-ca':'mt-cb')}]:[])],{cls:'mt-keysm'})}
 
 // ================= clicks and keys =================
-const DO={menu,beat:b=>{const c=b.closest('.mt-cap'),id=+b.dataset.song;if(PANEL1.now&&PANEL1.now.id===id)PANEL1.close();else beatOpen(id,c?c.matches('.mt-ca')?'mt-ca':'mt-cb':'')},check:()=>{const ids=unsure();if(ids.length)beatOpen(ids[0],'',{ids,i:0})},facts,fix:fixes,limits,more:moreStyles,blend:b=>way(CUR,b.dataset.b),why:b=>{const w=q('.mt-because');w.hidden=!w.hidden;b.setAttribute('aria-expanded',!w.hidden);if(!w.hidden)w.scrollIntoView({block:'nearest'})},retry:b=>retry([+b.closest('[data-id]').dataset.id]),undo:()=>step(true),redo:()=>step(false),copy,save:()=>save(),suggest,weave:weaveOpen,wshut:()=>$dlg.close(),wall:WV.all,wnone:WV.none,wgo:weaveGo,wipe,all:toggleAll,send,add:()=>addOpen($add.hidden),shut:()=>addOpen(false),clear:ADD.none,put:addPicked,again:b=>(b.closest('.mt-dlg')?WV:ADD).find(0),anybpm:()=>{anyTempo();WV.find(0)},
+const DO={menu,beat:b=>{const c=b.closest('.mt-cap'),id=+b.dataset.song;if(PANEL1.now&&PANEL1.now.id===id)PANEL1.close();else beatOpen(id,c?c.matches('.mt-ca')?'mt-ca':'mt-cb':'')},check:()=>{const ids=unsure();if(ids.length)beatOpen(ids[0],'',{ids,i:0})},facts,fix:fixes,limits,more:moreStyles,blend:b=>way(CUR,b.dataset.b),why:b=>{const w=q('.mt-because');w.hidden=!w.hidden;b.setAttribute('aria-expanded',!w.hidden);if(!w.hidden)w.scrollIntoView({block:'nearest'})},retry:b=>retry([+b.closest('[data-id]').dataset.id]),undo:()=>step(true),redo:()=>step(false),copy,save:()=>save(),suggest,weave:weaveOpen,wshut:()=>$dlg.close(),wall:WV.all,wnone:WV.none,wgo:weaveGo,wipe,all:toggleAll,send,add:()=>addOpen($add.hidden),shut:()=>addOpen(false),clear:ADD.none,put:addPicked,again:b=>(b.closest('.mt-dlg')?WV:ADD).find(0),anybpm:()=>{anyTempo(true);WV.find(0)},
  hear:()=>toggleJoin(CUR),closer:()=>PIC.closer(!PIC.near),next:()=>{const k=nextOf(CUR);if(k){play(k);show(k)}},play:b=>toggleJoin(b.closest('[data-join]').dataset.join),remove:b=>remove(+b.closest('[data-id]').dataset.id)};
 el.addEventListener('click',e=>{const n=e.target.closest('[data-mtnote]');if(n){NOTE.acts[+n.dataset.mtnote][1]();return}
  const b=e.target.closest('[data-mt]');if(b){if(!b.disabled)DO[b.dataset.mt](b);return}const l=e.target.closest('.mt-line');if(l)pick(l.closest('[data-join]').dataset.join)});

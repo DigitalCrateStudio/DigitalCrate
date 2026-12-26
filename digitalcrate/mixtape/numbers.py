@@ -6,7 +6,8 @@ Tempo changes are in log percent (score.lp): they add up, and up then down by th
 
 # ---------------------------------------------------------------- limits (the caller sets them; these are the defaults)
 TEMPO = 4.0            # % a song may be sped up or slowed down, at any moment. 3 to 4% is where a voice starts to sound
-TEMPO_MOST = 8.0       # hurried; 8 is a turntable's whole range
+TEMPO_MOST = 15.0      # hurried; 8 is a turntable's whole range. Past 10 a song is heard to be another speed (Weave asks for
+                       # 7 to start with: static/mixtape.js FAR)
 KEY = 1                # semitones. One turns most clashes into neighbors; two change who is singing
 KEY_MOST = 3
 
