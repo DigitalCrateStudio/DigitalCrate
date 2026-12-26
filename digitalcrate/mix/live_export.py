@@ -8,19 +8,20 @@ import numpy as np
 from .. import config as C
 from . import core
 from .core import DRUM_ROLES, REVERBS, RVB, rvb_clean, rvb_res
-from .kinds import BOUNCE, CHOPPER, kind_of, NAMES, PAD, RACK, role_kind, SHOT, slicer_from, SLICERS, STEM, track_name
+from .kinds import BOUNCE, CHOPPER, kind_of, NAMES, PAD, RACK, role_kind, SCHOP, SHOT, slicer_from, SLICERS, STEM, track_name
 from .prep import library
 from .groove import target
 from .align import apply as align_apply
 from .render import clean_cut, clean_fades, clean_pr, clean_tenv, CLEANABLE, cut_bars, half_bar, render, src_bars, clean_tune, TUNABLE
 from .fits import info
 from .strip import _skip_plays, section_label, section_name
+from .schop import chops_play, schop_loop
 from .loops import bounce_render, oneshot_loop, pattern_passes, _rack_file, rack_groove, rack_loop, rack_notes, rack_pad_cell, skip_loop
 
 
 # ---------------------------------------------------------------- to Ableton Live (docs/plans/mashup-ableton.md)
 
-ROLE_CAT = dict(pad="Pads & Atmospheres", drums="Percussion", tops="Percussion", rack="Percussion", skip="Percussion", bass="Bass & Sub", vocals="Vocals", other="Chords & Keys", oneshot="Vocal Atmospheres")
+ROLE_CAT = dict(pad="Pads & Atmospheres", drums="Percussion", tops="Percussion", rack="Percussion", skip="Percussion", schop="Chords & Keys", bass="Bass & Sub", vocals="Vocals", other="Chords & Keys", oneshot="Vocal Atmospheres")
 
 
 def _copy_fresh(src, g):
@@ -231,6 +232,8 @@ def _clip_limits(p, kind, racks, slicers, profile, length, rack_note, slicer_not
     """Describe the selected clip format without reading or rendering its samples."""
     if kind in (SHOT, PAD):
         return ["Audio fixes trigger timing, pitch, velocity and gates in the waveform."]
+    if kind == SCHOP:
+        return ["Audio fixes the chops, their braces and the notes played."]
     if kind == RACK:
         from ..als import groove_fits
         if racks == "audio":
@@ -636,6 +639,9 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
             elif kd in SLICERS:
                 if not _skip_plays(p):
                     continue
+            elif kd == SCHOP:
+                if not chops_play(p):
+                    continue
             elif p.get("track") is None or int(p["track"]) not in lib:
                 continue
             span = plan["spans"][si, sid] if plan else None
@@ -778,6 +784,17 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                             f = g
                     ar = []
                     label = f"{p.get('artist', '')} — {p.get('title', '')} ({NAMES[kd].lower()})"
+            elif kd == SCHOP:   # Sample Chops: its lane as one loop, as the play strip has it
+                song = p.get("song") or {}
+                f = parts / (_safe(f"{NAMES[kd]} - {song.get('artist', '')} - {song.get('title', '')}")[:70] + f" {sid[-4:]}{si}.wav")
+                beats = schop_loop(p, bpm, f)
+                if mode == "rendered":
+                    g = baked(f, p, sid)
+                    if g != f:
+                        f.unlink(missing_ok=True)
+                        f = g
+                ar = []
+                label = f"{song.get('artist', '')} — {song.get('title', '')} ({NAMES[kd].lower()})"
             else:
                 m = lib[int(p["track"])]
                 k, n = float(p.get("k") or 1), int(p.get("n") or 4)

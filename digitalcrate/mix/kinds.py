@@ -3,7 +3,8 @@
 A part comes from the page as a dict with no kind stored: its kind is worked out from its fields, as the page's
 BL.isRack, BL.isSkip, BL.isShot and kindOf (studio.js) do it, so a mix saved before any of this reads the same.
 
-    kind_of(p)              STEM, BOUNCE, SHOT, PAD, RACK, SLICER or CHOPPER from a part's fields (None: an empty slot)
+    kind_of(p)              STEM, BOUNCE, SHOT, PAD, RACK, SLICER, CHOPPER or SCHOP from a part's fields (None: an empty
+                            slot)
     role_kind(role, p)      the same from the slot's role (what the export reads), the part's fields where the role is
                             not enough (a slicer of vocals is a chopper; a stem part may play a bounced file)
     track_name(role, p)     what a track is called when it has no name of its own (NAMES)
@@ -11,14 +12,14 @@ BL.isRack, BL.isSkip, BL.isShot and kindOf (studio.js) do it, so a mix saved bef
                             settings: its level and effects (in no render's cache key)
 
 The kind names are the page's role names where it has one ("skip" for the Step Slicer, "vchop" for the Vocal Chopper,
-kindOf's name). A vocal one-shot ("vox") is a SHOT: it plays and renders as one."""
+kindOf's name; "schop" for Sample Chops). A vocal one-shot ("vox") is a SHOT: it plays and renders as one."""
 
-STEM, BOUNCE, SHOT, PAD, RACK, SLICER, CHOPPER = "stem", "bounce", "oneshot", "pad", "rack", "skip", "vchop"
+STEM, BOUNCE, SHOT, PAD, RACK, SLICER, CHOPPER, SCHOP = "stem", "bounce", "oneshot", "pad", "rack", "skip", "vchop", "schop"
 SHOT_ROLES = ("oneshot", "vox", "pad")    # (the slot roles that hold a SHOT or a PAD)
 SLICERS = (SLICER, CHOPPER)               # (the kinds a slicer part is: role "skip")
 # What each kind of track is called wherever the server names one (the Live set, a bounce): a song's stem by its role,
 # the rest by kind. The page's list is BL.KIND (studio.js); tests/test_kind_names.py holds the two together.
-NAMES = {RACK: "Drum rack", SLICER: "Step Slicer", CHOPPER: "Vocal Chopper", "drums": "Drums", "tops": "Tops", "bass": "Bass",
+NAMES = {RACK: "Drum rack", SLICER: "Step Slicer", CHOPPER: "Vocal Chopper", SCHOP: "Sample Chops", "drums": "Drums", "tops": "Tops", "bass": "Bass",
          "other": "Other", "vocals": "Vocals", "vox": "Vocal one-shot", SHOT: "One-shot", PAD: "Pad"}
 STEM_SAMPLE = "stem:"                     # (a one-shot's sample that is a song's stem part turned into one: loops.shot_source)
 
@@ -42,6 +43,12 @@ def is_rack(p):
 def is_skip(p):
     """A Step Slicer or a Vocal Chopper: layers of loops and a step sequence, no song part (BL.isSkip)."""
     return bool(p) and p.get("track") is None and isinstance(p.get("loops"), list)
+
+
+def is_schop(p):
+    """Sample Chops: sixteen bars of a song cut at its lines and played from a lane, no song part of its own (its
+    song is under "song": the page's isSc)."""
+    return bool(p) and p.get("track") is None and isinstance(p.get("lines"), list)
 
 
 def is_shot(p):
@@ -207,7 +214,7 @@ def is_stem_sample(sample):
 def kind_of(p):
     """A part's kind from its fields alone (an old saved part has no kind stored). None: an empty slot, or one with
     nothing it could play. Where a part has the fields of two kinds (the page never makes one), a rack's pads come
-    first, then a slicer's loops, then a sample."""
+    first, then a slicer's loops, then Sample Chops' lines, then a sample."""
     if not p:
         return None
     if p.get("track") is None:
@@ -215,6 +222,8 @@ def kind_of(p):
             return RACK
         if is_skip(p):
             return slicer_kind(p)
+        if is_schop(p):
+            return SCHOP
         if is_shot(p):
             return PAD if p.get("stem") == "pad" else SHOT
         return BOUNCE if p.get("bounce") else None
@@ -223,13 +232,15 @@ def kind_of(p):
 
 def role_kind(role, p):
     """A slot's kind from its role (the page's MX.roles, or the part's "stem"), as the export and the play strip's
-    renders choose by it: the role says rack, slicer or one-shot; a slicer of vocals is a chopper; any other role is a
+    renders choose by it: the role says rack, slicer, Sample Chops or one-shot; a slicer of vocals is a chopper; any other role is a
     song's stem, or a bounced file in its place."""
     p = p or {}
     if role == "rack":
         return RACK
     if role == "skip":
         return slicer_kind(p)
+    if role == "schop":
+        return SCHOP
     if role in SHOT_ROLES:
         return PAD if role == "pad" else SHOT
     return BOUNCE if p.get("bounce") else STEM
@@ -239,7 +250,7 @@ def track_name(role, p):
     """What a slot's track is called when the person gave it no name: its kind's name (a slicer of vocals is a Vocal
     Chopper, whatever its role), a song's stem by its role."""
     kind = role_kind(role, p)
-    return NAMES[kind] if kind in SLICERS + (RACK,) else NAMES.get(role) or str(role).capitalize()
+    return NAMES[kind] if kind in SLICERS + (RACK, SCHOP) else NAMES.get(role) or str(role).capitalize()
 
 
 # ---------------------------------------------------------------- what each kind keeps
@@ -253,6 +264,7 @@ SHOT_KEYS = ("sample", "steps", "every", "n", "trim", "warp", "fin", "fout", "of
 # Optional playback fields retain legacy keys when unset.
 SHOT_VARS = ("vel", "loopA", "shotCond", "shotFill", "shotSeed", "shotSwing", "shotTime", "shotDynamics", "feelSeed")
 SKIP_KEYS = ("from", "loops", "seq", "res", "n")
+SCHOP_KEYS = ("song", "lines", "lay", "cutby", "bar8", "braces", "way", "xfade", "adsr", "taps", "n")   # (schop.py's docstring says what each is)
 SKIP_LAYER_KEYS = ("track", "bar0", "n", "k", "semis", "order")   # (a slicer layer's, as the render keeps it; "bounce" only when set)
 
 # A track's level and effects: what the mixer and the export apply after the render (BLEND.fxFields and the rest).
@@ -270,4 +282,5 @@ KINDS = {
     RACK: dict(plays=RACK_KEYS + RACK_VARS, pad=RACK_PAD_MORE, settings=MIX_SETTINGS),
     SLICER: dict(plays=SKIP_KEYS, layer=SKIP_LAYER_KEYS, settings=MIX_SETTINGS),
     CHOPPER: dict(plays=SKIP_KEYS, layer=SKIP_LAYER_KEYS, settings=MIX_SETTINGS),
+    SCHOP: dict(plays=SCHOP_KEYS, settings=MIX_SETTINGS),
 }

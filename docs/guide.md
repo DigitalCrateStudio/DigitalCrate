@@ -16,7 +16,7 @@ New to it? The [3-minute video](../README.md) at the top of the README shows the
 - [Mashup](#mashup): [getting started](#getting-started) · [tracks and parts](#tracks-and-parts) ·
   [mixing and effects](#mixing-and-effects) · [Spatial FX](#spatial-fx) · [the dice and fits](#the-dice-and-fits) ·
   [one-shots and pads](#one-shots-and-pads) · [drum rack tracks](#drum-rack-tracks) · [Step Slicer tracks](#step-slicer-tracks) ·
-  [Vocal Chopper tracks](#vocal-chopper-tracks) · [Variations](#variations) · [Explore](#explore) ·
+  [Vocal Chopper tracks](#vocal-chopper-tracks) · [Sample Chops tracks](#sample-chops-tracks) · [Variations](#variations) · [Explore](#explore) ·
   [shaping and splicing](#shaping-and-splicing) · [snapshots and the play strip](#snapshots-and-the-play-strip) ·
   [layers](#layers) · [export to Ableton](#export-to-ableton) · [how Mashup works](#how-mashup-works)
 - [Search](#search) · [Editing](#editing) · [Taste](#taste) · [Scout](#scout) · [Organizing](#organizing) ·
@@ -243,7 +243,7 @@ the track's name in the Live set. A mix saved before numbers is numbered when it
     snapshots…** puts the track into other snapshots (see [snapshots](#snapshots-and-the-play-strip)). **Empty this
     track** takes out its part. **Plays** changes the role, and **Remove the track** removes it.
 - **＋** (the round button under the tracks) adds another track, up to 48. It opens the kinds of track, each with what it plays: a stem role, a
-  **one-shot**, a **vocal one-shot**, a **pad**, a **drum rack**, a **Vocal Chopper** or a **Step Slicer**. Double-click one to add it (or
+  **one-shot**, a **vocal one-shot**, a **pad**, a **drum rack**, a **Vocal Chopper**, a **Step Slicer** or **Sample Chops**. Double-click one to add it (or
   move to it with the arrows and press Enter); Esc closes it. A vocal one-shot track is a one-shot track that is dealt voices only (Vocals and Vocal
   Atmospheres); you can still put any sample on it yourself. Drag a track by its name to move it up or down.
 - **Move the loop.** The waveform shows the whole stem, with the loop lit and the rest gray. Drag the right edge to
@@ -706,6 +706,41 @@ mix is playing. A vocals Step Slicer saved before there was a Vocal Chopper open
 - **Out.** **⋯ → Bounce to a layer** keeps what it plays as a vocal loop in your library and in Layers. The play strip
   and the Live set render it from the same joined waveform: in Live, each chop on its own key from C3 up as an
   instrument, and a MIDI clip of its hits, every loop's variations written out (glides play as their first note).
+
+### Sample Chops tracks
+
+**＋ → Sample Chops** adds a track that takes sixteen bars of one song without its drums, at the mixer's tempo, and
+cuts them into sixteen chops, one on each of the keys **1 2 3 4 · Q W E R · A S D F · Z X C V**. You play the chops on
+the keys and record what you play into a lane under the waveform. Nothing needs a click to start: as it is added it
+deals a song, shows **loading its song…** while the server fits its sixteen bars, and marks the chops.
+
+- **Where the chops are cut.** **Chop** in the header: **chord changes** starts a chop wherever the song's chords
+  change (found once, on the 8th-note grid, and kept with the track); **8th notes** cuts sixteen 8th notes in a row,
+  two bars, from **From bar** (drag it up or down). Each of the two keeps its own braces.
+- **Playing.** Select the track and press a key, or press a pad beside the waveform. One chop sounds at a time: a new
+  one takes over from the last. **Play** says what a key does:
+  - **hold** (to start): the chop sounds while the key is down, no further than its End.
+  - **one shot**: Start to End, whatever the key does.
+  - **loop**: to the Loop end, then round from the Loop start for as long as the key is down.
+  - **back and forth**: the same, going backward to the Loop start and forward again.
+- **The braces.** The waveform shows all sixteen bars, a tab with its key at each chop's **Start** and a flag at the
+  selected chop's **End**; in the two looping ways the **Loop start** and **Loop end** show too. Drag one on the
+  waveform, or drag its number under the waveform up or down: a millisecond a pixel, a tenth of that with Shift. A
+  Start moves freely, not by 8th notes. Until its End is moved a chop runs to the next chop's Start; until the loop's
+  braces are moved it is the last 200 ms before the End. A double-click on a number puts it back. **Fade** is the
+  crossfade where a loop turns (30 ms to start).
+- **Looking closer.** Hold ⌘ and scroll, or pinch, over the waveform to look closer or wider, and scroll or drag
+  sideways to move along the song. **Zoom to chop** fits the selected chop; **Show all** goes back to the sixteen bars.
+- **Attack, Decay, Sustain, Release** (drag up or down) shape every note. **Instruments**, **Bass** and **Vocals**
+  turn the song's layers on and off (one always stays on; its drums are never there).
+- **The lane** under the waveform is two bars of 16th notes, a row per chop. A click writes a note and plays it; a
+  click on a note takes it out. With **Record** on the mix plays and what you play on the keys is written in, each
+  note as long as the key was down: on the nearest 16th, allowing for the time the sound takes to reach your ears,
+  and a hit that is a little late goes to the line before it rather than the next. Stopping the mix turns Record off.
+- **The die** deals another song and keeps the lane, the way of playing, the envelope and the layers; the braces
+  start again. The track's ↶ ↷ go back through its songs.
+- **Out.** The play strip and the Live set render the lane as a two-bar audio loop. It is not bounced to a layer,
+  the Master Groove does not move its notes, and it has no MIDI in the Live set.
 
 ### Variations
 

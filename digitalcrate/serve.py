@@ -1031,6 +1031,11 @@ class Handler(SimpleHTTPRequestHandler):
                     skip = req.get("skip") or {}
                     f = SM.skip_render(skip, float(req.get("bpm") or 100), groove=skip.get("groove"))
                     return self._json(dict(url=str(f.relative_to(C.LIB_ROOT))))
+                if what == "schop":  # Sample Chops' material: its song's sixteen bars a layer, the chord changes found on them
+                    return self._json(SM.chops_material(req.get("song"), float(req.get("bpm") or 100)))
+                if what == "schoploop":  # a Sample Chops lane as one loop at the tempo (the play strip plays it)
+                    f = SM.schop_render(req.get("schop") or {}, float(req.get("bpm") or 100))
+                    return self._json(dict(url=str(f.relative_to(C.LIB_ROOT))))
                 if what == "vchop":  # a Vocal Chopper's material: its vocal loops' sounding bits joined, chops proposed on it
                     m = SM.material(req.get("loops") or [], req.get("n") or 1, req.get("res") or 16, float(req.get("bpm") or 100),
                                     key=req.get("key") or None, groove=req.get("groove") if isinstance(req.get("groove"), list) else None,

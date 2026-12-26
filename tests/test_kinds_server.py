@@ -28,6 +28,7 @@ def _parts():
         ("skip", dict(loops=[], seq=[])),                                            # (old: no "from": drums)
         ("skip", dict(loops=[], seq=[], **{"from": "low"})),
         ("vchop", dict(stem="skip", track=None, loops=[dict(track=1, bar0=0, n=4)], seq=[0], **{"from": "vocals"})),
+        ("schop", dict(stem="schop", song=dict(track=1, bar0=8, k=1), lines=list(range(0, 128, 8)), taps=[])),
     ]
 
 
@@ -55,7 +56,7 @@ def test_kind_of_agrees_with_the_strips_checks():
 
 @pytest.mark.parametrize("role, p, kind", [
     ("rack", {}, "rack"), ("skip", {}, "skip"), ("skip", {"from": "vocals"}, "vchop"), ("skip", {"from": "bass"}, "skip"),
-    ("oneshot", {}, "oneshot"), ("vox", {}, "oneshot"), ("pad", {}, "pad"),
+    ("oneshot", {}, "oneshot"), ("vox", {}, "oneshot"), ("pad", {}, "pad"), ("schop", {}, "schop"),
     ("vocals", {}, "stem"), ("drums", {"track": 1}, "stem"), ("vocals", {"bounce": "Loops/b.wav"}, "bounce"), ("other", None, "stem"),
 ])
 def test_role_kind_reads_the_slots_role_first(role, p, kind):
@@ -65,13 +66,13 @@ def test_role_kind_reads_the_slots_role_first(role, p, kind):
 
 def test_the_kind_table_holds_every_kind_and_the_renders_read_it():
     from digitalcrate.mix import kinds as K, loops as L, strip as S
-    assert set(K.KINDS) == {K.STEM, K.BOUNCE, K.SHOT, K.PAD, K.RACK, K.SLICER, K.CHOPPER}
+    assert set(K.KINDS) == {K.STEM, K.BOUNCE, K.SHOT, K.PAD, K.RACK, K.SLICER, K.CHOPPER, K.SCHOP}
     assert all(set(v) >= {"plays", "settings"} for v in K.KINDS.values())
     assert L.SHOT_KEYS is K.SHOT_KEYS and L.RACK_KEYS is K.RACK_KEYS and L.RACK_VARS is K.RACK_VARS   # (one list, not a copy)
     x = dict(sample="a.wav", steps=[0], label="L", flam=[1], tune=2, start=0.1, end=0.2, decay=0.3, choke=1, takes=["b.wav"],
              pins=[1], order=[0], seed=2, cond=[None])
     assert [k for k, _ in S._rack_more(x)] == list(K.RACK_PAD_MORE)
-    assert not set(K.MIX_SETTINGS) & set(K.SHOT_KEYS + K.RACK_KEYS + K.RACK_VARS + K.SKIP_KEYS)
+    assert not set(K.MIX_SETTINGS) & set(K.SHOT_KEYS + K.RACK_KEYS + K.RACK_VARS + K.SKIP_KEYS + K.SCHOP_KEYS)
 
 
 def _vocal_part(**kw):

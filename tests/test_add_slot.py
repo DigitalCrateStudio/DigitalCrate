@@ -13,10 +13,11 @@ def test_add_slot_lists_the_kinds_in_two_groups_and_a_click_adds_one(site, page)
     assert page.locator("#mxaddrole").count() == 0                                   # (the old select is gone)
     page.click("#mxadd")
     groups = page.evaluate("[...document.querySelectorAll('#mxaddmodal .mxaddgrid')].map(g=>[...g.querySelectorAll('[data-mxaddpick]')].map(b=>b.dataset.mxaddpick))")
-    assert groups == [["drums", "bass", "other", "tops", "vocals"], ["oneshot", "vox", "pad", "rack", "vchop", "skip"]]
+    assert groups == [["drums", "bass", "other", "tops", "vocals"], ["oneshot", "vox", "pad", "rack", "vchop", "skip", "schop"]]
     assert page.locator("#mxaddmodal .mxaddpick .sub").count() == 0                  # (no descriptions on the cards)
-    assert page.locator("#mxaddmodal .mxaddpick .mxaddplus").count() == 11           # (a ＋ on each)
+    assert page.locator("#mxaddmodal .mxaddpick .mxaddplus").count() == 12           # (a ＋ on each)
     assert page.inner_text('[data-mxaddpick="skip"] b') == "Step Slicer"
+    assert page.inner_text('[data-mxaddpick="schop"] b') == "Sample Chops"
     page.click('#mxaddmodal [data-mxaddpick="vocals"]')                              # a click adds it
     page.wait_for_function("n=>CRATE.MX.order.length===n+1", arg=n)
     assert page.evaluate("CRATE.MX.roles[CRATE.MX.order.at(-1)]") == "vocals" and not page.is_visible("#modal")

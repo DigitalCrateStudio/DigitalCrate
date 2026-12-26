@@ -42,6 +42,16 @@ for i, hz in enumerate((440, 392, 523, 330)):
     put(f"rtvox{i}", f"Vocals/Phrase/vox{i}.wav", "Vocals", "Phrase", "oneshot", 1.0, hz)
 for i, hz in enumerate((262, 330)):
     put(f"rtpad{i}", f"Pads & Atmospheres/Pad/pad{i}.wav", "Pads & Atmospheres", "Pad", "loop", 4.0, hz)
+# and the songs' instruments, a chord every two bars (the Vocal Chopper's songs have none): what Sample Chops chops
+for tid, hz in ((1, 220), (2, 247), (3, 262), (4, 196)):
+    d = C.DATA_DIR / f"stems/t{tid}"
+    t = np.arange(48 * 44100) / 44100
+    f0 = hz * 2 ** ((np.floor(t / 4) % 4) * 3 / 12)
+    y = (0.2 * np.sin(2 * np.pi * np.cumsum(f0) / 44100)).astype(np.float32)
+    sf.write(d / "other.flac", np.stack([y, y], axis=1), 44100)
+    meta = json.loads((d / "meta.json").read_text())
+    meta["stems"].append("other"); meta["act"]["other"] = [1] * 24; meta["level"]["other"] = -12
+    (d / "meta.json").write_text(json.dumps(meta))
 con.commit()
 print("SAMPLES OK")
 '''
@@ -50,7 +60,7 @@ print("SAMPLES OK")
 @pytest.fixture(scope="module")
 def rt_site(tmp_path_factory):
     """A server on a throwaway library: the Vocal Chopper tests' four songs (drums, bass and a sung vocal, C, 120 bpm)
-    and a few library samples for one-shots, pads and a drum rack."""
+    and a few library samples for one-shots, pads and a drum rack, and the songs' instruments for Sample Chops."""
     root = tmp_path_factory.mktemp("kindrt")
     (root / "music").mkdir()
     (root / "config.toml").write_text(f'music = "{root / "music"}"\nlibrary = "{root / "lib"}"\n')
@@ -167,6 +177,10 @@ CHOPPER = MIX + """;(p)=>{const C=p.chops.length,cyc=(p.n||1)*(p.res||16);Object
   nst:Array.from({length:cyc},(_,s)=>p.seq[s]>=0&&s%2===0?1:0),fill:2,vary:-20,drift:15,pseed:4,
   wauto:Array.from({length:cyc},(_,s)=>s%8===0?2:null),pitch:""" + melody(16) + """})}"""
 
+SCHOP = MIX + """;(p)=>{Object.assign(p,{lay:['other','bass'],cutby:'eighths',bar8:3,way:'pong',xfade:45,adsr:{a:5,d:200,s:70,r:120},
+  braces:{chords:[{a:12.5,b:-40,ls:null,le:null},{a:0,b:null,ls:300,le:480}],eighths:[{a:-3,b:null,ls:null,le:null}]},
+  taps:[{s:0,j:0,len:2},{s:6,j:5,len:3},{s:20,j:12,len:1}]})}"""
+
 BUS = """(p)=>{const M=CRATE.MX;M.fx=false;window.BLEND.setReverb(M,'hall',3.2);M.mast.on=false;M.glue.on=false;M.groove='';M.autoHold=4;
   M.duck={bass:{on:false,db:6},other:{db:5,ddb:4}};M.names={bass:'low end'};
   M.breath={v:2,on:true,seed:9,depth:0.8,rate:0.05,density:0.6,tracks:{bass:{hall:0.2,amount:0.4,speed:3}}}}"""
@@ -222,10 +236,11 @@ KINDS = {
     "drum_rack": _rack,
     "step_slicer": _stem("skip", SLICER),
     "vocal_chopper": _chop,
+    "sample_chops": _stem("schop", SCHOP),
     "mix_bus": _bus,
 }
 ADD = {"stem_loop": "bass", "spliced_stem_loop": "vocals", "one_shot": "oneshot", "pad": "pad", "drum_rack": "rack",
-       "step_slicer": "skip", "vocal_chopper": "vchop"}
+       "step_slicer": "skip", "vocal_chopper": "vchop", "sample_chops": "schop"}
 
 # what is not the mix bus in a saved mix: the tracks, their numbers, the snapshots, and the name it was saved under
 NOT_BUS = {"slots", "order", "roles", "num", "numNext", "snaps", "trans", "sel", "loose", "name", "savedSig", "snapsOf"}
@@ -316,6 +331,7 @@ SET = {
     "step_slicer": ["cond", "acond", "pitch", "pseed", "formant", "plen", "fill", "vary", "drift", "acc", "accAmt", "run", "density"],
     "vocal_chopper": ["chops", "vsig", "vbars", "ctgt", "trans", "tune", "formant", "vnew", "coff", "ccond", "acond", "nst", "wauto",
                       "clean", "handChops", "pitch", "acc", "accAmt"],
+    "sample_chops": ["song", "lines", "lay", "cutby", "bar8", "way", "xfade", "adsr", "braces", "taps"],
     "mix_bus": ["fx", "reverb", "master", "glue", "duck", "names", "breath", "autoHold"],
 }
 
@@ -328,7 +344,7 @@ def test_the_track_is_built_with_its_fields_set(built):
 
 # the kind each built track is (CRATE.kindOf: a role, or vchop), and the mix bus's fields
 KIND_OF = {"stem_loop": "bass", "spliced_stem_loop": "vocals", "one_shot": "oneshot", "pad": "pad", "drum_rack": "rack",
-           "step_slicer": "skip", "vocal_chopper": "vchop"}
+           "step_slicer": "skip", "vocal_chopper": "vchop", "sample_chops": "schop"}
 
 UNDECLARED = """(id)=>{const C=CRATE,T=C.TK,M=C.MX,saved=JSON.parse(localStorage.getItem('dcStems')),same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   if(id==null)return Object.keys(saved).filter(k=>!(k in T.bus)).map(k=>'the mix bus saves '+k);
@@ -366,7 +382,7 @@ def test_the_track_comes_back_the_same_after_a_reload(built):
 
 
 SIGS = """(id)=>{const B=window.BLEND,M=CRATE.MX,p=id==null?null:M.slots[id],o={mix:CRATE.mxSig(),snap:B.snapSig(B.snapNow())};
-  if(p){o.part=B.partSig(p);o.render=p.pads?B.rackSig(p):p.loops?(CRATE.skIsVC(p)?(p._vm&&p._vm.key)||null:B.skipSig(p)):p._key||null;
+  if(p){o.part=B.partSig(p);o.render=Array.isArray(p.lines)?(p._sm&&p._sm.key)||null:p.pads?B.rackSig(p):p.loops?(CRATE.skIsVC(p)?(p._vm&&p._vm.key)||null:B.skipSig(p)):p._key||null;
    if(p.loops||p.pads)o.vary=JSON.stringify(CRATE.skVarSig(p))}return o}"""
 
 
@@ -376,7 +392,8 @@ def sigs(page, sid):
 
 def test_the_tracks_signatures_are_the_same_after_a_reload(built):
     """The mix's dirty check (sig), the snapshot's changed check (snapSig, partSig), the track's render key (a stem's or
-    one-shot's audio key, the rack's and slicer's signatures, the chopper's material key) and its Variations signature."""
+    one-shot's audio key, the rack's and slicer's signatures, the chopper's and Sample Chops' material key) and its
+    Variations signature."""
     page, _ = fresh(built)
     a = sigs(page, built["sid"])
     page.reload()
@@ -494,6 +511,8 @@ FROZEN = r"""(ids)=>{const C=CRATE,BLEND=window.BLEND,role=id=>C.MX.roles[id]||i
 def test_save_history_and_layers_write_the_track_as_before(built):
     """Every track on the page, as dealt and with its fields set, written by save(), the track's history and Layers
     exactly as the page wrote it before the three shared one field list (FROZEN)."""
+    if built["kind"] == "sample_chops":
+        pytest.skip("Sample Chops came after the three shared one field list: there is no earlier form to hold it to")
     page = built["page"]
     for mix in (built["base"], built["mix"]):
         load(page, mix)
@@ -632,8 +651,8 @@ def _reset_default(page, sid):
 def test_save_as_default_keeps_settings_only(built, request):
     """The default saved for a kind holds the track's settings, not its audio or what it is playing now."""
     known(request, built, "default_only")
-    if built["sid"] is None:
-        pytest.skip("the mix bus has no default")
+    if built["sid"] is None or built["kind"] == "sample_chops":
+        pytest.skip("the mix bus and Sample Chops have no default")
     page, _ = fresh(built)
     sid = built["sid"]
     try:
@@ -649,8 +668,8 @@ def test_save_as_default_keeps_settings_only(built, request):
 def test_save_as_default_starts_a_new_track_of_the_kind_with_its_settings(built):
     """"Save as default for new … tracks", then a new track of the kind: its settings are the saved track's. Reset
     default puts the kind back as built in."""
-    if built["sid"] is None:
-        pytest.skip("the mix bus has no default")
+    if built["sid"] is None or built["kind"] == "sample_chops":
+        pytest.skip("the mix bus and Sample Chops have no default")
     page, before = fresh(built)
     sid, kind = built["sid"], built["kind"]
     d = _save_default(page, sid)

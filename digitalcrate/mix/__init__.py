@@ -23,6 +23,7 @@ Each module imports only from the ones above it in MODULES:
     voice         when a voice sings, phrase by phrase: where another track can answer it
     words         the words of a vocal sample: where each begins, stops and has died away
     vchop         the Vocal Chopper: its material (vocal loops' sounding bits joined), its passes and its audio
+    schop         Sample Chops: sixteen bars of a song without its drums, its chops' braces and its lane as audio
     breath        the breath conductor, Submerge's hall, the stretched shadow (Spatial FX on the page; docs/plans/spatial-fx.md)
     strip         the play strip's run as its auto plays it, for the export's "strip" layout
     slicer_live   a Step Slicer as playable chops for Live: a Drum Rack of its chops and a MIDI clip with chances
@@ -31,4 +32,4 @@ Each module imports only from the ones above it in MODULES:
     saved         saved mixes
 """
 MODULES = ("core", "kinds", "common", "hits", "ssmap", "groove", "prep", "render", "slicetune", "align", "keys", "cycles", "deals", "dice",
-           "pitch", "samples", "fits", "loops", "vclean", "voice", "words", "vchop", "breath", "strip", "slicer_live", "reference", "live_export", "saved")
+           "pitch", "samples", "fits", "loops", "vclean", "voice", "words", "vchop", "schop", "breath", "strip", "slicer_live", "reference", "live_export", "saved")
