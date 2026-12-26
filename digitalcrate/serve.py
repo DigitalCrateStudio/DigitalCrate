@@ -19,6 +19,7 @@ from urllib.parse import unquote
 
 from . import config as C
 from .db import connect
+from .warn import warn
 
 FAV_DIR = C.LIB_ROOT / "Favorites"
 JOBS = {}  # id -> dict(target, proc, log)
@@ -241,7 +242,8 @@ def analysis():
             continue
         try:
             done = con.execute(done_q).fetchone()[0]
-        except Exception:  # its table doesn't exist until the first run
+        except Exception as e:
+            warn(f"library analysis: {k}", e)
             done = 0
         if total_q is None:  # credits: the unmined songs in genres where sampling is likely
             from .batches import _pool
@@ -492,6 +494,17 @@ def stem_loop(req):
     return f, with_tops, tune_pending
 
 
+class Missing(ValueError, KeyError):
+    """A request without a field it needs."""
+    __str__ = ValueError.__str__
+
+
+class Request(dict):
+    """What a request carries: a field asked for as req["bpm"] that isn't there is named to whoever sent it."""
+    def __missing__(self, k):
+        raise Missing(f"the request lacks “{k}”")
+
+
 class Handler(SimpleHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -612,12 +625,17 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(call(req))
         except web.saved.Changed as e:  # (updated_at: what is there now)
             return self._json({"error": str(e), "changed": True, "updated_at": e.at}, 409)
-        except ValueError as e:
-            return self._json({"error": str(e)}, 400)
         except Exception as e:
-            import traceback
-            traceback.print_exc()
-            return self._json({"error": f"something went wrong in the app ({type(e).__name__})"}, 400)
+            return self._failed(e)
+
+    def _failed(self, e):
+        """The answer to a request that went wrong. 400 with the reason: it was refused on purpose (a ValueError, a file that
+        isn't there, a field left out). 500: the app itself failed, and the whole trace is in _data/page_errors.log."""
+        if isinstance(e, ValueError) or isinstance(e, FileNotFoundError) and e.errno is None:
+            return self._json({"error": str(e)}, 400)
+        server_error(self.path.partition("?")[0], e)
+        own = isinstance(e, (RuntimeError, OSError)) and str(e)   # (it says what is the matter: the drive, a tool that is missing)
+        return self._json({"error": own or f"something went wrong in the app ({type(e).__name__})"}, 500)
 
     def do_GET(self):
         if not self._ours():
@@ -629,7 +647,7 @@ class Handler(SimpleHTTPRequestHandler):
         except Exception as e:  # (an API error goes back to the page as one, not as a dropped connection)
             if not self.path.startswith("/api/"):
                 raise
-            return self._json({"error": str(e)}, 500)
+            return self._failed(e)
 
     def _get(self):
         from . import app
@@ -743,7 +761,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(onsets(parse_qs(urlparse(self.path).query)["path"][0]))
         from urllib.parse import parse_qs, urlparse
         u = urlparse(self.path)
-        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        q = Request({k: v[0] for k, v in parse_qs(u.query).items()})
         try:
             if u.path == "/api/search":
                 from .search import text_search
@@ -838,7 +856,7 @@ class Handler(SimpleHTTPRequestHandler):
             if u.path == "/api/sketches":
                 return self._json([dict(r) for r in _sketch_db().execute("SELECT * FROM sketches ORDER BY updated_at DESC")])
         except Exception as e:
-            return self._json({"error": str(e)}, 400)
+            return self._failed(e)
         if u.path == "/api/backup":  # how the backups stand (the page warns when they are late)
             from .backup import last_backup
             return self._json(last_backup())
@@ -886,6 +904,9 @@ class Handler(SimpleHTTPRequestHandler):
         n = int(self.headers.get("Content-Length", 0))
         try:
             req = json.loads(self.rfile.read(n) or b"{}")
+            if not isinstance(req, dict):
+                raise ValueError("a request is an object: {…}")
+            req = Request(req)
             from .taste import log_event
             path = unquote(req.get("path") or "")  # (a null path is no path)
             if self.path == "/api/pagelog":
@@ -1350,7 +1371,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self._json({"error": "not found"}, 404)
             return self._json({"ok": True})
         except Exception as e:
-            return self._json({"error": str(e)}, 400)
+            return self._failed(e)
 
 
 HTTPD = None
@@ -1409,6 +1430,22 @@ def page_error(req):
 
 
 _PAGE_LOG = threading.Lock()
+_FAILED = {}   # (address, error) -> when it was last logged
+
+
+def server_error(path, e):
+    """A request the app failed on: its trace goes where the page's own errors go. The same one once a minute (the page
+    asks some things every few seconds)."""
+    import traceback
+    what, now = (path, repr(e)[:200]), time.time()
+    if now - _FAILED.get(what, 0) < 60:
+        return
+    if len(_FAILED) > 200:
+        _FAILED.clear()
+    _FAILED[what] = now
+    tb = traceback.format_exc()
+    print(tb, file=sys.stderr, flush=True)
+    page_error(dict(kind="server", msg=f"{path}: {type(e).__name__}: {e}", stack=tb[-4000:]))
 
 
 def _scout_daily():

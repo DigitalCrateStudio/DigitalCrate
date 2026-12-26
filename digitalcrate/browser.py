@@ -2,6 +2,7 @@
 import json
 import os
 from . import config as C
+from .warn import warn
 
 ABBR = {"Vocals": "VOX", "Vocal Atmospheres": "VATM", "Pads & Atmospheres": "PAD", "Chords & Keys": "KEYS",
         "Melodies & Leads": "MEL", "Textures & Field": "TEX", "Bass & Sub": "BASS", "Percussion": "PERC", "Strings & Orchestral": "STR"}
@@ -84,8 +85,8 @@ def write_browser(d, tags, parts, kits):
         for r in connect().execute("SELECT id, loop_start, loop_end, loop_xf FROM samples WHERE loop_q > 0"):
             if r["id"] in pos:
                 loops[pos[r["id"]]] = [r["loop_start"], r["loop_end"], r["loop_xf"] or 0]
-    except Exception:
-        pass
+    except Exception as e:
+        warn("page: sustain loops", e)
     chs = {}
     try:  # a sample's own chords (pads, strings): index -> chord names in order, e.g. ["Fm", "D♭"]
         for r in connect().execute("SELECT id, chords FROM samples WHERE chords IS NOT NULL"):
@@ -94,8 +95,8 @@ def write_browser(d, tags, parts, kits):
                 names = [n for k, n in enumerate(names) if k == 0 or n != names[k - 1]]
                 if names:
                     chs[pos[r["id"]]] = names[:8]
-    except Exception:
-        pass
+    except Exception as e:
+        warn("page: chords", e)
     takes = []
     try:  # alternate takes: groups of samples that are the same thing again in their song (takes.py)
         from .takes import groups as take_groups
@@ -104,19 +105,19 @@ def write_browser(d, tags, parts, kits):
             if len(g) > 1:
                 takes.append(g)
     except Exception as e:
-        print("takes:", str(e)[:100])
+        warn("page: alternate takes", e)
     padfound = []
     try:  # what the pad finder added ("new from the pad finder")
         padfound = [pos[r["id"]] for r in connect().execute("SELECT id FROM samples WHERE via='pads'") if r["id"] in pos]
-    except Exception:
-        pass
+    except Exception as e:
+        warn("page: what the pad finder added", e)
     grainy = []
     try:  # samples with audible separation grain (grain.py)
         from .grain import line
         grainy = [pos[r["id"]] for r in connect().execute("SELECT id, grain, recut FROM samples WHERE grain IS NOT NULL")
                   if r["id"] in pos and r["grain"] >= line(r["recut"])]
-    except Exception:
-        pass
+    except Exception as e:
+        warn("page: separation grain", e)
     secs = {}
     try:  # song sections: index -> the section a sample mostly comes from (only once sections have been found)
         from .sections import by_track, of_sample
@@ -126,8 +127,8 @@ def write_browser(d, tags, parts, kits):
                 lab = of_sample(bt[r["track_id"]], r["start"], r["start"] + (r["dur"] or 0))
                 if lab:
                     secs[i] = lab
-    except Exception:
-        pass
+    except Exception as e:
+        warn("page: song sections", e)
     data = dict(tracks=tracks, samples=S, born=born, loops=loops, chords=chs, grainy=grainy, padfound=padfound,
                 takes=takes, sections=secs, words=words, wordless=wordless, partners=pack_partners(parts, len(S)), variants=V, subtypes=SUBTYPES, overridden=[i for i, r in enumerate(d["rows"]) if r["id"] in ov], kits=[dict(name=k["name"], m=k["members"]) for k in kits],
                 abbr=ABBR)

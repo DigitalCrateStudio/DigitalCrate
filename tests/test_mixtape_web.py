@@ -912,4 +912,4 @@ def test_from_picking_songs_to_hearing_a_join_through_the_server(lib, server):  
 def test_the_page_is_told_plainly_when_the_app_itself_fails(lib, server, monkeypatch):  # noqa: F811
     monkeypatch.setitem(W.CALLS, ("POST", "plan"), lambda req: {}["x"])
     code, _, body = server("POST", "/api/mixtape/plan", dict(state=state()))
-    assert code == 400 and json.loads(body)["error"] == "something went wrong in the app (KeyError)"
+    assert code == 500 and json.loads(body)["error"] == "something went wrong in the app (KeyError)"

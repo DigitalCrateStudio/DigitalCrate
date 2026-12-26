@@ -151,6 +151,52 @@ def test_a_failing_get_answers_with_its_error(server, monkeypatch):
     assert code == 500 and json.loads(body)["error"] == "boom"
 
 
+def test_a_bad_request_is_told_what_is_wrong_and_a_crash_is_logged(server, monkeypatch, tmp_path):
+    from digitalcrate import config as C, serve
+    monkeypatch.setattr(C, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(serve, "_FAILED", {})
+    log = tmp_path / "page_errors.log"
+    said = lambda r: (r[0], json.loads(r[2])["error"])
+    assert said(server("POST", "/api/event", dict(path="x.wav"))) == (400, "the request lacks “type”")
+    assert said(server("GET", "/api/chords")) == (400, "the request lacks “path”")
+    assert said(server("POST", "/api/event", [1]))[0] == 400
+    assert not log.exists()                                                      # none of these is the app's fault
+
+    def deep(*a, **k):
+        return {}["bpm"]                                                         # the same error, from inside the app
+    from digitalcrate import taste
+    monkeypatch.setattr(taste, "log_event", deep)
+    for _ in range(3):
+        assert said(server("POST", "/api/event", dict(path="x.wav", type="play"))) == (500, "something went wrong in the app (KeyError)")
+    got = log.read_text()
+    assert "/api/event: KeyError: 'bpm'" in got and "in deep" in got             # where it was
+    assert got.count("  server  ") == 1                                          # the same one isn't written again and again
+
+
+def test_a_part_of_the_page_that_fails_is_said_and_the_rest_is_written(monkeypatch, tmp_path, capsys):
+    from digitalcrate import browser, config as C, db as DB, grain
+    monkeypatch.setattr(C, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(DB, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(DB, "DB_PATH", tmp_path / "library.sqlite")
+    made = []
+    monkeypatch.setattr(browser, "write_page", made.append)
+    con = DB.connect()
+    con.execute("INSERT INTO tracks (id, path, title) VALUES (1, 'a.wav', 'A')")
+    for i, g in (("clean", 0.01), ("rough", 0.2)):
+        con.execute("""INSERT INTO samples (id, track_id, path, category, subtype, kind, key_from, start, dur, quality, grain)
+                       VALUES (?, 1, ?, 'Vocals', 'Phrases', 'phrase', 'none', 0, 2, 1, ?)""", (i, f"{i}.wav", g))
+    con.commit()
+    rows = [dict(r) for r in con.execute("""SELECT s.*, t.path tpath, t.artist, t.title, t.album, t.processed_at
+                                            FROM samples s JOIN tracks t ON t.id=s.track_id ORDER BY s.id""")]
+    d = dict(rows=rows, ref_sim=[0, 0], ref_match=["", ""], genre=["", ""])
+    browser.write_browser(d, ["", ""], [[], []], [])
+    assert made[0]["grainy"] == [1] and "failed" not in capsys.readouterr().err  # a new library has every column the page reads
+    monkeypatch.setattr(grain, "line", lambda m: 1 / 0)
+    browser.write_browser(d, ["", ""], [[], []], [])
+    assert made[1]["grainy"] == [] and len(made[1]["samples"]) == 2
+    assert "page: separation grain failed: ZeroDivisionError" in capsys.readouterr().err
+
+
 def test_a_mix_save_passes_its_opened_updated_at(server, monkeypatch):
     from digitalcrate import stems
     got = []
