@@ -339,7 +339,9 @@ class Stand:
         st = body["state"]
         every = st["songs"] + st["aside"]
         ok = [i for i in every if i not in self.unread and i not in self.bad]
-        fits = sorted((i for i in ok if (self.songs[i]["bpm"] or 0) > 110), key=lambda i: self.songs[i]["bpm"])
+        stay = st["songs"][:body.get("keep", 0)]                    # (woven already: they stay where they are)
+        assert not self.unread & set(stay)
+        fits = stay + sorted((i for i in ok if (self.songs[i]["bpm"] or 0) > 110 and i not in stay), key=lambda i: self.songs[i]["bpm"])
         out = [dict(track=i, fact="tempo", say="no steady beat found" if not self.songs[i]["bpm"] else "92, and the nearest song is 118: needs 13.3% of each, the limit is 4%") for i in ok if i not in fits]
         for i in list(fits):                                        # songs kept apart: the later one goes where it may, or nowhere
             near = lambda l: any({a, b} == set(p) for p in st.get("apart", []) for a, b in zip(l, l[1:]))  # noqa: E731
@@ -353,7 +355,8 @@ class Stand:
 
     def do_weave(self, body, q):
         st, on = body["state"], lambda a, b: self.shape(dict(joins=[]), a, b)["bars"]  # noqa: E731
-        pairs = list(zip(st["songs"], st["songs"][1:]))
+        read = [i for i in st["songs"] if i not in self.unread]
+        pairs = [p for p in zip(st["songs"], st["songs"][1:]) if set(p) <= set(read)]
         st = dict(st, joins=[dict(a=a, b=b, blend="weave", bars=32, out=96, into=0) for a, b in pairs if on(a, b)])
         left = [dict(a=a, b=b, say="their beats would have to meet for it") for a, b in pairs if not on(a, b)]
         return dict(state=st, plan=self.judge(st), woven=len(st["joins"]), left=left)
@@ -363,11 +366,13 @@ class Stand:
     def do_whole(self, body, q):
         """Pieces of PIECE seconds, one for each join: a sound that is another at every moment, each piece some ms off the clock."""
         st = body["state"]
-        n, lead, lap = len(st["songs"]) - 1, .032, .15
+        n = body.get("songs") or next((k for k, i in enumerate(st["songs"]) if i in self.unread), len(st["songs"]))   # (as far as they are read)
+        st = dict(st, songs=st["songs"][:n])
+        n, lead, lap = n - 1, .032, .15
         key = [json.dumps([st["songs"][i:i + 2], [j for j in st["joins"] if j["a"] == st["songs"][i]]]) for i in range(n)]
         at = [dict(at=i * self.PIECE, end=(i + 1) * self.PIECE, lead=lead if i else 0, key=k) for i, k in enumerate(key)]
         if body.get("piece") is None:
-            return dict(length=n * self.PIECE, fade=.03, lap=lap, pieces=at, joins=[{"a": a, "b": b, "from": i * self.PIECE + 1, "to": i * self.PIECE + 3} for i, (a, b) in enumerate(zip(st["songs"], st["songs"][1:]))])
+            return dict(songs=n + 1, length=n * self.PIECE, fade=.03, lap=lap, pieces=at, joins=[{"a": a, "b": b, "from": i * self.PIECE + 1, "to": i * self.PIECE + 3} for i, (a, b) in enumerate(zip(st["songs"], st["songs"][1:]))])
         i = body["piece"]
         return dict(key=key[i], url=f"/api/mixtape/part/{i}.wav?n={n}")
 
@@ -2160,6 +2165,34 @@ def test_songs_picked_to_weave_are_read_first(make):
     stand.read(4)
     pg.wait_for_timeout(1500)
     assert order(pg) == [] and len(stand.of("weave")) == n
+
+
+def test_the_first_songs_are_woven_and_heard_while_the_rest_is_read(make):
+    stand = Stand()
+    stand.taken, stand.unread, stand.PIECE = True, {5, 7}, 20.0
+    pg = make(stand=stand)
+    pg.click("[data-mt=weave]")
+    pg.click("[data-mt=anybpm]")
+    listed(pg, 12)
+    for t in ("Tin Roof", "Night Bus Home", "Undertow", "Salt", "Halfway There"):
+        pg.click(f'.mt-dlg .mt-pick:has-text("{t}")')
+    pg.click("[data-mt=wgo]")
+    pg.wait_for_function("SHELL.mixtape.state.joins.length===2&&SHELL.mixtape.settled")
+    assert order(pg)[:3] == [1, 2, 12] and sorted(order(pg)[3:]) == [5, 7] and "first 3 songs are woven" in pg.inner_text("#toast")
+    assert pg.inner_text(".mt-stat") == "Reading 2 more"
+    heard = "SHELL.mixtape.hearing?.k==='*'&&SHELL.mixtape.hearing.s==='play'"
+    pg.click("[data-mt=all]")                                          # what is there is played
+    pg.wait_for_function(heard)
+    assert stand.of("whole")[-1].get("songs", 3) == 3
+    stand.read(5)                                                      # the next goes after them, and the sound goes on
+    pg.wait_for_function("SHELL.mixtape.state.joins.length===3&&SHELL.mixtape.settled")
+    assert order(pg) == [1, 2, 12, 5, 7] and stand.of("suggest")[-1]["keep"] == 3 == stand.of("weave")[-1]["keep"]
+    pg.wait_for_function(heard + "&&SHELL.mixtape.hearing.a.plan.songs===4")
+    stand.read(7)
+    pg.wait_for_function("SHELL.mixtape.state.joins.length===4&&SHELL.mixtape.settled")
+    assert order(pg) == [1, 2, 12, 5, 7] and stand.of("weave")[-1]["keep"] == 4 and pg.inner_text(".mt-stat") == ""
+    pg.click("[data-mt=undo]")                                         # all of it was one step
+    assert order(pg) == []
 
 
 def test_the_keys_of_the_page_rest_while_it_is_asked(make):

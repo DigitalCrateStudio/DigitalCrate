@@ -70,22 +70,28 @@ async function suggest(){if(BUSY||all().length<2)return;const n=++ASKED;clearTim
   toast(old[0]===ST.songs+''&&old[1]===ST.aside+''?`This is already the order it would suggest${told}`:`${many(ST.songs.length,'song')} in order${k?`, ${k} not placed`:''}${told}`)}
  catch(e){BUSY=false;draw();if(n===ASKED){trouble(e);judge()}}}
 // every join made of the songs' parts and close on the one before (weave.py): one step with the songs picked for it, and each can still be shaped
-// like any other. GO: they are in the list, and woven once the last of them is read. sort: some are new to it, so an order comes first; J: the list as they left it
-let GO=null;const FAR=7;   // %: how far a song may be sped up or slowed down in a weave, to start with (a join alone: 4)
+// like any other. GO: they are in the list, and woven as they are read: the first FEW
+// together, so that there is something to hear, then the others after them. done: those woven so far, whose places and joins stay; out: those that fit nowhere yet,
+// tried again when more are read. sort: some are new to it, so an order comes first; J: the list as they left it
+let GO=null;const FEW=3,FAR=7;   // %: how far a song may be sped up or slowed down in a weave, to start with (a join alone: 4)
 function weaveThese(ids,lim){const on=new Set(ids),sort=ids.some(i=>!ST.songs.includes(i)),had=ST.songs.filter(i=>on.has(i));anew(ids);
  const made=change(()=>{ST.songs.forEach(i=>{if(!on.has(i)){delete ST.semis[i];delete WHY[i]}});ST.songs=[...had,...ids.filter(i=>!had.includes(i))];ST.aside=ST.aside.filter(i=>!on.has(i));ids.forEach(i=>{delete WHY[i]});ST.limits={...ST.limits,...lim}});
- GO={sort,made,J:J()};say('');if(made)reading(true);draw();goOn()}
-function goOn(){if(!GO||BUSY||KNOWN!==REV||all().some(waits))return;const g=GO;GO=null;if(ST.songs.length>1)weave(g)}
-async function weave(g){const n=++ASKED,was=snap();clearTimeout(timer);BUSY='Weaving';draw();
- try{let st=ST,out=[];const old=()=>{if(n===ASKED)return false;BUSY=false;draw();toast('You changed the list meanwhile, so it was not woven');return true};
-  if(g.sort){const r=await call('suggest',{state:{...ST,aside:[]}});if(old())return;out=r.plan.not_placed||[];st={...r.state,aside:[...r.state.aside,...ST.aside]}}  // (those left out before stay out)
-  const r=await call('weave',{state:st});if(old())return;BUSY=false;const of=r.state.songs.length-1;
-  ST=fill({...r.state,name:ST.name});out.forEach(x=>{WHY[x.track]=x.say});if(J()!==was.s){if(!g.made||g.J!==was.s){PAST.push(was);if(PAST.length>100)PAST.shift()}FUTURE.length=0;REV++}take(r.plan);draft();if(CUR)follow(CUR);
+ GO={sort,made,J:J(),done:new Set(),out:[]};say('');if(made)reading(true);draw();goOn()}
+function goOn(){if(!GO||BUSY||KNOWN!==REV)return;const g=GO,left=ST.songs.some(waits),read=ST.songs.filter(i=>!waits(i)&&!failed(i));
+ if(left&&(read.length<FEW||read.every(i=>g.done.has(i))))return;if(!left)GO=null;if(ST.songs.length>1)weave(g,left)}
+async function weave(g,left){const n=++ASKED,was=snap();clearTimeout(timer);BUSY='Weaving';draw();
+ try{let st=ST,out=[];const old=()=>{if(n===ASKED)return false;BUSY=false;draw();if(left)goOn();else toast('You changed the list meanwhile, so it was not woven');return true};
+  const k=ST.songs.findIndex(i=>!g.done.has(i)),keep=k<0?ST.songs.length:k,stay=keep?{keep}:{},back=g.out.filter(i=>ST.aside.includes(i)),had=g.done.size;
+  if(g.sort){const r=await call('suggest',{state:{...ST,songs:[...ST.songs,...back],aside:[]},...stay});if(old())return;out=r.plan.not_placed||[];st={...r.state,aside:[...r.state.aside,...ST.aside.filter(i=>!back.includes(i))]}}  // (those left out before stay out)
+  const r=await call('weave',{state:st,...stay});if(old())return;BUSY=false;const of=r.state.songs.length-1;
+  ST=fill({...r.state,name:ST.name});out.forEach(x=>{WHY[x.track]=x.say});if(J()!==was.s){if(!g.made||g.J!==was.s){PAST.push(was);if(PAST.length>100)PAST.shift()}FUTURE.length=0;REV++}
+  g.made=true;g.J=J();g.done=new Set(r.plan.order);g.out=out.map(x=>x.track);take(r.plan);draft();if(CUR)follow(CUR);
+  if(left){if(!had&&r.woven)toast(`The first ${many(g.done.size,'song')} are woven: play them while the rest is read`);return}
   if(of<1){say('Nothing here can be woven: no two of these songs have tempos that can meet.',[['OK',()=>say('')]]);return}
   const why=new Map();r.left.forEach(x=>why.set(x.say,[...(why.get(x.say)||[]),`“${nameOf(x.a).title}” into “${nameOf(x.b).title}”`]));
   const no=[...why].map(([w,l])=>`${l.length>3?`${l.slice(0,2).join(', ')} and ${l.length-2} more`:l.join(', ')}: ${w}`).join('. '),apart=out.length?`, ${many(out.length,'song')} not placed`:'';
   if(!no)toast((r.woven<of?`${r.woven} of ${many(of,'join')} woven`:'Woven from start to end')+apart);else say(`${r.woven?`${r.woven} of ${many(of,'join')} woven`:'Nothing here can be woven'}${apart}. Not ${no}.`,[...(!g.sort&&r.left.some(x=>/beats/.test(x.say))&&ST.songs.length>2?[['Suggest an order',()=>{say('');suggest()}]]:[]),['OK',()=>say('')]])}
- catch(e){BUSY=false;draw();if(n===ASKED){trouble(e);judge()}}}
+ catch(e){BUSY=false;if(GO===g)GO=null;draw();if(n===ASKED){trouble(e);judge()}}}
 const failed=id=>PLAN&&PLAN.failed&&PLAN.failed[id]||STUCK.has(id)&&'reading it did not finish'||(INFO.get(id)||{}).why||'';
 const waits=id=>!failed(id)&&!SONGS.has(id)&&(PLAN&&(PLAN.waiting||[]).includes(id)||!!INFO.get(id)&&!INFO.get(id).read);
 
@@ -176,7 +182,7 @@ function meetAt(b,e,c,lap){const sr=b.sampleRate,m=Math.round(2*EARLY*sr),n=Math
  let px=0,py=0,best=[m>>1,0],top=-9;for(let i=0;i<n;i++){px+=x[i]*x[i];py+=y[i]*y[i]}for(let k=0;k<m;k++){let r=0;for(let i=0;i<n;i++)r+=x[i]*y[k+i];r/=Math.sqrt(px*py+1e-9);const v=r-.05*Math.abs(k/(m/2)-1);if(v>top){top=v;best=[k,Math.max(0,Math.min(1,r))]}py+=y[k+n]*y[k+n]-y[k]*y[k]}return best}
 function allOf(plan,state,on){const P=plan.pieces,bufs=new Map(),live=new Set();let n=0,t0=0,at0=0,still=true,till=Infinity;
  const of=t=>{const k=P.findIndex(p=>t<p.end);return k<0?P.length-1:k},time=()=>still?at0:Math.max(0,Math.min(plan.length,till,AC.currentTime-t0));
- const get=k=>{if(!bufs.has(k)){const q=(async()=>{const r=await call('whole',{state,piece:k,key:P[k].key}),f=await fetch(r.url).catch(()=>null);if(!f||!f.ok)throw new Error('The sound of this Mixtape did not arrive.');return AC.decodeAudioData(await f.arrayBuffer())})();q.catch(()=>bufs.delete(k));bufs.set(k,q)}return bufs.get(k)};
+ const get=k=>{if(!bufs.has(k)){const q=(async()=>{const r=await call('whole',{state,piece:k,key:P[k].key,songs:plan.songs}),f=await fetch(r.url).catch(()=>null);if(!f||!f.ok)throw new Error('The sound of this Mixtape did not arrive.');return AC.decodeAudioData(await f.arrayBuffer())})();q.catch(()=>bufs.delete(k));bufs.set(k,q)}return bufs.get(k)};
  const hush=()=>{live.forEach(({src,g})=>{src.onended=null;try{g.gain.cancelScheduledValues(0);g.gain.setTargetAtTime(0,AC.currentTime,.008);src.stop(AC.currentTime+.05)}catch(e){}});live.clear()};
  // piece k from second `off` of its sound, at `when`; end: when the next one is to take over
  function sound(me,k,b,when,off,end,fade){const src=AC.createBufferSource(),g=AC.createGain(),x={src,g};src.buffer=b;src.connect(g).connect(AC.destination);if(fade)g.gain.setValueCurveAtTime(fade,when,plan.fade);src.start(when,off);live.add(x);const last=k===P.length-1;
@@ -315,7 +321,7 @@ function draw(){if(DRAG&&DRAG.on){late=true;return}LAID=layOut();el.classList.to
  btn('weave').disabled=!!BUSY;btn('wipe').hidden=!all().length;btn('all').disabled=n<2;const e=btn('send');e.disabled=n<2&&!SENT;set(e,SENT?`Exporting ${Math.min(SENT.done+1,SENT.of)} of ${SENT.of}: stop`:'Export audio');
  btn('suggest').disabled=!!BUSY||all().length<2;btn('suggest').classList.toggle('sh-pri',all().length>1&&$add.hidden);  // (one filled button at a time)
  
- set(q('.mt-stat'),BUSY?BUSY:w?PAUSED?`${many(w,'song')} still to be read: reading is paused in Import`:`Reading ${many(w,'song')}${GO?', then weaving':''}`:PLAN&&(PLAN.notes||[]).length?upper(PLAN.notes.join('; ')):'');q('.mt-stat').title=w&&!BUSY?'Its tempo, bars, key and loudness are being worked out':q('.mt-stat').textContent;
+ set(q('.mt-stat'),BUSY?BUSY:w?PAUSED?`${many(w,'song')} still to be read: reading is paused in Import`:GO&&GO.done.size?`Reading ${w} more`:`Reading ${many(w,'song')}${GO?', then weaving':''}`:PLAN&&(PLAN.notes||[]).length?upper(PLAN.notes.join('; ')):'');q('.mt-stat').title=w&&!BUSY?'Its tempo, bars, key and loudness are being worked out':q('.mt-stat').textContent;
  $list.innerHTML=!all().length?`<div class="mt-empty"><b>Whole songs, one running into the next</b><p>A Mixtape puts songs you own in an order where each joins the next, and lets you hear every join. Add a few songs, then press Suggest an order. Or press Weave, and pick them by tempo.</p><button class="sh-pri" data-mt="add">Add songs</button></div>`
   :`<div class="mt-songs">${ST.songs.map((id,x)=>songRow(id,x+1)+(x<n-1?joinRow(id,ST.songs[x+1]):'')).join('')||'<p class="mt-none">No song is in the order yet.</p>'}</div>
 <div class="mt-aside${ST.aside.length?'':' mt-noaside'}"><div class="mt-sh"><b>Not placed</b><span>${ST.aside.length||''}</span><em>${ST.aside.length?'Drag one up to use it anyway':'Drop a song here to leave it out'}</em></div>${ST.aside.map(id=>songRow(id,null)).join('')}</div>`;

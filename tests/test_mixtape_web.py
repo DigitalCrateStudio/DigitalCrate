@@ -734,6 +734,36 @@ def test_a_song_that_is_not_read_yet_is_left_out_of_the_weaving(taken):
     assert r["woven"] == 1 and not r["left"] and r["plan"]["waiting"] == [3]
 
 
+def test_what_is_read_is_played_while_the_rest_is_still_being_read(taken):
+    st = W.weave(dict(state=state(1, 2, 3)))["state"]
+    w, two = W.whole(dict(state=st)), W.whole(dict(state=dict(st, songs=[1, 2])))
+    assert w["songs"] == 2 and w == two                                # (the same pieces, so nothing is made again later)
+    got = W.whole(dict(state=st, piece=0, key=w["pieces"][0]["key"], songs=2))
+    assert (C.LIB_ROOT / got["url"]).exists()
+    with pytest.raises(ValueError):                                    # a file of it has every song or is not made
+        W.render(dict(state=st))
+    for bad in (True, -1, "2"):
+        with pytest.raises(ValueError, match="whole number"):
+            W.whole(dict(state=st, songs=bad))
+
+
+def test_songs_woven_already_stay_where_they_are_when_more_are_read(taken):
+    st = W.weave(dict(state=state(2, 1, 4)))["state"]
+    was = [j for j in st["joins"] if (j["a"], j["b"]) == (2, 1)]
+    assert was and st["songs"] == [2, 1, 4]
+    taken.read(4)
+    s = W.suggest(dict(state=st, keep=2))["state"]
+    assert s["songs"][:2] == [2, 1]
+    r = W.weave(dict(state=s, keep=2))
+    assert [j for j in r["state"]["joins"] if (j["a"], j["b"]) == (2, 1)] == was and r["woven"] >= 1
+    for bad in (True, -1, 9, "2"):
+        for f in (W.suggest, W.weave):
+            with pytest.raises(ValueError, match="keep in place"):
+                f(dict(state=s, keep=bad))
+    with pytest.raises(ValueError, match="keep in place"):             # one that is not read has no place yet
+        W.weave(dict(state=state(1, 2, 3), keep=3))
+
+
 def test_joins_off_the_beat_have_a_preview_too(lib):
     lib.read(1, 2, 5)
     for s in (state(1, 5), state(1, 2, joins=[dict(a=1, b=2, blend="echo")]), state(1, 2, joins=[dict(a=1, b=2, blend="cut")])):

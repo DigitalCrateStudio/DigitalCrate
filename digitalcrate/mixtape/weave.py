@@ -1,9 +1,10 @@
 """A Mixtape woven from end to end: every join made of the songs' parts and as long as both have room for, each close on the one before, so
 that nearly all of it is made of two songs at once. No song is heard whole.
 
-    weave(feats, order, limits, semis, joins)  ->  (joins, left)
+    weave(feats, order, limits, semis, joins, keep)  ->  (joins, left)
         joins   [{a, b, out, into, bars, blend: weave}], to be judged like any you shape by hand
         left    [{a, b, say}]: the pairs that can't be woven, and why. They stay as they are: as suggested, or as in the joins given
+        keep    [(a, b)]: joins among those given that stay as they are too, and are in neither list
 
 Where each join lies is decided for the whole run at once: a song's way in and its way out share its bars.
 """
@@ -17,11 +18,13 @@ AFTER = 8              # bars past a join that are looked at too
 BEST = 3               # places kept at every bar of either song
 
 
-def weave(feats, order, limits=None, semis=None, joins=()):
+def weave(feats, order, limits=None, semis=None, joins=(), keep=()):
     plain = judge(feats, order, limits, (), semis)
     can = [j["on"] and "weave" not in j["cant"] for j in plain["joins"]]
-    left = [dict(a=j["a"], b=j["b"], say=j["cant"].get("weave") or "their beats would have to meet for it") for j, ok in zip(plain["joins"], can) if not ok]
-    stay = [j for j in joins if (int(j["a"]), int(j["b"])) in {(x["a"], x["b"]) for x in left}]
+    keep = {(int(a), int(b)) for a, b in keep} & {(int(j["a"]), int(j["b"])) for j in joins}
+    left = [dict(a=j["a"], b=j["b"], say=j["cant"].get("weave") or "their beats would have to meet for it") for j, ok in zip(plain["joins"], can) if not ok and (j["a"], j["b"]) not in keep]
+    can = [ok and (j["a"], j["b"]) not in keep for j, ok in zip(plain["joins"], can)]
+    stay = [j for j in joins if (int(j["a"]), int(j["b"])) in keep | {(x["a"], x["b"]) for x in left}]
     plain = judge(feats, order, limits, stay, semis) if stay else plain
     tab = _table(feats, order, _limits(limits), near=list(zip(order[:-1], order[1:]))) if any(can) else None
     up, made, n = {s["track"]: s["semis"] for s in plain["songs"]}, [], 0

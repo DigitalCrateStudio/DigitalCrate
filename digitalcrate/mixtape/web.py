@@ -550,14 +550,23 @@ def plan(req):
     return dict(state=state, plan=_asked(_judge(state), before))
 
 
+def _kept(req, state, feats):
+    """keep: so many songs from the start of the list stay where they are, as do the joins between them -> those songs"""
+    n = req.get("keep") or 0
+    if isinstance(n, bool) or not isinstance(n, int) or not 0 <= n <= len(state["songs"]) or any(t not in feats for t in state["songs"][:n]):
+        raise ValueError("the songs to keep in place should be the first of the list, and read")
+    return state["songs"][:n]
+
+
 def suggest(req):
-    """A new order for the songs, those aside included. Those that aren't read come after it, as they were."""
+    """A new order for the songs, those aside included. Those that aren't read come after it, as they were. keep: _kept."""
     state, before = _state(req), READER.asking()
     known = _know(state["songs"] + state["aside"])
     feats = known[1]
+    places = {t: i for i, t in enumerate(_kept(req, state, feats))}
     if not feats:
         return dict(state=state, plan=_asked(_judge(state, known), before))
-    got = order_of(feats, _limits(state), joins=_between(state["joins"], feats), semis=state["semis"], apart=state["apart"])
+    got = order_of(feats, _limits(state), places=places, joins=_between(state["joins"], feats), semis=state["semis"], apart=state["apart"])
     left = {x["track"] for x in got["not_placed"]}
     order = got["order"] + [t for t in state["songs"] if t not in feats]
     state = dict(state, songs=order, aside=[t for t in state["aside"] + state["songs"] if t in left or t not in feats and t not in order])
@@ -568,19 +577,22 @@ def suggest(req):
 
 def weave(req):
     """Every join of the order as one of a woven Mixtape (weave.py), and what became of it: woven: how many joins are; left: [{a, b, say}] those that
-    can't be. A join whose song isn't read yet is left as it is."""
+    can't be. A join whose song isn't read yet is left as it is. keep: _kept; the joins among them count as woven."""
     state, before = _state(req), READER.asking()
     known = _know(state["songs"] + state["aside"])
     feats, runs, made, left = known[1], [[]], [], []
+    head = _kept(req, state, feats)
+    given = {(int(j["a"]), int(j["b"])) for j in state["joins"] if j.get("blend") == "weave"}
+    keep = [ab for ab in zip(head, head[1:]) if ab in given]
     for t in state["songs"]:
         runs = runs[:-1] + [runs[-1] + [t]] if t in feats else runs + [[]]
     for r in runs:
         if len(r) > 1:
-            got, no = weave_of(feats, r, _limits(state), state["semis"], _between(state["joins"], r))
+            got, no = weave_of(feats, r, _limits(state), state["semis"], _between(state["joins"], r), keep)
             made, left = made + got, left + no
     done = {(j["a"], j["b"]) for j in made}
     state = dict(state, joins=[j for j in state["joins"] if (int(j["a"]), int(j["b"])) not in done] + made)
-    return dict(state=state, plan=_asked(_judge(state, known), before), woven=len(made), left=left)
+    return dict(state=state, plan=_asked(_judge(state, known), before), woven=len(made) + len(keep), left=left)
 
 
 def fix(req):
@@ -774,12 +786,17 @@ def _render(f, p, trim):
 
 # ------------------------------------------------------------------ all of it as sound (whole.py)
 
-def _pieces(state):
-    """-> (the run judged, its timeline, the state judged, [piece: with its key], the dB that bring it to LEVEL)"""
+def _pieces(state, first=None):
+    """first: only so many songs from the start; 0: as many as are read. -> (the run judged, its timeline, the state judged, [piece: with its key], the dB that bring it to LEVEL)"""
     songs = state["songs"]
     if len(songs) < 2:
         raise ValueError("a Mixtape needs two songs to be played through")
     known = _know(songs + state["aside"])
+    if first is not None:                                              # (the rest is still being read: what is there can be heard)
+        n = first or next((i for i, t in enumerate(songs) if t in known[2]), len(songs))
+        if n > 1:
+            songs = songs[:n]
+            state = dict(state, songs=songs)
     J = _judge(state, known)
     for t in songs:
         if t not in J.feats:
@@ -830,12 +847,16 @@ def _make(J, run, p, trim, now=True):
 
 
 def whole(req):
-    """Where the pieces of the whole Mixtape lie, in seconds, and its joins; and with piece: that one as a file."""
-    J, run, got, trim = _pieces(_state(req))
+    """Where the pieces of the whole Mixtape lie, in seconds, and its joins; and with piece: that one as a file. While songs
+    are still being read it goes as far as the first of them. songs: how many that is, to be sent along with piece."""
+    first = req.get("songs") or 0
+    if isinstance(first, bool) or not isinstance(first, int) or first < 0:
+        raise ValueError("how many songs of the Mixtape are played should be a whole number")
+    J, run, got, trim = _pieces(_state(req), first)
     n = req.get("piece")
     if n is None:
         T = run[1]
-        return dict(length=T["length"], fade=H.FADE, lap=H.LAP, pieces=[dict(at=round(p["at"], 4), end=round(p["end"], 4), lead=H.lead(p), key=p["key"]) for p in got],
+        return dict(songs=len(run[0]["songs"]), length=T["length"], fade=H.FADE, lap=H.LAP, pieces=[dict(at=round(p["at"], 4), end=round(p["end"], 4), lead=H.lead(p), key=p["key"]) for p in got],
                     joins=[{"a": j["a"], "b": j["b"], "from": j["start"]["sec"], "to": j["end"]["sec"]} for j in T["joins"]])
     if isinstance(n, bool) or not isinstance(n, int) or not 0 <= n < len(got):
         raise ValueError("there is no such piece of this Mixtape")

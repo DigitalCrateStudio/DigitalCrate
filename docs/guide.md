@@ -1161,7 +1161,8 @@ for making a mix at a desk, not for playing one live.
   **Key ±** is how far one may be shifted to fit, in semitones. It opens around the songs already in your list, which are ticked from the
   start (at any tempo, when they are too far apart for one range); the ✕ after the tempo shows every song. Tick some, or all of them:
   those outside the range don't count. What
-  you ticked becomes the list: in the order it had, or, when some of it is new, in the smoothest one. New songs are read first. It then
+  you ticked becomes the list: in the order it had, or, when some of it is new, in the smoothest one. New songs are read first: as soon as three
+  are, they are woven and **Play all** plays them, and the rest follow behind them as they are read, with what is there already left as it is. It
   sets up every join at once so the songs run into each other: the new song's music comes in under the old
   one, the old music goes, then the drums change (narrowed until the bass lands), then the bass, and the voices last, one after the
   other. Where the chords of the two clash, the music of both is left out for a while: voice, bass and drums carry the join, and the new song's chords come in once the
