@@ -35,9 +35,10 @@ jobs:
 
   ui:
     # the app in a real browser, on a throwaway library mined from synthetic songs (every test marked ui), in
-    # parts side by side: each well within the hour GitHub gives it
+    # parts side by side: each well within the hour GitHub gives it. On Linux, since GitHub often has no Mac free for
+    # all of them; the app itself is for the Mac, so run these on one too before a release (pytest --ui -m ui)
     if: ${{ !github.event.repository.private }}
-    runs-on: macos-latest
+    runs-on: ubuntu-24.04  # (the tested Playwright knows no newer one)
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -54,10 +55,25 @@ jobs:
     name: ui (${{ matrix.part.name }})
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 10
       - name: System tools
-        run: brew install ffmpeg rubberband
+        timeout-minutes: 10
+        run: |
+          # (a mirror that hangs is given up on after four minutes, and asked once more)
+          tools() { sudo timeout -k 10 240 sh -c 'apt-get update && apt-get install -y ffmpeg rubberband-cli libsndfile1 clang'; }
+          tools || { sudo dpkg --configure -a; tools; }
+      - name: What a Mac has and Linux does not
+        timeout-minutes: 10
+        run: |
+          # "open" shows a file in the Finder: nothing to show here
+          printf '#!/bin/sh\nexit 0\n' | sudo tee /usr/local/bin/open > /dev/null
+          sudo chmod +x /usr/local/bin/open
+          # the app takes a clang++ in /usr/bin for Apple's and asks xcode-select about it: this one it takes as it is
+          sudo ln -sf /usr/bin/clang++ /usr/local/bin/clang++
       - uses: astral-sh/setup-uv@v5
+        timeout-minutes: 10
       - name: Models cache (separation, CLAP; about 1.6 GB)
+        timeout-minutes: 10
         uses: actions/cache@v4
         with:
           path: |
@@ -66,13 +82,17 @@ jobs:
             models
           key: models-${{ runner.os }}-${{ hashFiles('requirements.lock') }}
       - name: Install
+        timeout-minutes: 10
         run: |
           uv venv --python 3.11 .venv
-          uv pip install --python .venv/bin/python --no-deps -r requirements.lock
+          # the tested set, less what is made for Apple's chips; torch in its processor-only build
+          grep -vE '^(mlx|coremltools|torch|torchaudio|torchvision)([-=]|$)' requirements.lock > lock.txt
+          grep -E '^(torch|torchaudio|torchvision)==' requirements.lock > torch.txt
+          uv pip install --python .venv/bin/python --no-deps -r torch.txt --index-url https://download.pytorch.org/whl/cpu
+          uv pip install --python .venv/bin/python --no-deps -r lock.txt
           uv pip install --python .venv/bin/python --no-deps -e .
-          # the chord recognizer (pads, the stem mixer): built from git against the numpy above, as install.sh does
           uv pip install --python .venv/bin/python --no-deps --no-build-isolation "madmom @ git+https://github.com/CPJKU/madmom@27f032e8947204902c675e5e341a3faf5dc86dae"
           uv pip install --python .venv/bin/python pytest playwright==1.55.0
-          .venv/bin/python -m playwright install chromium
+          .venv/bin/python -m playwright install --with-deps chromium
       - name: Browser tests
         run: .venv/bin/python -m pytest -q --ui -m ui ${{ matrix.part.args }}
