@@ -4,6 +4,7 @@ import math
 import re
 import threading
 from contextlib import nullcontext
+from functools import lru_cache
 
 import numpy as np
 
@@ -200,6 +201,57 @@ def _declick(y, margin):
     return out.astype(np.float32)
 
 
+# "Lead only" on a Vocals track: the part plays its song's clean vocals (vclean: the lead singer alone, its reverb off), sample for
+# sample in time with the stem, so everything else about the part stays as it is. Its level is its own loop's, like any stem's, but
+# raised no more than LEAD_LIFT above what the stem as it is would get there: a word is not blown up to a line, nor nothing to a hiss.
+LEAD_V = 1         # bump when Lead only sounds different: its renders are keyed by it
+LEAD_LIFT = 2.0    # (6 dB)
+LEAD_QUIET = 0.1   # the lead's level to the stem's under which there is nearly nothing to hear (20 dB)
+LEAD_FLOOR = 0.01  # of its loud moments: a lead below that is silent, and has no notes for a Tune to follow (40 dB)
+LEAD = {}          # file: a song's lead vocal, or None while there is none (filled in by vclean, after this module in MODULES); v: its version
+
+
+def lead_file(track, stem="vocals"):
+    return LEAD["file"](track) if stem == "vocals" and LEAD else None
+
+
+def _spans(m, bar0, n, k=1, legacy=False, cut=()):
+    """The stretches of the song a part plays, as render reads them: ((first frame, frames, how much longer or oftener it is heard), ...)."""
+    bt, nb = m["bars"], len(m["bars"]) - 1
+    at = lambda x: int(np.interp(x, np.arange(len(bt)), bt) * C.SR)
+    if cut:
+        return tuple((at(b), at(b + ln) - at(b), st * reps) for b, ln, _, st, reps in cut if b is not None)
+    ns = min(max(1, round(n * k)), max(1, nb - 1)) if legacy else min(src_bars(n, k), nb)
+    b0 = max(0, min(half_bar(bar0), nb - ns))
+    return ((at(b0), at(b0 + ns) - at(b0), 1.0),)
+
+
+@lru_cache(maxsize=256)
+def _loud(f, changed, spans):
+    """(RMS, peak) of a file over those stretches."""
+    import soundfile as sf
+    e = w = top = 0.0
+    for a, frames, times in spans:
+        y = sf.read(f, start=a, frames=frames, dtype="float32", always_2d=True)[0]
+        e, w = e + float(np.square(y, dtype=np.float64).mean() if len(y) else 0) * frames * times, w + frames * times
+        top = max(top, float(np.abs(y).max(initial=0)))
+    return (e / w) ** 0.5 if w else 0.0, top
+
+
+def _lead_loud(track, spans):
+    """((RMS, peak) of the stem as it is, of its lead) over those stretches."""
+    return [_loud(str(f), f.stat().st_mtime_ns, spans) for f in (core.DIR / f"t{int(track)}" / "vocals.flac", lead_file(track))]
+
+
+def lead_quiet(track, bar0, n, k=1, legacy=False, cut=None):
+    """True where a part that plays the lead alone has nearly nothing to play, and the stem as it is has."""
+    m = library()[int(track)]
+    if lead_file(track) is None:
+        return False
+    (stem, _), (lead, _) = _lead_loud(track, _spans(m, bar0, max(1, int(n)), float(k or 1), legacy, clean_cut(cut, len(m["bars"]) - 1)))
+    return stem > 1e-4 and lead < stem * LEAD_QUIET
+
+
 # "Tune" on a Vocals track: the part's notes pulled to the mixer's key (retune.note_curve: Strength, the share of the
 # way; Glide, how slowly within a note, 0 the hard step). The loop is already shifted to that key (its semitones and
 # cents), so its pitch is compared with the key's own notes. The voice is re-pitched by Rubber Band with its formants
@@ -261,9 +313,16 @@ def contour_fold(a):
     return out
 
 
+def tune_stem(track, stem="vocals", lead=False):
+    """The file whose pitch a Tune follows, as contour() and the rest take it: the stem, or with "Lead only" its lead vocal ("vocals-clean2"), so
+    a backing voice louder than the lead never says where the lead's notes are."""
+    f = lead_file(track, stem) if lead else None
+    return f.stem if f else stem
+
+
 def contour(track, stem="vocals"):
     """The stem's pitch, tracked once (retune.fast_track) and kept beside it ("vocals-f0v1.npy", made again when the
-    stem changes) -> (seconds a frame, f0 in Hz with 0 unvoiced)."""
+    stem changes) -> (seconds a frame, f0 in Hz with 0 unvoiced). stem: tune_stem's; a lead vocal's has none where it is silent (LEAD_FLOOR)."""
     source = core.DIR / f"t{int(track)}" / f"{stem}.flac"
     out = source.with_name(f"{stem}-f0v{CONTOUR_V}.npy")
     hop = 256 / (C.SR // 2)
@@ -280,20 +339,31 @@ def contour(track, stem="vocals"):
     with _CONTOUR_LOCK:
         song = _CONTOUR_SONG.setdefault(str(out), threading.Lock())
     with song:                  # (asked for twice at once: read once, and the other waits for it)
-        return kept() or _track(source, out)
+        return kept() or _track(source, out, floor=stem not in ROLES)
 
 
-def _track(source, out):
+def _track(source, out, floor=False):
     import soundfile as sf
     from .. import retune
     from scipy.signal import resample_poly
     y, sr = sf.read(str(source), dtype="float32", always_2d=True)
     m = resample_poly(y.mean(1), 1, 2) if sr == C.SR else resample_poly(y.mean(1), C.SR // 2, sr)
     hop, f0 = retune.fast_track(m)
+    if floor and len(f0):   # (what is left of the other voices there has a pitch too, and it isn't the lead's)
+        f0 = np.where(_levels_at(m, len(f0)), f0, 0).astype(np.float32)
     with _cache_output(out) as tmp:
         with open(tmp, "wb") as fh:
             np.save(fh, f0)
     return hop, f0
+
+
+def _levels_at(m, frames, hop=256, win=1024):
+    """Where m (at the contour's rate) sounds, a frame of its contour each: within LEAD_FLOOR of its loud moments."""
+    e = np.r_[0.0, np.cumsum(np.square(m, dtype=np.float64))]
+    at = np.arange(frames) * hop
+    a, b = np.clip(at - win // 2, 0, len(m)), np.clip(at + win // 2, 0, len(m))
+    level = np.sqrt((e[b] - e[a]) / np.maximum(b - a, 1))
+    return level > np.percentile(level, 99) * LEAD_FLOOR
 
 
 def _contour_prepared(track, meta):
@@ -381,12 +451,13 @@ def contour_start(track, stem="vocals"):
     return True
 
 
-def defer_tune(track, stem, tune):
+def defer_tune(track, stem, tune, lead=False):
     """A tuned request that must not wait: -> (tune to render with, pending). Its contour not tracked yet, the part is
-    rendered untuned at once (None) and pending is True while the contour is tracked in the background."""
-    if not tune or stem not in TUNABLE or contour_ready(track, stem):
+    rendered untuned at once (None) and pending is True while the contour is tracked in the background. lead: the part plays its lead vocal (defer_lead), whose own it is."""
+    of = tune_stem(track, stem, lead)
+    if not tune or stem not in TUNABLE or contour_ready(track, of):
         return tune, False
-    return None, contour_start(track, stem)
+    return None, contour_start(track, of)
 
 
 def _tuned(y, tune, src_at, shift_at, hop_c, f0):
@@ -478,7 +549,7 @@ def _warped(y, warp, a, b, N, stem):
 
 
 def render(track, stem, bar0, n, bpm, semis=0.0, k=1, *, legacy=False, with_tops=None, cond=0, cut=None, xf=0, pr=None,
-           fade=None, back=False, groove=None, tune=None, tenv=100):
+           fade=None, back=False, groove=None, tune=None, tenv=100, lead=False):
     """n mixer bars of a stem from the song's bar bar0 (n * k of its bars), as a WAV exactly n bars long at bpm,
     shifted by semis. bar0 can be a half bar (12.5: from the middle of bar 12). Legacy saves retain the source span
     they played before track editing. -> path
@@ -503,15 +574,18 @@ def render(track, stem, bar0, n, bpm, semis=0.0, k=1, *, legacy=False, with_tops
     the same file. Its own file otherwise ("|ssg" in the key).
     tune: Vocals only, {amt, spd, key} (clean_tune): its notes pulled to the key after it is fitted to its bars
     (_tuned), before a groove bends it, the mirror and the fades. None or no strength: as before, the same file.
+    lead: Vocals only, "Lead only": read from the song's clean vocals (lead_file) instead of the stem, then all the rest as
+    ever, Clean on it too, and Tune by the lead's own pitch. A song without them yet: as before, the same file (defer_lead asks for them).
     tenv: Transients, 0..99 (clean_tenv): after the mirror and before the fades, each sound faded out after its hit
     (transients_loop), as the mixer plays it. 100: as before. Its own file beside the plain one ("-t")."""
     import soundfile as sf
     from ..stretch import signalsmith
     tune = (tune if isinstance(tune, tuple) else clean_tune(tune)) if stem in TUNABLE else None
     tenv = clean_tenv(tenv)
+    lead = bool(lead) and lead_file(track, stem) is not None
     if fade and any(fade):
         plain = render(track, stem, bar0, n, bpm, semis, k, legacy=legacy, with_tops=with_tops, cond=cond, cut=cut, xf=xf, pr=pr,
-                       back=back, groove=groove, tune=tune, tenv=tenv)
+                       back=back, groove=groove, tune=tune, tenv=tenv, lead=lead)
         beat = 60.0 / float(bpm) * C.SR
         fi, fo = clean_fades(fade, sf.info(str(plain)).frames / beat)
         if not (fi or fo):
@@ -524,7 +598,7 @@ def render(track, stem, bar0, n, bpm, semis=0.0, k=1, *, legacy=False, with_tops
         return out
     if tenv < 100:
         plain = render(track, stem, bar0, n, bpm, semis, k, legacy=legacy, with_tops=with_tops, cond=cond, cut=cut, xf=xf, pr=pr,
-                       back=back, groove=groove, tune=tune)
+                       back=back, groove=groove, tune=tune, lead=lead)
         out = plain.with_name(f"{plain.stem}-t{tenv}.wav")
         if not out.exists():
             y = sf.read(str(plain), dtype="float32", always_2d=True)[0].T
@@ -533,7 +607,7 @@ def render(track, stem, bar0, n, bpm, semis=0.0, k=1, *, legacy=False, with_tops
         return out
     if back:  # (read and written as 16-bit: the mirror sample for sample)
         plain = render(track, stem, bar0, n, bpm, semis, k, legacy=legacy, with_tops=with_tops, cond=cond, cut=cut, xf=xf, pr=pr,
-                       groove=groove, tune=tune)
+                       groove=groove, tune=tune, lead=lead)
         out = plain.with_name(f"{plain.stem}-b.wav")
         if not out.exists():
             y = sf.read(str(plain), dtype="int16", always_2d=True)[0]
@@ -590,6 +664,8 @@ def render(track, stem, bar0, n, bpm, semis=0.0, k=1, *, legacy=False, with_tops
             key += "|p" + pr_key(pr)
         if tune:
             key += f"|t{tune_key(tune)}v{TUNE_V}"
+        if lead:
+            key += f"|lead{LEAD['v']}.{LEAD_V}"
         if warp:
             key += f"|ssg{(m.get('groove') or {}).get('v') or 1}" + warp[2]  # (the song's groove pass version: read again, rendered again)
         return core.CACHE / f"{hashlib.sha1(key.encode()).hexdigest()[:16]}.wav"
@@ -601,14 +677,14 @@ def render(track, stem, bar0, n, bpm, semis=0.0, k=1, *, legacy=False, with_tops
     out = cached(bar0, f"{semis:.2f}", version + suffix)
     if out.exists():
         return out
-    source = core.DIR / f"t{track}" / f"{stem}.flac"
+    source = lead_file(track) if lead else core.DIR / f"t{track}" / f"{stem}.flac"
     sources = (source.with_name("drums.flac"), source.with_name("tops.flac")) if split else (source,)
     # A prepared stem may have vanished while its previously rendered loop is still playable.
     if drum and not all(path.is_file() for path in sources):
         old = cached(bar0, f"{semis:.2f}", ("v5" if split else "v4") + suffix)
         if old.is_file():
             return old
-    if not (split or cond or cut or pr or warp or tune) and (legacy or (ns == old_ns and not source.exists())) and semis.is_integer() and (stem != "drums" or semis == 0):
+    if not (split or cond or cut or pr or warp or tune or lead) and (legacy or (ns == old_ns and not source.exists())) and semis.is_integer() and (stem != "drums" or semis == 0):
         old = cached(bar0, int(semis), "v3")
         if old.is_file():
             return old
@@ -704,7 +780,7 @@ def render(track, stem, bar0, n, bpm, semis=0.0, k=1, *, legacy=False, with_tops
         it, or at another tempo or pitch, doesn't work it out again)."""
         if cut:
             return _declick(read(path), clean)
-        keep = core.CACHE / ("cl-" + hashlib.sha1(f"{track}|{stem}|{a}|{b}|{clean}|{CLEAN_V}".encode()).hexdigest()[:16] + ".flac")
+        keep = core.CACHE / ("cl-" + hashlib.sha1(f"{track}|{stem}|{a}|{b}|{clean}|{CLEAN_V}{'|lead%s' % LEAD['v'] if lead else ''}".encode()).hexdigest()[:16] + ".flac")
         if keep.exists():
             return sf.read(str(keep), dtype="float32", always_2d=True)[0].T
         y = _declick(read(path), clean)
@@ -738,7 +814,7 @@ def render(track, stem, bar0, n, bpm, semis=0.0, k=1, *, legacy=False, with_tops
 
     if warp:  # (the loop as it plays plain, then bent to the groove in one continuous stream: _warped)
         plain = render(track, stem, bar0, n, bpm, semis, k, legacy=legacy, with_tops=with_tops, cond=cond, cut=cut, xf=xf, pr=pr,
-                       tune=tune)
+                       tune=tune, lead=lead)
         y = _warped(sf.read(str(plain), dtype="float32", always_2d=True)[0].T, warp, a, b, N, stem)
         if y is None:   # (no engine on this machine: the part plays plain, and says nothing)
             return plain
@@ -753,7 +829,7 @@ def render(track, stem, bar0, n, bpm, semis=0.0, k=1, *, legacy=False, with_tops
         y = ref = (fit_regions if pr else fit_length)((read_clean if clean else read)(source))
         if tune:
             y = ref = _tuned(y, tune, src_at, lambda t: semis + (np.array([_pr_at(pr, int(x)) for x in t / (N / C.SR) * L])
-                                                                  if pr else 0.0), *contour(track, stem))
+                                                                  if pr else 0.0), *contour(track, tune_stem(track, stem, lead)))
     if cond and stem == "bass":
         y = basscond.condition(y, C.SR)
         # Use the largest PCM-16 sample inside the ceiling on either side of zero.
@@ -762,6 +838,9 @@ def render(track, stem, bar0, n, bpm, semis=0.0, k=1, *, legacy=False, with_tops
     else:
         rms, peak = float(np.sqrt(np.mean(ref ** 2) + 1e-12)), float(np.abs(ref).max() + 1e-9)
         level = min(TARGET_RMS / rms, 0.9 / peak, 60.0)
+        if lead:   # (what the stem as it is would get there, and no more than LEAD_LIFT above it)
+            whole, top = _lead_loud(track, _spans(m, bar0, n, k, legacy, cut))[0]
+            level = min(level, LEAD_LIFT * min(TARGET_RMS / (whole + 1e-6), 0.9 / (top + 1e-9), 60.0))
         y = y * level
         if drum:
             y *= tame(ref * level)
@@ -773,15 +852,17 @@ def render(track, stem, bar0, n, bpm, semis=0.0, k=1, *, legacy=False, with_tops
     return out
 
 
-def peaks(track, stem):
-    """The whole stem's waveform, one normalized peak byte per 1/400 second."""
+def peaks(track, stem, lead=False):
+    """The whole stem's waveform, one normalized peak byte per 1/400 second. lead: of its lead vocal (lead_file), which there has to be."""
     import soundfile as sf
 
     track = int(track)
     m = library()[track]
     if stem not in ROLES:
         raise KeyError(stem)
-    source = core.DIR / f"t{track}" / f"{stem}.flac"
+    source = lead_file(track, stem) if lead else core.DIR / f"t{track}" / f"{stem}.flac"
+    if source is None:
+        raise ValueError("this song has no lead vocal by itself yet")
     split = stem == "drums" and tops_ready(track, m)
     if stem == "tops" and not tops_ready(track, m):
         raise KeyError((track, stem))

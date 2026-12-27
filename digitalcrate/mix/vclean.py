@@ -3,11 +3,12 @@ vocal) and then its reverb (a de-reverb model), both by audio-separator (config.
 the background (its own process, one song at a time) when nothing plays, once a chopper that uses that song stays in the
 mix, and kept beside its stems (t<id>/vocals-clean<VCLEAN_V>.flac, sample for sample in time with vocals.flac). A
 chopper's slot says whether it plays them (clean: on unless False); until a song's are made it plays the stem as it
-is, so a chopper never waits for them."""
+is, so a chopper never waits for them. A Vocals track with "Lead only" on plays the same file (render's lead, defer_lead)."""
 import subprocess
 import sys
 import threading
 import time
+from functools import lru_cache
 
 import numpy as np
 
@@ -264,6 +265,35 @@ def vclean_tracks(loops, clean=None):
     return out
 
 
+@lru_cache(maxsize=512)
+def _fits(clean, stem, changed):
+    """Is the one as long as the other, frame for frame, at the same rate?"""
+    import soundfile as sf
+    try:
+        a, b = sf.info(clean), sf.info(stem)
+    except (OSError, RuntimeError):
+        return False
+    return (a.frames, a.samplerate) == (b.frames, b.samplerate)
+
+
+def vclean_lead(track):
+    """The song's clean vocals as a Vocals track plays them (render's lead), or None: not made yet, or not in time with its stem."""
+    f, src = vclean_file(track), core.DIR / f"t{int(track)}" / "vocals.flac"
+    return f if vclean_ready(track) and _fits(str(f), str(src), (f.stat().st_mtime_ns, src.stat().st_mtime_ns)) else None
+
+
+def defer_lead(track, stem, lead):
+    """"Lead only" for a request that must not wait -> (whether to render the lead, what to say). Not made yet: the voice as it is, and it is
+    asked for as a chopper asks (vclean_start); lead_failed: it can't be made, so there is nothing to wait for."""
+    if lead is not True or stem != "vocals":
+        return False, {}
+    if vclean_lead(track):
+        return True, {}
+    if vclean_start(track):
+        return False, dict(lead_pending=True)
+    return (True, {}) if vclean_lead(track) else (False, dict(lead_failed=True))
+
+
 def vclean_pending(loops, clean=None):
     """True while a chopper with clean on plays a song as it is because its clean vocals are being made."""
     if clean is False:
@@ -415,3 +445,6 @@ if __name__ == "__main__":
 # loops (before this module) hashes a chopper's clean songs through this (its VOCAL hooks)
 from . import loops as _LP   # noqa: E402
 _LP.VOCAL["clean"] = vclean_tracks
+# and render plays a Vocals track's lead from here
+from . import render as _RD   # noqa: E402
+_RD.LEAD.update(file=vclean_lead, v=VCLEAN_V)

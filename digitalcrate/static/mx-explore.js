@@ -22,7 +22,7 @@
  const kindOf=p=>!has(p)?null:isRk(p)?'rack':isSk(p)?(p.from==='vocals'?'chop':'slice'):p.sample?'shot':null;
  const saved=id=>copy(slotNow(id,MX.slots[id]));  // the track as a save has it: what an idea is made from
  // what an idea is made from and may change: when any of it changes under an open panel, the ideas are of another pattern
- const PART=['sample','track','trim','warp','off','hold','lock','n','every','loopA','steps','vel','handVel','gate','shotCond','pr','from','seq','res','acc','cond','nst','pitch','chops','words','wnote','wvel','cmode','tune'],PAD=['sample','kind','mute','steps','vel','flam','pins','cond'];
+ const PART=['sample','track','trim','warp','off','hold','lock','n','every','loopA','steps','vel','handVel','gate','shotCond','pr','from','seq','res','acc','cond','nst','pitch','chops','words','wnote','wvel','cmode','tune','lead'],PAD=['sample','kind','mute','steps','vel','flam','pins','cond'];
  const only=(o,l)=>Object.fromEntries(l.filter(k=>o[k]!==undefined).map(k=>[k,o[k]]));
  const partOf=s=>[only(s,PART),s.pads&&s.pads.map(x=>only(x,PAD)),s.loops&&s.loops.map(l=>[l.track,l.bar0,l.bounce,l.order])];
  const keyOf=(id,s=saved(id))=>JSON.stringify([MX.bpm,MX.key,MX.snapSel,role(id),partOf(s)]);

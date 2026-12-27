@@ -274,6 +274,15 @@ body.sh2.mash main .trname::before{width:9px;height:9px}
 body.sh2.mash main .trh .tbtn{min-width:24px;height:24px;border-radius:7px;font-size:11px;font-weight:700;background:var(--raise);box-shadow:var(--hl),var(--dr);color:var(--ink2)}
 body.sh2.mash main .trh .tbtn.on{background:var(--field);box-shadow:var(--sink);color:var(--lit)}
 body.sh2.mash main .trh .tbtn:disabled{opacity:1;color:var(--faint)}
+/* what one presses where it would else be read as a label: cleaning a voice now and its Stop, a chopper's Next and Choose…, more ideas, Layers */
+body.sh2.mash main :is(.vcclean .tbtn,.mxx-end [data-xk$=":more"][data-xk][data-xk],.vcloop.vcloop button.vcv-next,#mxlayersbtn){background:var(--raise);box-shadow:var(--hl),var(--dr);border-radius:999px;color:var(--ink);font-weight:600}
+body.sh2.mash main :is(.vcclean .tbtn,.mxx-end [data-xk$=":more"][data-xk][data-xk]){padding:4px 12px;font-size:12px}
+body.sh2.mash main .vcloop.vcloop button.vcv-next{padding:2px 9px;margin-left:2px}
+body.sh2.mash main #mxlayersbtn{padding:5px 13px}
+body.sh2.mash main :is(.vcclean .tbtn,.mxx-end [data-xk$=":more"][data-xk][data-xk],.vcloop.vcloop button.vcv-next,#mxlayersbtn):hover:enabled{background:linear-gradient(#535d74,var(--up)) #535d74;color:#fff}
+body.sh2.mash main :is(.vcclean .tbtn,.mxx-end [data-xk$=":more"],.vcloop button.vcv-next,#mxlayersbtn):focus-visible{outline:2px solid var(--lit);outline-offset:1px}
+body.sh2.mash main :is(.vcclean .tbtn,.mxx-end [data-xk$=":more"][data-xk][data-xk],.vcloop.vcloop button.vcv-next,#mxlayersbtn):disabled{background:var(--off);box-shadow:none;color:var(--faint);opacity:1}
+body.sh2.mash main :is(.vcloop.vcloop button.vcv-next,#mxlayersbtn).on{background:var(--field);box-shadow:var(--sink);color:var(--lit)}
 body.sh2.mash main .trh .trpick .tbtn:not(.trdie),body.sh2.mash main .trh .trrate .tbtn,body.sh2.mash main .trh [data-trmore],body.sh2.mash main .trh .tbtn.trx{background:none;box-shadow:none}
 body.sh2.mash main .trh .trrate .tbtn{opacity:1;color:var(--mute)}
 body.sh2.mash main .trh .trrate .tbtn.on{color:var(--lit);background:none;box-shadow:none}

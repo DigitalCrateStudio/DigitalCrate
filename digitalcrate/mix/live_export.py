@@ -12,7 +12,7 @@ from .kinds import BOUNCE, CHOPPER, kind_of, NAMES, PAD, RACK, role_kind, SCHOP,
 from .prep import library
 from .groove import target
 from .align import apply as align_apply
-from .render import clean_cut, clean_fades, clean_pr, clean_tenv, CLEANABLE, cut_bars, half_bar, render, src_bars, clean_tune, TUNABLE
+from .render import clean_cut, clean_fades, clean_pr, clean_tenv, CLEANABLE, cut_bars, half_bar, render, src_bars, clean_tune, lead_file, TUNABLE
 from .fits import info
 from .strip import _skip_plays, section_label, section_name
 from .schop import chops_play, schop_loop
@@ -445,6 +445,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
     rendered_harmonics = set()
 
     n_align = align_skipped = 0
+    no_lead = set()   # songs whose Lead only isn't made yet: exported as they are
 
     def aligned(f, al):
         """The part's file with its phase alignment (align.apply) rendered in: its own file beside it."""
@@ -809,6 +810,9 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                 ar = clean_pr(p.get("pr"), int(round(beats * 4)), whole=True) if role not in DRUM_ROLES else []
                 ar_baked = bool(live and ar and clean_tune(tune))
                 # the track's fades: rendered into the part with the effects, else a Utility's envelope (editable)
+                lead = kd == STEM and p.get("lead") is True and lead_file(p["track"], role) is not None
+                if kd == STEM and p.get("lead") is True and role == "vocals" and not lead:
+                    no_lead.add(f"{m['artist']} — {m['title']}")
                 fades = clean_fades((p.get("fadein"), p.get("fadeout")), beats)
                 bake = any(fades) and (mode == "rendered" or not fader_ok())
                 # Transients: Live's own Transient Envelope on the clip (Beats), else rendered in: effects rendered, or
@@ -821,7 +825,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                 src = bounce_render(p["bounce"], bpm, key, float(p.get("ct") or 0) / 100) if kd == BOUNCE else \
                     render(p["track"], role, p["bar0"], n, bpm, semis, k, legacy=legacy, cond=cond, cut=cut,
                              xf=p.get("xf") or 0, pr=ar if ar_baked else None if live else ar, fade=fades if bake else None, back=back,
-                             groove=gv, tune=tune, tenv=tenv if tenv_in else 100)
+                             groove=gv, tune=tune, tenv=tenv if tenv_in else 100, lead=lead)
                 if back and live:
                     L_ = int(round(beats * 4))
                     ar = sorted((L_ - b_, L_ - a_, sm) for a_, b_, sm in ar)
@@ -829,7 +833,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                 on = b0 - m.get("one", 0) / 4      # (a loop on the beat 1 you set is counted from it)
                 b1 = int(on) + 1 if on == int(on) else b0 + 1
                 variant = (" legacy" if legacy else "") + (f" {'even' if role == 'bass' else 'clean'}{cond}" if cond else "") + \
-                    (" tuned" if clean_tune(tune) else "")
+                    (" lead" if lead else "") + (" tuned" if clean_tune(tune) else "")
                 # (the render's own name, which holds all it plays: tempo, length, tops, areas...; a re-export
                 # under the same name after any change is a new file, never the last export's)
                 f = parts / (_safe(f"{role.capitalize()} - {m['artist']} - {m['title']}")[:64]
@@ -899,7 +903,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                     and kd in (STEM, BOUNCE) and int(p["track"]) in lib:
                 import soundfile as sf
                 sh = BRm.shadow_render(p["track"], role, p["bar0"], n, bpm, semis, k, legacy=legacy, cond=cond, cut=cut,
-                                       xf=p.get("xf") or 0, pr=ar or None, tune=tune)
+                                       xf=p.get("xf") or 0, pr=ar or None, tune=tune, lead=lead)
                 g_ = parts / (_safe(f"Shadow - {m['artist']} - {m['title']}")[:64] + f" {sh.stem[-24:]}.wav")
                 _copy_fresh(sh, g_)
                 c_ = tr["clips"][-1]
@@ -1089,6 +1093,8 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
         res["align"] = dict(clips=n_align, form="rendered" if n_align else "none",
                             **({"note": f"{align_skipped} bass clips not aligned: the Live-devices form plays the render as it is"}
                                if align_skipped else {}))
+    if no_lead:   # (Lead only on a song whose lead isn't made yet)
+        res["lead"] = dict(note=f"{', '.join(sorted(no_lead))}: the voice as it is, its lead isn't made yet")
     if n_fades:   # (how many clips fade, and how: a Utility's envelope you can change in Live, or in the audio)
         res["fades"] = dict(clips=n_fades, form="rendered" if mode == "rendered" or fade_note.get("ok") is False else "envelope",
                             **({"note": fade_note["note"]} if fade_note.get("note") else {}))

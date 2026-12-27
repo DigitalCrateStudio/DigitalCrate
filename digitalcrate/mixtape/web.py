@@ -2,7 +2,8 @@
 JSON. No HTTP here (serve.py has the route: CALLS). What can't be done is a ValueError in the user's words.
 
 A state (what is saved, and what the page holds): v, name, songs [ids in order], aside [ids not placed], joins [{a, b, what you
-set by hand}], semis {id: n}, limits {tempo, key, mode, bpm}, apart [[a, b]: never neighbors]. Whatever else is in it is handed back untouched.
+set by hand}], semis {id: n}, limits {tempo, key, mode, bpm}, apart [[a, b]: never neighbors], pins {id: first, last or here}: where a
+new order has to leave a song (here: at the place it has in songs). Whatever else is in it is handed back untouched.
 
 A song that isn't read yet, or can't be, keeps its place: the songs before it and after it are judged as two runs, with no join
 between them.
@@ -27,14 +28,15 @@ from . import numbers as N, parts, pictures, preview as P, saved, whole as H
 from .features import DIR, _corrected, _file, _meta, _rows as bar_rows, _your_key, ask_again, cached, features, tempo_of
 from .mend import mend
 from .orders import about, fit, orders as orders_of
-from .plan import even_out, evaluate, judge, left_out, suggest as order_of
+from .plan import bridges, even_out, evaluate, judge, left_out, suggest as order_of, swaps
 from .preview import SR
-from .score import MODES
+from .score import MODES, lp
 from .timeline import Tempo, timeline
 from .weave import weave as weave_of
 from .work import CORES, Dropped, Failed, Pool, Reader, Renders
 
 MOST = 200             # songs in a Mixtape
+GOES = 5, 60, 12       # songs offered to go between two: at most; so many nearest in tempo are tried; and so many of the best heard out in the whole Mixtape
 PAGE = 1000            # songs in one answer of the song list
 AROUND_S = (3.0, 8.0)  # seconds heard before the tempo starts to move, and after it rests: at least, at most ...
 LONG_S = 75.0          # ... and as many of those as keep a preview to this
@@ -90,7 +92,13 @@ def _state(req):
     twice = [t for t in dict.fromkeys(every) if every.count(t) > 1]
     if twice:
         raise ValueError(f"{_name(twice[0])} is in the Mixtape twice")
-    joins, semis, limits, apart = s.get("joins") or [], s.get("semis") or {}, s.get("limits") or {}, s.get("apart") or []
+    joins, semis, limits, apart, pins = s.get("joins") or [], s.get("semis") or {}, s.get("limits") or {}, s.get("apart") or [], s.get("pins") or {}
+    if not isinstance(pins, dict) or any(p not in ("first", "last", "here") for p in pins.values()):
+        raise ValueError("a song can be pinned first, last or here")
+    _ids(list(pins), "the pins")
+    for end in ("first", "last"):
+        if len(two := [t for t, p in pins.items() if p == end and int(t) in every]) > 1:
+            raise ValueError(f"{_name(int(two[0]))} and {_name(int(two[1]))} can't both be {end}")
     if not isinstance(apart, list) or not all(isinstance(p, list) and len(p) == 2 for p in apart):
         raise ValueError("the songs kept apart should be a list of pairs")
     for p in apart:
@@ -123,7 +131,7 @@ def _state(req):
     _number(limits, "bpm", "the tempo of the whole Mixtape", 20, 400)
     if limits.get("mode") not in (None, *MODES):
         raise ValueError(f"there is no tempo mode called {limits['mode']}")
-    return dict(s, v=s.get("v", 1), name=s.get("name") or "", songs=songs, aside=aside, joins=joins, semis=semis, limits=limits, apart=apart)
+    return dict(s, v=s.get("v", 1), name=s.get("name") or "", songs=songs, aside=aside, joins=joins, semis=semis, limits=limits, apart=apart, **(dict(pins=pins) if pins else {}))
 
 
 def _loop(x):
@@ -210,9 +218,15 @@ def _is_read(t, path):
     return _READ.put(t, on, cached(t, path) is not None) if got is None else got
 
 
-def _tempo(r):
+def _counts():
+    """{track: 2 or 0.5} of the songs whose tempo you doubled or halved"""
+    with _ro() as con:
+        return {t: f["count"] for t, f in B1.fixes(con).items() if f.get("count")}
+
+
+def _tempo(r, counts):
     """The tempo a song is listed by, to a tenth, and nothing is read for it: as the Mixtape read it (0: it has no steady beat), else as
-    the song was prepared, else as it is cataloged. None: not known yet."""
+    the song was prepared, else as it is cataloged; doubled or halved where you said so. None: not known yet."""
     t, meta = r["id"], C.DATA_DIR / "stems" / f"t{r['id']}" / "meta.json"
     try:
         on = _stamp(t, r["path"]) or meta.stat().st_mtime_ns
@@ -223,7 +237,7 @@ def _tempo(r):
         d = cached(t, r["path"]) if isinstance(on, tuple) else None
         got = _TEMPO.put(t, on, (tempo_of(*_corrected(d, {}))["bpm"] or 0,) if d else ((_meta(t) or {}).get("bpm") or None,))
     bpm = got[0] if got and got[0] is not None else r["bpm"] if r["tempo_ok"] else None
-    return bpm and round(float(bpm), 1)
+    return bpm and round(float(bpm) * counts.get(t, 1), 1)
 
 
 def _know(ids):
@@ -316,7 +330,7 @@ def _catalog():
 def songs(req):
     """Every cataloged song, or those with every word of q in the artist, album or title; or just ids (1,2,3), in that order. With lo or
     hi (bpm, either one or both), only those whose tempo (_tempo) is in that range: unread is how many more are left out as theirs isn't known yet."""
-    unread = 0
+    unread, counts = 0, _counts()
     if req.get("ids") is not None:
         ids = list(dict.fromkeys(_ids([x for x in str(req["ids"]).split(",") if x.strip()])))
         rows = _rows(ids)
@@ -335,7 +349,7 @@ def songs(req):
         some = [r for r, text in _catalog() if all(w in text for w in words)]
         if lo or hi:
             lo, hi = sorted((lo, hi)) if lo and hi else (lo, hi or float("inf"))
-            bpm = [_tempo(r) for r in some]
+            bpm = [_tempo(r, counts) for r in some]
             unread = sum(b is None for b in bpm)
             some = [r for r, b in zip(some, bpm) if b and lo <= b <= hi]
         total, some = len(some), some[offset:offset + n]
@@ -343,7 +357,7 @@ def songs(req):
     out = []
     for r in some:
         read = _is_read(r["id"], r["path"])
-        out.append(dict(id=r["id"], artist=r["artist"] or "", title=_title(r), album=r["album"] or "", secs=r["duration"], read=read, bpm=_tempo(r),
+        out.append(dict(id=r["id"], artist=r["artist"] or "", title=_title(r), album=r["album"] or "", secs=r["duration"], read=read, bpm=_tempo(r, counts),
                         why=_why(r["id"], r) if not read and str(r["id"]) in failed else None, ref=r["policy"] == "reference"))
     return dict(songs=out, total=total, unread=unread)
 
@@ -387,6 +401,21 @@ def key(req):
         was = B1.fixes(con, [t]).get(t, {}).get("key")
     B1.correct(t, key=k)
     return dict(key=k, was=was)
+
+
+def count(req):
+    """A song counted at double (2) or half (0.5) the tempo it was read at, for every Mixtape; None: as found. -> {count: yours or None, was, bpm: its
+    tempo now}. Its bars become twice or half as many, so what was shaped on them by hand (joins with it) no longer means the same place."""
+    t, f, _, _ = _counted(req)
+    n = req.get("count")
+    if isinstance(n, bool) or n not in (None, 2, 0.5):
+        raise ValueError("a song can be counted at double or half its tempo")
+    with _ro() as con:
+        was = B1.fixes(con, [t]).get(t, {}).get("count")
+    if n is not None and not 40 <= f["tempo"]["bpm"] / (was or 1) * n <= 250:
+        raise ValueError(f"{_name(t)} would be at {f['tempo']['bpm'] / (was or 1) * n:.0f} bpm, which is no tempo to count at")
+    B1.correct(t, count=n)
+    return dict(count=n, was=was, bpm=known(t)["tempo"]["bpm"])
 
 
 def known(t):
@@ -566,16 +595,36 @@ def _kept(req, state, feats):
     return state["songs"][:n]
 
 
+def _pins(state, head, feats):
+    """The state's pins as the search takes them -> dict(first, last, places). Those kept (head) come before them. A pin waits
+    while its song isn't in the Mixtape or isn't read; one pinned here, also while it is among those not placed."""
+    first, last, places = None, None, {t: i for i, t in enumerate(head)}
+    for t, p in ((int(t), p) for t, p in (state.get("pins") or {}).items()):
+        if t not in feats or t in places:
+            continue
+        if p == "last":
+            last = t
+        elif p == "first":
+            first = None if head else t
+        elif t in state["songs"]:
+            places[t] = state["songs"].index(t)
+    if first is not None:                                              # (the one pinned here at the first place goes next to it)
+        for t in sorted((t for t in places if places[t] == 0), key=str):
+            places[t] = 1
+    return dict(first=first, last=last, places=places)
+
+
 def suggest(req):
-    """A new order for the songs, those aside included. Those that aren't read come after it, as they were. keep: _kept."""
+    """A new order for the songs, those aside included. Those that aren't read come after it, as they were. keep: _kept. Pinned songs stay where they are pinned;
+    asked: what each pin costs the joins."""
     state, before = _state(req), READER.asking()
     known = _know(state["songs"] + state["aside"])
     feats = known[1]
-    places = {t: i for i, t in enumerate(_kept(req, state, feats))}
+    pins = _pins(state, _kept(req, state, feats), feats)
     if not feats:
         return dict(state=state, plan=_asked(_judge(state, known), before))
     with CORES.one():
-        got = order_of(feats, _limits(state), places=places, joins=_between(state["joins"], feats), semis=state["semis"], apart=state["apart"])
+        got = order_of(feats, _limits(state), **pins, joins=_between(state["joins"], feats), semis=state["semis"], apart=state["apart"])
     left = {x["track"] for x in got["not_placed"]}
     order = got["order"] + [t for t in state["songs"] if t not in feats]
     state = dict(state, songs=order, aside=[t for t in state["aside"] + state["songs"] if t in left or t not in feats and t not in order])
@@ -599,15 +648,135 @@ def orders(req):
     now = about(_judge(state, known).plan)
     if len(feats) < 2:
         return dict(orders=[], now=now, notes=["there have to be two songs, read, to put in an order"])
-    key, on = json.dumps([n, len(head)] + [state[k] for k in ("songs", "aside", "joins", "semis", "limits", "apart")], sort_keys=True), (known[4], known[2], known[3])
+    key, on = json.dumps([n, len(head)] + [state[k] for k in ("songs", "aside", "joins", "semis", "limits", "apart")] + [state.get("pins")], sort_keys=True), (known[4], known[2], known[3])
     with CORES.one():
-        got = _ORDERS.get(key, on) or _ORDERS.put(key, on, orders_of(feats, _limits(state), now=[t for t in state["songs"] if t in feats], n=n, places={t: i for i, t in enumerate(head)},
+        got = _ORDERS.get(key, on) or _ORDERS.put(key, on, orders_of(feats, _limits(state), now=[t for t in state["songs"] if t in feats], n=n, **_pins(state, head, feats),
                                                                     joins=_between(state["joins"], feats), semis=state["semis"], apart=state["apart"]))
     waits, left, out = [t for t in state["songs"] if t not in feats], {x["track"] for x in got["not_placed"]}, []
     for x in got["orders"]:
         songs = x["order"] + waits
         out.append(dict({k: v for k, v in x.items() if k != "order"}, songs=songs, aside=[t for t in state["aside"] + state["songs"] if t not in songs]))
     return dict(orders=out, now=now, not_placed=got["not_placed"], notes=got["notes"] + ([f"{len(left)} song{'' if len(left) == 1 else 's'} left out of all of them"] if left else []))
+
+
+# ------------------------------------------------------------------ one song more, or another
+
+def _reach(bpm, ends, cap):
+    """How far (%) a song's tempo is from those it has to meet, at the least it can be counted; None: too far for the limit (cap), both moving."""
+    far = [min(abs(lp(bpm * k / e)) for k in (1, 2, 0.5)) for e in ends]
+    return None if any(x > 2 * cap for x in far) else sum(far)
+
+
+def _pool(state, a, b):
+    """(ids read already that could go between a and b, the nearest in tempo first; how many more aren't read, but are known to be at a tempo that fits)"""
+    here, cap, counts = {*state["songs"], *state["aside"]}, lp(1 + float(_limits(state).get("tempo", N.TEMPO)) / 100), _counts()
+    ends = [e for e in (a and a["tempo"]["last"], b and b["tempo"]["first"]) if e]
+    out, more = [], 0
+    for r, _ in _catalog():
+        t = r["id"]
+        if t in here or not (bpm := _tempo(r, counts)):
+            continue
+        x = _reach(bpm, ends, cap)
+        if x is None:
+            continue
+        if _is_read(t, r["path"]):
+            out.append((x, t))
+        else:
+            more += 1
+    return [t for _, t in sorted(out)][:GOES[1]], more
+
+
+def _apart(state, t, *others):
+    return any(t in p and set(p) & set(others) for p in ([int(x) for x in p] for p in state["apart"]))
+
+
+def _tell(j):
+    """A join in a line: its word, the flaw to know of if there is one worth a word, and what is said of its keys and its tempo."""
+    say = {x["what"]: x["say"] for x in j["why"]}
+    return dict(a=j["a"], b=j["b"], word=j["word"], flaw=next((x["say"] for x in j["why"] if x["size"] in ("big", "some") and x["what"] != "place"), None), key=say.get("key"), tempo=say.get("tempo"),
+                blend=j["blend"], bars=j["bars"], secs=j["secs"])
+
+
+def _offer(state, find, put, a, b):
+    """The songs find() ranks (Not placed first, then those read already), as they would be in the whole Mixtape: put(id) -> (songs, aside)."""
+    rows, feats, *_ = known_ = _know(state["songs"] + state["aside"])
+    here, (read, more) = [t for t in state["aside"] if t in feats], _pool(state, feats.get(a), feats.get(b))
+    ok = lambda t: not _apart(state, t, a, b)                          # noqa: E731
+    out = []
+    for whose, ids in (("aside", here), ("read", read)):
+        ids = [t for t in ids if ok(t)]
+        if not ids or len(out) >= GOES[0]:
+            continue
+        r2, f2, *_ = _know(ids)
+        with CORES.one():
+            best = [x for x in find({**feats, **f2}, ids) if x["word"] in ("Easy", "Works")][:GOES[2]]
+        got = []
+        for x in best:
+            t = x["track"]
+            songs, aside = put(t)
+            J = _Judged(dict(state, songs=songs, aside=[]), ({**rows, **r2}, {**feats, **f2}, *known_[2:])).plan
+            js = [j for j in J["joins"] if t in (j["a"], j["b"])]
+            if any(j["word"] not in ("Easy", "Works") for j in js):    # (its neighbors have joins of their own, which leave it less room)
+                continue
+            s = next(s for s in J["songs"] if s["track"] == t)
+            r = r2[t]
+            got.append(dict(track=t, artist=r["artist"] or "", title=_title(r), secs=r["duration"], ref=r["policy"] == "reference", source=whose, bpm=s["tempo"]["bpm"], semis=s["semis"],
+                            fit=fit(J["joins"]), joins=[_tell(j) for j in js], songs=songs, aside=aside))
+        out += sorted(got, key=lambda x: (-x["fit"], x["track"]))
+    return out[:GOES[0]], more
+
+
+def _neighbors(state, i):
+    """(the song before place i, the one after it), None where there is none that is read; what to say about those that aren't"""
+    songs, notes, out = state["songs"], [], []
+    feats = _know([t for t in songs[max(0, i - 1):i + 2]])[1]
+    for k in (i - 1, i + 1):
+        t = songs[k] if 0 <= k < len(songs) else None
+        if t is not None and t not in feats:
+            notes.append(f"{_name(t)} isn't read yet, so only the other side was judged")
+            t = None
+        out.append(t)
+    return (*out, notes)
+
+
+def swap(req):
+    """Songs that could take the place of one (id) between the neighbors it has, which stay as they are: from Not placed, then from all that are read already.
+    -> {now: {fit, joins}, offers: [{track, artist, title, secs, bpm, semis, ref, source: aside or read, fit: the whole Mixtape's with it, joins: its two, songs, aside: to
+    put into the state}], more: how many songs not read yet are at a tempo that fits, say: why there is none, notes}. Nothing is changed or read."""
+    state = _state(req)
+    t, = _ids([req.get("id")], "this")
+    if t not in state["songs"]:
+        raise ValueError(f"{_name(t)} is not in the order")
+    i = state["songs"].index(t)
+    a, b, notes = _neighbors(state, i)
+    if a is None and b is None:
+        raise ValueError("there is no song beside it, read, that another would have to go with")
+    put = lambda x: ([x if u == t else u for u in state["songs"]], [u for u in state["aside"] if u != x] + [t])      # noqa: E731
+    find = lambda feats, ids: swaps(feats, [u for u in (a, t, b) if u is not None], 0 if a is None else 1, ids, _limits(state), state["semis"], 10 ** 6, state["joins"])     # noqa: E731
+    offers, more = _offer(state, find, put, a, b)
+    p = _judge(state).plan
+    return dict(now=dict(fit=fit(p["joins"]), joins=[_tell(j) for j in p["joins"] if t in (j["a"], j["b"])]), offers=offers, more=more, notes=notes,
+                say=None if offers else "no song that is read goes well with both its neighbors" if a and b else "no song that is read goes well there")
+
+
+def bridge(req):
+    """Songs that make two good joins of a rough one, between a and b, which are neighbors: as swap answers. now: that join."""
+    state = _state(req)
+    a, b = _ids([req.get("a"), req.get("b")], "a join")
+    if (a, b) not in zip(state["songs"], state["songs"][1:]):
+        raise ValueError("these two songs are not neighbors")
+    p = _judge(state).plan
+    now = next((j for j in p["joins"] if (j["a"], j["b"]) == (a, b)), None)
+    if now is None:
+        raise ValueError("both songs have to be read first")
+    head = dict(now=dict(fit=fit(p["joins"]), joins=[_tell(now)]), notes=[])
+    if now["on"] and now["word"] in ("Easy", "Works"):
+        return dict(head, offers=[], more=0, say="this join works as it is")
+    i = state["songs"].index(b)
+    put = lambda x: (state["songs"][:i] + [x] + state["songs"][i:], [u for u in state["aside"] if u != x])       # noqa: E731
+    find = lambda feats, ids: bridges(feats, a, b, ids, _limits(state), state["semis"], 10 ** 6, state["joins"])["bridges"]       # noqa: E731
+    offers, more = _offer(state, find, put, a, b)
+    return dict(head, offers=offers, more=more, say=None if offers else "no song that is read goes well with both of these")
 
 
 def weave(req):
@@ -1144,5 +1313,5 @@ def delete(req):
     return dict(ok=True)
 
 
-CALLS = {("GET", "songs"): songs, ("GET", "read"): reading, ("GET", "shapes"): shapes, ("POST", "beat1"): beat1, ("POST", "listen"): listen, ("POST", "key"): key, ("POST", "fix"): fix, ("GET", "list"): saved_list, ("POST", "read"): read, ("POST", "suggest"): suggest, ("POST", "orders"): orders,
+CALLS = {("GET", "songs"): songs, ("GET", "read"): reading, ("GET", "shapes"): shapes, ("POST", "beat1"): beat1, ("POST", "listen"): listen, ("POST", "key"): key, ("POST", "count"): count, ("POST", "swap"): swap, ("POST", "bridge"): bridge, ("POST", "fix"): fix, ("GET", "list"): saved_list, ("POST", "read"): read, ("POST", "suggest"): suggest, ("POST", "orders"): orders,
          ("POST", "plan"): plan, ("POST", "preview"): preview, ("POST", "weave"): weave, ("POST", "whole"): whole, ("POST", "timeline"): lines, ("GET", "waves"): waves, ("GET", "render"): render, ("POST", "render"): render, ("POST", "open"): open_, ("POST", "save"): save, ("POST", "delete"): delete}

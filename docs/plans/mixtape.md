@@ -1,8 +1,10 @@
 # Plan: Mixtape, whole songs in the best order with smooth transitions
 
-Status: proposed, nothing built on the page yet. The engine (song features, scores, order) is being written separately in
-`digitalcrate/mixtape/`, so far as `features.py`; "What the engine must provide" below is what this plan needs from it. All songs, tempos and
-times in the examples are made up.
+Status: in the app. You can add songs, get an order (or choose among several), hear and shape every join, work on the whole mix in a
+timeline, and save it as one audio file. Open: the Live set, **Swap**, **Find a bridge**, pins, and a few smaller things.
+[Where each phase stands](#phases) and [what changed since this was written](#what-changed-since-this-was-written) say it in full;
+the guide says how it works now. Where the text below describes a screen or a number that differs from the guide, the guide is right.
+All songs, tempos and times in the examples are made up.
 
 ## The idea
 
@@ -269,48 +271,54 @@ Names are suggestions; what matters is what goes in and out.
 Each ships alone and is judged by ear before the next. For every listening check, keep the notes as "works", "works
 less well" and "doesn't work", and tune against those, not against the score.
 
-**1. An order, and every join by ear.** Add songs, Suggest an order, drag to rearrange, the word and reasons per join, play
-any join with one blend (crossfade with bass swap, 8 or 16 bars), undo, save, copy the running order as text. A preview
-includes the glide into and out of the meeting tempo, since that is what the default stands on. Songs that fit nowhere sit last, with the reason.
-Useful alone: you leave with an order you have heard, to rebuild in Live or any DJ program.
-*Listen first, before the page is built:* the glide. Three pairs at 1, 2 and 4% apart, rendered with glides of 4, 8 and 16 bars and
-with one steady tempo, not told which is which. Is the speeding up or slowing down heard, and does either song sound processed?
-The shortest glide that isn't noticed becomes the default; a difference that is noticed at any length sets the limit for meeting in the middle.
-*Then:* 10 songs you know well. Hear all joins in the suggested order and in the order you would have chosen, not told which is which.
-Then 5 pairs rated Easy against 5 rated Rough. If Easy doesn't win clearly, fix the engine before anything else.
+**1. An order, and every join by ear. Done.** Add songs, Suggest an order, drag to rearrange, the word and reasons per join, play
+any join, undo, save, copy the running order as text. Songs that fit nowhere are under **Not placed**, with the reason.
 
-**2. Limits and fixes.** The Limits panel, pin and lock, Not placed, Swap, Find a bridge, correcting tempo, first beat and key.
-*Listen:* the same three joins at 1, 2, 3, 4 and 6%, pitch held and pitch following. This sets the default limit.
-Then a key shift of +1 and -1 against none on three joins.
+**2. Limits and fixes. Partly done.**
 
-**3. The transition editor.** Start, length, slide, five blends, waveforms, the timeline.
-*Listen:* one join in all five blends; the default against your own version on five joins.
+| Done | Open |
+| --- | --- |
+| Not placed. Correcting beat 1 and the key of a song. How far a song may be moved in tempo and key, asked under **Weave** for the whole Mixtape. Two songs kept apart. An order keeps the transitions you shaped while their songs stay neighbors | **Swap** and **Find a bridge**: the engine has both (`plan.swaps`, `plan.bridges`), but no call and no button. **Pins** and locks: the engine works around them (`suggest`: `first`, `last`, `places`, `locks`), the page can't set them. A **Limits** panel, with one tempo for the whole Mixtape and a limit per song. **Half and double tempo** as a correction (`features`: `count`) |
 
-**4. The Live set.** *Listen:* bounce three transitions from Live and compare with the app's preview: beats within 5 ms
+**3. The transition editor. Done.** Start, length and slide are dragged in the picture; nine styles for whole songs and six made of their
+parts; the **Timeline** shows the whole mix and changes it.
+
+**4. The Live set. Open, and next.** *Listen:* bounce three transitions from Live and compare with the app's preview: beats within 5 ms
 from the first transition to the last, levels within 1 dB. Try clips in one piece against a clip split so that its
-untouched middle plays unprocessed.
+untouched middle plays unprocessed. New since the plan: joins made of a song's parts need a track per part there, and bars that go
+round need extra clips.
 
-**5. The audio file and the timed tracklist.** Also play the whole Mixtape from any song.
-*Listen:* the file start to finish, once, away from the desk. Then **Check a mix**.
+**5. The audio file. Done**, as a 24-bit WAV, and **Play all** plays the whole Mixtape from any place. Open: the tracklist with times
+and the cue sheet. The times are there (`timeline.tracklist`); **Copy as text** doesn't use them yet.
 
-**6. Later, if wanted.** Transitions by stem for songs prepared for Mashup (drop the old voice early, keep its drums).
-A shape for the order (rising, or up and back down). Learning from the joins you keep, lock and change.
+**6. Later, if wanted.** Transitions by stem are done, and went further: see Weave below. Open: a shape for the order (the engine takes
+one, `suggest`: `shape`), and learning from the joins you keep and change.
 
-**Splitting it between two people**
+### What changed since this was written
 
-| Phase | One person | The other |
-| --- | --- | --- |
-| 1 | Preview audio, saving, song list, calls to the engine | The place in the top bar, list, joins, Add songs panel |
-| 2 | Not placed, bridges and swaps on the server | Limits panel, pins, locks, corrections |
-| 3 | Timeline, glides, echo | Editor and waveforms |
-| 4 and 5 | The Live writer | The renderer and tracklist. Both start once the timeline is settled, and can run at the same time |
+- **The audio file came first**, not the Live set.
+- **Weave** wasn't planned. For songs whose stems are kept, it makes every join out of their parts and places them close on one another, so
+  there is nearly always something of the next song on its way in. One voice and one bass at a time.
+- **Several orders** to choose from, each with a **Fit** from 0 to 100 and how many joins are easy, work or are rough. The plan had said no
+  scores: one number for a whole order turned out to be needed to choose between orders. A single join still has only its word.
+- **The Timeline** is a view beside the list of transitions, for playing from anywhere, repeating a stretch and changing joins in place.
+- **Longer joins.** 8 bars were too short in a blind listening check; about 40 seconds is the default ([transitions](mixtape-transitions.md)).
+- **Fix** changes one thing about a join from what you say is wrong with it.
+- **Beat 1** is checked by a second listener, and songs it isn't sure of ask for a moment of listening.
+- **Tempo:** 4% is still the limit to start with. Weave starts at 7% and goes to 15%, since you choose it there on purpose.
+- **Not built, and not missed so far:** Choose files from outside the music folder, Fits after this, groups in the list, and finding a moved file
+  by its sound.
 
-They agree on the saved state and the engine's answers first; a fixed example file of both lets the page be built before the engine is done.
-The new layout's collaborator owns how the place looks and where it sits.
+### Tried and dropped
+
+- **Finding each song's phrase lines**, section by section, and joining on them: a blind listening check preferred the joins without it. The detector was
+  only fair, and it moved most joins. The simple rule stayed: phrases of 8 bars, counted through the whole song from the bar where the most changes.
+- **A cost for two styles far apart:** built, and off (`numbers.STYLE`), because it didn't agree with what was heard.
+- **EQ moves in the slow blend**, besides the bass change: they only made both songs thinner.
 
 ## Implementation notes
 
-- **Page:** `static/mixtape.js` and `mixtape.css`, not more of `studio.js`. `shell.js` gets one button and one entry in `placeOf`
+- **Page:** `static/mixtape.js`, `mixtape-view.js`, `mixtape-timeline.js`, `mixtape-orders.js`, `mixtape-sound.js` and `mixtape.css`, not more of `studio.js`. `shell.js` gets one button and one entry in `placeOf`
   and `goTo`. The page must leave no audio running when you change place, and share the one audio context.
 - **Reuse from the page:** the play strip's ideas (`BLEND.PB`: two sides, fetch ahead, drop late answers) and `BL.blendAt`
   for its curves. `PB` itself loops short parts tied to Mashup slots, so write a small two-buffer player instead of
@@ -342,8 +350,8 @@ Complex Pro is good enough at 2 to 4%; how much energy should count in the order
 1. **Tempo:** both ways are offered. **Meet in the middle** is the default, **one tempo** is a switch in Limits. The default
    passed by ear: with two songs 4% apart, glides of 4 and 8 bars and one steady tempo all sounded natural. 8 bars is the
    default. Wider gaps have not been heard yet.
-2. **Limits to start with:** 4% and 1 semitone, then set by ear in phase 2.
-3. **First output:** the Live set.
+2. **Limits to start with:** 4% and 1 semitone; 7% under Weave.
+3. **First output:** the audio file, as it turned out. The Live set is next.
 4. **Name:** Mixtape.
 
 Taken as recommended unless changed: a song that doesn't fit goes to Not placed with the reason, and reference-only songs may be

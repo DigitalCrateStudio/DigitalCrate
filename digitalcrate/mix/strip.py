@@ -171,6 +171,8 @@ def part_sig(p):
         x += ["rvb", rvb_clean(p.get("rvb"))]
     if _js(p.get("cond")):
         x.append(p["cond"])
+    if _lead(p):
+        x += ["lead"]
     if p.get("hk") == "oct":
         x.append("oct")
     if _js(p.get("back")) or _js(p.get("hold")) or (p.get("gate") and len(p["gate"])):
@@ -197,6 +199,11 @@ def _tenv(v):
         return max(0, min(100, int(round(float(v)))))
     except (TypeError, ValueError):
         return 100
+
+
+def _lead(p):
+    """"Lead only" on a Vocals track that plays its song (a bounced one plays its file)."""
+    return p.get("lead") is True and p.get("stem") == "vocals" and not p.get("bounce")
 
 
 def _pr_key(pr):
@@ -233,7 +240,7 @@ def same_audio(a, b):
             and semis(a) == semis(b) and (a.get("cut") or None) == (b.get("cut") or None) and _or(a.get("xf"), 0) == _or(b.get("xf"), 0)
             and _pr_key(a.get("pr")) == _pr_key(b.get("pr")) and _or(a.get("fadein"), 0) == _or(b.get("fadein"), 0)
             and _or(a.get("fadeout"), 0) == _or(b.get("fadeout"), 0) and _js(a.get("back")) == _js(b.get("back"))
-            and _tenv(a.get("tenv")) == _tenv(b.get("tenv")) and _tune_sig(a) == _tune_sig(b))
+            and _tenv(a.get("tenv")) == _tenv(b.get("tenv")) and _tune_sig(a) == _tune_sig(b) and _lead(a) == _lead(b))
 
 
 def strip_rows(A, B):

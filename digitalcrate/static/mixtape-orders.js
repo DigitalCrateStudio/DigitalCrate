@@ -9,7 +9,7 @@ const SH=window.SHELL;if(!SH||!SH.mk)return;
 SH.mixOrders=function({box,state,call,nameOf,mark,look,use,hear,hearing,close,readable}){
  const {mk,I}=SH,WORDS=[['easy','easy'],['works','works'],['rough','rough'],['off','off the beat']],SURE='How well the transitions fit, by key, tempo and how the two songs meet. It can’t hear whether two styles go together.';
  let on=false,N=0,ANS=null,err='',more=false,LIST=[],pointed=-1,timer=0;   // ANS: {key, mine: the order it was asked with, orders, notes}
- const same=(a,b)=>!!a&&!!b&&a+''===b+'',keyOf=s=>JSON.stringify([[...s.songs,...s.aside].sort((a,b)=>a-b),s.joins,s.limits,s.apart]);
+ const same=(a,b)=>!!a&&!!b&&a+''===b+'',keyOf=s=>JSON.stringify([[...s.songs,...s.aside].sort((a,b)=>a-b),s.joins,s.limits,s.apart,...(s.pins?[s.pins]:[])]);
  box.innerHTML=`<div class="mt-ah"><b>Orders, best first</b><span class="sh-sp"></span><button data-mt="orders" class="mt-ic" title="Close" aria-label="Close">${I.x}</button></div><p class="mt-osure">${SURE} A few points apart mean nothing.</p><div class="mt-ol" role="list"></div><p class="mt-onote" role="status"></p>`;
  const $l=box.querySelector('.mt-ol'),$n=box.querySelector('.mt-onote');
  const words=w=>WORDS.filter(([k])=>w&&w[k]).map(([k,t])=>`${w[k]} ${t}`).join(', ');

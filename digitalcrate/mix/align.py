@@ -86,7 +86,7 @@ def _render(req, bpm):
     return render(req["track"], req["stem"], req["bar0"], req["n"], bpm, req.get("semis") or 0, req.get("k") or 1,
                   legacy=req.get("legacy") is True, with_tops=with_tops, cond=req.get("cond"), cut=cut, xf=xf,
                   pr=parse_pr(pr) if isinstance(pr, str) else pr, back=req.get("back") is True,
-                  groove=clean_groove(req.get("groove")))
+                  groove=clean_groove(req.get("groove")), lead=req.get("lead") is True)
 
 
 def align_parts(kick_req, bass_req, bpm):

@@ -500,7 +500,8 @@ def _with_partners(row):
     return row
 
 def stem_loop(req):
-    """A stem track's loop as api/stems/render is asked for it -> (file, with the tops kit, its Tune is still to come)."""
+    """A stem track's loop as api/stems/render is asked for it -> (file, with the tops kit, what is still to come of it: tune_pending; lead_pending,
+    lead_failed or lead_quiet of "Lead only")."""
     from . import stems as SM
     with_tops = req["stem"] in SM.DRUM_ROLES and SM.tops_prepared(req["track"]) and req.get("whole") is not True
     cut, xf = req.get("cut"), req.get("xf") or 0
@@ -510,13 +511,16 @@ def stem_loop(req):
     pr = req.get("pr")  # pitch areas: [[a, b, semis], ...], or as text (stems.pr_key)
     # a Tune whose contour isn't tracked yet never holds the deal: the part is rendered untuned now, the
     # contour tracked in the background, and tune_pending asks the page to come back for it
-    tune, tune_pending = SM.defer_tune(req["track"], req["stem"], SM.parse_tune(tune) if isinstance(tune := req.get("tune"), str) else SM.clean_tune(tune))
+    lead, more = SM.defer_lead(req["track"], req["stem"], req.get("lead"))
+    tune, tune_pending = SM.defer_tune(req["track"], req["stem"], SM.parse_tune(tune) if isinstance(tune := req.get("tune"), str) else SM.clean_tune(tune), lead)
     f = SM.render(req["track"], req["stem"], req["bar0"], req["n"], req["bpm"], req.get("semis") or 0,
                   req.get("k") or 1, legacy=req.get("legacy") is True, with_tops=with_tops, cond=req.get("cond"),
                   cut=cut, xf=xf, pr=SM.parse_pr(pr) if isinstance(pr, str) else pr, back=req.get("back") is True,
                   groove=SM.clean_groove(req.get("groove")),
-                  tune=tune)
-    return f, with_tops, tune_pending
+                  tune=tune, lead=lead)
+    if lead and SM.lead_quiet(req["track"], req["bar0"], req["n"], req.get("k") or 1, req.get("legacy") is True, cut):
+        more = dict(lead_quiet=True)
+    return f, with_tops, dict(more, **({"tune_pending": True} if tune_pending else {}))
 
 
 class Missing(ValueError, KeyError):
@@ -1025,9 +1029,9 @@ class Handler(SimpleHTTPRequestHandler):
                     f = SM.bounce_render(req["bounce"], float(req["bpm"]), req.get("key") or None, req.get("semis") or 0)
                     return self._json(dict(url=str(f.relative_to(C.LIB_ROOT)), sub=SM.sub_share(f), whole=False))
                 if what == "render":
-                    f, with_tops, tune_pending = stem_loop(req)
+                    f, with_tops, more = stem_loop(req)
                     return self._json(dict(url=str(f.relative_to(C.LIB_ROOT)), sub=SM.sub_share(f),
-                                           whole=req["stem"] == "drums" and not with_tops, **({"tune_pending": True} if tune_pending else {})))
+                                           whole=req["stem"] == "drums" and not with_tops, **more))
                 if what == "contour":  # a Step Slicer vocal layer's pitch on its own loop, as render cuts it (the drawn Tune)
                     if not SM.contour_ready(req["track"], "vocals"):  # (never late: the melody waits for the contour, the sound doesn't)
                         return self._json(dict(pending=SM.contour_start(req["track"], "vocals"), hop=0, hz=[]))
@@ -1042,13 +1046,18 @@ class Handler(SimpleHTTPRequestHandler):
                         text, _, x = cut.partition("~")
                         cut, xf = SM.parse_cut(text), int(x or 0)
                     pr = req.get("pr")
+                    lead, more = SM.defer_lead(req["track"], req["stem"], req.get("lead"))
                     f = SM.shadow_render(req["track"], req["stem"], req["bar0"], req["n"], req["bpm"], req.get("semis") or 0,
                                          req.get("k") or 1, legacy=req.get("legacy") is True, cond=req.get("cond"), cut=cut, xf=xf,
                                          pr=SM.parse_pr(pr) if isinstance(pr, str) else pr,
-                                         tune=SM.parse_tune(tune) if isinstance(tune := req.get("tune"), str) else tune)
-                    return self._json(dict(url=str(f.relative_to(C.LIB_ROOT))))
+                                         tune=SM.parse_tune(tune) if isinstance(tune := req.get("tune"), str) else tune,
+                                         lead=lead)
+                    return self._json(dict(url=str(f.relative_to(C.LIB_ROOT)), **more))
                 if what == "peaks":
-                    picture = SM.peaks(req["track"], req["stem"])
+                    lead = req.get("lead") is True and req["stem"] == "vocals"
+                    if lead and SM.lead_file(req["track"]) is None:   # (the page keeps the picture of the voice as it is)
+                        return self._json(dict(pending=True))
+                    picture = SM.peaks(req["track"], req["stem"], lead=lead)
                     picture["url"] = str(picture.pop("path").relative_to(C.LIB_ROOT))
                     return self._json(picture)
                 if what == "oswarp":

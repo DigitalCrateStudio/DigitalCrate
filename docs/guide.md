@@ -328,6 +328,12 @@ the track's name in the Live set. A mix saved before numbers is numbered when it
 - **Clean** (Other and Vocals tracks) takes out drum hits that leaked into the part when the song was separated,
   the quiet ticks behind a pad or a voice. Click again for a stronger pass (**Clean+**), once more for off. It can
   soften the part's own attacks, so compare with it off; the setting is the track's and a new part keeps it.
+- **Lead only** (Vocals tracks, off to start, also in **⋯**) plays the song's lead singer alone, with the backing
+  voices and most of the reverb taken out. It is not **Clean**, which takes out drum hits that leaked into the voice:
+  both can be on, and Clean then works on the lead. A song's lead is made once, a few minutes a song, when nothing has
+  played for a while, or sooner with **Clean this voice now** under the track. Until it is ready the voice plays as it
+  is, and the lead takes its place without a stop. If hardly any lead is sung in the bars you chose, the track says
+  so. A new part keeps the switch; snapshots, saves, undo and the Ableton export carry it.
 - **Tune** (Vocals tracks) pulls the singing to the mixer's key, note by note, the way Auto-Tune does. **Strength**
   is how far each note moves (100% all the way); **Glide** is how slowly, within a note: 0 ms is the hard, stepped
   effect, and 50 to 150 ms keeps the voice's own slides and vibrato. A note that wavers near the next one stays the
@@ -825,7 +831,7 @@ play the same loops.
 
 ### Explore
 
-**Explore**, beside **Variations** on an open one-shot, vocal one-shot, pad, drum rack or Step Slicer, offers up to three other
+**Explore**, beside **Variations** on an open one-shot, vocal one-shot, pad, drum rack, Step Slicer or Vocal Chopper, offers up to three other
 ideas for its pattern next to **Yours**. Each is one move with a name, such as *An answer*, *Every second time*, *The kick answers* or
 *Longer pieces*, and a sentence on what to listen for.
 
@@ -834,6 +840,7 @@ ideas for its pattern next to **Yours**. Each is one move with a name, such as *
 - **More ideas** brings others and **Earlier ideas** goes back. With only one or two that sound different enough, it says so.
 - **Pins:** click a step to hold it as it is in every idea. Steps you gave a strength or a rule keep them. In a pattern of several
   bars, choose one bar to change only that.
+- **A Vocal Chopper** has ideas once its chops are [whole words](#vocal-chopper-tracks): *A line that climbs*, and *Other words, same rhythm*.
 - **Drum racks** come with varied strengths and slightly loose timing. Strengths you set stay.
 - **Shorter cuts**, on a vocal one-shot, offers pieces of the same phrase instead: one to four words, or one held note, each beginning
   and ending cleanly. Only the piece of the sample changes. **Ideas for the pattern** goes back.
@@ -1151,6 +1158,18 @@ for making a mix at a desk, not for playing one live.
   weakest** plays the one transition most likely to disappoint; **Use** takes it, and Undo brings yours back, which also stays at the top of
   the list. **Fit**, 0 to 100, is how well the transitions fit, by key, tempo and how the two songs meet. It can't hear whether two
   styles go together. The one you have is always shown beside the length.
+- **Swap**, on each song in the order, looks for songs that would fit in its place between the neighbors it has: those under **Not placed** first,
+  then every song that has been read. Each offer names its two joins, with their tempo and key, and what **Fit** becomes; a point or two is no
+  difference. Press a join to hear it: nothing changes until you press **Swap in**. The song that was there goes to **Not placed**, and it is one step to undo. They all fit
+  in tempo and key, and the app doesn't judge whether the styles go together, so none is called the best: your ear decides.
+- **Find a bridge** is there when two songs join **Rough** or **Off the beat**: it looks for a song that joins well with both, to go between them, and
+  says so when there is none.
+- **Songs that aren't read yet** can't be offered. The count under the offers says how many more are at a tempo that would fit. A song is read
+  when you add it; nothing is read by itself.
+- **The dots** on a song's row, like its tempo and key at the picture, open its menu. **Keep it first**, **Keep it last** and **Keep it here** pin it: **Suggest an order**
+  and **Other orders** leave it there, and say so when that costs the most. The same again lets it go.
+- **Half the tempo** and **Double the tempo**, in that menu, are for a song counted twice too fast or too slow. It holds for that song in every Mixtape. Its bars are then half or twice as many,
+  so joins you shaped with it in this Mixtape are worked out again: you are told first, and undo brings them back. In other saved Mixtapes they stay, and may sit elsewhere in the song.
 - **Between two songs** is one word: **Easy**, **Works**, **Rough**, or **Off the beat** when their tempos can't be matched. A join
   you select is drawn large, the old song above and the new one below on the same bar lines, lows, mids and highs in three
   shades. What the blend turns down is faint. The glass at the

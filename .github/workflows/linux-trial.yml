@@ -29,11 +29,15 @@ jobs:
     name: ui (${{ matrix.part.name }})
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 10
       - name: System tools
+        timeout-minutes: 10
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg rubberband-cli libsndfile1 clang
+          # (a mirror that hangs is given up on after four minutes, and asked once more)
+          tools() { sudo timeout -k 10 240 sh -c 'apt-get update && apt-get install -y ffmpeg rubberband-cli libsndfile1 clang'; }
+          tools || { sudo dpkg --configure -a; tools; }
       - name: What a Mac has and Linux does not
+        timeout-minutes: 10
         run: |
           # "open" shows a file in the Finder: nothing to show here
           printf '#!/bin/sh\nexit 0\n' | sudo tee /usr/local/bin/open > /dev/null
@@ -41,7 +45,9 @@ jobs:
           # the app takes a clang++ in /usr/bin for Apple's and asks xcode-select about it: this one it takes as it is
           sudo ln -sf /usr/bin/clang++ /usr/local/bin/clang++
       - uses: astral-sh/setup-uv@v5
+        timeout-minutes: 10
       - name: Models cache (separation, CLAP; about 1.6 GB)
+        timeout-minutes: 10
         uses: actions/cache@v4
         with:
           path: |
@@ -50,6 +56,7 @@ jobs:
             models
           key: models-${{ runner.os }}-${{ hashFiles('requirements.lock') }}
       - name: Install
+        timeout-minutes: 10
         run: |
           uv venv --python 3.11 .venv
           # the tested set, less what is made for Apple's chips; torch in its processor-only build

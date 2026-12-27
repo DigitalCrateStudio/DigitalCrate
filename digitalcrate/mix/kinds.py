@@ -275,7 +275,7 @@ MIX_SETTINGS = ("db", "mute", "eq", "eqOn", "eq8", "dly", "dt", "fb", "dlyOn", "
 # counts them too, as the page's does: BL.sameAudio).
 KINDS = {
     STEM: dict(plays=("stem", "track", "bar0", "n", "k", "legacyLoop", "cond", "off", "ct", "cut", "xf", "pr", "fadein",
-                      "fadeout", "back", "tenv", "tune"), settings=MIX_SETTINGS),
+                      "fadeout", "back", "tenv", "tune", "lead"), settings=MIX_SETTINGS),
     BOUNCE: dict(plays=("bounce", "ct"), settings=MIX_SETTINGS),   # (loops.bounce_render: the file, your cents)
     SHOT: dict(plays=SHOT_KEYS + SHOT_VARS, settings=MIX_SETTINGS),
     PAD: dict(plays=SHOT_KEYS + SHOT_VARS, settings=MIX_SETTINGS),

@@ -1,20 +1,24 @@
 # 4 · Make experimentation reversible
 
-**Proposal.** Let a producer keep a kick pattern, audition three alternative top lines over it, save one as a separate mix and recover a discarded version tomorrow. The original must remain recoverable even after closing the browser.
+**Goal.** Let a producer keep a kick pattern, audition alternative top lines over it, save one as a separate mix and recover a discarded version tomorrow. The original must remain recoverable even after closing the browser.
+
+**Where it stands.** Comparing and keeping are built, as Explore and Vary across snapshots: slices A and C below for rhythm, and the Keep half of D. Still open are the targets other than rhythm (B), **Recent trials** (the rest of D), and branches with their feedback (E). An idea you close is gone when the panel closes.
 
 ## Respect the existing boundaries
 
 `static/mx-generate.js` already owns Generate. Its per-kind options supply sequence creation, writes, feel and completion. The seed in `p.rseed` also drives density changes. In `studio.js`, Mashup undo uses `UN`, per-slot browsing uses `hpush` and `hgo` with a 40-entry limit, and `BLEND` snapshots participate in arrangements and export. Keep these separate. A trial is an uncommitted alternative. A branch is a saved independent mix. A snapshot is still a musical section.
 
-## One-shot Explore
+## Explore as built
 
-It began on one-shots and is now on every pattern kind but the Vocal Chopper: a one-shot, a vocal one-shot, a pad, a drum rack and a Step Slicer. **Explore**, beside the track's editors, opens a panel under the track with **Yours** and up to three ideas by name, a sentence on what to listen for, and the steps with what changed marked. The ideas come from `static/mx-ideas.js`; the panel and the listening are `static/mx-explore.js`.
+It is on every pattern kind: a one-shot, a vocal one-shot, a pad, a drum rack, a Step Slicer, and a Vocal Chopper of whole words. **Explore**, beside the track's editors, opens a panel under the track with **Yours** and up to three ideas by name, a sentence on what to listen for, and the steps with what changed marked. The ideas come from `static/mx-ideas.js`; the panel and the listening are `static/mx-explore.js`.
 
 Click a name to hear it. While the mix plays it switches at the next bar line; from silence it starts the mix, and closing stops it again. **More ideas** never brings back what was shown, **Earlier ideas** goes back. Click a step to keep it as it is, or choose the one bar that may change. **Turn it up** lifts the track while you compare. **Keep this** changes only what the idea changes, as one step to undo. **Close** changes nothing. In the panel, Left and Right go through the names, Space plays, Return keeps and Escape closes.
 
 An idea is a view laid over the live track, and only the clock looks through it. The slot itself never changes, so a save, a snapshot, an export, a bounce, a rating, undo and a reload see the original. Every pattern counts its steps from the mix's bar 1, so an idea of another length comes in at the bar it would have reached. A held sound is let go at the bar line and the idea's note that would be sounding there comes in. A slicer whose layers are made a pass at a time switches at its next pass. An edit underneath, undo, another snapshot, tempo or key closes the panel and says so.
 
 ## First workflow
+
+This was the first sketch. As built, B is up to three ideas with names, **Another** and **Previous** are **More ideas** and **Earlier ideas**, and **Discard** is **Close**. **Save as branch** isn't built.
 
 1. Open **Explore** beside Generate. A is the current saved or unsaved sound. Select rhythm and leave everything else fixed. B is generated from A. Show the target, affected step count and next switch point.
 2. During playback tap A or B to switch on the next bar without restarting the transport. When stopped switch immediately. Offer **Another**, **Previous**, **Keep**, **Discard** and eventually **Save as branch**. A stays fixed across draws.
@@ -42,7 +46,7 @@ Use the current slot lock as the outer protection for automatic replacement. Kee
 
 Pins override selection and targets. Treat linked holds and ties as one unit. If changing a hit would require editing a locked neighbor, skip it. Validate after merge. Report why no change was possible when every option is blocked. Never silently relax a constraint.
 
-Define amount as the share of eligible musical units allowed to change. At zero return A exactly. At full strength allow the complete eligible proposal. Use a stable seeded ordering and a growing prefix for intermediate amounts. Derive every slider movement from A and the same proposal. Avoid cumulative drift. Display actual changes because some generated steps already match. Preserve density behavior by storing the actual result and testing a subsequent density adjustment with pinned steps.
+An **amount** slider was built and dropped: ideas are whole, since half of one was hard to tell from the original. If a target needs one after all, define amount as the share of eligible musical units allowed to change. At zero return A exactly. At full strength allow the complete eligible proposal. Use a stable seeded ordering and a growing prefix for intermediate amounts. Derive every slider movement from A and the same proposal. Avoid cumulative drift. Display actual changes because some generated steps already match. Preserve density behavior by storing the actual result and testing a subsequent density adjustment with pinned steps.
 
 ### C. Isolated audition
 
@@ -68,6 +72,6 @@ For source trials, use the recommendation plan's compatible candidates and recor
 - Browser tests cover A/B/A at different bar lengths, rapid switching, delayed fetch, stale requests, cancellation, one undo per Keep, dirty-state preservation, saved section isolation and focus-safe shortcuts.
 - Compare accepted B with bounce and Live through the parity fixtures. Stress switching under the performance plan. Verify no leaked voices or buffers after 100 switches.
 - Reopen a branch and a pinned trial after restarting the server. Simulate source deletion and a failed write. Confirm ordinary Generate still works with Explore disabled.
-- Ship A–C with Keep and undo for one-shot rhythm first. Extend each target independently. Add persistent history and branches once serialization is stable. Judge success by time to compare alternatives, successful recovery after interruption and absence of accidental edits. Keep rate is diagnostic, since rejecting ideas is part of the workflow.
+- A–C with Keep and undo are in for rhythm. Extend each other target independently. Add persistent history and branches once serialization is stable. Judge success by time to compare alternatives, successful recovery after interruption and absence of accidental edits. Keep rate is diagnostic, since rejecting ideas is part of the workflow.
 
 [Studio roadmap and delivery order](studio-roadmap.md)

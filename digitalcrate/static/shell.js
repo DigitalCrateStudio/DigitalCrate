@@ -71,6 +71,8 @@ function openMenu(by,items,{cls='',width=0}={}){const was=MENU&&MENU.by===by;clo
   const b=mk(`<button role="menuitemradio" aria-checked="${!!it.on}" class="${it.on?'sh-on':''}"${it.off?' disabled':''}><span>${esc(it.t)}</span>${it.note?`<em>${esc(it.note)}</em>`:''}</button>`);b.onclick=()=>{closeMenu();it.act()};el.append(b)});
  B.append(el);if(width)el.style.width=width+'px';const r=by.getBoundingClientRect(),h=el.offsetHeight,w=el.offsetWidth;
  el.style.left=Math.max(8,Math.min(innerWidth-w-8,r.left-10))+'px';el.style.top=(r.bottom+6+h<innerHeight?r.bottom+6:Math.max(8,r.top-6-h))+'px';
+ // (no room above or below it: beside the button, never over it, where the next click of the same press would choose something)
+ if(r.bottom+6+h>=innerHeight&&r.top-6-h<8){const x=r.right+8;el.style.left=(x+w+8<=innerWidth?x:Math.max(8,r.left-8-w))+'px'}
  by.setAttribute('aria-expanded','true');MENU={el,by};return el}
 document.addEventListener('pointerdown',e=>{if(MENU&&!MENU.el.contains(e.target)&&!(MENU.by&&MENU.by.contains(e.target)))closeMenu()},true);
 window.addEventListener('keydown',e=>{if(!MENU)return;if(e.key==='Escape'){const b=MENU.by;closeMenu();b&&b.focus&&b.focus({preventScroll:true});e.preventDefault();e.stopImmediatePropagation();return}
@@ -483,5 +485,5 @@ Object.assign(SH,{named,soon,tidy,paintSample,inSketch,litGo,openAt,pair:()=>PAI
 Object.defineProperty(SH,'VIEW',{get:()=>VIEW,set:v=>{VIEW=v}});
 fresh.add(B);if(st.sel!=null)arrange();if(st.tab==='F'&&favView()!=='list')tabGo('F');render();tidy();
 // the tools of an open sample, laid out along its waveform; then the views and places, the Mixtape, and the sketchpad
-['shell-tools.js','shell-places.js','shell-playing.js','beat1.js','mixtape-view.js','mixtape-orders.js','mixtape-sound.js','mixtape-timeline.js','mixtape.js','shell-sketch.js'].forEach(f=>{const t=document.createElement('script');t.async=false;t.src='studio/'+f;document.head.append(t)});
+['shell-tools.js','shell-places.js','shell-playing.js','beat1.js','mixtape-view.js','mixtape-orders.js','mixtape-offers.js','mixtape-sound.js','mixtape-timeline.js','mixtape.js','shell-sketch.js'].forEach(f=>{const t=document.createElement('script');t.async=false;t.src='studio/'+f;document.head.append(t)});
 })();

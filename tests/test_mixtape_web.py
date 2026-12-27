@@ -440,6 +440,126 @@ def test_a_key_you_correct_holds_for_the_song_in_every_mixtape_and_can_be_taken_
             W.key(bad)
 
 
+def test_a_song_counted_at_half_or_double_its_tempo_is_so_in_every_mixtape(lib):
+    lib.read(1, 2, 5)
+    s = dict(state=state(1, 2))
+    tempo = lambda: W.plan(s)["plan"]["songs"][0]["tempo"]["bpm"]                            # noqa: E731
+    bpm, was = tempo(), W.preview(dict(s, a=1, b=2, view=True))["key"]
+    assert W.count(dict(id=1, count=0.5)) == dict(count=0.5, was=None, bpm=pytest.approx(bpm / 2, abs=0.01)) and tempo() == pytest.approx(bpm / 2, abs=0.01)
+    assert [x["bpm"] for x in W.songs(dict(ids="1,2"))["songs"]] == [60.0, 122.0]             # (listed so, and found so)
+    assert [x["id"] for x in W.songs(dict(lo=55, hi=65))["songs"]] == [1]
+    p = W.plan(s)["plan"]
+    assert p["joins"][0]["on"] and "count" in p["songs"][0]["fixed"] and W.preview(dict(s, a=1, b=2, view=True))["key"] != was
+    W.beat1(dict(id=1, moved=2))                                                             # (it is counted on another beat now)
+    assert W.count(dict(id=1, count=2))["was"] == 0.5 and tempo() == pytest.approx(2 * bpm, abs=0.02)
+    assert W.count(dict(id=1, count=None)) == dict(count=None, was=2, bpm=bpm) and "beat1" in W.plan(s)["plan"]["songs"][0]["fixed"]
+    for bad, say in ((dict(id=1, count=3), "double or half"), (dict(id=1, count=True), "double or half"), (dict(id=3, count=2), "not read yet"), (dict(id=5, count=2), "no steady beat")):
+        with pytest.raises(ValueError, match=say):
+            W.count(bad)
+
+
+def test_a_song_at_half_its_tempo_is_joined_by_its_parts_at_the_same_places(taken):
+    s = state(1, 2, joins=[dict(a=1, b=2, blend="stems", bars=16)])
+    W.count(dict(id=1, count=0.5))
+    r = W.preview(dict(state=s, a=1, b=2))
+    j = W.plan(dict(state=s))["plan"]["joins"][0]
+    y, sr = sf.read(C.LIB_ROOT / r["url"])
+    a, b = r["over"]
+    at = a + j["voice"] / j["bars"] * (b - a)
+
+    def there(hz, t):
+        x = y[int((t - 0.8) * sr):int((t + 0.8) * sr), 0]
+        return np.abs(np.fft.rfft(x * np.hanning(len(x)), 2 ** 17))[int((hz - 12) * 2 ** 17 / sr):int((hz + 12) * 2 ** 17 / sr)].max() / len(x)
+    assert j["count"] == 0.5 and there(600, at - 1.5) > 10 * there(700, at - 1.5) and there(700, at + 1.5) > 10 * there(600, at + 1.5)
+
+
+# ------------------------------------------------------------------ pins, another song, one more
+
+def test_pinned_songs_stay_where_they_are_pinned(lib):
+    lib.read(1, 2, 3, 4)
+    free = W.suggest(dict(state=state(1, 2, 3, 4)))
+    for pins in ({"4": "first"}, {"2": "last"}, {"3": "here"}, {"1": "here", "2": "first"}, {"4": "here", "3": "last"}, {"2": "first", "1": "last", "3": "here"}):
+        s = state(1, 2, 3, 4, pins=pins)
+        r = W.suggest(dict(state=s))
+        o, where = r["state"]["songs"], {p: int(t) for t, p in pins.items()}
+        assert sorted(o) == [1, 2, 3, 4] and r["state"]["pins"] == pins and all(a["what"] == "pin" for a in r["plan"]["asked"]) and len(r["plan"]["asked"]) == len(pins)
+        assert o[0] == where.get("first", o[0]) and o[-1] == where.get("last", o[-1])
+        if pins in ({"3": "here"}, {"2": "first", "1": "last", "3": "here"}):
+            assert o[2] == 3
+        for x in W.orders(dict(state=s))["orders"]:
+            assert x["songs"][0] == where.get("first", x["songs"][0]) and x["songs"][-1] == where.get("last", x["songs"][-1])
+            assert "here" not in where or x["songs"].index(where["here"]) == o.index(where["here"])
+    assert W.suggest(dict(state=state(1, 2, 3, 4, pins={"999": "first", "6": "here"})))["state"]["songs"] == free["state"]["songs"]      # (gone, and not in it: they wait)
+    kept = W.suggest(dict(state=state(1, 2, 3, 4, pins={"4": "first", "3": "last"}), keep=1))["state"]["songs"]
+    assert kept[0] == 1 and kept[-1] == 3                                                     # (what plays already comes first)
+    aside = W.suggest(dict(state=state(1, 2, aside=[3, 5], pins={"3": "first"})))["state"]
+    assert aside["songs"][0] == 3 and aside["aside"] == [5]
+    for bad, say in (({"1": "first", "2": "first"}, "“Alpha” and “Beta” can't both be first"), ({"1": 3}, "first, last or here"), ([1], "first, last or here")):
+        with pytest.raises(ValueError, match=say):
+            W.plan(dict(state=state(1, 2, pins=bad)))
+    assert "pins" not in W.plan(dict(state=state(1, 2)))["state"]
+
+
+def test_a_song_is_swapped_for_one_that_goes_with_its_neighbors(lib):
+    lib.read(1, 2, 3, 5)
+    s = state(1, 2, 3)
+    r = W.swap(dict(state=s, id=2))
+    assert not r["offers"] and r["say"] and r["now"]["fit"] == W.plan(dict(state=s))["plan"]["fit"] and [(j["a"], j["b"]) for j in r["now"]["joins"]] == [(1, 2), (2, 3)]
+    assert r["more"] == 0 and not lib.made                                                    # (4 and 6: their tempo isn't known; nobody is read for this)
+    lib.read(4)
+    r = W.swap(dict(state=s, id=2))
+    o, = r["offers"]
+    assert (o["track"], o["source"], o["title"], o["songs"], o["aside"]) == (4, "read", "Delta", [1, 4, 3], [2]) and r["say"] is None
+    p = W.plan(dict(state=dict(s, songs=o["songs"], aside=o["aside"])))["plan"]
+    assert o["fit"] == p["fit"] and [(j["word"], j["blend"], j["bars"]) for j in o["joins"]] == [(j["word"], j["blend"], j["bars"]) for j in p["joins"]]
+    assert all(j["key"] and j["tempo"] for j in o["joins"])
+    assert W.preview(dict(state=dict(s, songs=o["songs"], aside=o["aside"]), a=1, b=4, view=True))["key"]        # (heard before it is taken)
+    aside = W.swap(dict(state=state(1, 2, 3, aside=[4]), id=2))["offers"]
+    assert [(x["track"], x["source"], x["aside"]) for x in aside] == [(4, "aside", [2])]
+    assert not W.swap(dict(state=state(1, 2, 3, apart=[[4, 3]]), id=2))["offers"]
+    assert W.swap(dict(state=state(1, 2, 3, apart=[[4, 2]]), id=2))["offers"]
+    assert not W.swap(dict(state=state(1, 2, 3, limits=dict(tempo=0.1, key=0)), id=2))["offers"]
+    hand = [dict(a=1, b=4, blend="filter", bars=8)]                                           # (a join shaped when the two were neighbors)
+    assert W.swap(dict(state=state(1, 2, 3, joins=hand), id=2))["offers"][0]["joins"][0]["blend"] == "filter"
+    end = W.swap(dict(state=s, id=3))["offers"]
+    assert end and end[0]["songs"] == [1, 2, 4] and len(end[0]["joins"]) == 1
+    half = W.swap(dict(state=state(1, 2, 6), id=2))
+    assert half["notes"] == ["“6” isn't read yet, so only the other side was judged"] and half["offers"]
+    for bad, say in ((dict(state=s, id=4), "not in the order"), (dict(state=state(1), id=1), "no song beside it")):
+        with pytest.raises(ValueError, match=say):
+            W.swap(bad)
+
+
+def test_a_bridge_makes_two_good_joins_of_a_rough_one(lib, monkeypatch):
+    make = FE._make
+
+    def far(row, secs):                                                                       # (Beta and Delta are out of Alpha's reach, Gamma is between them)
+        d = make(row, secs)
+        d = dict(song(bpm={1: 120, 2: 133, 3: 126, 4: 134}.get(row["id"], 100), key=0, secs=SECS)[0], v=FE.VERSION, id=row["id"], mtime=d["mtime"], ones=None)
+        FE._file(row["id"]).write_text(json.dumps(d))
+        return d
+    monkeypatch.setattr(FE, "_make", far)
+    lib.read(1, 2, 4)
+    s = state(1, 2)
+    r = W.bridge(dict(state=s, a=1, b=2))
+    assert r["now"]["joins"][0]["word"] == "Off the beat" and not r["offers"] and r["say"] == "no song that is read goes well with both of these"
+    con = db.connect()
+    con.execute("UPDATE tracks SET bpm=126, tempo_ok=1 WHERE id=3")
+    con.commit()
+    con.close()
+    assert W.bridge(dict(state=s, a=1, b=2))["more"] == 1 and not lib.made                    # (one more might, once it is read)
+    lib.read(3)
+    r = W.bridge(dict(state=s, a=1, b=2))
+    o, = r["offers"]
+    assert (o["track"], o["songs"], o["aside"], r["more"]) == (3, [1, 3, 2], [], 0) and o["fit"] > r["now"]["fit"] and all(j["word"] in ("Easy", "Works") for j in o["joins"])
+    assert not W.bridge(dict(state=state(1, 2, apart=[[1, 3]]), a=1, b=2))["offers"]
+    good = W.bridge(dict(state=state(1, 3), a=1, b=3))
+    assert not good["offers"] and good["say"] == "this join works as it is"
+    for bad, say in ((dict(state=s, a=2, b=1), "not neighbors"), (dict(state=state(1, 6), a=1, b=6), "read first")):
+        with pytest.raises(ValueError, match=say):
+            W.bridge(bad)
+
+
 def test_what_is_wrong_with_a_join_is_answered_with_what_to_change(lib):
     lib.read(1, 2)
     s = state(1, 2, joins=[dict(a=1, b=2, blend="slow")])

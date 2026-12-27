@@ -39,6 +39,7 @@ let tagged='',taggedAt=0;
 function change(f,tag=''){const was=snap(),t=performance.now();f();if(J()===was.s)return false;if(!tag||tag!==tagged||t-taggedAt>1200){PAST.push(was);if(PAST.length>100)PAST.shift()}tagged=tag;taggedAt=t;FUTURE.length=0;settle();return true}
 function step(back){tagged='';GO=null;if($('mtoffer')){clearTimeout(toast.t);$('toast').hidden=true}   // (an Undo offered for what was just done is not for what is there now)
  const from=back?PAST:FUTURE,to=back?FUTURE:PAST;if(!from.length)return;if(from[from.length-1].beat){const x=from.pop();to.push(x);beatSet(x.beat,back?x.was:x.now).catch(e=>{from.push(to.pop());draw();toast(e.message)});return}
+ if(from[from.length-1].count){const x=from.pop(),here={s:snap()};to.push({...x,...here.s});countSet(x.count,back?x.was:x.now,()=>{ST=fill(JSON.parse(x.s));WHY=JSON.parse(x.w)}).catch(e=>{to.pop();from.push(x);draw();toast(e.message)});return}
  if(from[from.length-1].key){const x=from.pop();to.push(x);keySet(x.key,back?x.was:x.now).catch(e=>{from.push(to.pop());draw();toast(e.message)});return}to.push(snap());const x=from.pop();ST=fill(JSON.parse(x.s));WHY=JSON.parse(x.w);know();settle();if(CUR)follow(CUR)}
 // another Mixtape in place of this one: its undo starts anew
 function put(state,saved,why={}){GO=null;LEFT.clear();MORE.clear();MENDED.clear();anyTempo();ST=fill(state);WHY=why;SAVED=saved&&{name:saved.name,at:saved.at,J:J()};PAST.length=FUTURE.length=0;PLAN=null;JOINS=new Map();SONGS=new Map();CUR=null;stop();say('');know();settle()}
@@ -51,7 +52,7 @@ async function know(){const ids=[...new Set([...all(),...ST.apart.flat()])].filt
 let ASKED=0,REV=0,KNOWN=-1,BUSY=false,timer=0;  // ASKED: the newest question; REV: the joins may sound different since; KNOWN: the REV the plan is of
 function judge(){const n=++ASKED;clearTimeout(timer);if(!ST.songs.length&&!ST.aside.length){PLAN=null;take({});return}
  timer=setTimeout(async()=>{try{const r=await call('plan',{state:ST});if(n===ASKED)take(r.plan)}catch(e){if(n===ASKED)trouble(e)}},30)}
-function take(p){PLAN=p;KNOWN=REV;JOINS=new Map((p.joins||[]).map(j=>[pair(j.a,j.b),j]));SONGS=new Map((p.songs||[]).map(s=>[s.track,s]));if(HEAR&&HEAR.k===ALL&&HEAR.rev!==REV)followAll();
+function take(p){PLAN=p;KNOWN=REV;JOINS=new Map((p.joins||[]).map(j=>[pair(j.a,j.b),j]));if(WANT&&JOINS.has(WANT))CUR=WANT;WANT=null;SONGS=new Map((p.songs||[]).map(s=>[s.track,s]));if(HEAR&&HEAR.k===ALL&&HEAR.rev!==REV)followAll();
  SONGS.forEach((s,i)=>FACTS.set(i,s));(p.songs_aside||[]).forEach(s=>FACTS.set(s.track,s));all().forEach(i=>{const s=INFO.get(i);if(s&&!(p.waiting||[]).includes(i))s.read=true});
  (p.not_placed||[]).forEach(x=>{WHY[x.track]=x.say});if(NOTE.plan)say('');draw();reading();shapes();ahead();again();goOn()}
 // While the server still asks for second opinions about beat 1 (p.asking) the plan is asked for again now and then, and nobody
@@ -72,10 +73,11 @@ async function suggest(){if(BUSY||all().length<2)return;const n=++ASKED;clearTim
  try{const r=await call('suggest',{state:ST});BUSY=false;
   if(n!==ASKED){draw();toast('You changed the list meanwhile, so the suggested order was left out');return}
   const was=snap(),old=[ST.songs+'',ST.aside+''],near=l=>ST.joins.filter(j=>l.indexOf(j.a)>=0&&l[l.indexOf(j.a)+1]===j.b).length,mine=near(ST.songs);
-  ST=fill({...r.state,name:ST.name,joins:ST.joins});WHY={};const kept=near(ST.songs),told=mine?`. ${kept?`Kept ${kept===mine?many(kept,'join'):`${kept} of ${many(mine,'join')}`}`:`Did not keep the ${many(mine,'join')}`} you changed`:'';
+  ST=fill({...r.state,name:ST.name,joins:ST.joins,...(ST.pins?{pins:ST.pins}:{})});WHY={};const kept=near(ST.songs),told=mine?`. ${kept?`Kept ${kept===mine?many(kept,'join'):`${kept} of ${many(mine,'join')}`}`:`Did not keep the ${many(mine,'join')}`} you changed`:'';
   if(J()!==was.s){PAST.push(was);if(PAST.length>100)PAST.shift();FUTURE.length=0;REV++}
   take(r.plan);draft();const k=ST.aside.length;
-  toast(old[0]===ST.songs+''&&old[1]===ST.aside+''?`This is already the order it would suggest${told}`:`${many(ST.songs.length,'song')} in order${k?`, ${k} not placed`:''}${told}`)}
+  const dear=(r.plan.asked||[]).find(x=>x.what==='pin'&&x.size==='big'),pin=dear?`. Pinning “${nameOf(dear.track).title}” costs the most: the joins would fit better without it`:'';
+  toast(old[0]===ST.songs+''&&old[1]===ST.aside+''?`This is already the order it would suggest${told}${pin}`:`${many(ST.songs.length,'song')} in order${k?`, ${k} not placed`:''}${told}${pin}`)}
  catch(e){BUSY=false;draw();if(n===ASKED){trouble(e);judge()}}}
 // every join made of the songs' parts and close on the one before (weave.py): one step with the songs picked for it, and each can still be shaped
 // like any other. GO: they are in the list, and woven as they are read: the first FEW
@@ -231,12 +233,13 @@ const el=mk(`<section id="mixtape" class="mt" aria-label="Mixtape" hidden>
  <div class="mt-body"><section class="mt-side mt-card" aria-label="The songs in order"><div class="mt-tools"><button data-mt="add" class="mt-btn" aria-expanded="false">Add songs</button><button data-mt="suggest" class="mt-btn">Suggest an order</button><button data-mt="orders" class="mt-btn" aria-expanded="false" title="Several orders of these songs, best first, to look at and hear before you choose">Other orders</button><button data-mt="weave" class="mt-btn" aria-haspopup="dialog" title="Pick songs by tempo. Voice, music, bass and drums then change hands one at a time, all the way through, so one song always runs under the next">Weave</button><span class="mt-stat" role="status"></span><button data-mt="wipe" class="mt-wipe" title="Take every song out of the list">Clear</button></div>
    <div class="mt-scroll"><div class="mt-list"></div></div></section>
   <section class="mt-pane mt-card" aria-label="The selected join" hidden><div class="mt-hd"><button data-mt="hear" class="mt-play mt-big">${I.play}${I.stop}<i class="mt-spin"></i></button><span class="sh-well mt-ways"><span class="mt-styles" role="radiogroup" aria-label="Style"></span><button data-mt="more" class="mt-more" aria-haspopup="menu" title="Every way to go from one song into the next">More${CHEV}</button></span>
-    <span class="sh-sp"></span><button data-mt="fix" class="mt-txt" aria-haspopup="menu" title="Say what sounds wrong, and it is put right a step at a time">Fix${CHEV}</button><button data-mt="next" class="mt-txt" title="The next join">Next</button></div>
+    <span class="sh-sp"></span><button data-mt="bridge" class="mt-btn" title="Look for a song that joins well with both, to go between them" hidden>Find a bridge</button><button data-mt="fix" class="mt-btn" aria-haspopup="menu" title="Say what sounds wrong, and it is put right a step at a time">Fix${CHEV}</button><button data-mt="next" class="mt-txt" title="The next join">Next</button></div>
    <div class="mt-ht"><span class="mt-no"></span><b></b><span class="mt-say"></span><span class="mt-t"></span></div>
    <div class="mt-cap mt-ca"></div><div class="mt-pic" role="group" aria-label=""></div><div class="mt-cap mt-cb"></div>
    <div class="mt-foot"><span class="mt-lab">Length</span><span class="sh-num mt-long" role="spinbutton" tabindex="0" aria-label="How long both are heard" title="How long both are heard: drag sideways, or click to type. Shift with Left and Right does the same"><b></b></span><button data-mt="length" class="mt-ic mt-lm" aria-haspopup="menu" title="How long both are heard" aria-label="How long both are heard">${CHEV}</button><button data-mt="why" class="mt-txt" aria-expanded="false">Why${CHEV}</button></div>
    <div class="mt-because" hidden><dl class="mt-why"></dl><div class="mt-key"><span class="mt-kb"><i class="mt-k1"></i><i class="mt-k2"></i><i class="mt-k3"></i>Low, mid, high</span><span><i class="mt-kf"></i>Faint: turned down</span><span class="mt-kv"><i></i>Singing</span></div></div></section>
   <aside class="mt-ords mt-card" aria-label="Other orders" hidden></aside>
+  <aside class="mt-offers mt-card" aria-label="Songs that fit" hidden></aside>
   <aside class="mt-add mt-card" aria-label="Add songs" hidden><div class="mt-ah"><b>Add songs</b><span class="sh-sp"></span><button data-mt="shut" class="mt-ic" title="Close" aria-label="Close">${I.x}</button></div>
    <input id="mtq" type="search" placeholder="Search artist, album or title" aria-label="Search every song" autocomplete="off" spellcheck="false"><div class="mt-al" role="listbox" aria-multiselectable="true" aria-label="Every song"></div>
    <div class="mt-af"><span class="mt-an"></span><span class="sh-sp"></span><button data-mt="clear">Clear</button><button data-mt="put" class="sh-pri">Add</button></div></aside></div>
@@ -291,12 +294,13 @@ function noted(b,s){if(!s.beat1)return;if(b.closest('.mt-cap'))b.hidden=!!sureOf
 const checks=()=>{const c=unsure().length;btn('check').hidden=c<2;set(btn('check'),c<2?'':`${c} songs to check`)};
 
 // ---------- the list
+const DOTS='<svg viewBox="0 0 16 4" width="14" height="4" aria-hidden="true"><g fill="currentColor"><circle cx="2" cy="2" r="1.5"/><circle cx="8" cy="2" r="1.5"/><circle cx="14" cy="2" r="1.5"/></g></svg>',PINNED={first:'Pinned first',last:'Pinned last',here:'Pinned here'},pinOf=id=>(ST.pins||{})[id];
 const X=`<button class="mt-ic mt-x" data-mt="remove" title="Remove" aria-label="Remove">${I.x}</button>`;
 function songRow(id,n){const s=n==null&&FACTS.has(id)?own(FACTS.get(id)):SONGS.get(id),f=failed(id),m=nameOf(id),i=INFO.get(id)||{},d=s&&s.duration||i.secs,w=!f&&waits(id),t=s&&s.tempo||{},p=SHAPES.get(id),h=HEARD.get(id)||[0,n==null?0:1e9];
  const cant=f?`Can’t be used: ${esc(f)} <button class="mt-again" data-mt="retry">Try again</button>`:n==null&&!w?esc(upper(WHY[id]||'Press Suggest an order to see why')):'';
  return `<div class="mt-song${f?' mt-failed':''}" data-id="${id}"><button class="mt-grip" title="Drag to another place (Option-Up or Down moves it)" aria-label="Move ${esc(m.title)}">${I.grip}</button><span class="mt-n">${n??''}</span>
-<span class="mt-nm"><b title="${esc(m.title)}">${esc(m.title)}</b><span class="mt-by"><span>${esc(m.artist)}${i.ref?`${m.artist?' · ':''}<em title="Marked as a reference: used here, never sampled">Reference</em>`:''}</span>${s?beatBtn(s):''}</span></span><span class="mt-wv">${p?SH.mixPics.small(p,h[0],h[1]):''}</span>
-<span class="mt-c">${d?at(d):''}</span>${w?'<span class="mt-w8">Reading</span>':s?`<span class="mt-c" title="${t.bpm?'Tempo':'No steady beat'}">${t.bpm?tempoOf(s,' → '):'–'}</span><span class="mt-k" title="${esc(s.semis?upper(s.say||''):keyOf(s,' to '))}">${esc(keyShort(s))}</span>`:'<span></span><span></span>'}${X}${cant?`<span class="mt-cant">${cant}</span>`:''}</div>`}
+<span class="mt-nm"><b title="${esc(m.title)}">${esc(m.title)}</b><span class="mt-by"><span>${pinOf(id)?`<em title="Suggest an order keeps it there">${PINNED[pinOf(id)]}</em>${m.artist||i.ref?' · ':''}`:''}${esc(m.artist)}${i.ref?`${m.artist?' · ':''}<em title="Marked as a reference: used here, never sampled">Reference</em>`:''}</span>${s?beatBtn(s):''}</span></span><span class="mt-wv">${p?SH.mixPics.small(p,h[0],h[1]):''}</span>
+<span class="mt-c">${d?at(d):''}</span>${w?'<span class="mt-w8">Reading</span>':s?`<span class="mt-c" title="${t.bpm?'Tempo':'No steady beat'}">${t.bpm?tempoOf(s,' → '):'–'}</span><span class="mt-k" title="${esc(s.semis?upper(s.say||''):keyOf(s,' to '))}">${esc(keyShort(s))}</span>`:'<span></span><span></span>'}<span class="mt-do">${n!=null&&ST.songs.length>1&&!w?`<button class="mt-swap" data-mt="swap" title="Songs that would fit in its place. Hear them first">Swap</button>`:''}<span><button class="mt-ic mt-dots" data-mt="facts" data-song="${id}" aria-haspopup="menu" title="Its key, tempo and beat 1, and where Suggest an order keeps it" aria-label="More about ${esc(m.title)}">${DOTS}</button>${X}</span></span>${cant?`<span class="mt-cant">${cant}</span>`:''}</div>`}
 function joinRow(a,b){const k=pair(a,b),j=JOINS.get(k);
  if(!j){const w=[a,b].some(i=>failed(i)||waits(i));return `<div class="mt-gap">${w||NOTE.plan?'':'Working out how they join'}</div>`}
  const u=unusual(j);return `<div class="mt-join mt-j${(MARK[j.word]||['off'])[0]}" data-join="${k}"><button class="mt-play" data-mt="play" title="Play or stop this join" aria-label="Play or stop this join">${I.play}${I.stop}<i class="mt-spin"></i></button>
@@ -322,7 +326,7 @@ function draw(){if(DRAG&&DRAG.on){late=true;return}LAID=layOut();el.classList.to
  const fit=PLAN&&KNOWN===REV?PLAN.fit:null;q('.mt-fit').hidden=fit==null;if(fit!=null){set(q('.mt-fit'),`Fit ${fit}`);q('.mt-fit').title=ORD.SURE}
  btn('orders').disabled=!!BUSY||all().length<2;
  btn('weave').disabled=!!BUSY;btn('wipe').hidden=!all().length;btn('all').disabled=n<2;const e=btn('send');e.disabled=n<2&&!SENT;set(e,SENT?`Exporting ${Math.min(SENT.done+1,SENT.of)} of ${SENT.of}: stop`:'Export audio');
- btn('suggest').disabled=!!BUSY||all().length<2;btn('suggest').classList.toggle('sh-pri',all().length>1&&$add.hidden&&!ORD.on);  // (one filled button at a time)
+ btn('suggest').disabled=!!BUSY||all().length<2;btn('suggest').classList.toggle('sh-pri',all().length>1&&$add.hidden&&!ORD.on&&!OFFERS.on);  // (one filled button at a time)
  
  set(q('.mt-stat'),BUSY?BUSY:w?PAUSED?`${many(w,'song')} still to be read: reading is paused in Import`:GO&&GO.done.size?`Reading ${w} more`:`Reading ${many(w,'song')}${GO?', then weaving':''}`:PLAN&&(PLAN.notes||[]).length?upper(PLAN.notes.join('; ')):'');q('.mt-stat').title=w&&!BUSY?'Its tempo, bars, key and loudness are being worked out':q('.mt-stat').textContent;
  $list.innerHTML=!all().length?`<div class="mt-empty"><b>Whole songs, one running into the next</b><p>A Mixtape puts songs you own in an order where each joins the next, and lets you hear every join. Add a few songs, then press Suggest an order. Or press Weave, and pick them by tempo.</p><button class="sh-pri" data-mt="add">Add songs</button></div>`
@@ -331,7 +335,7 @@ function draw(){if(DRAG&&DRAG.on){late=true;return}LAID=layOut();el.classList.to
  $scroll.scrollTop=top;if(k){const e=q(k);if(e)e.focus({preventScroll:true})}
  const o=order();if(!o.includes(CUR)){const at0=Math.max(0,draw.i||0);CUR=o[Math.min(at0,o.length-1)]||null}draw.i=o.indexOf(CUR);
  if(HEAR&&!HEAR.order&&(HEAR.k===ALL?n<2:!ST.songs.some((b,x)=>x&&pair(ST.songs[x-1],b)===HEAR.k)))stop();
- lit();if(!$add.hidden)ADD.marks();PANEL1.place();ORD.news();if(LOOK)faint()}
+ lit();if(!$add.hidden)ADD.marks();PANEL1.place();ORD.news();OFFERS.news();if(LOOK)faint()}
 // another order, looked at and not taken: the songs and the strip as they would be, faint, but for those that move. LOOK {songs, aside, moved}
 let LOOK=null;
 function peek(o){const was=LOOK;LOOK=o;el.classList.toggle('mt-look',!!o);if(o)faint();else if(was)draw()}
@@ -340,24 +344,32 @@ function faint(){const o=LOOK,top=$scroll.scrollTop,gap=(a,b)=>JOINS.has(pair(a,
 // ---------- the other orders (mixtape-orders.js), in the place of the join while they are open
 const ORD=SH.mixOrders({box:$ords,state:()=>ST,call:(p,b)=>call(p,b),nameOf,mark:w=>`<b class="mt-word mt-${(MARK[w]||['off'])[0]}">${esc(w)}</b>`,look:peek,hearing:()=>HEAR,readable:()=>all().filter(i=>!waits(i)&&!failed(i)).length>1,
  use:o=>{if(change(()=>{ST.songs=[...o.songs];ST.aside=[...o.aside];ST.songs.forEach(i=>{delete WHY[i]})})){const now=J();offer('This is the order now','Undo',()=>{if(J()===now)step(true)})}},hear:hearWeakest});
-function ordersOpen(on){if(on&&!$add.hidden)addOpen(false);btn('orders').setAttribute('aria-expanded',on);ORD.open(on);draw()}
-// the weakest transition of an order that is not taken: made for it alone, and nothing of the list changes
-async function hearWeakest(o){const id=o.songs+'';if(HEAR&&HEAR.order===id){stop();return}hush();stop();const n=turn,{a,b}=o.weakest,k=pair(a,b);HEAR={k,s:'wait',order:id};lit();
+function ordersOpen(on){if(on&&!$add.hidden)addOpen(false);if(on)OFFERS.open(null);btn('orders').setAttribute('aria-expanded',on);ORD.open(on);draw()}
+// a transition of an order that is not taken (its weakest; an offer's): made for it alone, and nothing of the list changes
+function hearWeakest(o){return hearOf(o,o.weakest,o.songs+'')}
+async function hearOf(o,{a,b},id){if(HEAR&&HEAR.order===id){stop();return}hush();stop();const n=turn,k=pair(a,b);HEAR={k,s:'wait',order:id};lit();
  try{const r=await call('preview',{state:{...ST,songs:o.songs,aside:o.aside},a,b});if(n!==turn)return;const u=await fetched(r);if(n!==turn)return;const s=new Audio(u);HEAR={k,s:'play',a:s,u,secs:r.secs,over:r.over||[0,0],from:r.from,view:r.view,order:id};s.onended=()=>{if(n===turn)stop()};s.onerror=()=>{if(n===turn){stop();toast('This audio could not be played.')}};lit();await s.play()}
  catch(e){if(n===turn){stop();toast(e.message)}}}
+// ---------- songs that could go in (mixtape-offers.js): in a song's place, or between two that don't join well
+const OFFERS=SH.mixOffers({box:q('.mt-offers'),state:()=>ST,call:(p,b)=>call(p,b),nameOf,mark:w=>`<b class="mt-word mt-${(MARK[w]||['off'])[0]}">${esc(w)}</b>`,hear:(o,j,id)=>{learn(o);hearOf(o,j,id)},hearing:()=>HEAR,shut:()=>offersOpen(null),
+ take:(o,{id})=>{if(HEAR&&HEAR.order)stop();learn(o);WANT=pair(o.joins[0].a,o.joins[0].b);const was=id!=null&&nameOf(id).title;
+  if(!change(()=>{ST.songs=[...o.songs];ST.aside=[...o.aside];ST.songs.forEach(i=>{delete WHY[i]});if(id!=null){WHY[id]=`You swapped it for “${o.title}”`;unpin(id)}}))return;offersOpen(null);const now=J();offer(id!=null?`“${o.title}” is in, “${was}” is under Not placed`:`“${o.title}” is between the two`,'Undo',()=>{if(J()===now)step(true)})}});
+const learn=o=>{if(!INFO.has(o.track))INFO.set(o.track,{id:o.track,artist:o.artist,title:o.title,secs:o.secs,bpm:o.bpm,ref:o.ref,read:true})};
+function offersOpen(x){if(!x&&HEAR&&String(HEAR.order||'').startsWith('offer '))stop();if(x){if(!$add.hidden)addOpen(false);if(ORD.on)ordersOpen(false);if(LINEUP)viewTo(false)}OFFERS.open(x);draw()}
+let WANT=null;  // (a join to select once the plan has it)
 function focusKey(){const e=document.activeElement;if(!e||!$list.contains(e))return '';const j=e.closest('[data-join]'),s=e.closest('[data-id]');
- return j?`[data-join="${j.dataset.join}"] ${e.matches('.mt-line')?'.mt-line':'.mt-play'}`:s?`[data-id="${s.dataset.id}"] ${e.matches('.mt-grip')?'.mt-grip':e.matches('.mt-b1')?'.mt-b1':'.mt-x'}`:''}
+ return j?`[data-join="${j.dataset.join}"] ${e.matches('.mt-line')?'.mt-line':'.mt-play'}`:s?`[data-id="${s.dataset.id}"] ${e.matches('.mt-grip')?'.mt-grip':e.matches('.mt-b1')?'.mt-b1':e.matches('.mt-swap')?'.mt-swap':e.matches('.mt-dots')?'.mt-dots':'.mt-x'}`:''}
 
 // ---------- the selected join: its line, its pane, and what sounds
-function lit(){ORD.marks();el.querySelectorAll('.mt-join').forEach(r=>{const k=r.dataset.join,h=HEAR&&HEAR.k===k?HEAR.s:'';r.classList.toggle('mt-cur',k===CUR);r.classList.toggle('mt-on',h==='play');r.classList.toggle('mt-wait',h==='wait');r.classList.toggle('mt-err',h==='bad')});
+function lit(){ORD.marks();OFFERS.marks();el.querySelectorAll('.mt-join').forEach(r=>{const k=r.dataset.join,h=HEAR&&HEAR.k===k?HEAR.s:'';r.classList.toggle('mt-cur',k===CUR);r.classList.toggle('mt-on',h==='play');r.classList.toggle('mt-wait',h==='wait');r.classList.toggle('mt-err',h==='bad')});
  const [a,b]=(CUR||'').split('>');$list.querySelectorAll('.mt-song').forEach(r=>{r.classList.toggle('mt-sa',r.dataset.id===a);r.classList.toggle('mt-sb',r.dataset.id===b)});const h=HEAR&&HEAR.k===ALL?HEAR:null,e=btn('all');['on','wait'].forEach(c=>e.classList.toggle('mt-'+c,!!h&&h.s===(c==='on'?'play':'wait')));set(e.querySelector('b'),!h?'Play all':h.s==='wait'?'Preparing':'Stop');if(!h)set(q('.mt-at'),'');else set(q('.mt-at'),h.a?`${at(h.a.currentTime)} / ${at(h.a.plan.length)}${h.next?' · preparing the change':''}`:'');if(!h)btn('thisone').hidden=true;tape();if(LINEUP)lineUp();look2();pane()}
-const cap=id=>{const m=nameOf(id),s=SONGS.get(id);return `<i></i><b>${esc(m.title)}</b><span>${esc(m.artist)}</span>${s?`<button class="mt-quiet mt-facts" data-mt="facts" data-song="${id}" aria-haspopup="menu" title="${esc(keyOf(s,' to '))}${yourKey(s)?', as you corrected it':''}. Click if the key or beat 1 is wrong">${esc([tempoOf(s,' → '),keyShort(s).replace('Unclear','Key unclear')].filter(Boolean).join(' · '))}</button>${beatBtn(s).replace('data-mt=',`${s.beat1&&sureOf(s)?'hidden ':''}data-mt=`)}`:''}`};
-function pane(){const k=CUR,j=JOINS.get(k);$pane.hidden=ST.songs.length<1||!$add.hidden||ORD.on;const o=order();set(q('.mt-no'),j?`Transition ${o.indexOf(k)+1} of ${o.length}`:'');$pane.classList.toggle('mt-nojoin',!j);const h=HEAR&&HEAR.k===k?HEAR:null,s=h?h.s:'',v=VIEWS.get(k),f=h&&s==='play'?h:v;
+const cap=id=>{const m=nameOf(id),s=SONGS.get(id);return `<i></i><b>${esc(m.title)}</b><span>${esc(m.artist)}</span>${s?`<button class="mt-quiet mt-facts" data-mt="facts" data-song="${id}" aria-haspopup="menu" title="${esc(keyOf(s,' to '))}${yourKey(s)?', as you corrected it':''}. Click to correct the key, the tempo or beat 1, or to keep it in its place">${esc([tempoOf(s,' → '),keyShort(s).replace('Unclear','Key unclear')].filter(Boolean).join(' · '))}${CHEV}</button>${beatBtn(s).replace('data-mt=',`${s.beat1&&sureOf(s)?'hidden ':''}data-mt=`)}`:''}`};
+function pane(){const k=CUR,j=JOINS.get(k);$pane.hidden=ST.songs.length<1||!$add.hidden||ORD.on||OFFERS.on;const o=order();set(q('.mt-no'),j?`Transition ${o.indexOf(k)+1} of ${o.length}`:'');$pane.classList.toggle('mt-nojoin',!j);const h=HEAR&&HEAR.k===k?HEAR:null,s=h?h.s:'',v=VIEWS.get(k),f=h&&s==='play'?h:v;
  if(!j){set(q('.mt-say'),'');set(q('.mt-t'),'');set(q('.mt-ht b'),ST.songs.length<2?'Add another song to hear how the two join':all().some(waits)?'The joins show here as the songs are read':'Working out how they join');q('.mt-ht b').mtH=null;return}
  const [a,b]=k.split('>').map(Number);['on','wait','err'].forEach(c=>$pane.classList.toggle('mt-'+c,s==={on:'play',wait:'wait',err:'bad'}[c]));
  html(q('.mt-ht b'),worded(j.word));doing=s==='bad'?h.why:s==='wait'?'Preparing the sound':h&&h.next?'Preparing the change':viewBad?`No picture of it. ${viewBad}`:'';
  html(q('.mt-ca'),cap(a));html(q('.mt-cb'),cap(b));$pic.setAttribute('aria-label',`${nameOf(a).title} into ${nameOf(b).title}: ${j.word}, ${happens(j).join(', ')}`);
- btn('hear').title=s==='play'?'Stop (Space)':s==='wait'?'Being prepared: press to cancel':'Play this join (Space)';btn('hear').setAttribute('aria-label',btn('hear').title);btn('next').disabled=!nextOf(k);
+ btn('hear').title=s==='play'?'Stop (Space)':s==='wait'?'Being prepared: press to cancel':'Play this join (Space)';btn('hear').setAttribute('aria-label',btn('hear').title);btn('next').disabled=!nextOf(k);btn('bridge').hidden=!/^(Rough|Off the beat)$/.test(j.word);
  set(q('.mt-t'),f?`${at(s==='play'?h.a.currentTime:0)} / ${at(f.secs)}`:'');if(s!=='play'&&!(HEAR&&HEAR.k===ALL)){PIC.at(null);TAPE.at(null)}
  shaping(k,j);const clash=j.clutter&&j.clutter.what!=='voices'&&!(j.why||[]).some(w=>/^cl(utter|ash)$/.test(w.what))?[{what:'clutter',say:`the chords of the two songs clash from bar ${Math.floor(j.clutter.from)+1} to ${Math.ceil(j.clutter.to)} of the join`}]:[];
  html(q('.mt-why'),`<dt>What happens</dt><dd>${esc(happens(j).filter((t,n)=>n!==1||!j.on).map((t,n)=>n?t:upper(t)).join(' · '))}</dd>`+[...(j.why||[]).filter(w=>w.what!=='apart'),...clash].map(w=>`<dt>${ABOUT[w.what]||esc(upper(w.what))}</dt><dd>${esc(upper(w.say))}</dd>`).join(''))}
@@ -401,7 +413,7 @@ function lend(on){LENT.forEach(x=>on?x.slot.append(x.e):x.home.after(x.e))}
 function viewTo(on){if(on===LINEUP)return;LINEUP=on;try{localStorage.setItem('dcMixView',on?'timeline':'transitions')}catch(e){}closeMenu();lend(on);if(on){aheadN++;noOthers();letGo(e=>e.early);if(!$add.hidden)addOpen(false);if(ORD.on)ordersOpen(false);PANEL1.close();if(PIC.near)PIC.closer(false)}views();draw();if(on)LINE.opened();else ahead();tick()}
 function views(){$line.hidden=!LINEUP;q('.mt-body').hidden=LINEUP;[['vlist',!LINEUP],['vline',LINEUP]].forEach(([k,on])=>{btn(k).classList.toggle('sh-on',on);btn(k).setAttribute('aria-checked',on)})}
 // this transition, to be changed: its picture, with what can be held lit up. While all of it plays, the picture stays with it (stay) and the change is heard as it plays
-function edit(k){if(!JOINS.has(k))return;if(LINEUP)viewTo(false);if(!$add.hidden)addOpen(false);if(ORD.on)ordersOpen(false);if(HEAR&&HEAR.k===ALL)HEAR.stay=true;pick(k);PIC.show()}
+function edit(k){if(!JOINS.has(k))return;if(LINEUP)viewTo(false);if(!$add.hidden)addOpen(false);if(ORD.on)ordersOpen(false);if(OFFERS.on)offersOpen(null);if(HEAR&&HEAR.k===ALL)HEAR.stay=true;pick(k);PIC.show()}
 
 // ================= every song there is, to tick some of: adding to the list, and what to weave =================
 // has(s): it can't be ticked, it is there already; said(P): what is said of the ticks; lo, hi: the range of tempos, where there is one
@@ -428,7 +440,7 @@ function picker(box,{has=()=>false,said,span=()=>null,by=[]}){const $al=box.quer
 // a song that could not be read is tried again when it is picked again
 function anew(ids){ids.forEach(i=>{QUEUED.delete(i);TOLD.delete(i);STUCK.delete(i);const s=INFO.get(i);if(s&&s.why){s.why=null;s.read=false}})}
 const ADD=picker($add,{has:s=>ST.songs.includes(s.id)||ST.aside.includes(s.id),said:({PICK,CAT})=>{const n=PICK.size;set(q('.mt-add .mt-an'),n?`${many(n,'song')} ticked`:CAT.total?many(CAT.total,'song'):'');btn('clear').hidden=!n;btn('put').disabled=!n;set(btn('put'),n?`Add ${many(n,'song')}`:'Add')}});
-function addOpen(on){if(on&&ORD.on)ordersOpen(false);$add.hidden=!on;btn('add').setAttribute('aria-expanded',on);if(on)ADD.open();draw()}
+function addOpen(on){if(on&&ORD.on)ordersOpen(false);if(on)OFFERS.open(null);$add.hidden=!on;btn('add').setAttribute('aria-expanded',on);if(on)ADD.open();draw()}
 function addPicked(){const ids=[...ADD.PICK.keys()].filter(i=>!all().includes(i));ADD.PICK.clear();anew(ids);if(!change(()=>ST.songs.push(...ids))){ADD.marks();return}
  reading(true);$scroll.scrollTop=$scroll.scrollHeight}
 // what to weave: the songs of the list are ticked from the start, and what is ticked is what the list becomes. A range counts only the ticks inside it
@@ -452,9 +464,12 @@ $dlg.addEventListener('pointerdown',e=>{if(e.target===$dlg)$dlg.close()});
 // where: 'songs' or 'aside', and the place in it, counted with the song still where it was
 function move(id,where,k){const from=ST.songs.includes(id)?'songs':'aside',i=ST[from].indexOf(id);if(i<0||from===where&&(k===i||k===i+1))return;
  change(()=>{ST[from].splice(i,1);ST[where].splice(from===where&&k>i?k-1:k,0,id);if(where==='aside'&&from!=='aside')WHY[id]='You left it out';if(where==='songs')delete WHY[id]})}
-const remove=id=>change(()=>{['songs','aside'].forEach(w=>{ST[w]=ST[w].filter(i=>i!==id)});delete ST.semis[id];delete WHY[id]});
+const remove=id=>change(()=>{['songs','aside'].forEach(w=>{ST[w]=ST[w].filter(i=>i!==id)});delete ST.semis[id];delete WHY[id];unpin(id)});
+function unpin(id){if(!ST.pins)return;delete ST.pins[id];if(!Object.keys(ST.pins).length)delete ST.pins}
+// where Suggest an order and Other orders keep a song: 'first', 'last' or 'here'; the same again takes the pin out. One song at most is first, and one last
+function pin(id,at){change(()=>{const had=pinOf(id);unpin(id);if(had===at)return;const p={...ST.pins};if(at!=='here')Object.keys(p).forEach(i=>{if(p[i]===at)delete p[i]});p[id]=at;ST.pins=p})}
 // all of them at once
-function wipe(){const n=all().length;if(!n)return;GO=null;change(()=>{ST.songs=[];ST.aside=[];ST.joins=[];ST.semis={};WHY={}});const now=J();offer(`${many(n,'song')} taken out`,'Undo',()=>{if(J()===now)step(true);else toast('The list has changed since: Undo, at the top, goes back a step at a time')})}
+function wipe(){const n=all().length;if(!n)return;GO=null;change(()=>{ST.songs=[];ST.aside=[];ST.joins=[];ST.semis={};WHY={};delete ST.pins});const now=J();offer(`${many(n,'song')} taken out`,'Undo',()=>{if(J()===now)step(true);else toast('The list has changed since: Undo, at the top, goes back a step at a time')})}
 let DRAG=null;
 $list.addEventListener('pointerdown',e=>{const r=e.target.closest('.mt-song');if(!r||e.button||e.target.closest('.mt-x'))return;DRAG={id:+r.dataset.id,x:e.clientX,y:e.clientY,p:e.pointerId,on:false}});
 window.addEventListener('pointermove',e=>{const d=DRAG;if(!d||e.pointerId!==d.p)return;d.cx=e.clientX;d.cy=e.clientY;
@@ -617,13 +632,22 @@ const NOTES=['C','C#','D','Eb','E','F','F#','G','Ab','A','Bb','B'],yourKey=s=>(s
 const keyNow=s=>{const k=s.key||{},n=x=>x&&x.name,a=n(k.start_was)||n(k.start),b=n(k.end_was)||n(k.end);return a===b?a:null};
 async function keySet(id,k){const r=await call('key',{id,key:k},true);renew();draw();judge();if(HEAR&&HEAR.k!==ALL&&HEAR.k.split('>').includes(String(id)))follow(HEAR.k);return r}
 async function keyIs(id,k){try{const r=await keySet(id,k);if(JSON.stringify(r.was??null)===JSON.stringify(k))return;PAST.push({key:id,was:r.was??null,now:k});if(PAST.length>100)PAST.shift();FUTURE.length=0;tagged='';draw();toast(k?`${nameOf(id).title} is in ${k}, in every Mixtape`:`${nameOf(id).title}: its key as it was found`)}catch(e){toast(e.message)}}
-function facts(b,by=b){const id=+b.dataset.song,s=SONGS.get(id);if(!s)return;const now=keyNow(s),m=/^([A-G][#b]?)(m?)$/.exec(now||''),of=m?NOTES.indexOf(m[1])<0?{'C#':1,Db:1,'D#':3,'Gb':6,'G#':8,'A#':10}[m[1]]:NOTES.indexOf(m[1]):-1,at=(n,min)=>NOTES[(n+12)%12]+(min?'m':'');
+// Counted at double or half the tempo it was read at: for the song too, in every Mixtape. Its bars are twice or half as many then, so joins shaped by hand with it
+// no longer mean the same bars: they go in the same step, after asking (its undo step: {count: id, was, now, s, w: the state on the other side of it})
+const yourCount=s=>(s.fixed||[]).includes('count');
+async function countSet(id,n,then){const r=await call('count',{id,count:n},true);then();know();VIEWS.clear();renew();draft();draw();judge();if(HEAR&&HEAR.k!==ALL&&!HEAR.order&&HEAR.k.split('>').includes(String(id)))follow(HEAR.k);return r}
+function countIs(id,n){const mine=ST.joins.filter(j=>j.a===id||j.b===id),name=nameOf(id).title,go=async()=>{say('');let was;try{const r=await countSet(id,n,()=>{was=snap();ST.joins=ST.joins.filter(j=>j.a!==id&&j.b!==id)});
+   PAST.push({count:id,was:r.was??null,now:n,...was});if(PAST.length>100)PAST.shift();FUTURE.length=0;tagged='';draw();toast(n?`“${name}” is counted at ${dec(r.bpm)} bpm, in every Mixtape`:`“${name}”: its tempo as it was found`)}catch(e){toast(e.message)}};
+ if(!mine.length){go();return}
+ say(`“${name}” would have ${n===2?'twice as many':n===.5?'half as many':'other'} bars, so ${mine.length===1?'the join you shaped with it no longer fits and is':`the ${mine.length} joins you shaped with it no longer fit and are`} worked out again. Undo brings ${mine.length===1?'it':'them'} back.`,[[n===2?'Double the tempo':n===.5?'Halve the tempo':'As it was found',go],['Cancel',()=>say('')]])}
+const pinItems=id=>[{head:'In the order'},...[['first','Keep it first'],['last','Keep it last'],...(ST.songs.includes(id)?[['here','Keep it here']]:[])].map(([at,t])=>({t,on:pinOf(id)===at,note:pinOf(id)===at?'Click to let it go':at==='here'?'Suggest an order leaves it at this place':'When you press Suggest an order',act:()=>pin(id,at)}))];
+function facts(b,by=b){const id=+b.dataset.song,s=SONGS.get(id)||FACTS.get(id);if(!s||waits(id)){openMenu(by,pinItems(id),{cls:'mt-keysm'});return}const bpm=(s.tempo||{}).bpm,counts=!bpm?[]:yourCount(s)?[{t:'As it was found',note:`You had it counted at ${dec(bpm)}`,act:()=>countIs(id,null)}]:[[.5,'Half the tempo'],[2,'Double the tempo']].filter(([n])=>bpm*n>=40&&bpm*n<=250).map(([n,t])=>({t,note:`${dec(bpm*n)} instead of ${dec(bpm)}`,act:()=>countIs(id,n)}));const now=keyNow(s),m=/^([A-G][#b]?)(m?)$/.exec(now||''),of=m?NOTES.indexOf(m[1])<0?{'C#':1,Db:1,'D#':3,'Gb':6,'G#':8,'A#':10}[m[1]]:NOTES.indexOf(m[1]):-1,at=(n,min)=>NOTES[(n+12)%12]+(min?'m':'');
  const near=of<0?[]:m[2]?[[at(of),'Same home note, major'],[at(of+3),'The same notes, major']]:[[at(of,1),'Same home note, minor'],[at(of-3,1),'The same notes, minor']],box=mk('<div class="mt-keys"></div>');
  NOTES.forEach((n,i)=>['','m'].forEach(x=>{const e=mk(`<button role="menuitemradio" aria-checked="${of===i&&!!m[2]===!!x}" class="${of===i&&!!m[2]===!!x?'sh-on':''}">${n+x}</button>`);e.onclick=()=>{closeMenu();keyIs(id,n+x)};box.append(e)}));
- openMenu(by,[{head:`The key of ${nameOf(id).title}`},...near.map(([t,note])=>({t,note:`${note}: often mixed up`,act:()=>keyIs(id,t)})),...(yourKey(s)?[{t:'As it was found',note:'Take your correction back',act:()=>keyIs(id,null)}]:[]),{sep:1},box,...(s.beat1?[{sep:1},{t:'Beat 1',note:'Hear where its bars start, and move it if it is wrong',act:()=>beatOpen(id,b.closest('.mt-ca')?'mt-ca':'mt-cb')}]:[])],{cls:'mt-keysm'})}
+ openMenu(by,[{head:`The key of ${nameOf(id).title}`},...near.map(([t,note])=>({t,note:`${note}: often mixed up`,act:()=>keyIs(id,t)})),...(yourKey(s)?[{t:'As it was found',note:'Take your correction back',act:()=>keyIs(id,null)}]:[]),{sep:1},box,...(s.beat1?[{sep:1},{t:'Beat 1',note:'Hear where its bars start, and move it if it is wrong',act:()=>beatOpen(id,b.closest('.mt-ca')?'mt-ca':b.closest('.mt-cb')?'mt-cb':'')}]:[]),...(counts.length?[{sep:1},{head:'Its tempo'},...counts]:[]),{sep:1},...pinItems(id)],{cls:'mt-keysm'})}
 
 // ================= clicks and keys =================
-const DO={menu,vlist:()=>viewTo(false),vline:()=>viewTo(true),unloop:()=>LINE.key({key:'Escape'},()=>{}),orders:()=>ordersOpen(!ORD.on),edit:b=>edit(b.closest('[data-join]').dataset.join),thisone:()=>{if(HEAR&&HEAR.near)edit(HEAR.near)},length:lengths,beat:b=>{const c=b.closest('.mt-cap'),id=+b.dataset.song;if(PANEL1.now&&PANEL1.now.id===id)PANEL1.close();else beatOpen(id,c?c.matches('.mt-ca')?'mt-ca':'mt-cb':'')},check:()=>{const ids=unsure();if(ids.length)beatOpen(ids[0],'',{ids,i:0})},facts,fix:fixes,more:moreStyles,blend:b=>way(CUR,b.dataset.b),why:b=>{const w=q('.mt-because');w.hidden=!w.hidden;b.setAttribute('aria-expanded',!w.hidden);if(!w.hidden)w.scrollIntoView({block:'nearest'})},retry:b=>retry([+b.closest('[data-id]').dataset.id]),undo:()=>step(true),redo:()=>step(false),copy,save:()=>save(),suggest,weave:weaveOpen,wshut:()=>$dlg.close(),wall:WV.all,wnone:WV.none,wgo:weaveGo,wipe,all:toggleAll,send,add:()=>addOpen($add.hidden),shut:()=>addOpen(false),clear:ADD.none,put:addPicked,again:b=>(b.closest('.mt-dlg')?WV:ADD).find(0),anybpm:()=>{anyTempo(true);WV.find(0)},
+const DO={menu,vlist:()=>viewTo(false),vline:()=>viewTo(true),unloop:()=>LINE.key({key:'Escape'},()=>{}),orders:()=>ordersOpen(!ORD.on),swap:b=>{const id=+b.closest('[data-id]').dataset.id;offersOpen(OFFERS.q&&OFFERS.q.id===id?null:{id})},bridge:()=>{const [a,b]=CUR.split('>').map(Number);offersOpen({a,b})},offers:()=>offersOpen(null),edit:b=>edit(b.closest('[data-join]').dataset.join),thisone:()=>{if(HEAR&&HEAR.near)edit(HEAR.near)},length:lengths,beat:b=>{const c=b.closest('.mt-cap'),id=+b.dataset.song;if(PANEL1.now&&PANEL1.now.id===id)PANEL1.close();else beatOpen(id,c?c.matches('.mt-ca')?'mt-ca':'mt-cb':'')},check:()=>{const ids=unsure();if(ids.length)beatOpen(ids[0],'',{ids,i:0})},facts,fix:fixes,more:moreStyles,blend:b=>way(CUR,b.dataset.b),why:b=>{const w=q('.mt-because');w.hidden=!w.hidden;b.setAttribute('aria-expanded',!w.hidden);if(!w.hidden)w.scrollIntoView({block:'nearest'})},retry:b=>retry([+b.closest('[data-id]').dataset.id]),undo:()=>step(true),redo:()=>step(false),copy,save:()=>save(),suggest,weave:weaveOpen,wshut:()=>$dlg.close(),wall:WV.all,wnone:WV.none,wgo:weaveGo,wipe,all:toggleAll,send,add:()=>addOpen($add.hidden),shut:()=>addOpen(false),clear:ADD.none,put:addPicked,again:b=>(b.closest('.mt-dlg')?WV:ADD).find(0),anybpm:()=>{anyTempo(true);WV.find(0)},
  hear:()=>toggleJoin(CUR),closer:()=>PIC.closer(!PIC.near),next:()=>{const k=nextOf(CUR);if(k){play(k);show(k)}},play:b=>toggleJoin(b.closest('[data-join]').dataset.join),remove:b=>remove(+b.closest('[data-id]').dataset.id)};
 el.addEventListener('click',e=>{const n=e.target.closest('[data-mtnote]');if(n){NOTE.acts[+n.dataset.mtnote][1]();return}
  const b=e.target.closest('[data-mt]');if(b){if(!b.disabled)DO[b.dataset.mt](b);return}const l=e.target.closest('.mt-line');if(l)pick(l.closest('[data-join]').dataset.join)});
@@ -642,10 +666,10 @@ window.addEventListener('keydown',e=>{if(!here()||e.isComposing)return;const t=e
  if(LINEUP&&e.key===' '&&(!HEAR||HEAR.s==='bad')&&SH.mashupPlays?.()){own();SH.stopAll();spaceDown=true;return}
  if(LINEUP&&!mod&&!document.querySelector('.sh-menu')&&!(on('[data-lh]')&&(e.key==='ArrowLeft'||e.key==='ArrowRight'))&&!(t.tagName==='BUTTON'&&t!==clicked&&(e.key===' '||e.key==='Enter'))&&LINE.key(e,own)){if(e.key===' ')spaceDown=true;return}
  if(mod&&!e.altKey){if(key==='z'){own();step(!e.shiftKey)}else if(key==='s'&&!e.shiftKey){own();saveKey()}return}
- if(key==='escape'){own();if(HAND)PIC.cancel();else if(DRAG)dragEnd(false);else if(document.querySelector('.sh-menu'))closeMenu();else if(!$add.hidden)addOpen(false);else if(ORD.on)ordersOpen(false);else if(PIC.near)PIC.closer(false);return}
+ if(key==='escape'){own();if(HAND)PIC.cancel();else if(DRAG)dragEnd(false);else if(document.querySelector('.sh-menu'))closeMenu();else if(!$add.hidden)addOpen(false);else if(ORD.on)ordersOpen(false);else if(OFFERS.on)offersOpen(null);else if(PIC.near)PIC.closer(false);return}
  if(e.key==='Tab')clicked=null;const up=e.key==='ArrowUp';if(up||e.key==='ArrowDown'){const g=on('.mt-grip');
   if(e.altKey&&g){own();const id=+g.closest('[data-id]').dataset.id,w=ST.songs.includes(id)?'songs':'aside',i=ST[w].indexOf(id);if(up?i:i<ST[w].length-1)move(id,w,up?i-1:i+2);return}
-  if(mod||e.altKey||e.shiftKey||on('.mt-add,.mt-ords'))return;own();walk(up?-1:1);return}
+  if(mod||e.altKey||e.shiftKey||on('.mt-add,.mt-ords,.mt-offers'))return;own();walk(up?-1:1);return}
  const right=e.key==='ArrowRight';if(right||e.key==='ArrowLeft'){if(mod||on('.mt-add'))return;own();const h=on('[data-h],[data-lh]');nudge(h?h.dataset.h||h.dataset.lh:e.shiftKey?'end':'move',right?1:-1,e.altKey);return}  // (what is held in the picture, reached by Tab, moves by the same keys)
  if(e.altKey||e.shiftKey)return;
  if(e.key==='Enter'&&on('.mt-line')){own();pick(on('[data-join]').dataset.join);return}
@@ -660,6 +684,6 @@ function sync(){const now=here();if(now===was)return;was=now;el.hidden=!now;if(!
  if(viewC)viewC.abort();viewC=null;clearTimeout(againT);PIC.cancel();PANEL1.close();dragEnd(false);closeMenu();if($dlg.open)$dlg.close();return}know();draw();judge();sent(true);LINE.opened();tick()}
 new MutationObserver(sync).observe(B,{attributes:true,attributeFilter:['data-shp']});  // (the frame writes where it is there, whichever way it went)
 sync();
-SH.mixtape={stop,get heard(){if(!HEAR||HEAR.s==='bad')return null;return HEAR.k===ALL?ST.name:HEAR.k.split('>').map(i=>nameOf(+i).title).join(' into ')},get state(){return ST},get plan(){return PLAN},get hearing(){return HEAR},get sending(){return SENT},carry,meetAt:SH.mixSound.meetAt,get line(){return LINE},get timeline(){return LINEUP},get current(){return CUR},get picture(){return PIC},get tape(){return TAPE},get orders(){return ORD},get beat(){return PANEL1.now},
+SH.mixtape={stop,get heard(){if(!HEAR||HEAR.s==='bad')return null;return HEAR.k===ALL?ST.name:HEAR.k.split('>').map(i=>nameOf(+i).title).join(' into ')},get state(){return ST},get plan(){return PLAN},get hearing(){return HEAR},get sending(){return SENT},carry,meetAt:SH.mixSound.meetAt,get line(){return LINE},get timeline(){return LINEUP},get current(){return CUR},get picture(){return PIC},get tape(){return TAPE},get orders(){return ORD},get offers(){return OFFERS},get beat(){return PANEL1.now},
  get settled(){return KNOWN===REV&&!BUSY&&!HAND&&(!CUR||LINEUP&&!(JOINS.get(CUR)||{}).hand||(VIEWS.get(CUR)||{}).rev===REV)},get ready(){return [...READY].filter(([k])=>file(k)).map(([k])=>k)}};  // (for the tests and the console)
 })();

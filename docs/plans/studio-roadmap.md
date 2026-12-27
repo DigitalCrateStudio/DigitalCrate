@@ -1,16 +1,16 @@
 # DigitalCrate · Studio roadmap
 
-**Current position after component phase 5 (`001092b`).** Follow the [component library plan](component-library.md) for delivery order. The six links below identify areas of work. Their numbers are independent of component phases.
+**Current position.** Component phases 0 to 6 are done. Follow the [component library plan](component-library.md) for delivery order. The six links below identify areas of work. Their numbers are independent of component phases.
 
 [Playback, bounce and Live](03-rendering.md) now includes a shared browser voice layer, opt-in Master Groove for hits, export previews, selected pass ranges, fixed MIDI and snapshot reference WAVs. Browser and server strip playback distinguish changed bounced stems. The Live drum rack calibration bounce at 120 BPM and 44.1 kHz had no missing MIDI clicks or clipping. The rack comparisons measured zero sample lag and a level difference within 0.34 dB. The listening check passed for those rack examples. Other instruments and effects still need their own Live listening checks when changed.
 
-**Next milestone** · Listen to [Explore](04-experimentation.md#one-shot-explore) against a real arrangement, on each kind of track. The Vocal Chopper gets ideas once its own groove is right.
+**Next** · [The order from here](component-library.md#the-order-from-here): Mixtape to Ableton with Swap and Find a bridge, then the two choppers brought together, then keys, MIDI and library loops on the drum rack and the slicer. The region editor and the pitch card (phases 7 and 8) are done in slices along the way.
 
-**Musical direction** · Use the [musicality audit and listening plan](musicality.md) across these workstreams. The first example is a vocal phrase with a one-shot reply in bar 4. Build the manual placement, expressive controls and safe comparison first. Then test whether a generated reply can leave room for the vocal.
+**Musical direction** · Use the [musicality audit and listening plan](musicality.md) across these workstreams. Its first example, a vocal phrase with a one-shot reply, is now one of Explore's ideas, *Right behind the voice*.
 
 **Harmony direction** · Give musicians separate choices for [mood, harmonic movement, chord detail and optional tension](musicality.md#harmony-by-mood). Let a phrase stay settled or [shape tension and release over time](musicality.md#listening-check-for-tension-over-time). Keep familiar pop progressions alongside more unusual turns and jazz harmony. Compare them over the same melody.
 
-**Creative direction** · During Phase 6, test [musical choices across tracks](musicality.md#creative-direction-across-tracks) in Explore. Start with a listening comparison that varies harmonic familiarity and chord detail independently. Keep the project’s direction separate from a listener’s long-term preferences.
+**Creative direction** · [Musical choices across tracks](musicality.md#creative-direction-across-tracks) are not part of Explore yet. Start with a listening comparison that varies harmonic familiarity and chord detail independently. Keep the project’s direction separate from a listener’s long-term preferences.
 
 ## Read by outcome
 
@@ -19,7 +19,7 @@
 | [1 · Composable instruments](01-composition.md) | Open a copy of a melodic stem in the Chopper | Both copies reopen and export with the right source and controls |
 | [2 · Contextual recommendations](02-recommendations.md) | Compare three vocals over the playing mix using Fit, Taste or Discover | Matched listening and forward-time results justify changing a default |
 | [3 · Playback, bounce and Live](03-rendering.md) | Keep a chosen performance through export and see fidelity limits | Equivalent decisions, verified audio and a Live round trip |
-| [4 · Reversible experiments](04-experimentation.md) | Hear rhythm B against A, keep or discard in one action | No lost edits, transport restart or accidental feedback |
+| [4 · Reversible experiments](04-experimentation.md) | Done: hear named ideas beside yours, keep or close. Next: find a trial again tomorrow | No lost edits, transport restart or accidental feedback |
 | [5 · Performance](05-performance.md) | Drag, generate and switch while the mix stays in time | Measured scheduling headroom, correct edits and bounded resources |
 | [6 · Track state](06-track-state.md) | Hear the right bounced stem after a section change | Paired browser and server fixtures catch omitted fields |
 
@@ -38,29 +38,26 @@ Phase 5 covered items 1 and 3. The Brave scheduling probe covers interactive edi
 
 Follow R2–R3 one player at a time. Use the track inventory from 6B to distinguish source identity from mix settings. Test interrupted loads, repeated playback and bar boundaries on each change. A deliberate audible fix gets its own listening review. Keep new groove semantics separate and preserve legacy playback. Start the source-versus-instrument survey in 1A and proposal generation in 4A while the browser work proceeds.
 
-### Component phase 6 · Deliver the first creative workflow
+### Component phase 6 · The first creative workflow (delivered)
 
-| Step | Musician-facing outcome | Ready when |
+| Step | What a musician can do | What holds it |
 | --- | --- | --- |
-| 6.1 · One-shot loop selection (implemented, listening pending) | Choose which loop in a phrase plays the pattern, such as 4 of 4 | Existing Every settings still play on loop 1 of each group. A four-pass fixture agrees in Brave, bounce and Live audio. Undo, reload, snapshots and cache keys preserve the selection. |
-| 6.2 · One-shot Variations (implemented, listening pending) | Use the Variations card to place a hit on selected passes, set chance and play fills | The track rule and hit rules have a documented order. Playback and export resolve the same seeded choices. A skipped hit does not cut a held sound. |
-| 6.3 · Feel (implemented, three grooves reviewed) | Place generated accents on sounding attacks and preserve manual velocities. Add local swing and seeded humanization one instrument at a time | Zero settings preserve existing renders. With Master Groove enabled, each timing offset is applied once. Check early downbeats, retriggers and loop boundaries. |
-| 6.4 · Rhythm proposals (one-shot Develop and Simplify implemented) | Generate a repeatable alternative that changes only the selected rhythm | Identical seeds reproduce the candidate. Source, trim, tuning and effects survive. Generating a candidate leaves the accepted part and history unchanged. |
-| 6.5 · Explore (one-shot, pad, drum rack and Step Slicer) | Hear up to three named ideas beside yours, then keep one or close | Switch at the next bar during playback. Keep creates one undo step. Closing changes nothing. Saves and exports use yours until then. |
+| 6.1 · Loop selection | Choose which loop in a phrase plays the pattern, such as 4 of 4 | Old Every settings still play on loop 1 of each group. Browser, bounce and Live audio agree. |
+| 6.2 · Variations | Place a hit on selected passes, set chance and play fills, on every pattern kind | Track rule, then hit rule, then chance. The same seeded choices in playback and export. |
+| 6.3 · Feel | Swing, timing and velocity on one-shots, slicers and choppers, with accents on sounding attacks | Zero changes nothing. Each timing offset is applied once, with Master Groove too. |
+| 6.4–6.5 · Explore | Hear up to three named ideas beside yours in the mix, keep one or close | Keep is one undo step. Until then saves, snapshots and exports use yours. |
+| 6.6 · Vocals | Shorter cuts of a phrase, a reply right behind a voice, choppers of whole words with notes from the chords and voices that are easy to change | Choppers from before play as they did until you ask for words. |
+| 6.7 · Across snapshots | Vary a part that plays the same in every snapshot | A snapshot where the part was changed by hand is left alone. |
 
-Synthetic checks cover Brave, rendered audio and the WAV referenced by a Live set. Try the [eight-bar listening check](musicality.md#eight-bar-listening-check) next. Use focused tests for each change and a short listening review for new timing behavior. Follow the [track-state field review](06-track-state.md) for new saved controls and the [Explore plan](04-experimentation.md) for audition and recovery. Defer persistent trials until recovery is tested.
-
-Once A/B is safe, try **Answer a track** as an optional rhythm direction. Start with programmed Chopper notes as the guide. Hold density constant and listen for phrasing, space and the return to the downbeat.
-
-Begin recommendation scoring in the background for evaluation only. When the audition path can replace a source safely, let the proposed vocal shortlist feed that same path. If evidence is thin, continue shipping Explore independently.
+[What was built](component-library.md#phase-6-what-was-built) names the files, and [tried and dropped](component-library.md#phase-6-tried-and-dropped) what not to build again. A generated reply to a guide track of your choice (**Answer a track**) was one of those. Persistent trials and branches are still open in the [Explore plan](04-experimentation.md).
 
 ### Component phases 7–8 · Reuse the waveform and pitch editors
 
-Start with two consumers per editor. For regions use a trim and a chop. For pitch use a pitched one-shot and a chopper. Test source-frame positions through zoom, snap, reverse and resampling. Check note and cents changes by comparing events and listening. Profile drags before moving the remaining consumers. Reuse these controls for trial previews and for editing a new instrument copy.
+In slices, each with the instrument that needs it: the [tables in the plan](component-library.md#7-one-region-editor-large-in-slices) say what each one gives a musician. The first of each belongs to bringing the two choppers together. Test source-frame positions through zoom, snap, reverse and resampling. Check note and cents changes by comparing events and listening. Profile drags before moving the remaining consumers.
 
 ### Component phase 9 · Open new combinations one at a time
 
-Ship the non-vocal Chopper first. Then try a library loop inside the slicer, followed by pitched one-shots and keyboard or MIDI control. Each combination needs explicit source resolution, supported controls, reopening, undo and an export policy. Unsupported combinations stay unavailable with a reason. Continue recommendations and branch recovery independently.
+Keyboard and MIDI control of the rack and slicer, and a library loop inside the slicer, come before it with slices 7b and 8b. What is left is the non-vocal Chopper and a one-shot with a drawn melody. Each combination needs explicit source resolution, supported controls, reopening, undo and an export policy. Unsupported combinations stay unavailable with a reason. Continue recommendations and branch recovery independently.
 
 ## Decisions shared across plans
 

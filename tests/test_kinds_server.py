@@ -80,7 +80,7 @@ def _vocal_part(**kw):
 
 
 STEM_CHANGES = dict(stem="other", track=2, bar0=5, n=4, k=2, legacyLoop=True, cond=1, off=3, ct=10, cut=[[4, 2]], xf=30,
-                    pr=[[0, 8, 2]], fadein=1, fadeout=1, back=True, tenv=40, tune=dict(amt=1))
+                    pr=[[0, 8, 2]], fadein=1, fadeout=1, back=True, tenv=40, tune=dict(amt=1), lead=True)
 SETTINGS = dict(db=-9, eq=[3, 0, 0], eqOn=False, eq8=[[1, 100, 3, 1]], dly=0.4, dt="1/4", fb=0.5, dlyOn=False, rev=0.4, revOn=False,
                 rvb=dict(decay=2), fxOrder=["dly", "eq"], harm=0.5, hk="oct", hup=True)
 

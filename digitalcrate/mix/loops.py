@@ -61,14 +61,15 @@ def held_loop(y, sample, full=None, i0=0, k=1.0):
 
 def shot_source(sample, key, bpm):
     """The audio a one-shot slot plays: a library sample shifted to the key, or, for a stem part turned into a one-shot
-    ("stem:<track>:<stem>:<bar0>:<n>:<k>:<semis>:<cond>:<legacy>[:<pieces>[:<tune>]]"), that part rendered at the tempo
+    ("stem:<track>:<stem>:<bar0>:<n>:<k>:<semis>:<cond>:<legacy>[:<pieces>[:<tune>[:1]]]"; 1: its lead only), that part rendered at the tempo
     (its shift and its Tune, tune_key, the ones it had when it was turned). -> path"""
     if is_stem_sample(sample):
         _, track, stem, bar0, n, k, semis, cond, legacy, *more = str(sample).split(":")
         pieces, _, xf = (more[0] if more else "").partition("~")
         cut = parse_cut(pieces)
         return render(int(track), stem, half_bar(bar0), int(n), float(bpm), float(semis), float(k), legacy=legacy == "1",
-                      cond=int(cond or 0), cut=cut, xf=int(xf or 0), tune=parse_tune(more[1]) if len(more) > 1 else None)
+                      cond=int(cond or 0), cut=cut, xf=int(xf or 0), tune=parse_tune(more[1]) if len(more) > 1 else None,
+                      lead=len(more) > 2 and more[2] == "1")
     from ..conform import render as conform
     return conform(sample, key=key or None)[0]
 

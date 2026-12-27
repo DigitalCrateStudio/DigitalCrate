@@ -236,7 +236,7 @@ def _walls(tab, W, kept, first, last, places, locks, shape, feats, without=None)
     at = {tab.ids[i]: k for k, i in enumerate(kept)}
     pl = {}
     for t, p in sorted(places.items(), key=lambda kv: (kv[1], kv[0])):       # (songs left out before it: it moves up)
-        p = min(p, n - 1)
+        p = min(p, n - 1 - (last in at and t != last))        # (the last place is the one pinned there)
         while p in pl.values() and p > 0:
             p -= 1
         pl[t] = p
@@ -545,8 +545,8 @@ def _alone(tab, W, i, others):
     return dict(nearest=near, say=f"even its best join has a flaw: {j['why'][0]['say']}")
 
 
-def _middle(feats, a, b, pool, limits, semis, top, off):
-    """Every song of the pool between a and b (either may be None), best first."""
+def _middle(feats, a, b, pool, limits, semis, top, off, joins=()):
+    """Every song of the pool between a and b (either may be None), best first. joins: those you shaped."""
     limits, out = _limits(limits), []
     feats = {int(t): f for t, f in feats.items()}
     ends = [t for t in (a, b) if t is not None]
@@ -555,7 +555,7 @@ def _middle(feats, a, b, pool, limits, semis, top, off):
     for k in range(0, len(pool), 40):                                  # (a table of a thousand songs squared would be gigabytes)
         ids = ends + pool[k:k + 40]
         new = ids[len(ends):]
-        tab = _table(feats, ids, limits, (), "all", near=[(a, t) for t in new if a is not None] + [(t, b) for t in new if b is not None])
+        tab = _table(feats, ids, limits, [j for j in joins if {int(j["a"]), int(j["b"])} <= set(ids)], "all", near=[(a, t) for t in new if a is not None] + [(t, b) for t in new if b is not None])
         _set_semis(tab, semis)
         for t in ids[len(ends):]:
             o = [tab.at[v] for v in (a, t, b) if v is not None]
@@ -571,20 +571,20 @@ def _middle(feats, a, b, pool, limits, semis, top, off):
     return [r for _, r in sorted(out, key=lambda r: r[0])[:top]]
 
 
-def bridges(feats, a, b, pool, limits=None, semis=None, top=8):
+def bridges(feats, a, b, pool, limits=None, semis=None, top=8, joins=()):
     """Songs that go between a and b with two better joins than the one there is. semis: the key shifts a and b have already.
     -> dict(now: the join as it is, bridges: [dict(track, word, joins, semis, ...)], say: None, or why there is none)"""
     a, b = int(a), int(b)
-    now = evaluate({a: feats[a], b: feats[b]}, [a, b], limits, semis=semis)["joins"][0]
-    got = [r for r in _middle(feats, a, b, pool, limits, semis, 10 ** 6, False) if r["word"] != "Rough" and max(j["cost"] for j in r["joins"]) < now["cost"] - 0.05]
+    now = evaluate({a: feats[a], b: feats[b]}, [a, b], limits, [j for j in joins if (int(j["a"]), int(j["b"])) == (a, b)], semis)["joins"][0]
+    got = [r for r in _middle(feats, a, b, pool, limits, semis, 10 ** 6, False, joins) if r["word"] != "Rough" and max(j["cost"] for j in r["joins"]) < now["cost"] - 0.05]
     return dict(now=now, bridges=got[:top], say=None if got else "none of the songs read so far makes this easier")
 
 
-def swaps(feats, order, place, pool, limits=None, semis=None, top=8):
+def swaps(feats, order, place, pool, limits=None, semis=None, top=8, joins=()):
     """Songs that could take the place of order[place], best first, between the neighbors it has now."""
     order = [int(t) for t in order]
     a, b = order[place - 1] if place else None, order[place + 1] if place + 1 < len(order) else None
-    return _middle(feats, a, b, set(int(t) for t in pool) - set(order), limits, semis, top, False) if a is not None or b is not None else []
+    return _middle(feats, a, b, set(int(t) for t in pool) - set(order), limits, semis, top, False, joins) if a is not None or b is not None else []
 
 
 def after(feats, a, pool, limits=None, semis=None, top=10 ** 6):

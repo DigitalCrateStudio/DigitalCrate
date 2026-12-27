@@ -1,6 +1,18 @@
 # Plan: swing and humanize on the Step Slicer
 
-Status: not started. A note for later; nothing is built.
+Status: done, in a simpler form than planned here. The Step Slicer has **Swing**, **Timing** and **Velocity** in
+**Variations → Feel**, the same card one-shots and the Vocal Chopper have.
+
+What was built, against the plan below:
+
+- The slicer's gates move over layers that go on playing, so runs stay whole and nothing is cut at the seams.
+- It comes on top of the Master Groove, which the layers are already bent to. Swing and timing never move a step by more than
+  45% of its length.
+- Swing moves every second step of the slicer's own step size (1/8, 1/16 or 1/32).
+- The fields are `shotSwing`, `shotTime`, `shotDynamics` and `feelSeed` (`mix/kinds.py`: `shot_feel`, `feel_offset_gain`).
+- The rack keeps its own swing and humanize in its Edit grid.
+
+The rest is the plan as it was written, kept for its reasons.
 
 ## The idea
 

@@ -1,7 +1,20 @@
 # Plan: Mixtape transitions, which kind and how long
 
-Status: proposed, nothing built. It extends [the Mixtape plan](mixtape.md): its five blends, its lengths and the rule that picks them. The numbers here are starting points for
-the listening tests at the end, not settled values.
+Status: mostly built, in some places differently. It extends [the Mixtape plan](mixtape.md). The numbers in use are in `mixtape/numbers.py`; those here were starting points.
+
+| Here | In the app |
+| --- | --- |
+| About 45 seconds | About 40: 16 bars up to 120 bpm, 24 up to about 165, then 32. Up to 64 by hand |
+| Slow blend | Built, without its mid and high moves: only the bass is changed by EQ |
+| Filter sweep, Echo out, Cut, Long fade | Built. The reverb tail for Echo out isn't |
+| Loop bridge | Built as **Loop**. Bars also go round, at either song, where one is too short |
+| Part by part | Built, as six styles, and Weave for a whole Mixtape. **Loop** and **Bass swap** use the parts too, where both songs have stems |
+| Quiet-part change | Built as **Breakdown**, for songs with stems only |
+| Let it finish | Not built |
+| EQ blend, Bass swap | Added since |
+| Three to choose from, the first suggested | Built (`choose.py`) |
+| A hint when two styles are far apart | Built, and off: it didn't agree with what was heard |
+| Skip to the middle of a preview | Not built. A click on the picture plays from there |
 
 ## Why
 
@@ -218,7 +231,7 @@ table's style row. A long blend gives a mismatch more time to be heard, so it is
 
 ## What changes in the plan and the engine
 
-| Today | Proposed |
+| When this was written | Proposed |
 | --- | --- |
 | `MOST_BARS` 16; first phase "8 or 16 bars" | ~45 s, up to 32 bars suggested, 64 by hand. Stretches of 24, 48 and 64 bars as well as 4, 8, 16, 32 |
 | Clashing keys or voices: 8 bars and a filter handoff (`CLASHING`) | Another place or style first. Teachers do shorten crowded mixes, so 8 stays allowed |

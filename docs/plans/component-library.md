@@ -1,15 +1,16 @@
 # Plan: one component library for the Mashup
 
-Status: phase 0 is done (see "What phase 0 found"); on the page, phases 1 to 4 are done (see "Phase 1 (page)", "Phase 2
-(page)", "Phase 3 (page)" and "Phase 4 step 1 (page)" to "Phase 4 step 4": the pattern model, one grid, one Generate, and
-the Step Slicer, the pattern grid and the Vocal Chopper in files of their own). Phase 6 has begun: one Variations editor for
-every pattern kind ("Phase 6, first part"). Each phase below ships on its own and leaves the app working.
+Status: phases 0 to 6 are done. What is left is phases 7 (one region editor) and 8 (one pitch card), done in slices as
+new instruments need them, and what remains of 9. "The order from here" says in which order. The sections named after a
+phase further down say how each was built. Each step ships on its own and leaves the app working.
 
 ## The problem
 
-The Mashup has six track kinds: stem loops, one-shots and pads, the drum rack, the Step Slicer, the Vocal Chopper and
-the Mix bus. Each grew its own version of the same ideas, so a feature built for one is missing from the others, and a
-fix has to be made several times.
+This is how it was when the plan was written; the component table below says how it is now.
+
+The Mashup had six track kinds: stem loops, one-shots and pads, the drum rack, the Step Slicer, the Vocal Chopper and
+the Mix bus. (Sample Chops came later.) Each grew its own version of the same ideas, so a feature built for one was
+missing from the others, and a fix had to be made several times.
 
 | Idea | Separate versions today | What is missing because of it |
 |---|---|---|
@@ -41,15 +42,18 @@ On top of those sit components that any track can load when its kind allows it:
 
 | Component | Does | Kinds that have it today | Kinds that could |
 |---|---|---|---|
-| Region editor | Move, resize, add, delete regions on a waveform; fades; snap | All, separately | All, one editor |
-| Pattern grid / roll | Steps or notes; select, move, copy, duplicate, resize | Slicer, chopper, rack, one-shot (one grid since phase 4 step 2; resize on the chopper) | All pattern kinds |
-| Pitch | Shift, cents, areas, Tune to key, drawn melody, wheel | Split across kinds | Any pitched source |
-| Generate | Density, run, accent, lean toward a played part | Rack, slicer, chopper, one-shots (one wrapper since phase 4 step 3) | |
-| Variations | Chance, "loop a of b", repeat, reverse, stutter, glide | Rack, slicer, chopper, one-shots (one editor since phase 6's first part; no effects on one-shots) | |
-| Feel | Swing, humanize, follow the Master Groove | Rack | All pattern kinds |
+| Region editor | Move, resize, add, delete regions on a waveform; fades; snap | All, separately (seven now, with Sample Chops' braces) | All, one editor (phase 7) |
+| Pattern grid / roll | Steps or notes; select, move, copy, duplicate, resize | Slicer, chopper, rack, one-shot (one grid; resize on the chopper) | Sample Chops, whose lane has a click and Record |
+| Pitch | Shift, cents, areas, Tune to key, drawn melody, wheel | Split across kinds: Tune on Vocals tracks and the chopper, a note a step on the chopper | Any pitched source (phase 8) |
+| Generate | Density, run, accent, lean toward a played part | Rack, slicer, chopper, one-shots (one wrapper) | Sample Chops |
+| Variations | Plays on, chance, effects, fills, movement | Rack, slicer, chopper, one-shots (one editor; no effects on one-shots) | Sample Chops |
+| Explore | Up to three named ideas beside yours, heard in the mix | One-shots, pads, rack, slicer, a chopper of whole words | Sample Chops |
+| Feel | Swing, timing, velocity, on top of the Master Groove | One-shots, slicer, chopper (one card); the rack has its own swing and humanize in Edit | Sample Chops |
 | Shape | Fades, reverse, transients | Split across kinds | All |
-| Keys and MIDI play | Play regions from the keyboard | Chopper | Rack, slicer, one-shots |
-| Header, numbers, device cards | The track row and its controls | All, separately | All, one set |
+| Keys and MIDI play | Play regions from the keyboard | Chopper (keys and MIDI), Sample Chops (its own sixteen keys, with Record) | Rack, slicer, one-shots; MIDI on Sample Chops |
+| Header, numbers, device cards | The track row and its controls | All, one set (sliders since) | |
+
+One-shots here means one-shots, vocal one-shots and pads.
 
 A kind then becomes a short declaration: its source, which components it loads, and its defaults. A "Vocal Chopper" is
 "joined vocal material + chops + roll + pitch with Tune on + keys". The same chopper on a bass or a synth stem is a
@@ -114,24 +118,50 @@ already do. After this, two pieces of work no longer collide in one file.
 - Groove applied in one place. One-shots and choppers then follow the Master Groove: a change in sound, checked by ear.
 - Harmony read from the same hits, so every pattern kind counts by what it plays (the chopper does already).
 
-### 6. Variations and Feel everywhere (medium)
+### 6. Variations and Feel everywhere (done)
 
-- One-shots get the Variations card; "every" becomes "loop a of b".
-- Swing and humanize on the slicer and chopper (replaces `step-slicer-groove.md`).
+- One-shots got the Variations card, and "every" became "loop a of b".
+- Swing, timing and velocity on one-shots, the slicer and the chopper.
+- It grew from there: Explore, better vocal choppers, Vary across snapshots. See "Phase 6: what was built" and "Phase 6:
+  tried and dropped".
 
-### 7. One region editor (large)
+### 7. One region editor (large, in slices)
 
-One pointer-based waveform component for the loop, sections, trim, pad start and end, and chops: the same handles, snap
-and keyboard nudges everywhere, one waveform cache.
+One pointer-based waveform component: the same handles, snap and keyboard nudges everywhere, one waveform cache. The
+regions edited today: the loop, splice sections, a one-shot's trim, a pad's start and end, the Vocal Chopper's chops,
+Sample Chops' braces, and pitch areas. The one-shot's trim and the pad's start and end still use mouse events of their own.
 
-### 8. One pitch component (large)
+| Slice | With | What a person gains |
+|---|---|---|
+| 7a. One chop editor for the two choppers | step b | What one chopper's waveform can do, the other can: a Sample Chops chop is dragged whole and its pitch is a line on the waveform; a Vocal Chopper chop has its start and end as numbers to type and nudge |
+| 7b. The same editor for a pad's start and end, a one-shot's trim, and a library loop in a slicer | step c | A drum hit is trimmed as a chop is, with zoom and nudges, and the part of a library loop that plays can be chosen |
+| 7c. The loop, splice sections and pitch areas | only if 7a and 7b show it is worth it | One set of gestures on every waveform. Nothing new can be done with it, so it comes last |
 
-Shift, areas, Tune, melody and wheel as one card with parts a kind turns on. Tune and melody on any pitched source.
+### 8. One pitch card (large, in slices)
 
-### 9. Loading across contexts (the payoff)
+Shift, areas, Tune, melody and wheel as one card with parts a kind turns on.
 
-With the above, new combinations are declarations: a chopper on any stem, keys and MIDI on the rack and slicer, a
-slicer whose layers are library samples, a one-shot with a drawn melody.
+| Slice | With | What a person gains |
+|---|---|---|
+| 8a. The card on Sample Chops | step b | A chop can be played on another note, the sixteen chops can be spread over the key, and the whole song can be moved by semitones or cents. Today it only follows the mix's key, and its Pitch button is grayed |
+| 8b. The card on the drum rack and the slicer | step c | A pad is played as a melody from the keys, and a library loop used as a layer comes into the key of the mix |
+| 8c. Tune and a drawn melody on any source with one clear note at a time | when 8a and 8b are in | A bass line or a synth lead is pulled to the key, and a one-shot follows a melody you draw |
+
+### 9. Loading across contexts (what is left of it)
+
+Keys and MIDI on the rack and slicer, and library loops as slicer layers, are step c below. What is left then: the Vocal
+Chopper on any stem, a one-shot with a drawn melody (8c), and opening a copy of one kind of track as another
+([1 · Compose instruments](01-composition.md)).
+
+## The order from here
+
+- **a. Mixtape to Ableton**, with **Swap** and **Find a bridge** ([the Mixtape plan](mixtape.md), its phases 2 and 4). It
+  touches none of the files below.
+- **b. The two choppers brought together.** Sample Chops gets pitch (8a), Variations and Explore; both get the same
+  handles on the waveform (7a). Sample Chops' lane goes onto the pattern grid first: Variations and Explore read it.
+- **c. More to play and more to layer.** Keys and MIDI on the drum rack and the slicer, library loops as the slicer's
+  layers (7b, 8b).
+- **Then** 7c and 8c where they are still wanted, and phase 9.
 
 ## What phase 0 found
 
@@ -711,7 +741,46 @@ call's `const {...}`. A new listener that shares an element and event with the g
 cannot be a hook: put the code in the part set up first, or pass it to a `*Listen` function. `tests/test_fix_js.py`
 checks the file lists and that each part parses.
 
-## Phase 6, first part: one Variations editor
+## Phase 6: what was built
+
+| What | Where |
+|---|---|
+| One Variations editor for one-shots, vocal one-shots, pads, the rack, the slicer and the chopper | `mx-variations.js` ("Phase 6: one Variations editor", below) |
+| Feel (swing, timing, velocity) on one-shots, the slicer and the chopper, on top of the Master Groove | the Feel card in `mx-variations.js`; `mix/kinds.py` `shot_feel`, `feel_offset_gain` |
+| Explore for every pattern kind: named ideas, heard beside yours in the mix, kept in one undo step. The Vocal Chopper has it once its chops are whole words | `mx-explore.js`, `mx-ideas.js` ("Explore's ideas") |
+| Right behind the voice, one of Explore's ideas for a vocal or pitched one-shot: it answers where the mix's voice pauses | `mx-behind.js`, `mix/voice.py` |
+| Shorter cuts of a vocal one-shot, one to four words or one held note | `mx-cuts.js` |
+| Vary across snapshots: a part that is the same in several snapshots gets its own treatment in each | `mx-vary.js` |
+| Beat 1 heard and moved, in Mashup and in Mixtape, for the song and not the mix | `beat1.js`, `mx-beat1.js` ("Beat 1") |
+| New Vocal Choppers of whole words, with a line that leaves room and notes from the chords the other tracks play. Old ones play as they did | `mx-words.js`, `mix/words.py` |
+| A chopper's voices easy to change: hear one, Next, or a list with those you kept first | `mx-chopvoices.js`, `mix/singers.py` |
+| Real sliders, heard as they move, and Shape, Pitch and FX one click away on every track | `mx-slider.js`, `mx-live.js`, `mx-rooms.js` |
+| No heavy work of the app's own while anything plays: cleaning vocals, the map, second opinions on beat 1 | `quiet.py` |
+
+Explore's ideas, the chopper's words and notes, and the voices it is dealt were settled by blind listening checks, and the new
+choppers then in use. Sample Chops, a seventh kind of track, came in beside this phase (`mx-schop.js`, `mix/schop.py`). It has
+the sliders, but no Variations, Feel, Explore or pitch yet: step b above.
+
+## Phase 6: tried and dropped
+
+Built, heard and taken out. Don't build them again without a new idea of why they would work.
+
+- **Develop, Simplify and an amount slider** in Explore: the versions were too hard to tell apart. An idea now has to differ
+  by ear from yours and from every other one shown (`IDEAS.apart`).
+- **Stutters before a hit, and a hit said again right after it:** stiff, or not noticed.
+- **A run of 16ths as a turn at the end, and half-time**, on a drum rack or a slicer: mechanical. More room, a second half
+  that differs and longer pieces won instead.
+- **Another slicer layer for half a bar:** off kilter.
+- **Answer a track**, a mode in which you pick a guide track and get replies to it: most replies were no better than the
+  pattern as it was. The one that was, the reply right behind a voice's pause, became an idea in Explore, with no guide to pick.
+  It is never offered for percussion or pads.
+- **Dealing voices that sound like those you kept:** no better than the ordinary deal (`reco/voices.py` has the numbers).
+  What decides is the voice's mood against the mix, which nothing here measures. So one voice you kept comes first when it suits,
+  and changing a voice is quick.
+
+Dropped on the Mixtape's side: [finding each song's phrase lines](mixtape.md#tried-and-dropped).
+
+## Phase 6: one Variations editor
 
 The Mashup had two: the slicer's, chopper's and rack's in `mx-variations.js`, and the one-shot's own in `studio.js`. There
 is one now, in `mx-variations.js`, for every pattern kind. The engines, what is saved, the signatures and the server are
@@ -762,38 +831,35 @@ own (below).
   `tests/test_hit_pins.py` holds that.
 - The strip export's `same_audio` now counts Tune on vocals, and `_skip_sig` counts a layer's bounce.
 
+Since then: one-shots, pads and choppers follow the Master Groove when **shots + chops** is on beside it (off to start, so
+old mixes sound as they did); a stem part's `bounce` counts in `BL.sameAudio` and `strip.same_audio`; `slicer_live._cond` reads
+a dict as well as a list.
+
 Still open on the server:
 
-- Groove for one-shots and choppers: add `hits.groove_shift` to each hit's start (and a groove argument and key part
-  for one-shots). Changes the sound; check by ear, then re-pin the two known-bug tests on purpose.
 - Choosing one fade, one tape shift and one wrap for every kind. Each changes samples.
-- A stem part's `bounce` in `BL.sameAudio` and `strip.same_audio` (fix both sides together); a dict `cond` in
-  `slicer_live._cond`; `layers.py` and `serve.py` still have their own kind vocabulary and field routing.
+- `layers.py` still has its own names for the kinds (`layers.kind_of`).
 
 ## Known bugs to pick up
 
-- **A mix with a Step Slicer or Vocal Chopper redraws itself three times after every sync.** The retry check at the
-  end of `sync()` in `studio.js` asks every part for `p.buf`; a slicer keeps its audio on each loop's `_buf`, so the
-  sync always counts as short and retries about 1.6, 4.8 and 11.2 seconds later. Each retry redraws the header, and a
-  drag in progress at that moment is lost. Fix: count a slicer or chopper as loaded when every loop has `_buf`. This is
-  why `test_the_header_layers_length_and_step_are_drag_numbers_not_selects` and
-  `test_range_sliders_follow_vertical_drag_and_the_keys_still_work` fail on GitHub's slower machines.
-- `test_hovering_a_row_lays_the_native_grip_over_it` and `test_muted_tracks_idle_and_come_back` fail now and then on
+- `test_hovering_a_row_lays_the_native_grip_over_it` and `test_muted_tracks_idle_and_come_back` failed now and then on
   GitHub; cause not found.
 
 ## Order and size
 
-Phases 0 to 3 are groundwork: nothing new on screen, but they make everything after cheaper and safer. Phases 4 to 8
-each remove one duplicate and spread one feature. Phase 9 is where new instruments come almost for free.
-
-A quicker first win, if wanted before the groundwork: phase 6's one-shot Variations or the number widget in phase 2 can
-be done early on their own.
+Phases 0 to 3 were groundwork: nothing new on screen, but they made everything after cheaper and safer. Phases 4 to 6 each
+removed one duplicate and spread one feature. Phases 7 and 8 are too large to do for their own sake, so each slice is tied to
+an instrument that needs it. "The order from here" has them.
 
 ## Explore's ideas
 
 `static/mx-ideas.js`, `MASHUP.ideas()`: a pattern in, up to three others out (`IDEAS.ideas`), and how far two patterns are apart by ear
 (`IDEAS.apart`). It touches no page and plays nothing, so `tests/test_ideas.py` runs it under jsc. Its first lines say what it takes and
 gives.
+
+The ideas: for one-shots and pads *An answer*, *More room*, *A second half*, *Cut up at the end*, *Breathes*, *Every second time* and,
+for one-shots, *Right behind the voice*; for the rack *The kick answers* and *The kick steps out*, played by a hand (varied strengths, loose timing); for the
+slicer *Longer pieces*, *Half a bar each* and *Air between*; for a chopper of whole words *A line that climbs* and *Other words, same rhythm*.
 
 `static/mx-explore.js`, `MASHUP.explore(hooks)`: the panel, the button, and which pattern the clock plays. `heard(id, p, k)` gives the
 players (`osTick`, `rackTick`, `skipTick`, `vcTick`) the track or an idea laid over it, for each step; nothing else asks. `KINDS` names the
@@ -830,8 +896,7 @@ together.
 
 ## Open questions
 
-- **Working alongside pull requests.** The slicer and chopper arrive as large pull requests against the same files.
-  Phases 1 and 3 touch nearly every line of them. They need to land when no such branch is open, or be agreed with the
-  contributor first.
-- **How much change in sound is welcome** in phase 5 (one-shots and choppers starting to swing with the groove).
-- **Which payoff matters most**: the order of phases 4 to 8 can follow it.
+- **Working alongside pull requests.** New instruments arrive as large pull requests against the same files. Step b touches nearly
+  every line of `mx-schop.js` and much of `mx-chopper.js`: agree on it with the contributor first, and start when no such branch is open.
+- **Where Sample Chops' lane keeps its notes.** It has its own list (`taps`). The pattern grid can read it through one more kind in
+  `PAT`, without a change to what is saved.

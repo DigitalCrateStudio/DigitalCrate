@@ -58,13 +58,14 @@ def moved(new, old):
     return [t for t in new if t not in stay]
 
 
-def orders(feats, limits=None, now=(), n=6, places=None, joins=(), off=(), semis=None, apart=(), seed=0):
+def orders(feats, limits=None, now=(), n=6, places=None, joins=(), off=(), semis=None, apart=(), seed=0, first=None, last=None):
     """now: the order as it is (what moves, and what stays, is told from it). -> dict(orders, not_placed, asked, notes)"""
     limits, now = _limits(limits), [int(t) for t in now]
-    first = suggest(feats, limits, places=places, joins=joins, off=off, seed=seed, semis=semis, apart=apart)
+    ends = first, last
+    first = suggest(feats, limits, *ends, places=places, joins=joins, off=off, seed=seed, semis=semis, apart=apart)
     notes, got = list(first["notes"]), [first]
     if n > 1 and len(first["order"]) > 2:
-        got += _others(feats, first, limits, n - 1, places, joins, off, semis, apart, seed)
+        got += _others(feats, first, limits, n - 1, places, joins, off, semis, apart, seed, ends)
         if len(got) < n:
             notes.append("no other order of these songs fits nearly as well" if len(got) == 1 else f"only {len(got)} orders of these songs fit about as well")
     # (best first; the one Suggest gives before others as good as makes no difference to the ear)
@@ -78,19 +79,19 @@ def orders(feats, limits=None, now=(), n=6, places=None, joins=(), off=(), semis
     return dict(orders=out, not_placed=first["not_placed"], asked=first["asked"], notes=notes)
 
 
-def _others(feats, first, limits, n, places, joins, off, semis, apart, seed):
+def _others(feats, first, limits, n, places, joins, off, semis, apart, seed, ends=(None, None)):
     """Up to n more orders of the songs that are placed: found by asking again and again for the best one that isn't made of the joins there are, and
-    for the best that climbs, falls, builds up or calms down."""
+    for the best that climbs, falls, builds up or calms down. ends: the songs pinned first and last. Every pinned song goes where the first order has it."""
     O = N.ORDERS
     ids = sorted(first["order"])
     some = {t: feats[t] for t in ids}
+    places = {t: first["order"].index(t) for t in [*(places or {}), *ends] if t in some}      # (as they were brought to hold together)
     tab = _table(some, ids, limits, joins, _off(some, off, []) if not places else "all")
     _keep_apart(tab, _pairs(apart, some))
     _set_semis(tab, semis)
     W, k = pair_costs(tab), len(ids)
     L = lost(W) / 100
     M = L ** 2 + 0.05 * np.minimum(W, 3) + np.maximum(0, W - 3)               # (what the fit is made of; what may not be stays as dear as it is)
-    places = {t: p for t, p in (places or {}).items() if t in some and p < k}
     P, wall = _walls(tab, W, list(range(k)), None, None, places, [], None, some)
     M = M if wall is None else M + wall
     place = np.arange(k) / (k - 1)

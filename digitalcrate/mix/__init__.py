@@ -19,7 +19,7 @@ Each module imports only from the ones above it in MODULES:
     samples       one-shot and pad tracks: the sample pools, oneshot(), pad(), sample_fits()
     fits          info(), pitch_options(), area fits, top_fits()
     loops         one-shot loops and drum racks to audio
-    vclean        a Vocal Chopper's vocals cleaned (lead only, reverb off), made in the background once a song
+    vclean        a Vocal Chopper's vocals cleaned (lead only, reverb off), made in the background once a song; a Vocals track's Lead only
     voice         when a voice sings, phrase by phrase: where another track can answer it
     words         whole words in a vocal: where they begin and end, how early they are played, a sample's words
     singers       voices for a chopper: phrases that suit the mix, those you kept first (chop_voices)

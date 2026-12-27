@@ -134,6 +134,7 @@ class Stand:
         self.old = set()     # what it does not know yet
         self.taken = False   # the songs are prepared: joins can be made of their parts
         self.asking, self.shift = 0, {}   # how many second opinions are out; {id: seconds its bars moved by}
+        self.counted = {}    # {id: 2 or .5, as the user counts it}
         self.planned, self.keyed = [], {}   # the joins last asked about; {id: the key the user says it is in}
         self.beat, self.vague = {}, set()   # {id: how far the user moved beat 1}; songs whose beat 1 the detectors disagree on
         self.into, self.clash = 0, {}   # the bar the new song comes in at, as suggested; {(a, b): the stretch that clashes}
@@ -306,7 +307,7 @@ class Stand:
             s, sem = self.songs[i], st["semis"].get(str(i), 0)
             s = dict(s, a=self.keyed[i], b=self.keyed[i]) if i in self.keyed else s
             k = lambda n: n and dict(name=n, camelot="8B", sure=1.0)  # noqa: E731
-            return dict(beat1=self.one(i), fixed=["key"] if i in self.keyed else [], track=i, artist=s["artist"], title=s["title"], duration=s["secs"], semis=sem, change=0.0, how="as is", say="1 semitone up, its tempo kept" if sem else "as recorded",
+            return dict(beat1=self.one(i), fixed=(["key"] if i in self.keyed else []) + (["count"] if i in self.counted else []), track=i, artist=s["artist"], title=s["title"], duration=s["secs"], semis=sem, change=0.0, how="as is", say="1 semitone up, its tempo kept" if sem else "as recorded",
                         tempo=dict(bpm=s["bpm"], played=s["bpm"], grid="steady" if s["bpm"] else "none"),
                         key=dict(start=k("G" if sem else s["a"]), end=k("G" if sem else s["b"]), start_was=k(s["a"]), end_was=k(s["b"]), unsure=s["a"] is None))
 
@@ -361,6 +362,45 @@ class Stand:
         got.sort(key=lambda o: -o["fit"])
         return dict(orders=got[:body["n"]], now=self.fit(st, ok), not_placed=[], notes=["only 4 orders of these songs fit about as well"] if body["n"] > 1 else [])
 
+    def offered(self, st, put, among, was):
+        """Addition 7: the songs that make good joins there, those of Not placed first; all of them are Easy or Works."""
+        got = []
+        for x in [i for i in self.songs if i not in st["songs"] and i not in self.unread and i not in self.bad]:
+            new = put(x)
+            near = [j for j in self.judge(new)["joins"] if x in (j["a"], j["b"])]
+            if all(j["word"] in ("Easy", "Works") for j in near):
+                s = self.songs[x]
+                got.append(dict(track=x, artist=s["artist"], title=s["title"], secs=s["secs"], bpm=s["bpm"], semis=0, ref=s["ref"], source="aside" if x in st["aside"] else "read", fit=self.fit(st, new["songs"])["fit"],
+                                joins=[self.told(j) for j in near], songs=new["songs"], aside=new["aside"]))
+        got.sort(key=lambda o: (o["source"] != "aside", -o["fit"]))
+        return dict(now=dict(fit=self.fit(st, st["songs"])["fit"], joins=[self.told(j) for j in self.judge(st)["joins"] if was(j)]), offers=got[:5], more=self.more, notes=[], say=None if got else among)
+
+    more, costs = 0, ()      # costs: what each pin costs the order that is suggested, the most costly first
+
+    @staticmethod
+    def told(j):
+        t = j["tempo"]
+        return dict({k: j[k] for k in ("a", "b", "word", "blend", "bars", "secs")}, flaw="both sing for 2 bars" if j["word"] == "Works" else None,
+                    tempo=f"{t['a']:g} into {t['b']:g}: meet at {t['meet']:.1f}" if j["on"] else None, key="close, one note differs" if j["on"] else None)
+
+    def do_swap(self, body, q):
+        st, t = body["state"], body["id"]
+        put = lambda x: dict(st, songs=[x if i == t else i for i in st["songs"]], aside=[i for i in st["aside"] if i != x] + [t])  # noqa: E731
+        return self.offered(st, put, "no song that is read goes well with both its neighbors", lambda j: t in (j["a"], j["b"]))
+
+    def do_bridge(self, body, q):
+        st, a, b = body["state"], body["a"], body["b"]
+        at = st["songs"].index(b)
+        put = lambda x: dict(st, songs=st["songs"][:at] + [x] + st["songs"][at:], aside=[i for i in st["aside"] if i != x])  # noqa: E731
+        return self.offered(st, put, "no song that is read goes well with both of these", lambda j: (j["a"], j["b"]) == (a, b))
+
+    def do_count(self, body, q):
+        i, was = body["id"], self.counted.pop(body["id"], None)
+        if body["count"] is not None:
+            self.counted[i] = body["count"]
+        self.songs[i] = dict(self.songs[i], bpm=self.songs[i]["bpm"] / (was or 1) * (body["count"] or 1))
+        return dict(count=body["count"], was=was, bpm=self.songs[i]["bpm"])
+
     def do_plan(self, body, q):
         return dict(state=body["state"], plan=self.judge(body["state"]))
 
@@ -380,7 +420,7 @@ class Stand:
                 if i not in fits:
                     out.append(dict(track=i, fact="apart", say="you keep it apart from “Tin Roof”"))
         st = dict(st, songs=fits + [i for i in every if i not in ok], aside=[x["track"] for x in out], semis={"4": 1} if 4 in fits else {})
-        return dict(state=st, plan=self.judge(st, out))
+        return dict(state=st, plan=dict(self.judge(st, out), asked=self.costs))
 
     def do_weave(self, body, q):
         st, on = body["state"], lambda a, b: self.shape(dict(joins=[]), a, b)["bars"]  # noqa: E731
@@ -458,7 +498,7 @@ class Stand:
     def do_preview(self, body, q):
         s = self.shape(body["state"], body["a"], body["b"])
         k = f"{body['a']}-{body['b']}{self.salt}-" + "-".join(str(s[x]) for x in ("out", "into", "bars", "blend", "swap")) + "-".join(s.get("mute") or ()).replace(" ", "") + "".join(sorted(self.keyed.values()))
-        long = (self.over[1] - self.over[0]) * self.secs * (s["bars"] / s["suggested"]["bars"] if s["bars"] else 1)
+        long = (self.over[1] - self.over[0]) * self.secs * (s["bars"] / s["suggested"]["bars"] if s["bars"] and s["suggested"]["bars"] else 1)
         r = {"secs": self.secs * (1 - self.over[1] + self.over[0]) + long, "from": 100.0, "over": [self.secs * self.over[0], self.secs * self.over[0] + long], "key": k}
         self.last = r["secs"]
         if not self.no_view:
@@ -606,7 +646,7 @@ def test_a_page_built_before_it_gets_it_as_served(base):
     """The frame's script loads it, as it does its other parts: nothing about it is written in the page."""
     page = urllib.request.urlopen(base + "Browser.html").read().decode()
     assert "mixtape" not in page and page.count("studio/shell.js") == 1
-    assert "'beat1.js','mixtape-view.js','mixtape-orders.js','mixtape-sound.js','mixtape-timeline.js','mixtape.js'" in urllib.request.urlopen(base + "studio/shell.js").read().decode()
+    assert "'beat1.js','mixtape-view.js','mixtape-orders.js','mixtape-offers.js','mixtape-sound.js','mixtape-timeline.js','mixtape.js'" in urllib.request.urlopen(base + "studio/shell.js").read().decode()
     for f, kind in (("mixtape.js", "javascript"), ("mixtape-orders.js", "javascript"), ("mixtape-view.js", "javascript"), ("beat1.js", "javascript"), ("beat1.css", "css"), ("mixtape.css", "css")):
         r = urllib.request.urlopen(base + "studio/" + f)
         assert r.status == 200 and kind in r.headers["Content-Type"]
@@ -1406,7 +1446,7 @@ def test_its_style_length_and_fix_are_in_the_bar_and_the_parts_have_rows_there(m
     assert shaped(pg) == []
     pg.click("[data-mt=vlist]")                                        # and the same buttons are back in the other view
     assert pg.is_visible(".mt-pane .mt-styles button >> nth=0") and pg.is_visible(".mt-pane .mt-long") and pg.is_visible(".mt-pane [data-mt=fix]")
-    assert pg.evaluate("[...document.querySelector('.mt-hd').children].map(e=>e.dataset.mt||e.className).join()") == "hear,sh-well mt-ways,sh-sp,fix,next"
+    assert pg.evaluate("[...document.querySelector('.mt-hd').children].map(e=>e.dataset.mt||e.className).join()") == "hear,sh-well mt-ways,sh-sp,bridge,fix,next"
 
 
 def test_a_change_is_heard_while_a_stretch_repeats_without_a_jump(make):
@@ -1486,6 +1526,209 @@ def test_a_song_is_put_elsewhere_while_the_mix_plays_and_the_music_goes_on(make)
     end = pg.evaluate("AC.currentTime")
     loud = [v for t, v in pg.evaluate("HEARD") if log[0][0] + .2 < t < end - .1]
     assert min(loud) > .5 * float(np.median(loud))                    # and it never fell silent
+
+
+# ------------------------------------------------------------------------------------------ swap, bridge, pins, count
+def offers(pg):
+    pg.wait_for_function("SHELL.mixtape.offers.on&&(SHELL.mixtape.offers.list.length||document.querySelector('.mt-offers .mt-onote').textContent!=='Looking for songs that fit here')")
+    return pg.evaluate("SHELL.mixtape.offers.list.map(o=>o.track)")
+
+
+def test_a_song_is_swapped_for_one_that_was_heard_there_first(make):
+    stand = Stand(16)
+    stand.more, stand.unread = 175, {16}
+    for i in (13, 14, 15):
+        stand.songs[i].update(bpm=120.0 + i - 13, title=f"Spare {i}")
+    pg = make(songs=[1, 2, 5, 4], aside=[7], stand=stand, size=(1440, 900))
+    settled(pg)
+    was, reads = order(pg), len(stand.of("read"))
+    pg.click('.mt-song[data-id="2"] [data-mt=swap]')                   # one click away, on each song
+    got = offers(pg)
+    assert len(got) == 5 and got[0] == 7 and 2 not in got              # (those of Not placed first)
+    assert pg.locator(".mt-offer").count() == 3 and pg.inner_text(".mt-fall") == "2 more"
+    said = pg.inner_text(".mt-offers")
+    assert "In place of “Night Bus Home”" in said and "your ear" in said and "best" not in said.lower() and "from Not placed" in said and "Fit" in said
+    assert "175 more songs might fit once they are read." in said
+    row = pg.locator(".mt-offer").first
+    assert row.locator("[data-fhear]").count() == 2 and ": Tin Roof into Halfway There" in row.inner_text()
+    pg.wait_for_timeout(400)
+    assert silent(pg) and len(stand.of("read")) == reads and order(pg) == was          # nothing plays, is read or changes by itself
+    row.locator("[data-fhear]").nth(1).click()                         # heard before it is taken
+    pg.wait_for_function("SHELL.mixtape.hearing&&SHELL.mixtape.hearing.s==='play'")
+    asked = [b for w, b, _ in stand.calls if w in ("preview", "other") and b["b"] == 5 and b["a"] == 7][-1]
+    assert asked["state"]["songs"] == [1, 7, 5, 4] and order(pg) == was and row.locator(".mt-fhear.mt-on").count() == 1
+    row.locator("[data-fhear]").nth(1).click()
+    assert silent(pg)
+    pg.click(".mt-fall")
+    assert pg.locator(".mt-offer").count() == 5
+    row.locator("[data-ftake]").click()
+    pg.wait_for_function("SHELL.mixtape.settled&&SHELL.mixtape.current==='1>7'")        # its first join is the one shown
+    assert order(pg) == [1, 7, 5, 4] and pg.evaluate("SHELL.mixtape.state.aside") == [2] and not pg.is_visible(".mt-offers")
+    assert "You swapped it for “Halfway There”" in pg.inner_text('.mt-song[data-id="2"]') and silent(pg)
+    pg.click("[data-mt=undo]")                                         # one step
+    assert order(pg) == was and pg.evaluate("SHELL.mixtape.state.aside") == [7] and pg.is_disabled("[data-mt=undo]")
+
+
+def test_the_offers_follow_the_mixtape_and_songs_are_read_when_added(make):
+    stand = Stand(14)
+    stand.more = 1
+    pg = make(songs=[1, 2, 5, 4], stand=stand, size=(1440, 900))
+    settled(pg)
+    pg.click('.mt-song[data-id="2"] [data-mt=swap]')
+    offers(pg)
+    n = len(stand.of("swap"))
+    pg.focus('.mt-song[data-id="4"] .mt-grip')
+    pg.keyboard.press("Alt+ArrowUp")                                   # changed under it: asked again
+    until(pg, lambda: len(stand.of("swap")) == n + 1)
+    assert stand.of("swap")[-1]["state"]["songs"] == order(pg) == [1, 2, 4, 5]
+    assert "1 more song might fit once it is read." in pg.inner_text(".mt-fmore")
+    pg.click(".mt-fmore [data-mt=add]")
+    assert pg.is_visible(".mt-add") and not pg.is_visible(".mt-offers") and not stand.of("read")
+    pg.keyboard.press("Escape")
+    pg.click('.mt-song[data-id="2"] [data-mt=swap]')
+    offers(pg)
+    pg.click('.mt-song[data-id="2"] [data-mt=remove]')                 # the song is gone: nothing to swap
+    assert not pg.is_visible(".mt-offers") and pg.is_visible(".mt-pane")
+
+
+def test_a_bridge_is_looked_for_only_where_two_songs_do_not_join_well(make):
+    stand = Stand(13)
+    stand.songs[13].update(bpm=122.0, title="Between")
+    pg = make(songs=[1, 5, 12], stand=stand, size=(1440, 900))          # 118, 121, 125: works, works
+    settled(pg)
+    for k in ("1>5", "5>12"):
+        pg.click(f'.mt-join[data-join="{k}"] .mt-line')
+        assert not pg.is_visible("[data-mt=bridge]"), k
+    pg.evaluate("SHELL.mixtape.stop()")
+    pg = make(songs=[1, 12, 10], stand=stand, size=(1440, 900))         # 118 into 125 is rough, 125 into 92 off the beat
+    settled(pg)
+    pg.click('.mt-join[data-join="1>12"] .mt-line')
+    pg.click("[data-mt=bridge]")
+    got = offers(pg)
+    assert got and stand.of("bridge")[-1]["a"] == 1 and "Between “Tin Roof” and “Undertow”" in pg.inner_text(".mt-offers") and "Now: Rough" in pg.inner_text(".mt-fnow")
+    pg.click(".mt-offer [data-ftake]")
+    pg.wait_for_function("SHELL.mixtape.settled")
+    assert order(pg) == [1, got[0], 12, 10]
+    pg.click(f'.mt-join[data-join="12>10"] .mt-line')
+    pg.click("[data-mt=bridge]")
+    assert offers(pg) == [] and "No song that is read goes well with both of these." in pg.inner_text(".mt-offers") and not pg.is_visible(".mt-osure")      # none: said plainly
+
+
+def test_pins_are_in_the_song_s_own_menu_and_kept_with_the_mixtape(make):
+    pg = make(songs=[1, 2, 5, 4], aside=[7], size=(1440, 900))
+    settled(pg)
+
+    def choose(i, t):
+        pg.hover(f'.mt-song[data-id="{i}"]')
+        pg.click(f'.mt-song[data-id="{i}"] .mt-dots')
+        pg.locator(".sh-menu button", has_text=t).click()
+    pins = lambda: pg.evaluate("SHELL.mixtape.state.pins||null")  # noqa: E731
+    assert pins() is None
+    choose(5, "Keep it first")
+    assert pins() == {"5": "first"} and "Pinned first" in pg.inner_text('.mt-song[data-id="5"]')
+    choose(2, "Keep it first")                                         # one at most is first
+    assert pins() == {"2": "first"}
+    choose(4, "Keep it here")
+    choose(7, "Keep it last")                                          # (also one that isn't placed)
+    pg.click("[data-mt=suggest]")
+    until(pg, lambda: pg.stand.of("suggest"))
+    assert pg.stand.of("suggest")[-1]["state"]["pins"] == pins() == {"2": "first", "4": "here", "7": "last"}
+    pg.wait_for_function("SHELL.mixtape.settled")
+    choose(4, "Keep it here")                                          # the same again: let go
+    assert pins() == {"2": "first", "7": "last"}
+    pg.click("[data-mt=undo]")
+    assert pins() == {"2": "first", "4": "here", "7": "last"}
+    pg.click('.mt-song[data-id="2"] [data-mt=swap]')
+    offers(pg)
+    pg.click(".mt-offer [data-ftake]")                                 # swapped out: it would come back with the next order
+    assert "2" not in pins()
+
+
+def test_a_song_is_swapped_while_the_whole_mix_plays_and_it_plays_on(make):
+    pg = make(songs=[1, 2, 5, 4], aside=[7], size=(1440, 900))
+    settled(pg)
+    tap(pg)
+    pg.click("[data-mt=all]")
+    pg.wait_for_function("(h=>h&&h.a&&h.s==='play'&&h.a.currentTime>.3)(SHELL.mixtape.hearing)")
+    pg.click('.mt-song[data-id="5"] [data-mt=swap]')
+    got = offers(pg)
+    assert got and (7 not in got or got[0] == 7), got                   # (Not placed first, if it fits there)
+    new = got[0]
+    assert pg.evaluate("SHELL.mixtape.hearing.s") == "play"             # (looking for offers stops nothing)
+    pg.evaluate("window.OLD=SHELL.mixtape.hearing.a;window.LOG=[];window.T=setInterval(()=>{const h=SHELL.mixtape.hearing;LOG.push([AC.currentTime,h?h.s:'none',h&&h.a?h.a.currentTime:null])},15)")
+    t = pg.evaluate("SHELL.mixtape.hearing.a.currentTime")
+    pg.click(".mt-offer [data-ftake]")
+    assert order(pg) == [1, 2, new, 4]
+    pg.wait_for_function("SHELL.mixtape.settled&&SHELL.mixtape.hearing&&SHELL.mixtape.hearing.a!==OLD&&SHELL.mixtape.hearing.s==='play'&&!SHELL.mixtape.hearing.next")
+    pg.wait_for_timeout(600)
+    log = pg.evaluate("clearInterval(T)||LOG")
+    assert {s for _, s, _ in log} == {"play"} and t < log[-1][2] < t + 15        # from the same place on
+    assert pg.evaluate("SHELL.mixtape.hearing.a.plan.pieces.map(p=>JSON.parse(p.key)[0].join('>')).join()") == f"1>2,2>{new},{new}>4"
+    loud = [v for x, v in pg.evaluate("HEARD") if log[0][0] + .2 < x < log[-1][0] - .1]
+    assert min(loud) > .5 * float(np.median(loud))                     # and it never fell silent
+    pg.click('.mt-song[data-id="2"] [data-mt=swap]')
+    offers(pg)
+    pg.click("[data-fhear] >> nth=0")                                  # a join of an offer, asked for: that is heard instead of the mix
+    pg.wait_for_function("(h=>h&&h.s==='play'&&String(h.order).startsWith('offer '))(SHELL.mixtape.hearing)")
+
+
+def test_a_pin_that_costs_the_most_is_said(make):
+    pg = make(songs=[1, 2, 5, 4], size=(1440, 900), pins={"5": "first"})
+    settled(pg)
+    said = lambda: pg.evaluate("document.getElementById('toast').innerText")  # noqa: E731
+    pg.stand.costs = [dict(what="pin", track=5, cost=.8, size="big"), dict(what="key", track=None, cost=.1, size="some")]
+    pg.click("[data-mt=suggest]")
+    pg.wait_for_function("document.getElementById('toast').innerText.includes('Pinning')")
+    assert "Pinning “Salt” costs the most: the joins would fit better without it" in said()
+    pg.stand.costs = [dict(what="pin", track=5, cost=.1, size="some")]  # little: nothing to say
+    n = len(pg.stand.of("suggest"))
+    pg.click("[data-mt=suggest]")
+    until(pg, lambda: len(pg.stand.of("suggest")) == n + 1)
+    pg.wait_for_function("SHELL.mixtape.settled&&!document.getElementById('toast').innerText.includes('Pinning')")
+
+
+def test_a_menu_with_no_room_opens_beside_its_button_never_over_it(make):
+    """Over it, the second click of a double click would choose something."""
+    pg = make(songs=[1, 2, 5, 4, 12, 10], size=(1280, 800))
+    settled(pg)
+    for i in (1, 5, 10):
+        pg.click(f'.mt-song[data-id="{i}"] .mt-dots')
+        b, m = pg.locator(f'.mt-song[data-id="{i}"] .mt-dots').bounding_box(), pg.locator(".sh-menu").bounding_box()
+        assert m["x"] >= b["x"] + b["width"] or m["x"] + m["width"] <= b["x"] or m["y"] >= b["y"] + b["height"] or m["y"] + m["height"] <= b["y"], i
+        assert m["x"] >= 0 and m["x"] + m["width"] <= 1280 and m["y"] >= 0 and m["y"] + m["height"] <= 800, i
+        pg.keyboard.press("Escape")
+
+
+def test_half_or_double_the_tempo_says_which_joins_it_undoes_first(make):
+    mine = [dict(a=1, b=2, bars=8), dict(a=5, b=4, bars=8)]
+    pg = make(songs=[1, 2, 5, 4], size=(1440, 900), joins=mine)
+    stand, joins = pg.stand, lambda: pg.evaluate("SHELL.mixtape.state.joins")
+    settled(pg)
+    pg.click('.mt-join[data-join="1>2"] .mt-line')
+    assert pg.locator(".mt-cb .mt-facts svg").count() == 1             # it shows that it opens something
+    pg.click(".mt-cb .mt-facts")
+    menu = pg.inner_text(".sh-menu")
+    assert "61.5 instead of 123" in menu and "246 instead of 123" in menu
+    pg.locator(".sh-menu button", has_text="Half the tempo").click()
+    assert "“Night Bus Home” would have half as many bars, so the join you shaped with it no longer fits" in pg.inner_text(".mt-note") and not stand.of("count")
+    pg.click(".mt-note button:has-text('Cancel')")
+    assert joins() == mine and not stand.of("count")
+    pg.click(".mt-cb .mt-facts")
+    pg.locator(".sh-menu button", has_text="Half the tempo").click()
+    pg.click(".mt-note button:has-text('Halve the tempo')")
+    pg.wait_for_function("SHELL.mixtape.settled&&SHELL.mixtape.state.joins.length===1")
+    assert stand.of("count") == [dict(id=2, count=.5)] and joins() == mine[1:] and "61.5" in pg.inner_text('.mt-song[data-id="2"]')
+    pg.click("[data-mt=undo]")                                         # one step: the tempo and the join
+    pg.wait_for_function("SHELL.mixtape.settled&&SHELL.mixtape.state.joins.length===2")
+    assert joins() == mine and stand.of("count")[-1] == dict(id=2, count=None) and "123" in pg.inner_text('.mt-song[data-id="2"]') and pg.is_disabled("[data-mt=undo]")
+    pg.click("[data-mt=redo]")
+    pg.wait_for_function("SHELL.mixtape.settled&&SHELL.mixtape.state.joins.length===1")
+    assert stand.of("count")[-1]["count"] == .5
+    pg.click(".mt-join .mt-line >> nth=0")
+    pg.click(".mt-cb .mt-facts")
+    assert "Double the tempo" not in pg.inner_text(".sh-menu")          # (yours already: only back to what was found)
+    pg.locator(".sh-menu button", has_text="You had it counted at 61.5").click()                    # no join shaped with it now: done at once
+    until(pg, lambda: stand.of("count")[-1]["count"] is None)
 
 
 # --------------------------------------------------------------------------------------------- the pictures
