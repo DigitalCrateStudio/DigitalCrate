@@ -186,7 +186,7 @@ def vocal_page(skipper_site, tmp_path_factory):
     import json
     import soundfile as sf
     from playwright.sync_api import sync_playwright
-    root = next(tmp_path_factory.getbasetemp().glob("skipper*"))
+    root = max(tmp_path_factory.getbasetemp().glob("skipper[0-9]*"), key=lambda d: int(d.name[7:]))   # (this file's: others made theirs before)
     for tid in (1, 2):
         d = root / "lib" / "_data" / "stems" / f"t{tid}"
         if d.exists():

@@ -687,6 +687,9 @@ playing from the next bar if the mix is playing. A vocals Step Slicer saved befo
 - **Clean vocal** (in **⋯**, on to start) plays each song's lead vocal alone with its reverb taken off. A song is
   cleaned once, while nothing plays: until it is ready the chopper plays it as it is, and the clean audio takes
   its place, with the chops where they were, once the mix is stopped. It needs about 5 GB of free memory, and waits where there isn't.
+  To have it sooner, press **Clean these voices now** under the chopper's voices (or in **⋯**): it says about how long
+  that takes, then how long is left, and **Stop** ends it. It waits while a mix plays. Where every voice is clean
+  already the button isn't there.
 - **Clear chops** (in **⋯**, or **⌘A** with the pointer over the waveform, then **Backspace**) takes every chop and
   its notes out in one step, and the roll says to click the waveform. From then on the chopper is chopped by hand:
   loops dealt later bring no chops of their own. **Find chops** (in **⋯**) brings the words it finds and a new line
@@ -1196,8 +1199,12 @@ for making a mix at a desk, not for playing one live.
 - **Timeline**, beside the name, shows the whole mix from start to end instead of the list; **Transitions** goes back. It is the same mixtape, and
   what plays goes on. Click anywhere to play from there, and Space to stop and go on from the line. ⌘ and scroll, or pinch, goes closer, down to single
   bars; scroll, or drag, moves along; **Whole mix** shows all of it. Drag along the ruler to repeat a stretch, from bar to bar: it goes on repeating
-  while you change a transition in the other view, until you stop it. The marks at the foot are the transitions: click one to select it, and
-  **Open in Transitions** to change it.
+  while you change things, here or in the other view, until you stop it. The marks at the foot are the transitions: click one to select it, and
+  **Open in Transitions** to see it large.
+- **Changing things in the Timeline:** a click always plays; only a drag on a handle changes something, and each is one step to undo. The bar under a
+  transition moves it, its end is its length, and the dashed line is where the bass changes hands. When a transition is made of parts, voice, music, bass
+  and drums have a row each, with a line to drag; a row's name says whose part is heard. Drag a song by its name to another place in the order. The
+  selected transition's styles, length and **Fix** are above the picture. While the mix plays, a change is heard within a second or two, at the same place.
 - **Play all** plays the mixtape from start to finish. A click anywhere on the strip plays from there, and a change to a join is heard as soon as it is
   ready. Space stops. It goes on when you go to another place. If a mashup is still playing when you come here, Space stops that first.
 - **Export audio** saves the mixtape as one file (WAV, 24-bit) in `Mixtapes`, in your Ableton samples folder, and shows it in
@@ -1292,7 +1299,8 @@ Click the search: it offers four ways, and says what each one does.
 - **Feels like:** a YouTube link, a file, or "artist – title"; finds what feels like it. Nothing is sampled from it.
 - **Fits my track:** drop in a bounce of your own song; samples are ranked by key distance, loop stretch and sound,
   each saying why. One click adopts its key and tempo. The file is analyzed and deleted, never stored or sent.
-- **The map** (**View**, **Map**): every sample laid out by sound; what is under the pointer plays.
+- **The map** (**View**, **Map**): every sample laid out by sound; what is under the pointer plays. New samples are put
+  among their likes at once. The whole map is laid out again now and then, in the background, when nothing plays.
 - **Lyrics:** Whisper transcribes vocal samples; search them, or filter by **Words**.
 
 ## Editing

@@ -6,7 +6,7 @@
 // of whole words only their notes are chosen again (mx-words.js). One undo step.
 //
 // Heard by itself (hear): from the next bar line while the mix plays, the chopper's own line held back meanwhile (vcHush); at once when it doesn't.
-(window.MASHUP=window.MASHUP||{}).chopVoices=function({MX,AC,api,phrase,state,barLenM,chain,apply,skIsVC,vcBars,vcDealN,vcHush,vcWas,vcLoopName,vcLoopCol,vcPickHTML,skNum,hpush,skChanged,sync,draw,UN,TR,role,L,lyS,lyLoad,lyMark,lySvg,F_}){
+(window.MASHUP=window.MASHUP||{}).chopVoices=function({clean=()=>'',MX,AC,api,phrase,state,barLenM,chain,apply,skIsVC,vcBars,vcDealN,vcHush,vcWas,vcLoopName,vcLoopCol,vcPickHTML,skNum,hpush,skChanged,sync,draw,UN,TR,role,L,lyS,lyLoad,lyMark,lySvg,F_}){
  const el=(k,v)=>document.querySelector(`[data-xk="${CSS.escape(k)}"]${v||''}`),at=x=>`${x.track??x.bounce}:${x.bar0||0}:${x.n||0}`;
  const songOf=t=>(MX.songs||[]).find(s=>s.track===t);
  // ---------- which voices suit: kept while the rest of the mix, its tempo and key are as they were
@@ -90,7 +90,7 @@
  // the row of chips
  function html(id,p){if(O&&O.id===id&&!MX.slots[id])O=null;
   const chip=(l,i)=>{const k=`${id}:${i}`,busy=BUSY===k;return `<span class="vcloop" style="--lc:${vcLoopCol(i)}"><button type="button" class="vcv-hear" data-vvhear="${k}" data-xk="vv:h:${k}" aria-label="Hear voice ${i+1} by itself" title="${esc(vcLoopName(l,p))}${l._err?' · failed: '+esc(l._err):''} · click: hear it as it is sung, in the mix’s time and key"><i>▶</i> <span>${esc(l.artist||'')}${l.artist&&l.title?' — ':''}${esc(l.title||'')}${l.words?` <q>${esc(l.words)}</q>`:''}</span></button>${skNum('vcsemi',k,'Song pitch',Array.from({length:25},(_,q)=>[q-12,`${q>=12?'+':'−'}${Math.abs(q-12)} st`]),Math.max(-12,Math.min(12,Math.round(+l.semis||0))),'this song\'s chops up or down (in the key while Tune is on)',0)}<button type="button" class="vcv-next" data-vvnext="${k}" data-xk="vv:n:${k}" title="the next voice that suits the mix, in this one’s place (the others, the pattern and the settings stay)" ${p.lock?'disabled':''}>${busy?'…':'Next'}</button><button type="button" class="vcv-next${O&&O.id===id&&O.j===i?' on':''}" data-vvopen="${k}" data-xk="vv:c:${k}" aria-expanded="${!!O&&O.id===id&&O.j===i}" title="choose the voice, or which bars of its song" ${p.lock?'disabled':''}>Choose…</button><button type="button" class="skx" data-skx="${k}" aria-label="Take this voice out" title="take this voice out" ${p.loops.length<2?'disabled':''}>×</button></span>`};
-  return `<div class="vcloops" role="group" aria-label="Voices">${(p.loops||[]).map(chip).join('')}</div>${panel(id,p)}`}
+  return `<div class="vcloops" role="group" aria-label="Voices">${(p.loops||[]).map(chip).join('')}</div>${clean(id,p)}${panel(id,p)}`}
  const split=k=>{const [id,j,i]=k.split(':');return [id,+j,i==null?null:SHOWN[+i]]};
  L.addEventListener('click',e=>{if(st.tab!=='M'||!e.target.closest)return;const b=e.target.closest('[data-vvhear],[data-vvnext],[data-vvopen],[data-vvuse],[data-vvlove],[data-vvclose],[data-vvmore]');if(!b)return;const d=b.dataset;
   if(d.vvhear){const [id,j,v]=split(d.vvhear),p=MX.slots[id];if(v)hear(d.vvhear,id,j,v);else if(p&&p.loops[j]){const s=(((MX.info||{}).slots||{})[`${id}~${j}`]||{}).semis||0;hear(d.vvhear,id,j,{...p.loops[j],semis:s})}}

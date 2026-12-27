@@ -30,7 +30,7 @@ def _make_pairs(excl=(), n_src=24, per=3, seed=None):
     from . import build as B
     from .genre import assign
     con = connect()
-    d = B.load(con)
+    d = B.arranged(B.load(con))
     if d.get("Fa") is None:
         raise RuntimeError("no learned pairing model yet: run `digitalcrate build` first")
     genre = np.array(assign(d["rows"], d["emb"]))

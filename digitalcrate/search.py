@@ -7,15 +7,18 @@
 """
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 import numpy as np
 
-from . import config as C
+from . import config as C, memguard, quiet
 from .db import connect
+from .shelf import shelve
 
 REF_DIR = C.FOUND_DIR / "References"
 _M = {}
@@ -31,7 +34,7 @@ def matrix():
         E /= np.linalg.norm(E, axis=1, keepdims=True) + 1e-9
         _M.update(sig=tuple(sig), paths=[r["path"] for r in rows], ids=[r["id"] for r in rows],
                   tids=np.array([r["track_id"] for r in rows]),
-                  cats=np.array([r["category"] for r in rows]), E=E)
+                  cats=np.array([r["category"] for r in rows]), E=shelve(E))
     return _M
 
 
@@ -158,44 +161,132 @@ def reference_search(target, k=400):
 _G = {}
 
 
-def galaxy(full=False):
-    """2D layout of every sample (PCA-50 -> t-SNE), cached on disk keyed by the sample set. `digitalcrate build`
-    makes it (full=True, about 30 s on 20k samples). In between, samples that arrive (live updates) are placed among
-    their nearest neighbours by sound and deleted ones dropped, instantly; the next build lays it all out again."""
+MAP_NEW = 0.2          # past this share of samples that were only placed, the map is laid out again
+MAP_LEAST = 60         # samples: fewer have no neighborhoods to lay out
+MAP_GB = 1.0           # GB of memory that takes
+
+
+def _map_file():
+    return C.DATA_DIR / "galaxy.json"
+
+
+def map_due(on=None):
+    """Is the whole map to be laid out again? on: say so (a build that added samples; too many only placed), or that it is done."""
+    f = _map_file().with_name("galaxy.due")
+    if on:
+        f.touch()
+    elif on is False:
+        f.unlink(missing_ok=True)
+    return f.exists()
+
+
+def galaxy():
+    """2D map of every sample by sound, {hash, xy: {path: [x, y]}, approx: how many were only placed}, at once: as it was last laid out, samples that
+    came since placed among their nearest neighbors, deleted ones dropped. Without one yet, a rough one along the two directions the sounds
+    differ most in. Laying it out for good (lay_out) takes minutes: keep_map() does it when nothing plays."""
     m = matrix()
     h = hashlib.sha1("".join(m["ids"]).encode()).hexdigest()[:12]
-    cache = C.DATA_DIR / "galaxy.json"
-    if _G.get("hash") == h and not (full and _G.get("approx")):
-        return _G
-    g = json.loads(cache.read_text()) if cache.exists() else None
-    if g and g.get("hash") == h and not (full and g.get("approx")):
-        _G.clear(); _G.update(g)
-        return g
-    if g and not full and g.get("xy"):
-        old = g["xy"]
-        have = np.array([p in old for p in m["paths"]])
-        if have.sum() >= 0.8 * len(have):  # place the newcomers among their 8 nearest placed neighbours
-            P = np.array([old[p] for p, k in zip(m["paths"], have) if k])
-            Eh, new = m["E"][have], np.where(~have)[0]
-            xy = {p: old[p] for p, k in zip(m["paths"], have) if k}
-            for a in range(0, len(new), 512):
-                idx = new[a:a + 512]
-                sim = m["E"][idx] @ Eh.T
-                nn = np.argsort(-sim, 1)[:, :8]
-                for i, row in zip(idx, nn):
-                    x, y = P[row].mean(0) + np.random.default_rng(i).normal(0, 0.004, 2)
-                    xy[m["paths"][i]] = [round(float(x), 4), round(float(y), 4)]
-            g = dict(hash=h, xy=xy, approx=int(len(new)) + int(g.get("approx", 0)))
-            cache.write_text(json.dumps(g))
-            _G.clear(); _G.update(g)
-            return g
+    cache = _map_file()
+    try:
+        on = cache.stat().st_mtime_ns
+    except OSError:
+        on = None
+    if _G.get("hash") == h and _G.get("on") == on:
+        return _G["map"]
+    try:
+        g = json.loads(cache.read_text()) if on else None
+    except ValueError:
+        g = None
+    n = len(m["paths"])
+    if not (g and g.get("hash") == h):
+        old = (g or {}).get("xy") or {}
+        have = np.array([p in old for p in m["paths"]], bool)
+        if have.sum() >= min(MAP_LEAST, n):
+            g = dict(hash=h, xy=_placed(m, old, have), approx=int((~have).sum()) + int(g.get("approx", 0)))
+        else:
+            g = dict(hash=h, xy=_rough(m), approx=n)
+        _write_map(g)
+        on = cache.stat().st_mtime_ns
+    if n >= MAP_LEAST and g.get("approx", 0) > MAP_NEW * n:
+        map_due(True)
+    _G.clear()
+    _G.update(hash=h, on=on, map=g)
+    return g
+
+
+def _write_map(g):
+    tmp = _map_file().with_suffix(".part")
+    tmp.write_text(json.dumps(g))
+    tmp.replace(_map_file())
+
+
+def _placed(m, old, have):
+    """The map old with the samples it hasn't placed among their 8 nearest neighbors in it."""
+    P = np.array([old[p] for p, k in zip(m["paths"], have) if k])
+    Eh, new = m["E"][have], np.where(~have)[0]
+    xy = {p: old[p] for p, k in zip(m["paths"], have) if k}
+    for a in range(0, len(new), 512):
+        idx = new[a:a + 512]
+        sim = m["E"][idx] @ Eh.T
+        nn = np.argsort(-sim, 1)[:, :8]
+        for i, row in zip(idx, nn):
+            x, y = P[row].mean(0) + np.random.default_rng(i).normal(0, 0.004, 2)
+            xy[m["paths"][i]] = [round(float(x), 4), round(float(y), 4)]
+    return xy
+
+
+def _spread(m, Y):
+    Y = Y - Y.min(0)
+    Y = Y / (Y.max(0) + 1e-9)
+    return {p: [round(float(a), 4), round(float(b), 4)] for p, (a, b) in zip(m["paths"], Y)}
+
+
+def _rough(m):
+    Z = m["E"] - m["E"].mean(0)
+    _, V = np.linalg.eigh(Z.T @ Z)
+    return _spread(m, Z @ V[:, ::-1][:, :2])
+
+
+def lay_out():
+    """The whole map laid out (PCA-50 -> t-SNE) and written: ten minutes of two cores on 35,000 samples, as keep_map runs it."""
     from sklearn.decomposition import PCA
     from sklearn.manifold import TSNE
+    m = matrix()
+    h = hashlib.sha1("".join(m["ids"]).encode()).hexdigest()[:12]
     X = PCA(50, random_state=0).fit_transform(m["E"])
     Y = TSNE(2, perplexity=35, init="pca", random_state=0, max_iter=1000).fit_transform(X)
-    Y -= Y.min(0)
-    Y /= Y.max(0) + 1e-9
-    g = dict(hash=h, xy={p: [round(float(a), 4), round(float(b), 4)] for p, (a, b) in zip(m["paths"], Y)})
-    cache.write_text(json.dumps(g))
-    _G.clear(); _G.update(g)
-    return g
+    _write_map(dict(hash=h, xy=_spread(m, Y)))
+
+
+def keep_map(look=30.0):
+    """Lay the map out when it is due, in a process of its own on two cores at the lowest priority, once nothing has played for a while (quiet.may).
+    Something that plays ends it, and nothing of it can be kept: it is begun again only after a silence twice as long as it had got to, so that a day of
+    short silences isn't spent on beginnings. The server runs this for as long as it is up."""
+    rest = still = began = 0.0
+    while True:
+        time.sleep(look)
+        try:
+            if not map_due() or quiet.clock() < rest or quiet.since() < still or not quiet.may():
+                continue
+            if not memguard.fits(MAP_GB):
+                rest = quiet.clock() + 60
+                continue
+            few = {k: "2" for k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "OPENBLAS_NUM_THREADS")}
+            began = quiet.clock()
+            r = quiet.run([sys.executable, "-m", "digitalcrate.search"], env=dict(os.environ, **few, DC_PRIORITY="19,throttle,background"))
+            still = 0.0
+            map_due(False)            # (one that went wrong isn't tried until the next build says it is due)
+            if r.returncode:
+                print("galaxy failed:", ((r.stderr or r.stdout).strip().splitlines() or ["?"])[-1][:200], flush=True)
+        except quiet.Crowded:
+            rest = quiet.clock() + 600
+        except quiet.Stopped:
+            still = min(1800.0, 2 * (quiet.clock() - began))
+        except Exception as e:
+            rest = quiet.clock() + 600
+            print("galaxy failed:", str(e)[:200], flush=True)
+
+
+if __name__ == "__main__":
+    memguard.priority()
+    lay_out()

@@ -25,6 +25,7 @@ import numpy as np
 
 from . import config as C
 from .db import connect
+from .shelf import shelve, sweep
 
 CATS = ["Vocals", "Vocal Atmospheres", "Pads & Atmospheres", "Chords & Keys", "Melodies & Leads",
         "Textures & Field", "Bass & Sub", "Percussion", "Strings & Orchestral"]
@@ -299,14 +300,14 @@ def _library(con):
                               WHERE s.path NOT LIKE '_Reference/%'""").fetchall()
         if not rows:
             return None
-        E = np.stack([np.frombuffer(r["clap"], np.float16).astype(np.float32) for r in rows])
+        E = shelve(np.stack([np.frombuffer(r["clap"], np.float16).astype(np.float32) for r in rows]))
         metas = [dict(category=r["category"], kind=r["kind"], dur=r["dur"], centroid=r["centroid"],
                       flatness=r["flatness"], pratio=r["pratio"], scale=r["scale"]) for r in rows]
         fz = Featurizer(E)
         paths = [r["path"] for r in rows]
         extra = _extra_features(con, rows)
         # published whole, never changed in place: a reader (or a fit) holding the last one keeps it intact
-        _LIB = dict(key=key, paths=paths, E=E, fz=fz, X=np.hstack([fz.batch(E, metas), extra]), extra=extra,
+        _LIB = dict(key=key, paths=paths, E=E, fz=fz, X=shelve(np.hstack([fz.batch(E, metas), extra])), extra=extra,
                     tid=np.array([r["track_id"] for r in rows]), meta=dict(zip(paths, metas)),
                     pos={p: i for i, p in enumerate(paths)},
                     durs={r[0]: r[1] or 0 for r in con.execute("SELECT path, dur FROM samples")})
@@ -544,6 +545,7 @@ def _old_fit(recent_hours=None, wait=True):
                     return None, labels
                 res["_key"] = key
                 _FIT[recent_hours] = res
+                sweep()
     if "beta" in res and res["_key"][0] == L["key"]:  # (X has a row per sample of the fit's library)
         res["discover"] = L["X"] @ np.random.default_rng().multivariate_normal(res["beta"], res["cov"])
     res["_disliked"] = sorted(p for p, (y, w) in labels.items() if y == 0 and w >= 1.5)

@@ -31,7 +31,7 @@ def signalsmith(y, semis=0.0, time=1.0):
     s.preset(y.shape[0], float(SR))
     s.setTransposeSemitones(float(semis))
     s.setTimeFactor(float(1 / time))
-    return s.process(np.ascontiguousarray(y, dtype=np.float32))
+    return s.process(np.require(y, np.float32, ["C", "W"]))   # (it takes no read-only array: such a one is copied)
 
 
 def rubberband(y, time=1.0, semis=0.0, formant=False):

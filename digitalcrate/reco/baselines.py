@@ -185,7 +185,7 @@ def _pairs(con):
     from .. import build
     key = tuple(con.execute("SELECT COUNT(*), MAX(rowid) FROM samples").fetchone())
     if _PAIR.get("key") != key:
-        d = build.load(con)
+        d = build.arranged(build.load(con))
         _PAIR.clear()
         _PAIR.update(key=key, d=d, pos={r["path"]: i for i, r in enumerate(d["rows"])}, rows={})
     return _PAIR

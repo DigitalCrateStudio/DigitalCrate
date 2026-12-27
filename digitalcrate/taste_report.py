@@ -273,10 +273,23 @@ def _edits():
 
 
 def _words_text():
-    """The CLAP text embeddings of WORDS (they never change: computed once)."""
+    """The CLAP text embeddings of WORDS. They change only with the words or the model, so they are kept in a file: the model that makes them takes
+    more than a gigabyte, and would stay in the app's memory."""
     if "T" not in _WORDS_T:
-        from .models import clap
-        _WORDS_T["T"] = clap().embed_text(tuple(WORDS))
+        import hashlib
+        f = C.DATA_DIR / f"words-{hashlib.sha1(json.dumps([C.CLAP_MODEL, list(WORDS)]).encode()).hexdigest()[:12]}.npy"
+        try:
+            _WORDS_T["T"] = np.load(f)
+        except (OSError, ValueError):
+            from .models import clap
+            T = _WORDS_T["T"] = np.asarray(clap().embed_text(tuple(WORDS)))
+            try:
+                tmp = f.with_suffix(".part")
+                with open(tmp, "wb") as o:
+                    np.save(o, T)
+                tmp.replace(f)
+            except OSError:
+                pass
     return _WORDS_T["T"]
 
 

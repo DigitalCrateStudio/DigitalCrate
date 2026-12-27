@@ -15,6 +15,8 @@ style-tagged, a sample deleted since you rated it. Everything is cached per libr
 """
 import numpy as np
 
+from ..shelf import shelve
+
 _CACHE = {}
 
 
@@ -58,7 +60,7 @@ class Items:
             by_track = {}
             for p, m in meta.items():
                 by_track.setdefault(m["track"], []).append(p)
-            self._c["samples"] = dict(pos={p: i for i, p in enumerate(paths)}, E=_unit(E), have=have, meta=meta,
+            self._c["samples"] = dict(pos={p: i for i, p in enumerate(paths)}, E=shelve(_unit(E)), have=have, meta=meta,
                                       by_track=by_track, by_id={m["id"]: p for p, m in meta.items()})
         return self._c["samples"]
 

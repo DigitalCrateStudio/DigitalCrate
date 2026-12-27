@@ -6,6 +6,7 @@ full mix takes the memory and the processor its audio needs, and it crackles.
                               that is closed or asleep is not heard of again, and counts as stopped after HOLD seconds
     now(but=())               does anything play? but: kinds that don't count ("mixtape")
     may()                     may such work begin?
+    since()                   seconds since something last played (0: it does)
     run(cmd, env)             one in a process of its own, ended as soon as something plays or work is paused: Stopped; or memory runs low: Crowded
 
 It is the server's own state: a job you started yourself (mining, bringing songs up to date) is not asked.
@@ -70,8 +71,13 @@ def may():
 LOWS = 3               # so many looks in a row, 5 s apart, find memory low
 
 
-def run(cmd, env=None, look=0.5):
-    """-> its CompletedProcess (text). Asked to stop first, then ended."""
+def since():
+    with _LOCK:
+        return 0.0 if _live() else clock() - _LAST[0]
+
+
+def run(cmd, env=None, look=0.5, stop=memguard.paused):
+    """-> its CompletedProcess (text). stop: what ends it besides sound (work is paused). Asked to stop first, then ended."""
     low, at = 0, time.monotonic()
     p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
     try:
@@ -80,7 +86,7 @@ def run(cmd, env=None, look=0.5):
                 out, err = p.communicate(timeout=look)
                 return subprocess.CompletedProcess(cmd, p.returncode, out, err)
             except subprocess.TimeoutExpired:
-                if now() or memguard.paused():
+                if now() or stop():
                     raise Stopped from None
                 if time.monotonic() - at >= 10 * look:
                     at, low = time.monotonic(), low + 1 if memguard.free_pct() < memguard.LOW else 0

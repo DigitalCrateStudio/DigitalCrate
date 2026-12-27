@@ -240,7 +240,7 @@ def test_one_ended_by_sound_is_done_later_and_nothing_is_left_of_it(vc, clock, m
     monkeypatch.setattr(V, "_VC_RUN", [None])
     monkeypatch.setattr(V, "VC_LOOK", 0.01)
 
-    def run(cmd, env=None):
+    def run(cmd, env=None, stop=None):
         calls.append((cmd[-1], env["DC_PRIORITY"], env["OMP_NUM_THREADS"]))
         if len(calls) == 1:
             (tmp / "vclean-t1-0.wav").write_bytes(b"half")
@@ -269,6 +269,168 @@ def test_one_ended_by_sound_is_done_later_and_nothing_is_left_of_it(vc, clock, m
         V.vclean_ask(LOOPS(1))
     assert until(lambda: V.vclean_ready(1)) and until(lambda: V._VC_RUN[0] is None)
     assert calls == [("1", "19,throttle,background", "2")] * 2
+
+
+@pytest.fixture
+def now(vc, monkeypatch, tmp_path):
+    """Songs 1 to 4, 100 s of singing each, to be cleaned when asked for. now.runs: (song, its priority, half done before); now.does: what a run does."""
+    V = vc.V
+
+    class Now:
+        runs, does = [], None
+    n = Now()
+    n.runs, n.V, n.step = [], V, lambda: None
+    monkeypatch.setattr(V, "_VC_NOW", {})
+    monkeypatch.setattr(V, "_VC_AT", dict(track=None, since=0.0, crowded=False))
+    monkeypatch.setattr(V, "_VC_RUN", [None])
+    monkeypatch.setattr(V, "VC_LOOK", 0.01)
+    monkeypatch.setattr(V, "_secs", lambda t: 100.0)
+    monkeypatch.setattr(memguard, "fits", lambda gb: True)
+    (tmp_path / "tmp_sep").mkdir()
+
+    def run(cmd, env=None, stop=None):
+        t = int(cmd[-1])
+        n.runs.append((t, env["DC_PRIORITY"], V._halved(t)))
+        if n.does:
+            n.does(t, stop)
+        V.vclean_file(t).write_bytes(b"y")
+        V._half(t).unlink(missing_ok=True)
+        return subprocess.CompletedProcess(cmd, 0, "", "")
+    monkeypatch.setattr(Q, "run", run)
+
+    def until(what):
+        for _ in range(500):
+            if what():
+                return True
+            time.sleep(0.01)
+    n.until = until
+    yield n
+    V._VC_NOW.clear()
+    until(lambda: V._VC_RUN[0] is None)
+
+
+def test_the_voices_you_ask_for_are_cleaned_at_once_and_as_quick_as_can_be(now, clock):
+    V = now.V
+    clock.t += 4                                    # no 90 s of silence: the press is enough
+    s = V.vclean_state([1, 2, 3])
+    assert s["todo"] == [1, 2, 3] and s["takes"] == round(300 * V.VC_TAKES) and s["left"] == [] and s["at"] is None
+
+    def slow(t, stop):
+        clock.t += 200
+        assert not stop() and V.vclean_state()["at"] == t and V.vclean_pending(LOOPS(t))
+    now.does = slow
+    V.vclean_now([1, 2, 1])
+    assert now.until(lambda: V.vclean_ready(1) and V.vclean_ready(2) and not V._VC_NOW)
+    assert now.runs == [(1, "", False), (2, "", False)]
+    assert V.vclean_state([1, 2, 3])["takes"] == 200                       # (as long as these two took: 2 s a second)
+    with pytest.raises(ValueError, match="clean already"):
+        V.vclean_now([1, 2])
+
+
+def test_a_mix_comes_first_and_it_goes_on_after(now, clock):
+    V = now.V
+    clock.t += 4
+
+    def ended(t, stop):
+        if len(now.runs) == 1:
+            V._half(t).write_bytes(b"half")         # the first model was through
+            Q.playing("p", True)
+            raise Q.Stopped
+    now.does = ended
+    V.vclean_now([1])
+    assert now.until(lambda: V.vclean_state()["waits"] == "playing")
+    time.sleep(0.05)
+    s = V.vclean_state()
+    assert len(now.runs) == 1 and s["left"] == [1] and s["at"] is None and s["secs"] == round(100 * V.VC_TAKES * (1 - V.VC_FIRST))     # (less is left)
+    Q.playing("p", False)
+    clock.t += 4
+    assert now.until(lambda: V.vclean_ready(1)) and now.runs == [(1, "", False), (1, "", True)]
+    assert V._times() == V.VC_TAKES                                        # (half a run says nothing of a whole one)
+
+
+def test_it_can_be_stopped_and_says_why_it_refuses(now, clock, monkeypatch):
+    V, seen = now.V, []
+    clock.t += 4
+
+    def held(t, stop):
+        assert now.until(stop)
+        seen.append(t)
+        raise Q.Stopped
+    now.does = held
+    V.vclean_now([1, 2])
+    assert now.until(lambda: V.vclean_state()["at"] == 1)
+    s = V.vclean_stop([1, 2])
+    assert s["left"] == [] and s["todo"] == [1, 2] and s["takes"] > 0              # (on offer again at once)
+    assert now.until(lambda: seen == [1]) and now.until(lambda: V._VC_RUN[0] is None)
+    assert not V.vclean_ready(1) and not V._VC_FAILED
+    monkeypatch.setattr(memguard, "fits", lambda gb: False)
+    with pytest.raises(ValueError, match="5 GB of free memory"):
+        V.vclean_now([1])
+    assert not V._VC_NOW and len(now.runs) == 1
+
+
+def test_one_that_runs_out_of_memory_says_so_and_waits(now, clock):
+    V = now.V
+    clock.t += 4
+
+    def crowded(t, stop):
+        if len(now.runs) == 1:
+            raise Q.Crowded
+    now.does = crowded
+    V.vclean_now([1])
+    assert now.until(lambda: V.vclean_state()["waits"] == "memory")
+    time.sleep(0.05)
+    assert len(now.runs) == 1
+    clock.t += V.VC_FULL + 1
+    assert now.until(lambda: V.vclean_ready(1))
+
+
+def test_one_the_app_began_by_itself_makes_way_for_the_one_you_ask_for(now, clock):
+    V, stops = now.V, []
+    clock.t += 500
+
+    def held(t, stop):
+        if len(now.runs) == 1:
+            V.vclean_now([2])
+            stops.append(stop())
+            raise Q.Stopped
+    now.does = held
+    V.vclean_ask(LOOPS(1))
+    clock.t += 21
+    V.vclean_ask(LOOPS(1))
+    assert now.until(lambda: V.vclean_ready(2))
+    assert stops == [True] and now.runs[:2] == [(1, "19,throttle,background", False), (2, "", False)]
+
+
+def test_the_first_models_result_is_kept_until_the_second_is_through(vc, monkeypatch, tmp_path):
+    """vclean_song itself, the models stood in for: ended between the two, the next run begins with the second."""
+    import numpy as np
+    import soundfile as sf
+    from digitalcrate import config as C, models
+    from digitalcrate.mix import core
+    V, asked = vc.V, []
+    y = 0.1 * np.sin(np.arange(44100) / 20)
+    sf.write(core.DIR / "t1" / "vocals.flac", np.stack([y, y], 1), 44100)
+
+    def stem(path, n, model, name):
+        asked.append((model, Path(path).name))
+        if len(asked) == 2:
+            raise KeyboardInterrupt                 # (ended in the second)
+        return sf.read(str(path), dtype="float32", always_2d=True)[0].T
+    monkeypatch.setattr(models, "separator_stem", stem)
+    monkeypatch.setattr(models, "let_go", lambda: None)
+    with pytest.raises(KeyboardInterrupt):
+        V.vclean_song(1)
+    one, two = (m[0] for m in C.VCLEAN_MODELS)
+    assert V._halved(1) and [f.name for f in (tmp_path / "tmp_sep").iterdir()] == [V._half(1).name]
+    V.vclean_song(1)
+    assert asked == [(one, "vocals.flac"), (two, V._half(1).name), (two, V._half(1).name)]
+    assert V.vclean_ready(1) and not list((tmp_path / "tmp_sep").iterdir())
+    V.vclean_file(1).unlink()                       # of a vocal made again since: not used
+    V._half(1).write_bytes(b"old")
+    import os
+    os.utime(V._half(1), (1, 1))
+    assert not V._halved(1)
 
 
 def test_a_job_you_started_is_not_held(monkeypatch, vc):

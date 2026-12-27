@@ -435,13 +435,17 @@ def test_next_pressed_before_an_opened_mix_is_in_keeps_the_line(app):
     sid = new(app)
     page.evaluate("CRATE.mxSave()")
     p = part(page)
-    page.add_init_script("""addEventListener('load',()=>{const t=setInterval(()=>{if(!window.CRATE||!CRATE.api)return;clearInterval(t);const api=CRATE.api;
-        CRATE.api=async(p,b)=>{const r=await api(p,b);if(p==='api/stems/vchop')await new Promise(ok=>setTimeout(ok,2500));return r}},1)})""")
+    held, late = [], [True]
+    page.route("**/api/stems/vchop", lambda r: held.append(r) if late else r.fallback())
     page.reload()
     page.evaluate("document.querySelector('#tabM').click()")
     page.wait_for_selector(f'[data-vvnext="{sid}:0"]')
     assert page.evaluate(f"!{P}._vm")                                        # (its waveform isn't there yet)
     page.click(f'[data-vvnext="{sid}:0"]')
+    page.wait_for_timeout(300)
+    late.clear()
+    for r in held:
+        r.fallback()
     page.wait_for_function(f"{P}._vm&&!{P}._loading&&!{P}._vload", timeout=60000)
     settle(page)
     r = part(page)
@@ -526,6 +530,84 @@ def test_what_sounds_is_lit_also_after_it_was_out_of_sight_or_drawn_again(app):
     page.evaluate(f"CRATE.TR.set('{sid}','vcacc',60)")                                 # its row is drawn again
     goes_on()
     page.evaluate("CRATE.mxPlay(false)")
+
+
+class Cleaning:
+    """api/stems/cleannow, as the agreement has it: 4 minutes a song. at: how far it is; full: no room in memory."""
+    def __init__(self, dirty):
+        self.dirty, self.left, self.waits, self.failed, self.full, self.asked = set(dirty), [], None, [], False, []
+
+    def __call__(self, body):
+        self.asked.append(body)
+        own = [t for t in body.get("tracks") or [] if t in self.dirty]
+        if body.get("stop"):
+            self.left = []
+        if body.get("go"):
+            if self.full:
+                return {"_status": 400, "error": "cleaning needs about 6 GB of free memory, and there isn't that much now: close something large first"}
+            self.left += [t for t in own if t not in self.left]
+        todo = [t for t in own if t not in self.left]
+        return dict(left=self.left, at=self.left[0] if self.left and not self.waits else None, secs=240 * len(self.left), waits=self.waits if self.left else None,
+                    failed=self.failed, todo=todo, takes=240 * len(todo))
+
+
+def test_voices_are_cleaned_now_when_asked_with_its_time_a_stop_and_its_reason(app):
+    page = app.page
+    clean = app.answers["cleannow"] = Cleaning(range(1, 8))
+    page.evaluate("CRATE.MX.cleanPollMs=200")
+    sid = new(app)
+    row, text = f'.vcclean[data-cn="{sid}"]', lambda: page.inner_text(f'.vcclean[data-cn="{sid}"]').replace("\n", " ").strip()
+    page.wait_for_selector(row + " [data-cngo]")
+    assert text() == "Clean these 2 voices now about 8 min" and not any(b.get("go") for b in clean.asked)
+    page.click(f'[data-mxrow="{sid}"] [data-trmore]')                                 # the same in its ⋯
+    assert page.inner_text(f'[data-mxrow="{sid}"] .trmenu [data-cngo]') == "Clean these 2 voices now (about 8 min)"
+    page.click(f'[data-mxrow="{sid}"] [data-trmore]')
+    clean.full = True
+    page.click(row + " [data-cngo]")
+    page.wait_for_function(f"document.querySelector('{row}').innerText.includes('close something large first')")          # refused: said as it is, and it can be tried again
+    clean.full = False
+    draws = page.evaluate(f"(e=>{{e.mine=1;return 1}})(document.querySelector('[data-mxrow=\"{sid}\"]'))")
+    page.click(row + " [data-cngo]")
+    page.wait_for_selector(row + " [data-cnstop]")
+    assert text() == "Cleaning these 2 voices, about 8 min left Stop" and "large" not in text()
+    clean.waits = "playing"
+    page.wait_for_function(f"document.querySelector('{row}').innerText.includes('waits until the mix stops')")
+    clean.waits = "memory"
+    page.wait_for_function(f"document.querySelector('{row}').innerText.includes('waits for free memory')")
+    clean.waits, one = None, clean.left[0]
+    clean.dirty.discard(one)
+    clean.left = clean.left[1:]                                                        # one is done
+    page.wait_for_function(f"document.querySelector('{row}').innerText.startsWith('Cleaning this voice, about 4 min left')")
+    page.click(row + " [data-cnstop]")
+    page.wait_for_selector(row + " [data-cngo]")
+    assert text() == "Clean this voice now about 4 min" and clean.left == []
+    clean.failed = list(clean.dirty)
+    page.wait_for_function(f"document.querySelector('{row}').innerText.includes('couldn’t be cleaned, so it plays as it is')")
+    clean.failed, clean.dirty = [], set()                                              # nothing left to clean: nothing to see, and nothing asked any more
+    page.wait_for_selector(row, state="hidden")
+    n = len(clean.asked)
+    page.wait_for_timeout(900)
+    assert len(clean.asked) == n and draws and page.evaluate(f"document.querySelector('[data-mxrow=\"{sid}\"]').mine") == 1     # (the tracks were never drawn again for it)
+    clean.dirty = set(range(1, 8))
+    page.click(f'[data-vvnext="{sid}:0"]')                                             # another voice: asked again
+    page.wait_for_selector(row + " [data-cngo]")
+    page.evaluate(f"(p=>{{p.clean=false;CRATE.mxSave()}})({P})")
+    page.evaluate(f"CRATE.TR.set('{sid}','vcacc',60)")
+    page.wait_for_selector(row, state="hidden")                                        # Clean vocal off: nothing to offer
+
+
+def test_where_all_is_clean_or_the_server_does_not_know_it_nothing_is_seen(app):
+    page = app.page
+    app.answers["cleannow"] = Cleaning([])
+    page.evaluate("CRATE.MX.cleanPollMs=100")
+    sid = new(app)
+    page.wait_for_timeout(500)
+    assert not page.is_visible(f'.vcclean[data-cn="{sid}"]') and len(app.asked("cleannow")) == 1
+    app.answers["cleannow"] = lambda b: {"_status": 404, "error": "unknown"}
+    page.click(f'[data-vvnext="{sid}:0"]')
+    settle(page)
+    page.wait_for_timeout(400)
+    assert not page.is_visible(f'.vcclean[data-cn="{sid}"]') and len(app.asked("cleannow")) == 2
 
 
 def test_a_hit_that_has_ended_is_taken_out_of_the_track(app):

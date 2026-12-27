@@ -54,6 +54,7 @@ from scipy.linalg import cho_factor, cho_solve
 from scipy.linalg.lapack import dpotri
 import scipy.sparse as sp
 
+from ...shelf import shelve
 from ...taste import CATS
 from .. import log as L
 from ..items import Items, artist_key
@@ -99,6 +100,7 @@ def library(con, seed=0):
         return None
     E = np.stack([np.frombuffer(r["clap"], np.float16).astype(np.float32) for r in rows])
     E /= np.linalg.norm(E, axis=1, keepdims=True) + 1e-9
+    E = shelve(E)
     mu = E.mean(0)
     Zc = (E - mu).astype(np.float64)
     w, V = np.linalg.eigh(Zc.T @ Zc)
@@ -143,7 +145,7 @@ def library(con, seed=0):
     tid = np.array([r["track_id"] for r in rows])
     art = [artist_key(r["artist"]) for r in rows]
     new = dict(key=key, paths=[r["path"] for r in rows], E=E, mu=mu, P=P, sd=sd, Lm=Lm,
-               T=U[:, keep] / np.sqrt(ev[keep]), M=(M - mmu) / msd, mmu=mmu, msd=msd, names=names, n_sample=n_sample,
+               T=U[:, keep] / np.sqrt(ev[keep]), M=shelve((M - mmu) / msd), mmu=mmu, msd=msd, names=names, n_sample=n_sample,
                levels=levels, tid=tid, art=art, t2a=dict(zip(tid.tolist(), art)),
                dur={r["path"]: r["dur"] or 0 for r in rows})
     new["pos"] = {p: i for i, p in enumerate(new["paths"])}

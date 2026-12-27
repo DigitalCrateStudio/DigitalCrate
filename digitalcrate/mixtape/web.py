@@ -13,6 +13,7 @@ import os
 import shutil
 import subprocess
 import threading
+import time
 import unicodedata
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
@@ -21,7 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import beat1 as B1, cachecap, config as C, keycheck, memguard
+from .. import beat1 as B1, cachecap, config as C, keycheck, memguard, quiet
 from . import numbers as N, parts, pictures, preview as P, saved, whole as H
 from .features import DIR, _corrected, _file, _meta, _rows as bar_rows, _your_key, ask_again, cached, features, tempo_of
 from .mend import mend
@@ -42,6 +43,7 @@ PEAK = -1.0            # dBTP no preview goes over
 KEPT_MB = 640, 280     # sound kept in memory, so that another blend or another place is quick: joins (every way offered from one song into the next;
                        # never more than a 32nd of the memory there is), and stretches of songs as read
 SPARE = 30.0           # seconds read of a song beyond what is asked for, either side: a join that is moved a little is still in it
+IDLE = 300.0          # seconds without a Mixtape played or worked on after which the sound kept in memory is let go (it is read again when it is wanted)
 CACHE_GB = 2.0         # previews kept (17 MB each)
 GONE = "its file can't be found"
 BLENDS = tuple(dict.fromkeys((*N.BLENDS, "xfade", "filter", "echo", "cut", "fade", *N.STEMS)))
@@ -78,6 +80,7 @@ def _number(d, key, what, lo, hi):
 def _state(req):
     """The request's state, checked, with every field there."""
     s = req.get("state")
+    _USED[0] = quiet.clock()
     if not isinstance(s, dict):
         raise ValueError("no Mixtape came with the request")
     songs, aside = _ids(s.get("songs") or []), _ids(s.get("aside") or [], "the songs not placed")
@@ -699,6 +702,29 @@ def _clip(J, run, n):
     return dict(start=start, end=end, over=(t0, t1), key=key, trim=LEVEL - max(loud))
 
 
+_USED = [0.0]          # when a Mixtape was last asked about (_state): every change, every sound
+_IDLE = [None]         # the thread that watches for it to be left alone, while anything is kept
+
+
+def _left_alone():
+    """Lets go of what _Kept holds once no Mixtape has been played or worked on for IDLE seconds. It ends with the last of it."""
+    others = tuple(k for k in quiet.KINDS if k != "mixtape")
+    while True:
+        time.sleep(min(30.0, IDLE / 5))
+        if quiet.now(but=others):
+            _USED[0] = quiet.clock()
+        with _KEEPS:
+            if quiet.clock() - _USED[0] >= IDLE:
+                for k in (_SIDES, _PARTS):
+                    k.empty()
+            if not _SIDES.d and not _PARTS.d:
+                _IDLE[0] = None
+                return
+
+
+_KEEPS = threading.Lock()
+
+
 class _Kept:
     """Sounds by key, the least lately used gone first past so many MB. In 16 bits, with room for peaks over full scale; what comes
     back the first time has been through that too, so the same join always gives the same file."""
@@ -713,7 +739,15 @@ class _Kept:
             self.d.move_to_end(key)
             while len(self.d) > 1 and sum(y.nbytes for v in self.d.values() for y in v) > self.most:
                 self.d.popitem(last=False)
+        with _KEEPS:
+            if _IDLE[0] is None:
+                _IDLE[0] = threading.Thread(target=_left_alone, daemon=True, name="mixtape-idle")
+                _IDLE[0].start()
         return [y.astype(np.float32) / 16384 for y in ys]
+
+    def empty(self):
+        with self.lock:
+            self.d.clear()
 
     def find(self, ok):
         """(key, its sounds, still in 16 bits) of the last one whose key is ok, or None."""

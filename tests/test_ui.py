@@ -143,8 +143,9 @@ def site(tmp_path_factory):
     assert "DRUMS OK" in run("-c", DRUMS)
     run("-m", "digitalcrate", "build")
     port = _port()
-    srv = subprocess.Popen([sys.executable, "-m", "digitalcrate", "serve", "--port", str(port), "--no-browser"], env=env,
-                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    with (root / "server.log").open("w") as log:
+        srv = subprocess.Popen([sys.executable, "-m", "digitalcrate", "serve", "--port", str(port), "--no-browser"], env=env,
+                               stdout=log, stderr=subprocess.STDOUT)
     base = f"http://127.0.0.1:{port}/"   # (not localhost: Chromium tries ::1 first, and on an ephemeral port that
     # connect can now and then join itself and read back its own request)
     for _ in range(90):
@@ -4987,6 +4988,10 @@ def test_glue_is_on_by_default_switches_off_and_is_kept(site, page):
     assert page.locator('#mxbusdock .trdev[data-dev="glue"] + .trdev[data-dev="master"] #mxmaster').count() == 1
     page.wait_for_function("(()=>{const g=CRATE.MX.bus&&CRATE.MX.bus.g,c=id=>CRATE.MX.slots[id]._c;return g&&g.on&&['drums','tops'].every(id=>c(id)&&c(id).grouped)&&['bass','vocals','other'].every(id=>c(id)&&!c(id).grouped)})()")
     assert page.inner_text("#mxglgr") == ""
+    try:                                                                             # (an output that sleeps, as on a Mac asleep with its screen off, stops the audio clock: no level moves then)
+        page.wait_for_function("t=>AC.currentTime>t+.05", arg=page.evaluate("AC.currentTime"), timeout=10000)
+    except Exception:
+        pytest.fail("the audio clock stands still: is the Mac asleep? " + page.evaluate("AC.state+' at '+AC.currentTime"))
     page.evaluate("releaseGlueProbe()")
     page.wait_for_function("CRATE.MX.bus.g.wet.gain.value>0.5&&CRATE.MX.bus.g.dry.gain.value<0.01")   # the make-up is measured and taken out (about 0.67)
     page.wait_for_function(r"/^-?\d+\.\d dB$/.test(document.getElementById('mxglgr').textContent)")
@@ -5002,7 +5007,7 @@ def test_glue_is_on_by_default_switches_off_and_is_kept(site, page):
     for s in ("drums", "tops"):                                                      # no drums: nothing to read
         _more(page, s); page.click(f'[data-mxdel="{s}"]'); page.wait_for_function(f"!CRATE.MX.slots['{s}']")
         if s == "drums":
-            assert page.inner_text("#mxglgr").endswith(" dB")                        # Tops alone still use the group
+            page.wait_for_function("document.getElementById('mxglgr').textContent.endsWith(' dB')", timeout=3000)    # Tops alone still use the group (read ten times a second)
     page.wait_for_function("document.getElementById('mxglgr').textContent===''")
     _press(page, "#mxglue", False)
     page.reload()

@@ -260,6 +260,22 @@ def test_the_layers_are_the_songs_sixteen_bars_at_the_mixers_tempo_with_one_gain
     assert song[-1][3] == 8 and abs(half["dur"] - 32.0) < 1e-6        # (a song at half the tempo: eight of its bars)
 
 
+def test_without_a_compiler_the_layers_are_stretched_all_the_same(song, monkeypatch):
+    """A Mac without Apple's command line tools has no ss_map: the stretch's Python binding takes over, also for bars
+    that are kept (read-only)."""
+    bars = SC._stem_bars
+
+    def kept(*a):
+        y = bars(*a)
+        if y is not None:
+            y.setflags(write=False)
+        return y
+    monkeypatch.setattr(SC, "_stem_bars", kept)
+    monkeypatch.setattr(SC, "ss_map", lambda *a, **k: None)
+    m = SC.chops_layers(dict(track=1, bar0=8, k=1, semis=2), BPM)
+    assert list(m["files"]) == ["other", "bass"] and abs(m["dur"] - 32.0) < 1e-6
+
+
 def test_a_song_that_is_gone_or_has_no_layers_says_so(song, monkeypatch):
     with pytest.raises(ValueError, match="not prepared"):
         SC.chops_layers(dict(track=9, bar0=0, k=1), BPM)

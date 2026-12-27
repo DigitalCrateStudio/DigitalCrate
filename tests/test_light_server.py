@@ -42,3 +42,23 @@ def test_the_names_are_the_same_everywhere():
     from digitalcrate import percussion, process, recat, vocab
     assert process.MOOD_PROMPTS is vocab.MOOD_PROMPTS and process.SUBTYPE_PREFIX is vocab.SUBTYPE_PREFIX
     assert percussion.SUBTYPES is vocab.SUBTYPES is recat.SUBTYPES["Percussion"] and percussion.PREFIX is vocab.PREFIX
+
+
+def test_the_words_vectors_are_kept_so_the_model_is_loaded_once(tmp_path, monkeypatch):
+    import numpy as np
+    from digitalcrate import config as C, models, taste_report as R
+    asked = []
+
+    class Clap:
+        def embed_text(self, words):
+            asked.append(len(words))
+            return np.arange(len(words) * 3, dtype=np.float32).reshape(-1, 3)
+    monkeypatch.setattr(C, "DATA_DIR", tmp_path)
+    monkeypatch.setattr(models, "clap", lambda: Clap())
+    monkeypatch.setattr(R, "_WORDS_T", {})
+    a = R._words_text()
+    monkeypatch.setattr(R, "_WORDS_T", {})                          # (the app started again)
+    assert np.array_equal(a, R._words_text()) and asked == [len(R.WORDS)]
+    monkeypatch.setattr(R, "_WORDS_T", {})
+    monkeypatch.setattr(R, "WORDS", list(R.WORDS)[:2])              # other words: made again
+    assert len(R._words_text()) == 2 and asked[1:] == [2]

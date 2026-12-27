@@ -38,6 +38,8 @@ jobs:
           # "open" shows a file in the Finder: nothing to show here
           printf '#!/bin/sh\nexit 0\n' | sudo tee /usr/local/bin/open > /dev/null
           sudo chmod +x /usr/local/bin/open
+          # the app takes a clang++ in /usr/bin for Apple's and asks xcode-select about it: this one it takes as it is
+          sudo ln -sf /usr/bin/clang++ /usr/local/bin/clang++
       - uses: astral-sh/setup-uv@v5
       - name: Models cache (separation, CLAP; about 1.6 GB)
         uses: actions/cache@v4

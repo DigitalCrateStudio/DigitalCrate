@@ -18,6 +18,7 @@ import numpy as np
 
 from . import config as C
 from .db import connect
+from .shelf import shelve
 
 DIR = C.MODELS_DIR / "discogs"
 MODEL = DIR / "discogs-effnet-bsdynamic-1.onnx"
@@ -241,6 +242,7 @@ def embeddings(con=None, with_top=False):
     E = np.stack([np.frombuffer(r["emb"], np.float16).astype(np.float32) for r in rows])
     E /= np.linalg.norm(E, axis=1, keepdims=True) + 1e-9
     E.setflags(write=False)
+    E = shelve(E)
     out = [r["track_id"] for r in rows], E, ([json.loads(r["top"]) for r in rows] if with_top else None)
     if key is not None:
         _EMB["last"] = (key, out)

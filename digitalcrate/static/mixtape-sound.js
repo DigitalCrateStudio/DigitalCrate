@@ -4,7 +4,7 @@
 //
 //   player(plan, ask, on)   plan: /whole's answer. ask: {piece(k, ahead) -> its address, stretch(t, ahead) -> {at, end, lead, url}, without url: another one overtook it; null: there are none}
 //     on (may be changed)   {wait(true or false), end(), bad(error)}
-//     start(t), pause(), currentTime, ready(t), near(t): the pointer rests there, loop: [from, to] or null
+//     start(t), take(old, map, ok): from another player, on the beat, where map(its second) is, if ok() still holds by then; pause(), currentTime, ready(t), near(t): the pointer rests there, loop: [from, to] or null
 //   meetAt(b, e, c, lap, from)   where the sound of c is most like that of b from sample e on
 //
 // Two to four sources at most are on the graph at any time, each taken off it when it has ended.
@@ -63,9 +63,13 @@ function player(plan,ask,on={}){
    const w=AC.currentTime+.05;still=false;const v=sound(me,c,t,w);tell('wait',false);arm(me,v)}
   catch(e){if(me===n)tell('bad',e)}}
  // what is set to come is taken back, and set anew
- function anew(){if(still||!cur)return;const now=AC.currentTime+.01;arms++;till=Infinity;let v=null;[...live].forEach(x=>{if(x.w<=now&&(!v||x.w>v.w))v=x});if(!v)return;[...live].forEach(x=>{if(x.w>now)drop(x)});line=line.filter(x=>x.w<=now);
-  v.g.gain.cancelScheduledValues(now);v.g.gain.setTargetAtTime(1,now,.004);try{v.src.stop(now+1e6)}catch(e){}arm(n,v)}
- const api={plan,on,start,ready:t=>{const c=have(t);return c?Promise.resolve(c):get(of(t))},
+ function anew(){if(still||!cur)return;const now=AC.currentTime+.01;arms++;till=Infinity;let v=null;[...live].forEach(x=>{if(x.w<=now&&(!v||x.w>v.w))v=x});if(!v)[...live].forEach(x=>{if(!v||x.w<v.w)v=x});if(!v)return;const from=Math.max(now,v.w);[...live].forEach(x=>{if(x.w>from)drop(x)});line=line.filter(x=>x.w<=from);   // (one that is about to begin stays)
+  if(v.w<now-.04){v.g.gain.cancelScheduledValues(now);v.g.gain.setTargetAtTime(1,now,.004)}else v.g.gain.cancelScheduledValues(v.w+.04);try{v.src.stop(now+1e6)}catch(e){}arm(n,v)}
+ // the Mixtape has changed: the other player goes on until this one has the sound of the place it will be at then, and one goes as the other comes
+ async function take(old,map,ok=()=>true){const me=++n;for(let i=0;i<4;i++){const c=await find(map(old.currentTime));if(me!==n||!ok())return false;const w=AC.currentTime+.06,t=clampT(map(old.currentTime+.06));if(!(have(t,1)||c.at<=t&&c.end-t>1))continue;
+   if(!old.playing){old.pause();start(t);return true}const x=have(t,1)||c,[u]=turn(0);old.leave(w,plan.fade);still=false;line=[];const v=sound(me,x,t,w,undefined,u,plan.fade);arm(me,v);return true}const t=map(old.currentTime);old.pause();start(t);return true}
+ const clampT=t=>Math.max(0,Math.min(plan.length-.1,t));
+ const api={plan,on,start,take,leave(w,F){n++;arms++;const now=AC.currentTime,[,d]=turn(0);[...live].forEach(v=>{if(v.w>now){drop(v);return}v.src.onended=()=>{live.delete(v);v.src.disconnect();v.g.disconnect()};try{v.g.gain.cancelScheduledValues(Math.max(now,v.w+.04));v.g.gain.setValueCurveAtTime(d,w,F);v.src.stop(w+F+.01)}catch(e){drop(v,w)}});at0=time();still=true;bufs.clear();short=[]},ready:t=>{const c=have(t);return c?Promise.resolve(c):get(of(t))},
   // the pointer rests at t: a stretch from there, for the click that may come. One at a time, then the last place asked for meanwhile; none where there is sound already
   near(t){if(none||have(t,3))return;if(near){want=t;return}near=stretch(Math.max(0,t-1),true).catch(()=>{}).finally(()=>{near=null;const t=want;want=null;if(t!=null)api.near(t)})},has:t=>!!have(t),
   // the piece it stands in and the stretches stay, so that it goes on at once

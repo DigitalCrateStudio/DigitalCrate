@@ -29,6 +29,7 @@ os.environ.setdefault("DIGITALCRATE_NO_VCLEAN", "1")  # (a song a test deals is 
 os.environ.setdefault("DIGITALCRATE_NO_DIALOG", "1")
 os.environ.setdefault("DIGITALCRATE_QUIET", "0")  # (what waits for silence waits for none, unless a test says so)
 os.environ.setdefault("DIGITALCRATE_NO_MEMWAIT", "1")  # (subprocess jobs never sit waiting for memory)
+os.environ.setdefault("PYTHONUNBUFFERED", "1")  # (a server's log is whole when a failing test prints it)
 _REAL = tuple(sorted({str(p) for p in _REAL} | {os.path.realpath(p) for p in _REAL}))
 _HITS = []
 _EVENTS = {"open", "sqlite3.connect", "os.mkdir", "os.rename", "os.remove", "os.rmdir", "os.listdir", "os.scandir",
@@ -84,6 +85,18 @@ def pytest_collection_modifyitems(config, items):
 def pytest_configure(config):
     config.addinivalue_line("markers", "slow: end-to-end test that loads the separation and CLAP models")
     config.addinivalue_line("markers", "ui: browser test (Playwright) on a throwaway library")
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """A browser test that fails shows the end of its server's log, and the errors the app wrote down meanwhile."""
+    rep = (yield).get_result()
+    made = getattr(item.config, "_tmp_path_factory", None)
+    if not rep.failed or made is None or "ui" not in item.keywords:
+        return
+    for f in (f for p in ("*/server.log", "*/lib/_data/page_errors.log") for f in made.getbasetemp().glob(p)):
+        if not f.relative_to(made.getbasetemp()).parts[0].endswith("current") and f.stat().st_mtime > call.start - 120:   # (not pytest's own links)
+            rep.sections.append((f"{f.name}, its end", f.read_text(errors="replace")[-6000:]))
 
 
 def add_track(page, role="drums"):

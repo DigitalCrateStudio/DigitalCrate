@@ -943,3 +943,45 @@ def test_the_page_is_told_plainly_when_the_app_itself_fails(lib, server, monkeyp
     monkeypatch.setitem(W.CALLS, ("POST", "plan"), lambda req: {}["x"])
     code, _, body = server("POST", "/api/mixtape/plan", dict(state=state()))
     assert code == 500 and json.loads(body)["error"] == "something went wrong in the app (KeyError)"
+
+
+# ------------------------------------------------------------------ sound kept in memory
+
+def test_the_sound_kept_in_memory_is_let_go_when_nobody_uses_the_mixtape(monkeypatch):
+    from digitalcrate import quiet as Q
+
+    class Clock:
+        t = 1000.0
+    monkeypatch.setattr(Q, "clock", lambda: Clock.t)
+    monkeypatch.setattr(Q, "_ON", {})
+    monkeypatch.setattr(W, "IDLE", 0.1)                             # (it looks every fifth of that; the clock is set by hand)
+    monkeypatch.setattr(W, "_IDLE", [None])
+    monkeypatch.setattr(W, "_USED", [1000.0])
+    monkeypatch.setattr(W, "_SIDES", W._Kept(8))
+    monkeypatch.setattr(W, "_PARTS", W._Kept(8))
+    y = np.zeros((2, 1000), np.float32)
+    W._SIDES.put("a", y, y)
+    W._PARTS.put((1, "on", 0, 1000), y)
+    kept = lambda: len(W._SIDES.d) + len(W._PARTS.d)                # noqa: E731
+    time.sleep(0.15)
+    assert kept() == 2                                              # no time has passed
+    Q.playing("p", True, "mixtape")
+    Clock.t += 20
+    time.sleep(0.15)
+    assert kept() == 2 and W._USED[0] == Clock.t                    # it plays: nothing is asked for, and it is in use
+    Q.playing("p", False)
+    Q.playing("p", True, "mashup")                                  # something else plays: nobody uses the Mixtape
+    Clock.t += 1
+    until(lambda: kept() == 0 and W._IDLE[0] is None, 5)
+    W._PARTS.put((1, "on", 0, 1000), y)                             # and wanted again: kept again, and watched again
+    assert kept() == 1 and W._IDLE[0] is not None
+    Clock.t += 1
+    until(lambda: kept() == 0, 5)
+
+
+def test_every_change_counts_as_use(monkeypatch):
+    from digitalcrate import quiet as Q
+    monkeypatch.setattr(W, "_USED", [0.0])
+    monkeypatch.setattr(Q, "clock", lambda: 77.0)
+    W._state(dict(state=state()))
+    assert W._USED == [77.0]

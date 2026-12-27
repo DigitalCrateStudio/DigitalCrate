@@ -7,6 +7,7 @@ import numpy as np
 
 from . import config as C
 from .db import connect
+from .shelf import shelve
 from .vocab import MOOD_PROMPTS
 
 CATS = ["Vocals", "Vocal Atmospheres", "Pads & Atmospheres", "Chords & Keys",
@@ -54,13 +55,22 @@ PER_CAT = 4      # at least this many from each category (when any fit at all)
 def load(con, reference=False, after=None):
     """The library's rows and their arrays (after: only rows added since that rowid, for cached())."""
     op = "LIKE" if reference else "NOT LIKE"
-    rows = con.execute(f"""SELECT s.*, t.artist, t.title, t.album, t.genre, t.processed_at, t.path AS tpath FROM samples s
+    # (their sound vectors apart from them: the rows are kept, and would keep a second copy)
+    cols = ", ".join(f's."{r[1]}"' for r in con.execute("PRAGMA table_info(samples)") if r[1] != "clap")
+    rows = con.execute(f"""SELECT {cols}, t.artist, t.title, t.album, t.genre, t.processed_at, t.path AS tpath FROM samples s
                           JOIN tracks t ON t.id = s.track_id WHERE s.path {op} '_Reference/%'
                           {'' if after is None else 'AND s.rowid > ?'}
                           ORDER BY s.category, s.quality DESC""", () if after is None else (after,)).fetchall()
     n = len(rows)
     d = dict(rows=rows, n=n)
-    d["emb"] = np.stack([np.frombuffer(r["clap"], np.float16).astype(np.float32) for r in rows]) if n else None
+    if n:
+        at, E = {r["id"]: i for i, r in enumerate(rows)}, np.zeros((n, 512), np.float32)
+        for i, clap in con.execute(f"SELECT id, clap FROM samples {'' if after is None else 'WHERE rowid > ?'}", () if after is None else (after,)):
+            if i in at:
+                E[at[i]] = np.frombuffer(clap, np.float16)
+        d["emb"] = shelve(E)
+    else:
+        d["emb"] = None
     d["chroma"] = np.array([json.loads(r["chroma"]) for r in rows]) if n else None
     d["cat"] = np.array([CATS.index(r["category"]) for r in rows])
     d["num"] = np.array([int(r["camelot"][:-1]) for r in rows])
@@ -72,7 +82,15 @@ def load(con, reference=False, after=None):
     d["quality"] = np.array([r["quality"] for r in rows])
     d["artist"] = np.array([(r["artist"] or "").lower() for r in rows])
     d["Fa"] = d["Gb"] = None
-    if n:
+    if n and PAIRING != "clap":
+        arranged(d)
+    return d
+
+
+def arranged(d):
+    """d with the arrangement model's vectors, where it has been trained: worked out when a scoring that reads them is asked for (it loads torch, and the
+    page's own scoring is the plain one). -> d"""
+    if d["n"] and d.get("Fa") is None:
         from .pairing import vectors
         v = vectors(d["emb"], d["cat"])
         if v is not None:
@@ -91,6 +109,8 @@ def camelot_score(num_a, minor_a, num_b, minor_b):
 
 def compat_block(d, idx, cols=None, mode=None):
     """Compatibility of samples idx (rows) vs cols (default: all). Returns dict of component matrices."""
+    if mode not in (None, "clap", "cosine"):
+        arranged(d)
     mode = mode or (PAIRING if d.get("Fa") is not None else "clap")
     cols = np.arange(d["n"]) if cols is None else cols
     i, j = idx[:, None], cols[None, :]
@@ -381,10 +401,10 @@ def build(n_kits=60):
     build_views(d, kits)
     from .browser import write_browser
     write_browser(d, tags, parts, kits)
-    print("laying out the galaxy map…")
     try:
-        from .search import galaxy
-        galaxy(full=True)
-    except Exception as e:  # the page works without it; the Galaxy tab makes it on first open
+        from .search import galaxy, map_due, MAP_LEAST
+        if galaxy().get("approx") and d["n"] >= MAP_LEAST:
+            map_due(True)       # (what is new is placed among its neighbors; the app lays the whole of it out when nothing plays)
+    except Exception as e:      # (the page works without it)
         print("galaxy failed:", e)
     print(f"open {C.LIB_ROOT / 'Browser.html'}")

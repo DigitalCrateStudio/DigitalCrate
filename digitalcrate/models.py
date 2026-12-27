@@ -152,6 +152,15 @@ def separator_stem(path, n_samples, model, stem):
     return out
 
 
+def let_go():
+    """Free the separators loaded so far (separator_stem)."""
+    import gc
+    _sep.clear()
+    gc.collect()
+    if DEVICE == "mps":
+        torch.mps.empty_cache()
+
+
 class Clap:
     def __init__(self):
         import os

@@ -1102,6 +1102,12 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._json(dict({k: v for k, v in m.items() if k != "file"}, **({"clean_pending": True} if pend else {})))
                 if what == "cleaned":  # a chopper that waits for its songs' clean vocals: still to come? (nothing is made for the answer)
                     return self._json(dict(pending=SM.vclean_ask(req.get("loops") or [], bool(req.get("away")))))
+                if what == "cleannow":  # "Clean these voices now": tracks; stop: no more of it; neither: how far it is, and what these would take
+                    if req.get("stop"):
+                        return self._json(SM.vclean_stop(req.get("tracks") or []))
+                    if req.get("go"):
+                        SM.vclean_now(req.get("tracks") or [])
+                    return self._json(SM.vclean_state(req.get("tracks") or []))
                 if what == "under":  # what the other tracks hold in each beat (a chopper's words take their notes from it)
                     u = SM.under(state, req.get("slot"), req.get("bars") or 8)
                     return self._json(dict(bars=len(u) // 4, beats=u))
@@ -1534,6 +1540,8 @@ def serve(port=8765, open_browser=True):
         from .edit import clear_previews
         clear_previews()
         threading.Thread(target=_warm, daemon=True).start()
+        from .search import keep_map
+        threading.Thread(target=keep_map, daemon=True, name="map").start()
         from .backup import keep_up
         threading.Thread(target=keep_up, daemon=True).start()
         if not os.environ.get("DIGITALCRATE_NO_SCOUT"):

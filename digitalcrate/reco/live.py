@@ -23,6 +23,7 @@ import time
 import numpy as np
 
 from .. import config as C, memguard, quiet
+from ..shelf import sweep
 
 SETTINGS = C.DATA_DIR / "reco" / "settings.json"
 CHOICES = dict(samples=("new", "old"), mashup=("new", "w0", "old"), fit=("new", "old"), stemfit=("new", "chords", "old"),
@@ -189,6 +190,7 @@ def _go():
         print("reco: taste refit failed:", _S["error"])
     finally:
         _S.update(busy=False, last=time.time())
+        sweep()
 
 
 def fitted(con=None, background=True):
