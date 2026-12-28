@@ -26,6 +26,7 @@ NOTES = {"1/4": 1 / 4, "1/8": 1 / 8, "3/16": 3 / 16, "1/16": 1 / 16}  # a delay'
 REVERB_WET = 0.9
 REVERB_HC = 9000.0   # Hz: the reverb's own low-pass; a track's high cut (fx["rvb"]["hc"]) is a second one below it
 DEFAULT_Q_DB = 1.0   # Web Audio's default Q, which the page's delay and reverb filters keep
+ECHO_MOST = 0.97     # the most of an echo the next one has, at any pitch (echo_q)
 MAX_DELAY = 1.9      # seconds: the page's cap on the delay line
 
 
@@ -51,6 +52,17 @@ def biquad(kind, sr, hz, q=DEFAULT_Q_DB, gain=0.0):
         return (np.array((A * ((A + 1) + (A - 1) * cw + r), -2 * A * ((A - 1) + (A + 1) * cw), A * ((A + 1) + (A - 1) * cw - r))),
                 np.array(((A + 1) - (A - 1) * cw + r, 2 * ((A - 1) - (A + 1) * cw), (A + 1) - (A - 1) * cw - r)))
     raise ValueError(kind)
+
+
+def echo_q(feedback):
+    """The Q (dB) of the low-pass in the delay's loop. As it is by default the filter lifts what is just under its corner by 2 dB each time round, and
+    from a feedback of 80% on the echoes would grow there for as long as the delay is on. So from 77% on the lift gives way, just so far that no pitch
+    comes back at more than ECHO_MOST; below that it is the default, to the bit. studio.js (BLEND.echoQ) has the same sum."""
+    q = 10 ** (DEFAULT_Q_DB / 10)                             # (Q squared: a low-pass with this Q lifts by Q^2 / sqrt(Q^2 - 1/4) at the most)
+    lift = ECHO_MOST / max(float(feedback), 1e-9)
+    if lift >= q / np.sqrt(q - 0.25):
+        return DEFAULT_Q_DB
+    return float(10 * np.log10((lift ** 2 + lift * np.sqrt(max(0.0, lift ** 2 - 1))) / 2))
 
 
 def _resp(ba, z1):
@@ -143,8 +155,8 @@ def responses(n, sr, bpm, fx, ir=None):
         D = delay_seconds(d.get("note"), bpm) * sr
         i, f = int(np.floor(D)), D - np.floor(D)
         line = (1 - f) * z1 ** i + f * z1 ** (i + 1)          # the delay line, read between two samples
-        H = line * _resp(biquad("lowpass", sr, 4500), z1)     # once round: the line, then the low-pass
         fb = 0.35 if d.get("feedback") is None else float(d["feedback"])
+        H = line * _resp(biquad("lowpass", sr, 4500, q=echo_q(fb)), z1)      # once round: the line, then the low-pass
         wet += float(d["amount"]) * H / (1 - fb * H)
     send = float(fx.get("send") or 0)
     if send > 0 and ir is not None:

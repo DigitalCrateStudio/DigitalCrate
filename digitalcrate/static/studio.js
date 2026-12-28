@@ -2504,6 +2504,16 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
   };
 
   // s: {gain (linear), eq: [lo, mid, hi] dB, send, delay (s), key (feeds the bus), duck (dB taken off the lows, 0 = off)}
+  // The Q (dB) of the low-pass in the delay's loop, by its feedback. At its default the filter lifts what is just under its
+  // corner by 2 dB each time round, and from 80% on the echoes would grow there for as long as the delay is on (muted or
+  // stopped too). From 77% on the lift gives way, just so far that no pitch comes back at more than 0.97. (mixfx.echo_q)
+  BL.ECHO = { q: 1, most: 0.97 };
+  BL.echoQ = fb => {
+    const q = 10 ** (BL.ECHO.q / 10), lift = BL.ECHO.most / Math.max(fb, 1e-9);
+    if (lift >= q / Math.sqrt(q - 0.25)) return BL.ECHO.q;
+    return 10 * Math.log10((lift ** 2 + lift * Math.sqrt(Math.max(0, lift ** 2 - 1))) / 2);
+  };
+
   BL.applyChain = (c, s, t) => {
     const T = 0.02, oct = s.hk === 'oct', harm = s.harm || 0;
     c.rvb=BL.rvbClean(s.rvb)||null;c.rvSend=(s.rev||0)>0;
@@ -2536,7 +2546,9 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
         c.dlyTimer = null;
       }, 4000);
     }
-    c.fb.gain.setTargetAtTime(s.fb ?? 0.35, t, T);
+    const fb = s.fb ?? 0.35, echoQ = BL.echoQ(fb);
+    c.fb.gain.setTargetAtTime(fb, t, T);
+    if (echoQ !== (c.echoQ ?? BL.ECHO.q)) { c.echoQ = echoQ; c.lp.Q.setTargetAtTime(echoQ, t, T); }   // (in step with the feedback)
     c.hg.gain.setTargetAtTime(oct ? 0 : BL.HARM.drive.gain * harm, t, T);
     c.hgo.gain.setTargetAtTime(oct ? BL.HARM.oct.gain * harm : 0, t, T);
     BL.harmWire(c, 'drive', !oct && harm > 0); BL.harmWire(c, 'oct', oct && harm > 0);
