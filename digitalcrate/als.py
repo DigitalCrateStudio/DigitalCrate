@@ -1383,7 +1383,7 @@ def write_mashup(dest, name, tracks, bpm, total_beats, locators=(), scenes=None,
     rack, before the EQ); a track's devices: device elements put after them,
     or functions of `ids` (a {track index: its Id in the set} dict) returning one, for a device that listens to
     another track; a track's group: the index into groups of the group track it plays into. groups: [{label,
-    devices}], each written before its first member. main: {devices, volume} for the Main track. tempo: [(beat, bpm)], a tempo that
+    devices, and as a track has them blend, moving, color; folded}], each written before its first member. main: {devices, volume} for the Main track. tempo: [(beat, bpm)], a tempo that
     moves, as automation on the Main track (None: bpm all through). A clip with markers is a stretch of a song (_song_clip). A track's
     moving: ([devices], [(a parameter's element in one of them, [(beat, value)])]), after its blend. A clip's fade:
     False switches its Fade off. A track's fades: True puts a Utility first on it (before the effects, where the mixer
@@ -1432,11 +1432,17 @@ def write_mashup(dest, name, tracks, bpm, total_beats, locators=(), scenes=None,
     for k, tr in enumerate(tracks):
         gi = tr.get("group")
         if gi is not None and gi not in made:  # its group track comes first, then the members
-            g = _group(900 + int(gi), groups[gi].get("label") or "Group", proto, n_scenes)
+            G, gid = groups[gi], (900 if len(groups) <= 100 else 9000) + int(gi)      # (tracks count on from 1000)
+            g = _group(gid, G.get("label") or "Group", proto, n_scenes, G.get("color", 0))
             nxt = _renumber(g, nxt)
-            nxt = _insert(g, [d(ids) if callable(d) else d for d in groups[gi].get("devices") or []], nxt)
+            gb, gm = blend_devices(G["blend"]) if G.get("blend") else [], G.get("moving") or ([], [])
+            nxt = _insert(g, gb + list(gm[0]) + [d(ids) if callable(d) else d for d in G.get("devices") or []], nxt)
+            if gb or gm[1]:
+                _automate(g, (blend_targets(gb, G["blend"]) if gb else []) + [(el.find("AutomationTarget").get("Id"), ev) for el, ev in gm[1]])
+            if G.get("folded"):
+                _set(g, "TrackUnfolded", "false")
             tr_el.insert(len(tr_el) - len(returns), g)
-            made[gi] = 900 + int(gi)
+            made[gi] = gid
         rk = tr.get("rack")
         if rk is not None and mproto is None:
             raise FileNotFoundError("Live's empty set holds no MIDI track")

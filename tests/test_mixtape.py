@@ -5,7 +5,7 @@ import json
 import numpy as np
 import pytest
 
-from digitalcrate.mixtape import after, bridges, evaluate, groups, numbers as N, plan, stretch, suggest, swaps
+from digitalcrate.mixtape import after, bridges, evaluate, groups, numbers as N, plan, stretch, suggest, swaps, timeline
 from digitalcrate.mixtape.features import bar_beats, clean_bars, derive, tempo_of
 from digitalcrate.mixtape.order import Search, shape_costs
 from digitalcrate.mixtape.score import Limits, Table, meet, steps_apart
@@ -452,6 +452,21 @@ def test_the_first_song_can_go_round_too_and_only_one_does():
     yours = dict(a=1, b=2, out=100, into=0, bars=24, loop={"side": "a", "from": 104, "bars": 4, "times": 3})
     got = evaluate(F, [1, 2], joins=[yours])["joins"][0]
     assert got["loop"] == yours["loop"] and (got["out"], got["into"], got["bars"]) == (100, 0, 24)
+
+
+@pytest.mark.parametrize("own", [dict(bars=8), dict(bars=16), dict(bars=32), dict(bars=64), dict(out=40, into=8, bars=16)], ids=lambda o: "-".join(map(str, o.values())))
+def test_a_loop_goes_round_where_the_join_is(own):
+    """Its length alone chosen, the place is still the app's: the bars that go round are the first of the join there, not the first of the song."""
+    F = crate((120, 0), (122, 0))
+    x = evaluate(F, [1, 2], joins=[dict(a=1, b=2, blend="loop", **own)])
+    j, T = x["joins"][0], timeline(x, F)
+    L = j["loop"]
+    assert (j["blend"], j["bars"], L["side"], L["bars"] * L["times"]) == ("loop", own["bars"], "a", own["bars"])
+    assert L["from"] == j["out"] >= 40 and j["out"] == own.get("out", j["out"])
+    # so the old song is heard up to the end of the join, its loop and nothing after it
+    marks, join = T["songs"][0], T["joins"][0]
+    assert marks["end"]["beat"] == pytest.approx(join["end"]["beat"]) and join["end"]["beat"] - join["start"]["beat"] == pytest.approx(4 * j["bars"])
+    assert {m[0] for m in marks["markers"] if m[2] > join["start"]["beat"] + 0.1} <= set(range(L["from"], L["from"] + L["bars"] + 1))
 
 
 def test_words_leave_room_for_what_the_limits_allow():

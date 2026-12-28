@@ -513,7 +513,7 @@ class Stand:
             self.out["fault"] = "stopped"
         return dict(getattr(self, "out", {}))
 
-    plain, mb = (), 850.4      # of the Live set: the joins that get a plain blend, and what it weighs
+    plain, mb = (), 850.4      # of the Live set: the joins that sound different there, and what it weighs
 
     def do_set(self, body, q):
         if body and body.get("look"):
@@ -3335,7 +3335,7 @@ def test_saving_as_audio_shows_how_far_it_is(make):
     assert pg.errors == []
 
 
-PLAIN = [dict(a=1, b=2, blend="stems", why="it is made of the songs' parts"), dict(a=2, b=3, blend="loop", why="it is stretched by more than 4%")]
+PLAIN = [dict(a=1, b=2, blend="stems", why="it is stretched by 5%, and Live's stretch sounds different"), dict(a=2, b=3, blend="loop", why="it is stretched by 6%, and Live's stretch sounds different")]
 
 
 def test_a_live_set_says_what_comes_before_it_is_written(make):
@@ -3348,7 +3348,7 @@ def test_a_live_set_says_what_comes_before_it_is_written(make):
     playing(pg, "*")
     pg.click("[data-mt=als]")
     pg.wait_for_selector("[data-lv=go]:enabled")
-    assert "2 joins get a plain blend in Live for now" in said() and "Tin Roof into Night Bus Home (Stems): it is made of the songs' parts" in said()
+    assert "2 joins sound a little different in Live" in said() and "Tin Roof into Night Bus Home (Stems): it is stretched by 5%" in said()
     assert "muted track As heard" in said() and "About 850 MB, in /Music/Samples/Mixtapes" in said()
     assert [b.get("look") for b in stand.of("set") if b] == [True]     # nothing is written yet
     pg.keyboard.press("Space")                                         # (the button that is on)
@@ -3375,7 +3375,7 @@ def test_a_live_set_that_is_stopped_refused_or_fails_is_told_in_plain_words(make
     stand, said = pg.stand, lambda: pg.inner_text(".mt-lvsay")
     pg.click("[data-mt=als]")
     pg.wait_for_selector("[data-lv=go]:enabled")
-    assert "plain blend" not in said() and "As heard" not in said()    # none: nothing said of them
+    assert "different in Live" not in said() and "As heard" not in said()    # none: nothing said of them
     pg.keyboard.press("Escape")
     assert not pg.is_visible(".mt-ldlg") and len(stand.of("set")) == 2 and pg.is_visible(".mt-pane")
     stand.plain = [dict(PLAIN[0], a=1 + k % 3, b=2 + k % 3) for k in range(9)]

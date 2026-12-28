@@ -1251,9 +1251,9 @@ for making a mix at a desk, not for playing one live.
 - **Export audio** saves the mixtape as one file (WAV, 24-bit) in `Mixtapes`, in your Ableton samples folder, and shows it in
   Finder. It never replaces an earlier one: the next is called *2*. The same button stops it.
 - **Ableton…**, beside it, writes the mixtape as a Live set: a track for each song, with the tempo, the fades, the filters and the echoes as Live's own,
-  to be changed there. It says first how big the set will be and where it goes, and nothing is made until you press **Write the Live set**. Some joins get a plain
-  blend in Live for now, such as those made of the songs' parts: they are listed, each with the reason, and the muted track **As heard** has how they sound here. Solo it to
-  compare. The set goes into `Mixtapes`, in a folder of its own, and Finder shows it. It never replaces an earlier one: the next is called *2*. The button shows how far it is
+  to be changed there. It says first how big the set will be and where it goes, and nothing is made until you press **Write the Live set**. A song with a
+  join made of its parts is a group: the song where it plays whole, and its voice, music, bass and drums each on a track around the join, with their own fades and filters. A
+  join that is stretched by more than 4% sounds a little different in Live: those are listed, and the muted track **As heard** has how they sound here. Solo it to compare. The set goes into `Mixtapes`, in a folder of its own, and Finder shows it. It never replaces an earlier one: the next is called *2*. The button shows how far it is
   and stops it; you can go on working and listening. In Live, a song you move takes its clips and fades along, but the tempo stays where it is. What you change
   in Live doesn't come back here.
 - **Beat 1:** joins line songs up by the first beat of the bar, and the app sometimes has it on the wrong beat. **Beat 1**, on a

@@ -9,9 +9,11 @@ import pytest
 import soundfile as sf
 
 from digitalcrate import als, config as C
-from digitalcrate.mixtape import desk as D, evaluate, liveset as L, numbers as N, preview as P, timeline, web as W
+from digitalcrate.mixtape import desk as D, evaluate, liveset as L, numbers as N, parts as X, preview as P, timeline, web as W
+from digitalcrate.mixtape.plan import judge
 from digitalcrate.mixtape.timeline import Tempo
 from tests.test_mixtape import crate
+from tests.test_mixtape_parts import ready
 from tests.test_mixtape_preview import clicks
 from tests.test_mixtape_web import lib, sounds, state, taken, until  # noqa: F401
 
@@ -256,10 +258,10 @@ def test_bars_that_go_round_are_clips_end_to_end(tmp_path):
 
 
 def test_through_the_server(taken, monkeypatch):  # noqa: F811
-    """The answer and the set say which joins are still plain ones; stopping it leaves nothing."""
+    """The answer says which joins sound different in Live; one made of parts is there in its parts; stopping it leaves nothing."""
     W.SET.clear()
     s = dict(state=state(1, 2, name="One: two", joins=[dict(a=1, b=2, blend="stems", bars=16)]), reveal=False)
-    plain = [dict(a=1, b=2, blend="stems", why="it is made of the songs' parts")]
+    plain = []
     r = W.live_set(dict(s, look=True))
     assert r["plain"] == plain and r["folder"] == str(C.MIXTAPES_DIR) and r["mb"] > 10 and not W.SET and not C.MIXTAPES_DIR.exists()          # (nothing is made)
     r = W.live_set(s)
@@ -269,7 +271,8 @@ def test_through_the_server(taken, monkeypatch):  # noqa: F811
     until(lambda: W.SET["made"] or W.SET["fault"], 60)
     r = W.live_set({})
     assert r["fault"] is None and r["done"] == 3 and Path(r["made"]["dest"]) == C.MIXTAPES_DIR / "One- two"
-    assert r["made"]["plain"] == plain and (C.MIXTAPES_DIR / "One- two" / "As heard" / "01 to 02.flac").is_file()
+    assert r["made"]["plain"] == plain and not (C.MIXTAPES_DIR / "One- two" / "As heard").exists()
+    assert {f.name for f in (C.MIXTAPES_DIR / "One- two" / "Parts").iterdir()} >= {f"{n:02d} Bára - {t} - {v}.flac" for n, t in ((1, "Alpha"), (2, "Beta")) for v in ("Voice", "Music", "Bass", "Drums")}
     json.dumps(r)
     write = L._file
 
@@ -333,3 +336,134 @@ def test_an_echo_out_is_the_apps_take_and_moves(tmp_path, own):
     assert np.abs(sum(at(moves(t, "Echo lows", f"Bands.{b}/ParameterA/Gain")) for b in lows) + 24 * (1 - c["v"]["al"][i])).max() < 0.6 and len(lows) == (2 if "deck" in own else 1)
     d = next(t.iter("Delay"))
     assert V(d, "DelayLine_TimeR/Manual") == pytest.approx(beat * E["beats"], abs=1e-4) and V(d, "Feedback/Manual") == pytest.approx(E["feedback"])
+
+
+# ------------------------------------------------------------------ joins made of the songs' parts
+
+def in_parts(F):
+    """(get, by_part) of songs of noise: a part of its own each, which add up to the song."""
+    made = {t: (0.03 * np.random.default_rng(t).standard_normal((8, int((f["duration"] + 1) * P.SR)))).astype(np.float32) for t, f in F.items()}
+    cut = lambda y, a, b: P._cut(y, int(round(a * P.SR)), int(round(b * P.SR)))  # noqa: E731
+    return lambda t, a, b: cut(made[t], a, b).reshape(4, 2, -1).sum(0), lambda t, a, b: cut(made[t], a, b)
+
+
+def set_of(F, tmp_path, joins, name="Tape", order=None, **k):
+    get, by = in_parts(F)
+    x = judge(F, order or list(F), joins=joins, **k)
+    T = timeline(x, F)
+    r = L.write(x, T, F, get, by, tmp_path, name)
+    return x, T, r, ET.parse(gzip.open(Path(r["dest"]) / r["als"])).getroot().find("LiveSet")
+
+
+def sound_at(ls, r, names, beat, secs=0.02):
+    """What some tracks' clips play from a beat on, as their files have it (at the song's own speed), all of them together."""
+    out = np.zeros((int(secs * P.SR), 2))
+    for name in names:
+        for c in clips(tracks(ls)[name]):
+            if V(c, "CurrentStart") <= beat < V(c, "CurrentEnd"):
+                m = np.array([(float(w.get("BeatTime")), float(w.get("SecTime"))) for w in c.find("WarpMarkers")])
+                b = beat - V(c, "CurrentStart") + V(c, "Loop/LoopStart")
+                i = int(np.clip(np.searchsorted(m[:, 0], b) - 1, 0, len(m) - 2))
+                at = m[i, 1] + (b - m[i, 0]) * (m[i + 1, 1] - m[i, 1]) / (m[i + 1, 0] - m[i, 0])
+                y = sf.read(Path(r["dest"]) / V(c, "SampleRef/FileRef/RelativePath", str), start=int(round(at * P.SR)), frames=len(out), always_2d=True)[0]
+                out[:len(y)] += y * V(c, "SampleVolume")
+    return out
+
+
+KINDS = [("stems", dict(who="BAAB")), ("stems", dict(who="AABB")), ("stems", dict(deck=dict(voice=HAND, drums=dict(at=0.3)))), ("loop", dict(out=90, into=0)), ("bassline", {}), ("chords", {}), ("quiet", {}), ("drop", {})]
+
+
+@pytest.mark.parametrize("blend, own", KINDS, ids=[f"{k}{i}" for i, (k, _) in enumerate(KINDS)])
+def test_a_join_of_parts_is_there_in_its_parts(tmp_path, blend, own):
+    F = ready((120, 0), (124, 0))
+    x, T, r, ls = set_of(F, tmp_path, [dict(a=1, b=2, blend=blend, bars=16, **own)])
+    j, jt = x["joins"][0], T["joins"][0]
+    if j["blend"] != blend:
+        pytest.skip(f"these two songs have no {blend}")
+    assert j["hand"] and r["plain"] == [] and not (Path(r["dest"]) / "As heard").exists()
+    # a group for each song, folded: the song and its four parts, and the bars that go round
+    groups = {V(g, "Name/UserName", str): g for g in ls.find("Tracks") if g.tag == "GroupTrack"}
+    assert list(groups) == ["1 Song 1", "2 Song 2"] and not any(V(g, "TrackUnfolded", bool) for g in groups.values())
+    t, four = tracks(ls), ("Voice", "Music", "Bass", "Drums")
+    want = ["1 Song", *(f"1 {v}" for v in four), "2 Song", *(["2 Music, going round"] if j["bridge"] else []), *(f"2 {v}" for v in four), "Interludes", "As heard"]
+    assert list(t) == want and all(V(t[f"{n} {v}"], "TrackGroupId", str) == groups[f"{n} Song {n}"].get("Id") for n in (1, 2) for v in ("Song", *four))
+    # each beat of a song is there once: whole, or in all of its parts. And the two are the same sound at the same place
+    line, q_ = Tempo(tempo_of(ls)[1:]), P.place(x, F, 1, 2, T=T)
+    for n, s in enumerate(T["songs"], 1):
+        span = lambda v: [(V(c, "CurrentStart"), V(c, "CurrentEnd")) for c in clips(t[f"{n} {v}"])]  # noqa: B023
+        there = lambda v, k: sum(a <= k < z for a, z in span(v))  # noqa: B023
+        k = np.arange(s["start"]["beat"] + 0.3, s["end"]["beat"] - 0.1, 0.5)
+        assert all(there("Song", b) + there(v, b) == 1 for v in four for b in k) and min(np.diff(sum((sorted(span(v)) for v in four), []), axis=1)) > 0
+        # (in its parts for no longer than something is done to one of them: apart, they lose what they share)
+        t_ = np.array([line.sec(b) for b in k]) + T["tempo"][0][1] - q_["at"]
+        G = X.gains(q_, t_)
+        done = np.any([G[v][n - 1] < 0.97 for v in X.PARTS], 0) & (k >= jt["start"]["beat"]) & (k < jt["end"]["beat"])
+        assert all(there("Voice", b) for b, d in zip(k, done) if d) and 0 < sum(there("Song", b) for b in k) < len(k)
+        assert sum(there("Voice", b) for b in k) * 0.5 <= jt["end"]["beat"] - jt["start"]["beat"] + 2
+        over = [(a, z) for a, z in span("Voice") if any(abs(z - v) < 0.02 for v, _ in span("Song")) or any(abs(a - v) < 0.02 for _, v in span("Song"))]
+        for a, z in over:
+            beat = a if any(abs(a - v) < 0.02 for _, v in span("Song")) else z - 1e-6
+            c = next(c for c in clips(t[f"{n} Song"]) if min(abs(V(c, "CurrentStart") - beat), abs(V(c, "CurrentEnd") - beat)) < 0.02)
+            late = 60 * abs(max(V(c, "CurrentStart"), a) - min(V(c, "CurrentEnd"), z)) / line.at(beat)
+            assert late == pytest.approx(L.OVER_S, abs=2e-4)                                          # (there together for as long as Live's fades)
+            b = max(V(c, "CurrentStart"), a) + 2e-4
+            one, wide = sound_at(ls, r, [f"{n} Song"], b, 0.003), sound_at(ls, r, [f"{n} {v}" for v in four], b - 2 / P.SR * line.at(b) / 60, 0.003 + 4 / P.SR)
+            parts_ = min((wide[i:i + len(one)] for i in range(5)), key=lambda y: np.abs(y * (one * y).sum() / (y ** 2).sum() - one).max())      # noqa: B023  (to a sample or two)
+            up = (one * parts_).sum() / (one ** 2).sum()                                             # (what stretching them apart takes away and Complex adds)
+            assert np.abs(one).max() > 0.01 and np.abs(one * up - parts_).max() < 6e-4 and 0.94 < up < 1.34
+        assert {V(c, "WarpMode", int) for v in four for c in clips(t[f"{n} {v}"]) if V(c, "IsWarped", bool)} <= {3, 4}
+    # every part goes by its own line, and the drums' filters by theirs
+    p, zero = P.place(x, F, 1, 2, T=T), T["tempo"][0][1]
+    at = np.linspace(p["over"][0] + 0.03, p["over"][1] - 0.03, 900)
+    k, G = np.array([line.beat(v + p["at"] - zero) for v in at]), X.gains(p, at)
+    by_hand = isinstance((j["deck"] or {}).get("voice"), list)
+    for part, name in zip(X.PARTS, four):
+        for q in (0, 1):
+            tr = t[f"{q + 1} {name}"]
+            ev = moves(tr, "Blend", "Gain")
+            off = np.abs(20 * np.log10(np.maximum(np.interp(k, *np.array(ev).T), 0.01) / np.maximum(G[part][q], 0.01)))
+            off = off[np.abs(np.gradient(G[part][q], at)) < 5]                        # (what changes on a line does so in a hundredth of a second)
+            assert off.max() < (0.7 if by_hand and part == "voice" else 0.3) and len(ev) < 90, (part, q, off.max())
+            f = X.filters(p, at, part, bool(q))
+            for i, (kind, open_) in enumerate((("highpass", 15), ("lowpass", 21000))):
+                if kind not in f or np.allclose(f[kind], open_):
+                    continue
+                ev = moves(tr, "Filter sweep", f"Bands.{0 if i == 0 or 'highpass' not in f else 2}/ParameterA/Freq")
+                hz, shut = np.interp(k, *np.array(ev).T), (f[kind] > 21) if i == 0 else (f[kind] < 19000)
+                assert np.median(np.abs(np.log2(hz / f[kind]))[shut]) < 0.1, (part, q, kind)
+            up = X.lift(p, at) if part == "drums" else None
+            if up is not None:
+                assert np.abs(20 * np.log10(np.interp(k, *np.array(moves(tr, "Lift", "Gain")).T)) - up).max() < 0.4 and up.max() > 7
+
+
+def test_a_song_between_two_joins_of_parts(tmp_path):
+    """Too short a middle, and it stays in its parts; a join of whole songs at its other end is on the group, for whatever of it is there."""
+    F = ready((120, 0), (120, 0), (120, 0))
+    three = lambda out, blend="stems": [dict(a=1, b=2, blend="stems", out=60, into=0, bars=16), dict(a=2, b=3, blend=blend, out=out, into=0, bars=16)]  # noqa: E731
+    x, T, r, ls = set_of(F, tmp_path, three(20, "bassline"))
+    assert "2 Song" not in tracks(ls) and len(clips(tracks(ls)["2 Voice"])) == 1 and not (Path(r["dest"]) / "Songs" / "02 Song 2.flac").exists()
+    x, T, r, ls = set_of(F, tmp_path, three(60), "Long")
+    c, = clips(tracks(ls)["2 Song"])
+    assert len(clips(tracks(ls)["2 Voice"])) == 2 and V(c, "CurrentStart") > T["joins"][0]["end"]["beat"] - 4 and V(c, "CurrentEnd") < T["joins"][1]["end"]["beat"] - 16
+    assert sorted(f.name for f in (Path(r["dest"]) / "Parts").glob("02*")) == sorted(f"02 Song 2 - {v}{k}.flac" for v in ("Voice", "Music", "Bass", "Drums") for k in ("", " 2"))
+    x, T, r, ls = set_of(F, tmp_path, [three(60)[0], dict(a=2, b=3, blend="eq", bars=16)], "Mixed")
+    g = [g for g in ls.find("Tracks") if g.tag == "GroupTrack"]
+    assert [V(v, "Name/UserName", str) for v in g] == ["1 Song 1", "2 Song 2"] and "3 Song 3" in tracks(ls)
+    assert moves(g[1], "Blend", "Gain")[-1][1] == 0 and moves(g[1], "Blend EQ", "Bands.0/ParameterA/Gain") and moves(tracks(ls)["2 Song"], "Blend", "Gain") is None
+    assert not g[0].find("DeviceChain/DeviceChain/Devices")
+
+
+def test_parts_that_share_something_are_made_up_for():
+    """Four parts stretched one by one: what two of them share no longer adds up in step. As much louder as that takes, on average, less what Live's
+    Complex adds itself; nothing where they are not stretched."""
+    n = 8 * P.SR
+    v = np.random.default_rng(1).standard_normal((3, 2, n)) * 0.05
+    clip = lambda mode: dict(start=0.0, end=16.0, mode=mode, markers=[(0.0, 0.0), (8.0, 16.0)], **{"from": 0.0})  # noqa: E731
+    apart = np.concatenate([v[0], v[1], v[2], np.zeros((2, n))])
+    leaky = np.concatenate([v[0], v[1] + 0.4 * v[0], v[2], np.zeros((2, n))])
+    whole = {p: dict(gain=[(0.0, 1.0)]) for p in X.PARTS}
+    assert L._shared(apart, [clip("complex")], whole) == pytest.approx(-L.ADDS, abs=0.05) and L._shared(leaky, [clip("repitch")], whole) == 0
+    want = 10 * np.log10(((1.4 ** 2) + 2) / (1 + 1.16 + 1))
+    assert L._shared(leaky, [clip("complex")], whole) == pytest.approx(want - L.ADDS, abs=0.05)
+    gone = dict(whole, voice=dict(gain=[(0.0, 0.0)]))                        # (the one that shares isn't heard: nothing to make up for)
+    assert L._shared(leaky, [clip("complex")], gone) == pytest.approx(-L.ADDS, abs=0.05)

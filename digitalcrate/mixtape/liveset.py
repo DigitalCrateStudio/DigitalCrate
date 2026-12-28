@@ -7,15 +7,16 @@ take's or moved by hand, become automation on devices you can change. als.write_
 
 Live's beats are the timeline's. Its clock starts at the timeline's beat 0, up to a bar before the first sound: start_s is how much. By a bounce, Live
 runs a rising tempo late, 4 ms or so for every 3 bpm, and hardly makes it up when the tempo falls: all songs alike, so nothing is heard of it.
-A join made of the songs' parts is a plain blend for now, with the bass change in the same bars, and the app's own sound of it lies on a muted
-track, "As heard".
+A song with a join made of the songs' parts is a group: the song as it is where it plays whole, and its voice, music, bass and drums on tracks of their own
+around the join, each going by its own line of it (parts.gains, parts.filters). Where the app stretches a song far, its own sound of the join lies on a
+muted track, "As heard".
 """
 import shutil
 
 import numpy as np
 
 from .. import als
-from . import desk, numbers as N, preview as P
+from . import desk, numbers as N, parts, preview as P
 from .preview import SR
 from .timeline import Tempo
 
@@ -27,14 +28,21 @@ NEAR, BY_HAND = dict(gain=0.1, db=0.25, hz=1 / 12), dict(gain=0.5, db=0.5, hz=1 
 FLOOR = 0.01           # (a fade: down to -40 dB; under that, by as much as there)
 HP_OPEN = N.CUT_HZ[0]
 LEAST = -15.0          # dB: as far down as a band of EQ Eight goes
-SWEPT = 10.0, 22000.0  # Hz: how far EQ Eight's cutoffs go; there they let everything through
+SWEPT = 10.0, 22000.0  # Hz: how far EQ Eight's cutoffs go; there they let everything through ...
+HEARD = 30.0, 15000.0  # ... and from here on they are heard
 OWN = N.FOLLOWS        # % off its recorded speed up to which a stretch plays like tape: the pitch moves by less than anyone hears
 SEAM = 0.5             # beats before a bar line at which a song goes from one warp mode to the other: little happens there (as in whole.pieces)
 MIDDLE = 16            # beats a stretch of its own needs
 AROUND = N.AROUND      # bars of a join as heard, either side
+WHOLE = 16             # beats a song has to be whole for between two joins made of its parts, or it stays in them
+OVER_S = 0.004         # seconds the song and its parts are both there where one hands over to the other: Live fades a clip's edges over about so long
+PAD_S = 8.0            # seconds a part's file goes on past its clips, either side
+PART_NAMES = dict(voice="Voice", music="Music", bass="Bass", drums="Drums")
 FAR = 4.0              # % of stretch from which the app's own sound of a join is there to compare
+ADDS = 0.5             # dB a part comes out louder of Live's Complex, its kicks above all: by the bounces of three songs, 0.3 to 0.8 in the middle
 PEAK = -1.0            # dBFS no join goes over
-MB_S = 0.09            # MB a second of a song takes as a 16-bit FLAC, about
+MB_S = 0.09            # MB a second of a song takes as a 16-bit FLAC, about ...
+PARTS_AS = 2.4         # ... and its four parts together so many times that
 TAKES = 0.010          # seconds before the beat at which bars go back to their start: the beat itself is clear of Live's short fade at a clip's edge
 # The echo's tone (als.echoes) gets duller, echo by echo, once the song has stopped: from what it is on the way up to these, a bell (dB) and a high cut (Hz)
 ECHO_TONE = ((13.8, 2650.0), (15.0, 2250.0))
@@ -124,15 +132,138 @@ def _clips(song, f, line, zero, came, goes):
     return out
 
 
+# ------------------------------------------------------------------ a song in its parts
+
+def _windows(clips, came, goes):
+    """The beats between which a song is there in its parts: [(from, to)]. clips: _clips'. came: the beat from which all of its parts are whole again after the join
+    at its front, goes: the one up to which they still are before the join at its end (_stands), or None: that join isn't made of parts. In between it is one
+    clip: stretched one by one, four parts lose what they share (_shared), and one song is lighter to play than four."""
+    first, last = clips[0]["start"], clips[-1]["end"]
+    a, z = (None if v is None else float(np.clip(v, first, last)) for v in (came, goes))
+    if a is not None and z is not None:
+        return [(first, a), (z, last)] if z - a >= WHOLE else [(first, last)]
+    if a is not None:
+        return [(first, a if last - a >= WHOLE else last)]
+    return [(z if z - first >= WHOLE else first, last)]
+
+
+def _stands(moves, new):
+    """The beat up to which (from which: new) nothing is done to any part of a song in a join: its parts at their full, no filter on them. moves: _part_controls'."""
+    moved, at = dict(gain=lambda v: v < 0.98, lift=lambda v: v > 1.02, hp=lambda v: v > HEARD[0], lp=lambda v: v < HEARD[1]), []
+    for m in moves.values():
+        for what, ev in m.items():
+            k, v = np.array(ev).T
+            on = np.flatnonzero(moved[what](v))
+            if len(on):
+                i = min(on[-1] + 1, len(k) - 1) if new else max(on[0] - 1, 0)
+                at.append(k[i])
+    return (max(at) + SEAM if new else min(at) - SEAM) if at else None
+
+
+def _shared(y, clips, moves):
+    """How much louder (dB) a song's parts have to be where each goes through a stretcher of its own: what they share (a stem is never quite clean) adds up in
+    step in the song, and as two strangers do then: up to 1 dB is missing, on average. What the stretcher adds itself (ADDS) comes off that.
+    y: its parts (8, n), from the second the clips count from."""
+    P_, lost = y.reshape(4, 2, -1), []
+    for c in clips:
+        if c["mode"] != "complex":
+            continue
+        (a, z), n = _seconds(c), max(1, int(round((c["end"] - c["start"]) / 4)))
+        at = np.linspace(a, z, n + 1)
+        for i in range(n):
+            k = c["start"] + (i + 0.5) * (c["end"] - c["start"]) / n
+            g = [float(np.interp(k, *np.array((moves.get(p) or dict(gain=[(0.0, 1.0)]))["gain"]).T)) for p in parts.PARTS]
+            if sum(v > 0.5 for v in g) > 1:
+                x = [v * w[:, int(at[i] * SR):int(at[i + 1] * SR)] for v, w in zip(g, P_)]
+                own, all_ = sum(float((v ** 2).mean()) for v in x), float((sum(x) ** 2).mean())
+                if all_ > 1e-7:
+                    lost.append(10 * np.log10(all_ / own))
+    return float(np.clip(np.mean(lost or [0.0]), 0, 2.5)) - ADDS if any(c["mode"] == "complex" for c in clips) else 0.0
+
+
+def _split(clips, windows, line):
+    """A song's clips as they lie on its own track, where it is whole, and in each window, where its parts are -> ([clip], [[clip], ...]). What begins at such a place
+    is there OVER_S early: Live fades the one out as it fades the other in."""
+    whole, there = [], [[] for _ in windows]
+    turns = sorted({k for w in windows for k in w} - {clips[0]["start"]})
+    for c in clips:
+        cuts = [c["start"], *(k for k in turns if c["start"] < k < c["end"] - 1e-6), c["end"]]
+        for a, z in zip(cuts[:-1], cuts[1:]):
+            w = next((i for i, (x, y) in enumerate(windows) if x - 1e-6 <= (a + z) / 2 < y), None)
+            early = OVER_S * line.at(a) / 60 if any(abs(a - k) < 1e-6 for k in turns) else 0.0
+            at = lambda k: c["from"] + (k - c["start"] if c["mode"] else line.sec(k) - line.sec(c["start"]))  # noqa: B023
+            d = dict(c, start=a - early, end=z, **{"from": at(a - early)})
+            if not c["mode"]:
+                d["to"] = at(z)
+            elif w is not None and d["mode"] == "pro":                 # (eight of them at once: Complex sounds as good, by a bounce, and is lighter)
+                d["mode"] = "complex"
+            (whole if w is None else there[w]).append(d)
+    return whole, there
+
+
+def _seconds(c):
+    """(from, to): the seconds of its file a clip plays."""
+    if not c["mode"]:
+        return c["from"], c["to"]
+    s, k = np.array(c["markers"]).T
+    at = lambda v: float(s[0] + (v - k[0]) * (s[1] - s[0]) / (k[1] - k[0]) if v < k[0] else s[-1] + (v - k[-1]) * (s[-1] - s[-2]) / (k[-1] - k[-2]) if v > k[-1] else np.interp(v, k, s))
+    return at(c["from"]), at(c["from"] + c["end"] - c["start"])
+
+
+def _cut_out(clips, secs):
+    """The stretch of the song some clips need -> (its first second, its last, the clips as they play it from a file that is only that)"""
+    a, z = max(0.0, min(_seconds(c)[0] for c in clips) - PAD_S), min(secs, max(_seconds(c)[1] for c in clips) + PAD_S)
+    out = []
+    for c in clips:
+        if not c["mode"]:
+            out.append(dict(c, to=c["to"] - a, markers=[(0.0, 0.0), (z - a, (z - a) * 2)], **{"from": c["from"] - a}))
+            continue
+        s, k = np.array(c["markers"]).T
+        at = lambda v: float(k[0] + (v - s[0]) * (k[1] - k[0]) / (s[1] - s[0]) if v < s[0] else k[-1] + (v - s[-1]) * (k[-1] - k[-2]) / (s[-1] - s[-2]) if v > s[-1] else np.interp(v, s, k))  # noqa: B023
+        out.append(dict(c, markers=[(0.0, at(a)), *((float(x - a), float(y)) for x, y in zip(s, k) if a + 1e-3 < x < z - 1e-3), (z - a, at(z))]))
+    return a, z, out
+
+
+def _go_round(p, line, zero):
+    """The new song's bars that go round under the old voice (its music alone; parts.bridge), as clips: each time round one."""
+    r, own, out = p["join"]["bridge"], p["songs"]["b"]["bars"], []
+    (s, e), m, semis = p["over"], int(p["join"]["bridge"]["bars"]), p["songs"]["b"]["semis"]
+    k = [line.beat(v + p["at"] - zero) for v, _ in p["lines"]["b"] if s - 0.01 <= v <= e + 0.01]
+    for i in range(0, len(k) - 1, m):
+        n = min(m, len(k) - 1 - i)
+        marks = [(float(own[r["from"] + q]), float(k[i + q])) for q in range(n + 1)]
+        speed = (marks[-1][0] - marks[0][0]) / (line.sec(k[i + n]) - line.sec(k[i]))
+        d = TAKES * line.at(k[i]) / 60 if i else 0.0                    # (as _clips does)
+        if out:
+            out[-1]["end"] -= d
+        out.append(dict(start=k[i] - d, end=k[i + n], mode="complex" if semis or abs(speed - 1) * 100 > OWN else "repitch", semis=semis, markers=marks, **{"from": k[i] - d}))
+    return out
+
+
+def _part_controls(p, line, zero):
+    """What a join made of parts does -> ({part: _of_part} of the old song, of the new, and of the new song's bars that go round, or None)"""
+    s, e = p["over"]
+    t = P._steps(int(round(p["secs"] * SR)))
+    t = t[(t >= s - 0.02) & (t <= e + (0.05 if p.get("bars") else 8.0))]
+    k, G, deck = np.array([line.beat(v + p["at"] - zero) for v in t]), parts.gains(p, t), p["join"].get("deck") or {}
+
+    def of(part, q, g, close=NEAR):
+        g = np.clip(np.where(g < 1e-4, 0, g), 0, 1)
+        out = dict(gain=[(float(k[0]), 1.0 - q)] * (part != "round") + _drawn(k, g, "gain", close) + [(float(k[-1]), float(q and part != "round"))])
+        for kind, hz in parts.filters(p, t, part, bool(q)).items():     # (as far open as the app has them is as far as EQ Eight goes)
+            open_ = SWEPT[kind == "lowpass"]
+            hz = np.where(hz >= 21000, open_, hz) if kind == "lowpass" else np.where(hz <= 15, open_, hz)
+            if (hz != open_).any():
+                out["lp" if kind == "lowpass" else "hp"] = _drawn(k, np.clip(hz, *SWEPT), "hz")
+        up = parts.lift(p, t) if part == "drums" else None
+        if up is not None:
+            out["lift"] = _drawn(k, 10 ** (up / 20), "gain")
+        return out
+    old, new = ({x: of(x, q, G[x][q], BY_HAND if isinstance(deck.get(x), list) or isinstance(deck.get(x), dict) and deck[x].get("auto") else NEAR) for x in parts.PARTS} for q in (0, 1))
+    return old, new, of("round", 1, parts.bridge_level(p, t)) if p["join"].get("bridge") else None
+
+
 # ------------------------------------------------------------------ the joins
-
-def _plain(x, join):
-    """(the Mixtape and the join as Live gets them, what that leaves out: None: nothing). A join of the songs' parts is a plain blend."""
-    if not join.get("hand"):
-        return x, join, None
-    j = dict(join, hand=None, take=0, deck=None, bridge=None, bass=bool(join["on"]), blend="slow" if join["on"] else "fade")
-    return dict(x, joins=[j if v is join else v for v in x["joins"]]), j, "it is made of the songs' parts"
-
 
 def _far(j):
     """What there is to say of a join that is stretched far, or None"""
@@ -142,9 +273,10 @@ def _far(j):
 
 def look(x):
     """What a judged Mixtape would come to, without making anything: dict(plain: as write() says it, mb: about)"""
-    told = [(j, w) for j in x["joins"] if (w := _plain(x, j)[2] or _far(j))]
+    long = lambda j, more: 240 * ((j["bars"] or 0) + more) / j["tempo"]["meet"] if j["on"] else (j["secs"] or 0) + 2.5 * more
+    told = [(j, w) for j in x["joins"] if (w := _far(j))]
     plain = [dict(a=j["a"], b=j["b"], blend=j["blend"], why=w) for j, w in told]
-    secs = sum(240 * ((j["bars"] or 0) + 2 * AROUND) / j["tempo"]["meet"] if j["on"] else (j["secs"] or 0) + 20 for j, _ in told)
+    secs = sum(long(j, 2 * AROUND) for j, _ in told) + sum(2 * PARTS_AS * (long(j, 12) + 2 * PAD_S) for j in x["joins"] if j.get("hand"))      # (both songs' parts)
     return dict(plain=plain, mb=round(sum(s["duration"] or 0 for s in x["songs"]) * MB_S + secs * MB_S))
 
 
@@ -216,10 +348,11 @@ def _follow(events, more):
 def laid(x, T, feats):
     """x: the Mixtape as judged; T: its timeline. -> dict(
         songs    [{track, name, title, gain, clips, blend: als.blend_devices' (gain, hp: its low knob), mid, high (dB), hp, lp: (first stage, second
-                  stage) (Hz), echo: _controls' and its cut, or None}]: what moves, [(beat, value)]
+                  stage) (Hz), echo: _controls' and its cut, or None; and with a join made of parts windows: _windows; parts: {part: {gain, hp, lp
+                  (Hz), lift (a gain)}}, round: the same with its clips, or None}]: what moves, [(beat, value)]
         tempo    [(beat, bpm)]
         locators [(beat, name)]
-        joins    [{a, b, word, blend, plain: the blend it has in Live, why: what sounds different in Live, or None; from, to: the seconds
+        joins    [{a, b, word, blend, why: what sounds different in Live, or None; from, to: the seconds
                   that "As heard" has of it}]
         start_s  the seconds of Live's clock before the first sound)"""
     line, zero = Tempo([(k, v) for k, _, v in T["tempo"]]), T["tempo"][0][1]
@@ -229,12 +362,21 @@ def laid(x, T, feats):
         came, goes = T["joins"][n - 1] if n else None, T["joins"][n] if n < len(T["joins"]) else None
         songs.append(dict(track=s["track"], title=f["title"] or f"song {s['track']}", name=" - ".join(v for v in (f["artist"], f["title"]) if v) or f"song {s['track']}",
                           gain=10 ** (float(g.get("gain") or 0) / 20), clips=_clips(s, f, line, zero, came, goes),
-                          gains=[], low=[], mid=[], high=[], hp=([], []), lp=([], []), echo=None))
+                          gains=[], low=[], mid=[], high=[], hp=([], []), lp=([], []), echo=None, parts={}, windows=[], round=None))
     ends = [0.0] + [(a["end"]["sec"] + b["start"]["sec"]) / 2 for a, b in zip(T["joins"][:-1], T["joins"][1:])] + [T["length"]]
+    stands = {}
     for n, (j, jt) in enumerate(zip(x["joins"], T["joins"])):
-        as_, j2, why = _plain(x, j)
-        p = P.place(as_, feats, j["a"], j["b"], T=T)
-        for q, (got, song) in enumerate(zip(_controls(p, line, zero), songs[n:n + 2])):
+        p = P.place(x, feats, j["a"], j["b"], T=T)
+        if j.get("hand"):
+            *both, more = _part_controls(p, line, zero)
+            for q, (got, song) in enumerate(zip(both, songs[n:n + 2])):
+                stands[n + q, q] = _stands(got, bool(q)) or jt["end" if q else "start"]["beat"]
+                for part, moves in got.items():
+                    for what, ev in moves.items():
+                        _follow(song["parts"].setdefault(part, {}).setdefault(what, []), ev)
+            if more:
+                songs[n + 1]["round"] = dict(more, clips=_go_round(p, line, zero))
+        for q, (got, song) in enumerate(zip(_controls(p, line, zero) if not j.get("hand") else (), songs[n:n + 2])):
             g = [(got["gain"][0][0], 1.0 - q)] + got["gain"] + [(got["gain"][-1][0], float(q))]
             if got.get("echo"):                                        # (the song stops, its echoes go on: a cut of its own, beside them)
                 song["echo"] = dict(got["echo"], cut=g)
@@ -248,10 +390,12 @@ def laid(x, T, feats):
                     for v in song[name][:got["stages"]]:               # (12 dB a stage: the second band moves only in a join that has two)
                         _follow(v, ([(got[name][0][0], rest)] if not q else []) + got[name])
         bars = [(max(AROUND, desk.echo(j)["bars"] + 1) if j["blend"] == "echo" and not i else AROUND) * T["songs"][n + i]["bar"] * 60 / jt["bpm"] for i in (0, 1)]
-        joins.append(dict(a=j["a"], b=j["b"], word=j["word"], blend=j["blend"], plain=j2["blend"], why=why or _far(j),
+        joins.append(dict(a=j["a"], b=j["b"], word=j["word"], blend=j["blend"], why=_far(j),
                           **{"from": max(ends[n], jt["start"]["sec"] - bars[0]), "to": min(ends[n + 1], jt["end"]["sec"] + bars[1])}))
     first = lambda ev: [(ENV_START, ev[0][1])] + ev if ev else None
-    for s in songs:
+    for n, s in enumerate(songs):
+        if (n, 0) in stands or (n, 1) in stands:
+            s["windows"] = _windows(s["clips"], stands.get((n, 1)), stands.get((n, 0)))
         s["blend"] = dict(gain=first(s.pop("gains")) or [(ENV_START, 1.0)], hp=first(s.pop("low")), lp=None)
     where = [(T["songs"][0]["start"]["beat"], f"1 {songs[0]['title']}")] + [
         (jt["start"]["beat"], f"{n + 2} {songs[n + 1]['title']} ({j['word'] + ', ' if j['word'] != 'Off the beat' else 'off the beat, '}{NAMES[j['blend']]})")
@@ -329,6 +473,44 @@ def folder_for(under, name):
             n += 1
 
 
+def _part_track(label, moves, clips, **more):
+    """The track of one part of a song."""
+    devs, moving = [], []
+    sweep = [(mode, 0.0, 0.7071, "Freq", moves[k]) for k, mode in (("hp", 1), ("lp", 6)) if moves.get(k) for _ in range(2)]       # (24 dB, as the app has them)
+    if sweep:
+        d, moving = _knobs("Filter sweep", sweep)
+        devs.append(d)
+    if moves.get("lift"):
+        d = _named(als.utility(1.0), "Lift")
+        devs.append(d)
+        moving = moving + [(d.find("Gain"), [(ENV_START, moves["lift"][0][1])] + moves["lift"])]
+    return dict(label=label, clips=clips, blend=dict(gain=[(ENV_START, moves["gain"][0][1])] + moves["gain"], hp=None, lp=None), moving=(devs, moving), **more)
+
+
+def _song_tracks(n, s, secs, line, by_part, dest, title):
+    """A song with parts: (the clips it plays whole, the tracks of its parts). title: for its files."""
+    whole, there = _split(s["clips"], s["windows"], line)
+    lay, out = {part: [] for part in parts.PARTS}, []
+
+    def keep(y, name, k):
+        f = dest / "Parts" / f"{title} - {name}{f' {k}' if k > 1 else ''}.flac"
+        return f, _file(f, y) * s["gain"]
+    for k, clips in enumerate(there, 1):
+        a, z, clips = _cut_out(clips, secs)
+        y = by_part(s["track"], a, z)
+        up = 10 ** (_shared(y, clips, s["parts"]) / 20)
+        for i, part in enumerate(parts.PARTS):
+            if np.abs(y[2 * i:2 * i + 2]).max(initial=0.0) > 1e-4:     # (nobody sings there: no clip)
+                f, gain = keep(y[2 * i:2 * i + 2], PART_NAMES[part], k)
+                lay[part] += [dict(c, file=f, gain=gain * (up if c["mode"] == "complex" else 1), label=f"{s['title']}, {PART_NAMES[part].lower()}") for c in clips]
+    if s["round"]:
+        a, z, clips = _cut_out(s["round"]["clips"], secs)
+        i = 2 * parts.PARTS.index("music")
+        f, gain = keep(by_part(s["track"], a, z)[i:i + 2], "Music, going round", 1)
+        out.append(_part_track(f"{n} Music, going round", s["round"], [dict(c, file=f, gain=gain, label=f"{s['title']}, bars that go round") for c in clips]))
+    return whole, out + [_part_track(f"{n} {PART_NAMES[part]}", s["parts"].get(part) or dict(gain=[(0.0, 1.0)]), lay[part]) for part in parts.PARTS]
+
+
 def write(x, T, feats, get, by_part, under, name, said=lambda done, of: None):
     """get(track, from, to), by_part(the same): a song's sound, whole and in its parts. said: told how far it is, and may raise to stop it.
     Everything lies in one new folder under `under`, named after the Mixtape. -> dict(dest, als, songs, mb, turned_down (dB), start_s, plain: the
@@ -339,16 +521,25 @@ def write(x, T, feats, get, by_part, under, name, said=lambda done, of: None):
     dest = folder_for(under, name)
     line, zero, steps, done = Tempo([(k, v) for k, _, v in T["tempo"]]), T["tempo"][0][1], len(L["songs"]) + len(L["joins"]), 0
     try:
-        tracks, top, heard = [], 0.0, []
+        tracks, groups, top, heard = [], [], 0.0, []
         for n, s in enumerate(L["songs"], 1):
             said(done, steps)
-            y = get(s["track"], 0.0, float(feats[s["track"]]["duration"]))
-            f = dest / "Songs" / f"{n:02d} {_safe(s['name'])[:100]}.flac"
-            gain = _file(f, y) * s["gain"]
-            lone = float(np.abs(y).max(initial=0.0)) * s["gain"]
-            top, done = max(top, lone), done + 1
-            del y
-            tracks.append(dict(label=f"{n} {s['name']}", blend=s["blend"], moving=_moving(s), color=(n * 5) % 14, clips=[dict(c, file=f, gain=gain, label=s["title"]) for c in s["clips"]]))
+            title, secs, look_ = f"{n:02d} {_safe(s['name'])[:100]}", float(feats[s["track"]]["duration"]), dict(color=(n * 5) % 14)
+            clips, more = _song_tracks(n, s, secs, line, by_part, dest, title) if s["windows"] else (s["clips"], [])
+            if clips:                                                  # (else it is in its parts all the way)
+                y = get(s["track"], 0.0, secs)
+                f = dest / "Songs" / f"{title}.flac"
+                gain, top = _file(f, y) * s["gain"], max(top, float(np.abs(y).max(initial=0.0)) * s["gain"])
+                del y
+                clips = [dict(c, file=f, gain=gain, label=s["title"]) for c in clips]
+            done += 1
+            own = dict(blend=s["blend"], moving=_moving(s))            # (what its other joins do: to all of it)
+            if more:
+                look_["group"] = len(groups)
+                groups.append(dict(label=f"{n} {s['name']}", color=look_["color"], folded=True, **(own if len(s["blend"]["gain"]) > 1 or own["moving"][0] else {})))
+                tracks += [dict(label=f"{n} Song", clips=clips, **look_)] * bool(clips) + [dict(t, **look_) for t in more]
+            else:
+                tracks.append(dict(label=f"{n} {s['name']}", clips=clips, **own, **look_))
         for n, (j, jt) in enumerate(zip(L["joins"], T["joins"]), 1):
             said(done, steps)
             span = jt["start"]["sec"] - j["from"], j["to"] - jt["end"]["sec"]
@@ -362,7 +553,7 @@ def write(x, T, feats, get, by_part, under, name, said=lambda done, of: None):
         down = min(1.0, 10 ** (PEAK / 20) / max(top, 1e-6))
         tracks += [dict(label="Interludes", clips=[], color=21), dict(label="As heard", clips=heard, color=26, mute=True)]
         main = dict(devices=[_level(down)]) if down < 1 else None
-        f = als.write_mashup(dest, dest.name, tracks, L["tempo"][0][1], L["beats"], L["locators"], tempo=L["tempo"], main=main)
+        f = als.write_mashup(dest, dest.name, tracks, L["tempo"][0][1], L["beats"], L["locators"], tempo=L["tempo"], main=main, groups=groups)
     except BaseException:
         shutil.rmtree(dest, ignore_errors=True)                        # (ours alone: made a moment ago)
         raise
@@ -376,4 +567,4 @@ def _level(gain):
 
 def room(x):
     """Bytes the set of a judged Mixtape takes at the most."""
-    return int(sum(s["duration"] or 0 for s in x["songs"]) * SR * 4 + len(x["joins"]) * 120 * SR * 4)
+    return int(sum(s["duration"] or 0 for s in x["songs"]) * SR * 4 + len(x["joins"]) * 120 * SR * 4 + look(x)["mb"] * 1e6)

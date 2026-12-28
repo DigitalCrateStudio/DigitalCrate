@@ -263,10 +263,10 @@ class Table:
     def _shape(self, a, b, j):
         """One join on the bars you chose, or as long as you chose (bars alone: where it goes best at that length)."""
         A, B, on = self.songs[a], self.songs[b], bool(self.matches[a, b])
-        bars, loop = j.get("bars") or 16, j.get("loop") or None
+        bars, loop, first = j.get("bars") or 16, j.get("loop") or None, False
         if j.get("blend") == "loop" and loop is None and j.get("loop") is not False and on and bars >= 2 * N.LOOP_BARS[-1]:
-            L = next(x for x in N.LOOP_BARS if bars % x == 0 and bars >= 2 * x)      # (its first bars go round, wherever you put it)
-            loop = {"side": "a", "from": int(j.get("out") or 0), "bars": L, "times": bars // L}
+            L, first = next(x for x in N.LOOP_BARS if bars % x == 0 and bars >= 2 * x), True      # (its first bars go round, wherever you put it: "from" is where that is)
+            loop = {"side": "a", "bars": L, "times": bars // L}
         where = j.get("out") is not None and j.get("into") is not None
         if not where:
             if not on:
@@ -276,6 +276,8 @@ class Table:
                 self._keep(a, b, o, r)            # (already that long, with a few bars going round)
                 return
             j = dict(j, out=max(0, o["bar"] + o["natural"] - bars), into=r["bar"])
+        if first:
+            loop["from"] = int(j["out"])
         extra = loop["bars"] * (loop["times"] - 1) if loop and on else 0
         side = loop["side"] if extra else None
         o = stretch(A, j["out"], max(1, bars - (extra if side == "a" else 0)) if self.beat[a] else j.get("secs") or 16, "end")

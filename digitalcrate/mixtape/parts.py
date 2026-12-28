@@ -211,23 +211,52 @@ def squeeze(p):
     return tuple(float(seconds(p, x)) for x in (max(0, s - Q["before"]), s, b[0] - 0.25, b[0]))
 
 
-def _drums(p, y, new):
-    """A song's drums through what the recipe does to them."""
-    from .preview import _pass, _steps, low_cut
-    R, H, t, got = recipe(p), p["join"]["hand"], _steps(y.shape[1]), squeeze(p)
+def filters(p, t, part, new):
+    """What the recipe does to a part of a song (new: of the new one) along seconds t, beside how loud it is -> {highpass, lowpass: Hz, two stages each, only
+    where it has them}. part: one of PARTS, or "round": the new song's bars that go round."""
+    from .preview import _slide
+    R, H = recipe(p), p["join"]["hand"]
+    if part == "round":                                        # (in, and opening)
+        return dict(lowpass=_sweep(p, t, [(p["over"][0], 220), (float(seconds(p, R["opens"][1] * H["of"])), 21000)]))
+    if part == "music" and not new and p["join"].get("bridge"):
+        a, b = (float(seconds(p, x * H["of"])) for x in R["closes"])
+        return dict(highpass=_sweep(p, t, [(a, 15), (b, 2500)]))
+    if part != "drums":
+        return {}
+    got = squeeze(p)
     if got:                                                    # (both kits: narrower and narrower, then all of it with the bass)
         Q, (s0, s1, last, line) = N.SQUEEZE, got
-        low = s1 + (last - s1) * Q["then"]
-        y = _pass(y, "highpass", _sweep(p, t, [(s0 - 1e-3, 15), (s0, 15), (s1, Q["hz"][0]), (last - SHUT_S, Q["hz"][1]), (last, Q["body"]), (line - SHUT_S, Q["body"]), (line, 15)]), 2)
-        y = _pass(y, "lowpass", _sweep(p, t, [(low, 21000), (last - SHUT_S, Q["low"]), (last, 21000)]), 2)
-        return y * (10 ** (np.interp(np.arange(y.shape[1]) / C.SR, [low, last - SHUT_S, last], [0, Q["lift"], 0]) / 20)).astype(np.float32)
+        return dict(highpass=_sweep(p, t, [(s0 - 1e-3, 15), (s0, 15), (s1, Q["hz"][0]), (last - SHUT_S, Q["hz"][1]), (last, Q["body"]), (line - SHUT_S, Q["body"]), (line, 15)]),
+                    lowpass=_sweep(p, t, [(s1 + (last - s1) * Q["then"], 21000), (last - SHUT_S, Q["low"]), (last, 21000)]))
     if R.get("kick"):                                          # (both kits play on: the kick's low end goes with the bass)
         line = float(seconds(p, H["bass"][0]))
-        return low_cut(y, line - p["beat"], line, opens=new)
+        return dict(highpass=_slide(t, line - p["beat"], line, new))
     if R.get("thin") and not new:                              # (the old one's go round and thin out before they are gone)
         a, b = (float(seconds(p, x * H["of"])) for x in R["thin"])
-        return _pass(y, "highpass", _sweep(p, t, [(a, 20), (b, 300)]), 2)
+        return dict(highpass=_sweep(p, t, [(a, 20), (b, 300)]))
+    return {}
+
+
+def lift(p, t):
+    """How far both kits are turned up as they narrow (dB) at seconds t, or None: they aren't."""
+    got = squeeze(p)
+    if not got:
+        return None
+    Q, (_, s1, last, _) = N.SQUEEZE, got
+    return np.interp(t, [s1 + (last - s1) * Q["then"], last - SHUT_S, last], [0, Q["lift"], 0])
+
+
+def _through(p, y, part, new):
+    from .preview import _pass, _steps
+    for kind, hz in filters(p, _steps(y.shape[1]), part, new).items():
+        y = _pass(y, kind, hz, 2)
     return y
+
+
+def _drums(p, y, new):
+    """A song's drums through what the recipe does to them."""
+    y, up = _through(p, y, "drums", new), lift(p, np.arange(y.shape[1]) / C.SR)
+    return y if up is None else y * (10 ** (up / 20)).astype(np.float32)
 
 
 def mix(p):
@@ -245,8 +274,7 @@ def mix(p):
 def layers(p, which=None):
     """What a join in parts is put together from, everything done to it but how loud each part is -> ({(0 the old song's, 1 the new
     one's; part): (2, n)}, the new song's bars that go round, or None). which: only these of them."""
-    from .preview import _pass, _steps
-    n, R, on = p["a"].shape[1], recipe(p), lambda q, part: which is None or (q, part) in which
+    n, on = p["a"].shape[1], lambda q, part: which is None or (q, part) in which
     out = {(q, part): p["ab"[q]][2 * i:2 * i + 2] for q in (0, 1) for i, part in enumerate(PARTS) if on(q, part)}
     with Pool(2) as both:                                      # (their filters are most of the work)
         out.update(zip(kits := [k for k in out if k[1] == "drums"], both.map(lambda k: _kit(p, out[k], bool(k[0])), kits)))
@@ -254,12 +282,8 @@ def layers(p, which=None):
         return out, None
     with CORES.one():
         if (0, "music") in out:
-            a, b = (float(seconds(p, x * p["join"]["hand"]["of"])) for x in R["closes"])
-            out[0, "music"] = _pass(out[0, "music"], "highpass", _sweep(p, _steps(n), [(a, 15), (b, 2500)]), 2)
-        # (the bars that go round: in, opening, and gone where its own begin)
-        s, b = p["over"][0], float(seconds(p, R["opens"][1] * p["join"]["hand"]["of"]))
-        y = _pass(p["round"], "lowpass", _sweep(p, _steps(n), [(s, 220), (b, 21000)]), 2)
-        return out, y * bridge_level(p, np.arange(n) / C.SR).astype(np.float32)
+            out[0, "music"] = _through(p, out[0, "music"], "music", False)
+        return out, _through(p, p["round"], "round", True) * bridge_level(p, np.arange(n) / C.SR).astype(np.float32)
 
 
 def _kit(p, y, new):
