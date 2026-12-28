@@ -2929,7 +2929,6 @@ def test_weave_is_one_step_and_says_what_it_could_not_do(make):
     assert pg.inner_text(".mt-kind") == "Weave"
     pg.click("[data-mt=undo]")
     assert shaped(pg) == []
-    pg.wait_for_selector(".mt-tape.mt-woven", state="hidden")
     pg = woven(make, 1, 2, 10)                                         # (92 bpm: the beats don't meet)
     t = pg.inner_text(".mt-note span")
     assert t == "1 of 2 joins woven. Not “Night Bus Home” into “Static Bloom”: their beats would have to meet for it."
@@ -3148,25 +3147,17 @@ def test_the_keys_of_the_page_rest_while_it_is_asked(make):
     assert not pg.is_visible(".mt-dlg") and order(pg) == [1, 2, 3]
 
 
-def test_a_woven_one_is_drawn_by_parts_and_every_change_can_be_dragged(make):
+def test_a_woven_one_has_the_same_strip_as_any_other(make):
+    pg = make(songs=[1, 2, 3, 4])
+    look = "[...new Set(document.querySelector('.mt-tape canvas').getContext('2d').getImageData(0,0,4000,400).data.reduce((l,v,i,d)=>(i%4||!d[i+3]||l.push([d[i]>>5,d[i+1]>>5,d[i+2]>>5].join()),l),[]))]"
+    settled(pg)
+    high, colors = pg.locator(".mt-tape").bounding_box()["height"], set(pg.evaluate(look))
     pg = woven(make)
-    pg.wait_for_function("SHELL.mixtape.tape.data.woven")
-    b = pg.locator(".mt-tape").bounding_box()
-    assert b["height"] > 150 and pg.evaluate("SHELL.mixtape.tape.rows().map(r=>r.part)") == ["voice", "music", "bass", "drums"]
-    k = "2>3"
-    x, y = pg.evaluate("k=>SHELL.mixtape.tape.spot(k,'bass')", k)
-    wide = pg.evaluate("k=>{const j=SHELL.mixtape.tape.data.joins.find(j=>j.k===k),t=SHELL.mixtape.tape;return (j.to-j.from)/t.data.secs*(document.querySelector('.mt-tape').clientWidth-46)/j.bars}", k)
-    pg.mouse.move(b["x"] + x, b["y"] + y)
-    assert "mt-ew" in pg.get_attribute(".mt-tape", "class") and "Bass" in pg.get_attribute(".mt-tape", "title")
-    pg.mouse.down()
-    pg.mouse.move(b["x"] + x + 6 * wide, b["y"] + y, steps=6)
-    assert pg.evaluate("SHELL.mixtape.current") == k
-    pg.mouse.up()
-    pg.wait_for_function("SHELL.mixtape.settled")
-    j = next(j for j in shaped(pg) if j["a"] == 2)
-    assert j["swap"] == 22 and [x for x in shaped(pg) if x["a"] != 2] == [dict(a=a, b=a + 1, blend="weave", bars=32, out=96, into=0) for a in (1, 3)]
-    pg.click("[data-mt=undo]")
-    assert "swap" not in next(j for j in shaped(pg) if j["a"] == 2)
+    settled(pg)
+    assert pg.locator(".mt-tape").bounding_box()["height"] == high
+    assert len(set(pg.evaluate(look)) - colors) <= 3, set(pg.evaluate(look)) - colors          # (the edges of other words and lines)
+    pg = woven(make, 1, 2)                                             # (two songs are all there in the picture below)
+    assert not pg.is_visible(".mt-tape")
     assert pg.errors == []
 
 
@@ -3194,11 +3185,11 @@ def test_all_of_it_plays_through_with_no_seam_and_follows_a_change(make):
     pg.wait_for_function("SHELL.mixtape.hearing.a!==OLD&&SHELL.mixtape.hearing.s==='play'")
     assert 1 < pg.evaluate("SHELL.mixtape.hearing.a.currentTime") < 5
     b = pg.locator(".mt-tape").bounding_box()                            # a click in the strip goes there
-    pg.mouse.click(b["x"] + 46 + .7 * (b["width"] - 46), b["y"] + 60)
+    pg.mouse.click(b["x"] + .7 * b["width"], b["y"] + 40)
     pg.wait_for_function("SHELL.mixtape.hearing.s==='play'&&SHELL.mixtape.hearing.a.currentTime>6")
     pg.keyboard.press(" ")
     assert pg.evaluate("SHELL.mixtape.hearing") is None and pg.inner_text("[data-mt=all] b") == "Play all" and not pg.is_visible(".mt-tape .mt-now")
-    pg.mouse.click(b["x"] + 46 + .95 * (b["width"] - 46), b["y"] + 60)          # and starts it there when nothing plays; it ends by itself
+    pg.mouse.click(b["x"] + .95 * b["width"], b["y"] + 40)          # and starts it there when nothing plays; it ends by itself
     pg.wait_for_function("SHELL.mixtape.hearing&&SHELL.mixtape.hearing.a&&SHELL.mixtape.hearing.a.currentTime>10")
     pg.wait_for_function("!SHELL.mixtape.hearing", timeout=15000)
     assert pg.errors == []

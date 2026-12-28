@@ -1,7 +1,7 @@
 /* The Mixtape (mixtape.js, its pictures mixtape-view.js), in the look of the new layout (shell-look.css: its colors, its raised
    and sunk edges). Three cards: the whole of it, its songs, the selected join. Every class starts with mt-, every rule is under body.sh2. */
 /* the two songs of a join, each a hue in three steps (low, mid, high), and a voice */
-body.sh2{--mta1:#2a818c;--mta2:#6bb9bd;--mta3:#cfebea;--mtb1:#6350cf;--mtb2:#9f94ee;--mtb3:#e0dbfd;--mtvox:#eda84c;--mtw1:#e0a045;--mtw2:#6aa3f5;--mtw3:#5cc094;--mtw4:#d987b3;--mtw5:#a58bf0;--mtw6:#d8705f}
+body.sh2{--mta1:#2a818c;--mta2:#6bb9bd;--mta3:#cfebea;--mtb1:#6350cf;--mtb2:#9f94ee;--mtb3:#e0dbfd;--mtvox:#eda84c}
 body.sh2 .sh-place:has(>.mt:not([hidden])){overflow:hidden;background:var(--bg);box-shadow:none;border-radius:0}
 body.sh2 .mt{height:100%;display:flex;flex-direction:column;gap:10px;color:var(--ink2)}
 body.sh2 .mt[hidden],body.sh2 .mt [hidden]{display:none!important}
@@ -24,7 +24,6 @@ body.sh2 .mt-sum{font-weight:500}body.sh2 .mt-un{color:var(--mute)}
 body.sh2 .mt-note{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0 0 8px;padding:8px 8px 8px 16px;border-radius:10px;background:var(--wellc);box-shadow:var(--sink);color:var(--ink)}
 body.sh2 .mt-note span{margin-right:auto}body.sh2 .mt-bad span::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--amb);margin-right:9px;vertical-align:1px}
 body.sh2 .mt-tape{position:relative;height:82px;margin:7px 0 0 8px;overflow:hidden;cursor:pointer}body.sh2 .mt-tape canvas{position:absolute;inset:0;width:100%;height:100%}
-body.sh2 .mt-tape.mt-woven{height:172px}body.sh2 .mt-tape.mt-ew{cursor:ew-resize}
 body.sh2 .mt .mt-all{display:grid;grid-template-columns:14px auto;gap:7px;align-items:center;padding-left:12px}body.sh2 .mt .mt-all>:not(b){grid-area:1/1;width:12px;height:12px}body.sh2 .mt .mt-all .sh-i+.sh-i,body.sh2 .mt .mt-all .mt-spin,body.sh2 .mt .mt-all.mt-on .sh-i:first-child,body.sh2 .mt .mt-all.mt-wait .sh-i{display:none}body.sh2 .mt .mt-all.mt-on .sh-i+.sh-i,body.sh2 .mt .mt-all.mt-wait .mt-spin{display:block}
 body.sh2 .mt-at{margin-left:-8px;color:var(--mute);font-variant-numeric:tabular-nums}
 body.sh2 .mt-now{position:absolute;left:0;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--amb);pointer-events:none;will-change:transform}body.sh2 .mt-tape .mt-now{top:15px;bottom:26px}

@@ -271,7 +271,7 @@ def shape(f, bands=None):
 
 
 def _rows(f):
-    """How much there is of a song's voice, music, bass and drums in every bar, 0..99, for a picture of a whole woven Mixtape; None: not known."""
+    """How much there is of a song's voice, music, bass and drums in every bar, 0..99, for a picture of one far away; None: not known."""
     R = f["rows"]
     if R is None or not f.get("prepared") or not R.get("bands") or R.get("voice") is None:
         return None

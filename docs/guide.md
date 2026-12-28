@@ -1231,8 +1231,7 @@ for making a mix at a desk, not for playing one live.
   old voice and bass are gone. The joins are placed to follow close on each other, so there is nearly always something of the next song on its way in. It
   replaces joins you shaped yourself, and all of it, the songs you picked included, is one step to undo. Two songs whose tempos are too far apart, or that have no stems yet, keep the join they had,
   and it says which.
-- **The whole mixtape as a strip:** once a join is made of parts, the strip above the songs has a row each for voice, music, bass and drums, and a
-  color for each song. Drag a white line to change where that part goes over. A click on the strip plays from there; the mark under a
+- **The whole mixtape as a strip**, above three songs or more: a click plays from there; the mark under a
   join selects it, to be changed.
 - **Timeline**, beside the name, shows the whole mix from start to end instead of the list; **Transitions** goes back. It is the same mixtape, and
   what plays goes on. Click anywhere to play from there, and Space to stop and go on from the line. ⌘ and scroll, or pinch, goes closer, down to single

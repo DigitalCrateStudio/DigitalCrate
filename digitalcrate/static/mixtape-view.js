@@ -2,7 +2,7 @@
 // song's small waveform. They are given what to show and draw it; the colors are mixtape.css's (--mta…, --mtb…).
 (function(){
 const SH=window.SHELL;if(!SH)return;const {mk}=SH;
-const ink=()=>{const c=getComputedStyle(document.body),v=n=>c.getPropertyValue(n).trim()||'#888';return {a:[v('--mta1'),v('--mta2'),v('--mta3')],b:[v('--mtb1'),v('--mtb2'),v('--mtb3')],text:v('--ink2'),mute:v('--mute'),win:v('--win'),voice:v('--mtvox'),weave:[1,2,3,4,5,6].map(n=>v('--mtw'+n)),
+const ink=()=>{const c=getComputedStyle(document.body),v=n=>c.getPropertyValue(n).trim()||'#888';return {a:[v('--mta1'),v('--mta2'),v('--mta3')],b:[v('--mtb1'),v('--mtb2'),v('--mtb3')],text:v('--ink2'),mute:v('--mute'),win:v('--win'),voice:v('--mtvox'),
  amb:v('--amb'),lit:v('--lit'),grey:v('--bars'),card:v('--card'),font:c.fontFamily}};
 const dec=x=>String(Math.round(x*10)/10),many=(n,w)=>`${n.toLocaleString()} ${w}${n===1?'':'s'}`;
 // points [[t, value], …], straight lines between, asked for with t only growing
@@ -139,14 +139,13 @@ function joinPic(box,seek,changed,hand){
   at(t){head=t;if(!D)return;if(t==null){held=false;now.hidden=true;return}if(near&&!held){const x=(t-T0)*P;if(x>W*.4||x<0)T0=t-W*.4/P}lay()}}}
 
 // ================= the whole Mixtape =================
-// d: {secs, songs [{id, title, from, to (in it), a, b (in the song), shape, hue: 'a', 'b' or ''}], joins [{k, from, to, word, cur, hand, bars, at {voice, music, swap, drums}: the bars they change on}], tempo [[t, bpm]], woven: drawn by parts}
-// hand: play(t), edit(join), hold(join) -> what can be moved, to(kind, bars, one), drop(keep)
-const ROW=17,FOOT=28,GUT=46,GAP=3;
-function tapePic(box,pick,hand={}){const cv=document.createElement('canvas'),now=mk('<i class="mt-now" hidden></i>');box.append(cv,now);let D=null,W=0,H=0,head=null,held=null;
- const G=()=>D&&D.woven?GUT:0,Xof=t=>G()+t/D.secs*(W-G()),secAt=x=>Math.max(0,Math.min(D.secs,(x-G())/(W-G())*D.secs));
+// d: {secs, songs [{id, title, from, to (in it), a, b (in the song), shape, hue: 'a', 'b' or ''}], joins [{k, from, to, word, cur, say}], tempo [[t, bpm]]}
+const ROW=17,FOOT=28;
+function tapePic(box,pick,play){const cv=document.createElement('canvas'),now=mk('<i class="mt-now" hidden></i>');box.append(cv,now);let D=null,W=0,H=0,head=null;
+ const Xof=t=>t/D.secs*W,secAt=x=>Math.max(0,Math.min(D.secs,x/W*D.secs));
  function paint(){if(!D||!W)return;const dpr=Math.max(1,devicePixelRatio||1),c=ink(),g=cv.getContext('2d'),X=Xof,y0=ROW,y1=H-FOOT,h=y1-y0;cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);g.scale(dpr,dpr);
   const word=(t,x,y,col,al='left',w=500)=>{g.font=`${w} 10.5px ${c.font}`;g.fillStyle=col;g.textAlign=al;g.fillText(t,x,y)};
-  if(D.woven)woven(g,c,X,word);else D.songs.forEach((s,i)=>{const x=X(s.from),x1=X(s.to),pre=D.joins.find(j=>j.b===s.id),post=D.joins.find(j=>j.a===s.id);g.save();
+  D.songs.forEach((s,i)=>{const x=X(s.from),x1=X(s.to),pre=D.joins.find(j=>j.b===s.id),post=D.joins.find(j=>j.a===s.id);g.save();
    // where two overlap each is cut along the diagonal, as a crossfade is drawn
    g.beginPath();if(pre){g.moveTo(X(pre.from),y1);g.lineTo(X(pre.to),y0)}else{g.moveTo(x,y1);g.lineTo(x,y0)}
    if(post){g.lineTo(X(post.from),y0);g.lineTo(X(post.to),y1)}else{g.lineTo(x1,y0);g.lineTo(x1,y1)}g.closePath();g.fillStyle=i%2?'rgba(255,255,255,.055)':'rgba(255,255,255,.085)';g.fill();g.clip();
@@ -166,33 +165,14 @@ function tapePic(box,pick,hand={}){const cv=document.createElement('canvas'),now
   // the time
   const step=[60,120,300,600,900,1800,3600].find(s=>X(s)>=96)||7200;for(let t=step;X(t)<W-24;t+=step){const x=X(t);word(t>=3600?`${Math.floor(t/3600)}:${String(t%3600/60).padStart(2,'0')}:00`:`${t/60}:00`,x,H-2,c.mute,'center')}}
  // a join's mark, under it: where it lies ([left, width]), and the one the pointer is on
- const MARKY=4,markOf=j=>{const x=Xof(j.from),w=Math.max(18,Xof(j.to)-x),m=(x+Xof(j.to))/2;return [Math.max(G(),Math.min(W-w,m-w/2)),w]};
+ const MARKY=4,markOf=j=>{const x=Xof(j.from),w=Math.max(18,Xof(j.to)-x),m=(x+Xof(j.to))/2;return [Math.max(0,Math.min(W-w,m-w/2)),w]};
  const near=e=>{if(!D)return null;const b=box.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top-(H-FOOT);if(y<0||y>MARKY+13)return null;let best=null;D.joins.forEach(j=>{const [l,w]=markOf(j),d=Math.max(0,l-x,x-l-w);if(d<=5&&(!best||Math.abs(l+w/2-x)<best.d))best={j,d:Math.abs(l+w/2-x)}});return best&&best.j};
  new ResizeObserver(()=>{const w=box.clientWidth,h=box.clientHeight;if(!w||w===W&&h===H)return;W=w;H=h;paint()}).observe(box);
- // a woven one: a row for each part, a color for each song, and a line wherever a part changes hands, to be dragged. Heights: how much of the part there is in every bar
- function rows(){const u=(H-ROW-FOOT-3*GAP)/11;let y=ROW;return Object.entries({voice:3,music:4,bass:2,drums:2}).map(([part,n])=>{const r={part,y,h:u*n};y+=u*n+GAP;return r})}
- const turn=(j,part,k)=>j.hand&&j.hand.of?j.from+(j.to-j.from)*j.hand[part][k]/j.hand.of:k%2?j.to:j.from;
- function woven(g,c,X,word){const R=rows();R.forEach(({part,y,h})=>{word(ROWS[part],2,y+h/2+4,c.mute,'left',600);
-   D.songs.forEach((s,i)=>{const pre=D.joins.find(j=>j.b===s.id),post=D.joins.find(j=>j.a===s.id),i0=pre?turn(pre,part,2):s.from,i1=pre?turn(pre,part,3):s.from,o0=post?turn(post,part,0):s.to,o1=post?turn(post,part,1):s.to;if(o1<=i0)return;
-    const two=part==='music',hh=two?h/2-1:h,y0=two&&i%2?y+h/2+1:y,yb=y0+hh,col=c.weave[i%c.weave.length],lv=t=>Math.min(i1>i0?Math.sin(Math.max(0,Math.min(1,(t-i0)/(i1-i0)))*Math.PI/2):1,o1>o0?Math.cos(Math.max(0,Math.min(1,(t-o0)/(o1-o0)))*Math.PI/2):1);
-    g.fillStyle=col;g.globalAlpha=.26;g.beginPath();g.moveTo(X(i0),yb);for(let k=0;k<=8;k++){const t=i0+(i1-i0)*k/8;g.lineTo(X(t),yb-hh*lv(t))}for(let k=0;k<=8;k++){const t=o0+(o1-o0)*k/8;g.lineTo(X(t),yb-hh*lv(t))}g.lineTo(X(o1),yb);g.closePath();g.fill();
-    const p=s.shape,v=p&&p.rows&&p.rows[part];if(v){const f=(s.to-s.from)/(s.b-s.a||1);g.globalAlpha=1;g.beginPath();for(let b=0;b<v.length;b++){const t=s.from+(p.at[b]-s.a)*f,t1=s.from+((p.at[b+1]??p.secs)-s.a)*f;if(t1<=i0||t>=o1||v[b]<3)continue;const x=X(Math.max(t,i0)),w=X(Math.min(t1,o1))-x,e=v[b]/99*(hh-2)*.86*lv((Math.max(t,i0)+Math.min(t1,o1))/2);if(e>.4)g.rect(x,yb-e,Math.max(.6,w>2.5?w-1:w*.7),e)}g.fill()}g.globalAlpha=1;
-    if(part==='voice'){let tt=s.title;const wd=X(o1)-X(i0)-12;g.font=`600 10.5px ${c.font}`;if(g.measureText(tt).width>wd){while(tt&&g.measureText(tt+'…').width>wd)tt=tt.slice(0,-1);tt=tt.length>4?tt.trim()+'…':''}if(tt){const w=g.measureText(tt).width;g.fillStyle=c.card;g.globalAlpha=.72;g.beginPath();g.roundRect(X(i0)+3,y+2,w+6,14,4);g.fill();g.globalAlpha=1;word(tt,X(i0)+6,y+12.5,c.text,'left',600)}}});
-   D.joins.forEach(j=>{const at=changes(j,part);if(at==null)return;const x=Math.round(X(at)*2)/2,on=held&&held.j.k===j.k&&held.part===part;g.fillStyle=on?c.lit:'#fff';g.globalAlpha=on||j.cur?1:.62;g.fillRect(x-.75,y,1.5,h);g.globalAlpha=1})})}
- // the second a part of a join changes hands at (while it is held: where it would)
- const changes=(j,part)=>{if(!j.hand||!j.bars)return null;const b=held&&held.j.k===j.k&&held.part===part&&held.bar!=null?held.bar:j.at[GRIP[part]];return b==null?null:j.from+(j.to-j.from)*b/j.bars};
- const line=e=>{if(!D||!D.woven)return null;const b=box.getBoundingClientRect(),x=e.clientX-b.left,y=e.clientY-b.top,r=rows().find(r=>y>=r.y-GAP/2&&y<r.y+r.h+GAP/2);if(!r)return null;let best=null;D.joins.forEach(j=>{const at=changes(j,r.part),d=at==null?99:Math.abs(Xof(at)-x);if(d<=6&&(!best||d<best.d))best={j,part:r.part,d}});return best};
- let press=null;
- box.addEventListener('pointerdown',e=>{if(e.button||!hand.hold)return;const l=line(e);if(!l)return;press={...l,x:e.clientX,on:false};box.setPointerCapture(e.pointerId);e.preventDefault()});
- box.addEventListener('pointermove',e=>{if(!press){const l=line(e),j=near(e);box.classList.toggle('mt-ew',!!l);box.title=l?`${ROWS[l.part]}, ${l.j.say}: drag to change where it changes hands`:j?`${j.say}: click to change it`:'Click to play from here';return}
-  if(!press.on){if(Math.abs(e.clientX-press.x)<3)return;const can=hand.hold(press.j.k);if(!can[GRIP[press.part]]){press=null;return}press.on=true;held={j:press.j,part:press.part,bar:null}}
-  const u=(Xof(press.j.to)-Xof(press.j.from))/press.j.bars,s=hand.to(GRIP[press.part],(e.clientX-press.x)/u,e.altKey);held.bar=s.swap;box.title=s.say;paint()});
- let done=0;const let_go=keep=>{const p=press;press=null;if(p&&p.on){done=performance.now();held=null;hand.drop(keep);paint()}};
- box.addEventListener('pointerup',()=>let_go(true));box.addEventListener('pointercancel',()=>let_go(false));
+ box.addEventListener('pointermove',e=>{const j=near(e);box.title=j?`${j.say}: click to change it`:'Click to play from here'});
  // (the second of two quick clicks is not another)
- box.addEventListener('click',e=>{if(!D||e.detail>1||performance.now()-done<60)return;const j=near(e);if(j)pick(j.k);else if(hand.play)hand.play(secAt(e.clientX-box.getBoundingClientRect().left))});
+ box.addEventListener('click',e=>{if(!D||e.detail>1)return;const j=near(e);if(j)pick(j.k);else if(play)play(secAt(e.clientX-box.getBoundingClientRect().left))});
  const put=()=>{now.hidden=head==null||!D;if(!now.hidden)now.style.transform=`translate3d(${Xof(head)}px,0,0)`};
- return {set(d){D=d;if(!W){W=box.clientWidth;H=box.clientHeight}paint();put()},at(t){head=t;put()},cancel(){let_go(false)},get data(){return D},mark:k=>{const [x,w]=markOf(D.joins.find(j=>j.k===k));return [x+w/2,H-FOOT+MARKY+4]},spot:(k,part)=>{const j=D.joins.find(j=>j.k===k),r=rows().find(r=>r.part===part);return [Xof(changes(j,part)),r.y+r.h/2]},rows}}
+ return {set(d){D=d;if(!W){W=box.clientWidth;H=box.clientHeight}paint();put()},at(t){head=t;put()},get data(){return D},mark:k=>{const [x,w]=markOf(D.joins.find(j=>j.k===k));return [x+w/2,H-FOOT+MARKY+4]}}}
 
 // ================= one song, small =================
 // the part that will be heard (from, to: seconds of the song) stands out from what is skipped

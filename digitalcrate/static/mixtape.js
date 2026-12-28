@@ -254,7 +254,7 @@ const q=s=>el.querySelector(s),$list=q('.mt-list'),$scroll=q('.mt-scroll'),$name
 const $bpm=q('#mtbpm'),$far=q('#mtfar'),$semi=q('#mtkey'),AROUND={on:false,his:false};SH.num($semi,{label:'Key ±'});
 const around=()=>{if(!AROUND.on)return null;const f=1+$far.value/100;return[$bpm.value/f,$bpm.value*f]};
 const set=(e,t)=>{if(e.textContent!==t)e.textContent=t};
-const PIC=SH.mixPics.joinPic($pic,t=>hearFrom(t),()=>{const b=btn('closer');b.setAttribute('aria-pressed',PIC.near);b.setAttribute('aria-label',PIC.near?'Whole join':'Closer')},{can:()=>holds(CUR),turns:()=>turning(CUR),pace:b=>pace(b),part:(p,b)=>partMenu(p,b),says:p=>partSays(p),to:(...a)=>handTo(...a),drop:keep=>handDrop(keep)}),TAPE=SH.mixPics.tapePic($tape,k=>edit(k),{play:t=>{if(ST.songs.length>1)allFrom(t)},hold:k=>{pick(k);return holds(k)},to:(...a)=>handTo(...a),drop:keep=>handDrop(keep)});
+const PIC=SH.mixPics.joinPic($pic,t=>hearFrom(t),()=>{const b=btn('closer');b.setAttribute('aria-pressed',PIC.near);b.setAttribute('aria-label',PIC.near?'Whole join':'Closer')},{can:()=>holds(CUR),turns:()=>turning(CUR),pace:b=>pace(b),part:(p,b)=>partMenu(p,b),says:p=>partSays(p),to:(...a)=>handTo(...a),drop:keep=>handDrop(keep)}),TAPE=SH.mixPics.tapePic($tape,k=>edit(k),t=>{if(ST.songs.length>1)allFrom(t)});
 
 // closer: a glass on the picture, there while the pointer is
 {const b=mk('<button data-mt="closer" class="mt-ic mt-zoom" aria-pressed="false" aria-label="Closer" title="Four bars over the whole width, to compare single hits, and back (or pinch, or Command and scroll)"><svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="6" r="4"/><path d="M9.1 9.1 12.4 12.4"/></svg></button>');b.addEventListener('pointerdown',e=>e.stopPropagation());$pic.append(b)}
@@ -311,11 +311,11 @@ const HEARD=new Map();  // {id: [from, to], the seconds of the song that are pla
 function layOut(L=ST.songs){const own=L===ST.songs;if(own)HEARD.clear();const out={songs:[],joins:[],tempo:[]};let t=0,pre=null;L.forEach((id,x)=>{if(failed(id)){pre=null;return}const s=SONGS.get(id),d=s&&s.duration||(INFO.get(id)||{}).secs||0,j=JOINS.get(pair(id,L[x+1])),bpm=s&&(s.tempo.played||s.tempo.bpm)||null;
   const lap=j=>j.on&&j.tempo.meet?(j.bars||0)*(s&&s.tempo.meter||4)*60/j.tempo.meet:j.secs||0,a=pre?pre.into||0:0,n=j?lap(j):0,b=Math.max(a+1,j&&j.out_s!=null?Math.min(d,j.out_s+n):d),from=pre?pre.from:t,to=from+b-a;
   if(own)HEARD.set(id,[a,b]);out.songs.push({id,title:nameOf(id).title,from,to,a,b,bpm});const m=pre?pre.to:from,e=j?Math.max(m,to-n):to;if(pre&&!pre.j.on)out.tempo.push([m,null]);out.tempo.push([Math.min(m,e),bpm],[e,bpm]);
-  if(j){pre={j,from:to-n,to,into:j.into_s};out.joins.push({k:pair(j.a,j.b),a:j.a,b:j.b,from:to-n,to,word:j.word,say:`${nameOf(j.a).title} into ${nameOf(j.b).title}, ${j.word}`,hand:j.hand,bars:j.bars,at:{voice:j.voice,music:j.music,swap:j.swap,drums:j.drums}});if(j.on&&j.tempo.meet)out.tempo.push([to-n,j.tempo.meet],[to,j.tempo.meet])}else{pre=null;out.tempo.push([to,null])}t=to});
+  if(j){pre={j,from:to-n,to,into:j.into_s};out.joins.push({k:pair(j.a,j.b),a:j.a,b:j.b,from:to-n,to,word:j.word,say:`${nameOf(j.a).title} into ${nameOf(j.b).title}, ${j.word}`});if(j.on&&j.tempo.meet)out.tempo.push([to-n,j.tempo.meet],[to,j.tempo.meet])}else{pre=null;out.tempo.push([to,null])}t=to});
  out.secs=t;return out}
 let LAID={songs:[],joins:[]};
 function tape(){if(LOOK)return;   // (another order is looked at: that is what the strip shows)
- const parted=LAID.joins.some(j=>(JOINS.get(j.k)||{}).blend==='weave'),on=(ST.songs.length>2||parted)&&!LINEUP;LAID.woven=parted;$tape.classList.toggle('mt-woven',parted);$tape.hidden=!on;if(!on)return;const [a,b]=(CUR||'').split('>').map(Number);LAID.songs.forEach(s=>{s.shape=SHAPES.get(s.id);s.hue=s.id===a?'a':s.id===b?'b':''});LAID.joins.forEach(j=>j.cur=j.k===CUR);TAPE.set(LAID)}
+ const on=ST.songs.length>2&&!LINEUP;$tape.hidden=!on;if(!on)return;const [a,b]=(CUR||'').split('>').map(Number);LAID.songs.forEach(s=>{s.shape=SHAPES.get(s.id);s.hue=s.id===a?'a':s.id===b?'b':''});LAID.joins.forEach(j=>j.cur=j.k===CUR);TAPE.set(LAID)}
 let late=false;  // something to draw came during a drag
 function draw(){if(DRAG&&DRAG.on){late=true;return}LAID=layOut();el.classList.toggle('mt-blank',!all().length);
  const n=ST.songs.length,w=all().filter(waits).length,k=focusKey(),top=$scroll.scrollTop;
@@ -341,7 +341,7 @@ function draw(){if(DRAG&&DRAG.on){late=true;return}LAID=layOut();el.classList.to
 let LOOK=null;
 function peek(o){const was=LOOK;LOOK=o;el.classList.toggle('mt-look',!!o);if(o)faint();else if(was)draw()}
 function faint(){const o=LOOK,top=$scroll.scrollTop,gap=(a,b)=>JOINS.has(pair(a,b))?joinRow(a,b):'<div class="mt-gap"></div>';$list.innerHTML=`<div class="mt-songs">${o.songs.map((id,x)=>songRow(id,x+1)+(x<o.songs.length-1?gap(id,o.songs[x+1]):'')).join('')}</div>${o.aside.length?`<div class="mt-aside"><div class="mt-sh"><b>Not placed</b><span>${o.aside.length}</span></div>${o.aside.map(id=>songRow(id,null)).join('')}</div>`:''}`;
- $list.querySelectorAll('.mt-song').forEach(r=>r.classList.toggle('mt-moved',o.moved.has(+r.dataset.id)));$scroll.scrollTop=top;if($tape.hidden)return;const L=layOut(o.songs);L.woven=false;L.songs.forEach(s=>{s.shape=SHAPES.get(s.id);s.hue=o.moved.has(s.id)?'b':''});$tape.classList.remove('mt-woven');TAPE.set(L);TAPE.at(null)}
+ $list.querySelectorAll('.mt-song').forEach(r=>r.classList.toggle('mt-moved',o.moved.has(+r.dataset.id)));$scroll.scrollTop=top;if($tape.hidden)return;const L=layOut(o.songs);L.songs.forEach(s=>{s.shape=SHAPES.get(s.id);s.hue=o.moved.has(s.id)?'b':''});TAPE.set(L);TAPE.at(null)}
 // ---------- the other orders (mixtape-orders.js), in the place of the join while they are open
 const ORD=SH.mixOrders({box:$ords,state:()=>ST,call:(p,b)=>call(p,b),nameOf,mark:w=>`<b class="mt-word mt-${(MARK[w]||['off'])[0]}">${esc(w)}</b>`,look:peek,hearing:()=>HEAR,readable:()=>all().filter(i=>!waits(i)&&!failed(i)).length>1,
  use:o=>{if(change(()=>{ST.songs=[...o.songs];ST.aside=[...o.aside];ST.songs.forEach(i=>{delete WHY[i]})})){const now=J();offer('This is the order now','Undo',()=>{if(J()===now)step(true)})}},hear:hearWeakest});
