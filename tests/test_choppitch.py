@@ -5,6 +5,7 @@ import json
 import numpy as np
 import pytest
 
+from digitalcrate.mix import schop as SC
 from test_sample_chops_page import MOUNT, STUBS
 from test_slicer_variations import JSC, STATIC, needs_jsc
 import subprocess
@@ -81,3 +82,36 @@ def test_a_pieces_half_bars_hold_the_chop_its_fade_and_its_release(tmp_path):
         hb = 120 / c["bpm"]
         assert 0 <= h0 < h1 <= 32 and (h0 == 0 or h0 * hb <= c["a"] - hb + 1e-6) and (h1 == 32 or h1 * hb >= c["b"] + (c["r"] + c["fade"]) / 1000 + hb - 1e-6)
     assert got[0] == [3, 8]
+    for c, g in zip(cases, got):                                       # (and the server's are the same)
+        assert list(SC.piece_halves(c, c["fade"], SC.clean_adsr(dict(r=c["r"]))["r"], c["bpm"])) == g
+
+
+@needs_jsc
+def test_one_chop_on_sixteen_keys_plays_the_scale_from_its_own_chord(tmp_path):
+    chords = [[57, 60, 64], [53, 57, 60]] + [[57, 60, 64]] * 13                               # (A minor, F; the last chop: noise)
+    y = [tones(c, 1.9, seed=i).tolist() for i, c in enumerate(chords)] + [np.random.default_rng(1).normal(0, 0.1, int(1.9 * SR)).round(5).tolist()]
+    got = js(tmp_path, PART + """MX.key='Am';var p=part({}),a=[0,1,15].map(function(j){return P.keysFor(p,j)}),stay=P.keysFor(p,1).filter(function(d){return P.keyStays(p,1,d)});
+      p.coff={chords:[2]};var up=P.keysFor(p,0);MX.key='';print(JSON.stringify({a:a,stay:stay,unsure:P.keyStays(p,15,0),up:up,none:P.keysFor(p,0)}));""", sr=SR, y=y, at=[2 * i for i in range(16)])
+    scale = {9, 11, 0, 2, 4, 5, 7}
+    for notes, root in zip([*got["a"], got["up"]], (9, 5, 9, 11)):
+        assert len(notes) == 16 and notes == sorted(set(notes)) and notes[7] == 0 and -14 <= notes[0] and notes[-1] <= 14
+        assert all((root + d) % 12 in scale for d in notes)
+    assert got["stay"] == [-12, -10, -5, 0, 2, 7, 12, 14] and got["unsure"] is None and got["none"] == list(range(-7, 9))
+
+
+@needs_jsc
+def test_a_notes_own_semitones_are_kept_only_when_it_has_any(tmp_path):
+    got = js(tmp_path, """var p={song:{track:1,bar0:0},lines:[],taps:[{s:0,j:1,len:2},{s:4,j:1,len:2,d:-5},{s:8,j:1,len:1,d:0},{s:9,j:1,len:1,d:99}]};print(JSON.stringify(X.scOut(p).taps));""")
+    assert got == [dict(s=0, j=1, len=2), dict(s=4, j=1, len=2, d=-5), dict(s=8, j=1, len=1), dict(s=9, j=1, len=1, d=14)]
+
+
+@needs_jsc
+def test_the_page_and_the_server_read_a_moved_note_alike(tmp_path):
+    """Its semitones, whether it goes as tape and how fast, for parts as they are and as they shouldn't be."""
+    taps = [dict(s=0, j=0, len=1), dict(s=2, j=1, len=1, d=9), dict(s=4, j=2, len=1, d=-99), dict(s=6, j=1, len=1, d=-5), dict(s=8, j=3, len=1, d=2.5)]
+    base = dict(song=dict(track=1, bar0=0, k=1, semis=0), lines=list(range(0, 128, 8)), cutby="chords", bpm=120, taps=taps)
+    parts = [base, dict(base, coff=dict(chords=[3, 5, 0, -7] + [0] * 12)), dict(base, pm="tape"), dict(base, pm="tape", coff=dict(chords=[3, 5, 99, "x"]))]
+    got = js(tmp_path, """print(JSON.stringify(D.p.map(function(p){return X.scOut(p).taps.map(function(n){var d=P.noteOf(n.d),m=P.coff(p,n.j)+d;return [n.s,n.j,m,P.tapes(p,n.j,d)?Math.pow(2,m/12):1]})})));""", p=parts)
+    for p, g in zip(parts, got):
+        want = [[s, j, move, SC.chop_rate(p, move)] for s, j, move, _ in SC.lane_notes(p, 120)]
+        assert [x[:3] for x in g] == [x[:3] for x in want] and np.allclose([x[3] for x in g], [x[3] for x in want]), p

@@ -143,6 +143,39 @@ def test_a_moved_chop_goes_round_in_its_own_piece(song, way):
         assert abs(semis(tone(y, 0.05, 0.25), tone(lane(p), 0.05, 0.25)) - 2) < 0.2 and rms(y[:, int(1.8 * SR):int(2.3 * SR)]) > 0.02
 
 
+# ---------------------------------------------------------------- a note's own pitch
+def test_a_note_carries_its_semitones_only_when_it_has_some():
+    n = dict(s=0, j=1, len=4)
+    assert SC.clean_taps([n, dict(n, s=4, d=0), dict(n, s=8, d=-3), dict(n, s=12, d=40), dict(n, s=16, d="x")]) == \
+        [(0, 1, 4), (4, 1, 4), (8, 1, 4, -3), (12, 1, 4, 14), (16, 1, 4)]
+    p = dict(P, taps=[n])
+    keys = [S.part_sig(dict(p, taps=[dict(n, **x)], **y)) for x, y in (({}, {}), (dict(d=0), {}), ({}, dict(pm="tape")), (dict(d=2), {}), (dict(d=2), dict(pm="tape")))]
+    assert keys[0] == keys[1] == keys[2] == S.part_sig(p) and len(set(keys)) == 3
+    assert SC.chops_fields(p)[7] == [(0, 1, 4)] and len(SC.chops_fields(dict(p, taps=[dict(n, d=2)]))) == len(SC.chops_fields(p))
+
+
+def test_a_note_sounds_at_its_chops_pitch_and_its_own(song):
+    p = dict(P, lay=["bass"], coff=coff(c1=5), taps=[dict(s=0, j=1, len=6), dict(s=8, j=1, len=6, d=-3), dict(s=16, j=1, len=6, d=-5), dict(s=24, j=2, len=6, d=7)])
+    home = lane(dict(p, coff=None, taps=[dict(s=s, j=j, len=6) for s, j in ((0, 1), (8, 1), (16, 1), (24, 2))]))
+    for pm in (None, "tape"):
+        y = lane(dict(p, pm=pm))
+        for s, up in ((0, 5), (8, 2), (24, 7)):
+            assert abs(semis(tone(y, s * STEP + 0.1), tone(home, s * STEP + 0.1)) - up) < 0.3, (pm, s)
+        a, b = int(16 * STEP * SR), int(24 * STEP * SR)
+        assert np.array_equal(y[:, a + 2000:b], home[:, a + 2000:b])   # (back where the song has it: the song itself)
+    assert set(SC.moved_chops(p, BPM)) == {(1, 5), (1, 2), (2, 7)} and SC.moved_chops(dict(p, pm="tape"), BPM) == {}
+
+
+def test_all_the_shifts_together_stay_inside_what_a_piece_can_be(song, monkeypatch):
+    asked = []
+    make = SC.chop_piece
+    monkeypatch.setattr(SC, "chop_piece", lambda *a: asked.append(a[-1]) or make(*a))
+    far = dict(P, trans=12, ct=100, coff=coff(c1=7), taps=[dict(s=0, j=1, len=4, d=14)])
+    SC.moved_chops(dict(far, song=dict(P["song"], semis=6)), BPM)
+    SC.moved_chops(dict(far, song=dict(P["song"], semis=30)), BPM)
+    assert asked == [40, 48] and SC.SC_MOST == 48
+
+
 # ---------------------------------------------------------------- what the other tracks fit to
 def test_the_songs_own_semitones_are_told_apart_from_its_shift(monkeypatch):
     from digitalcrate.mix import fits as F
@@ -203,6 +236,18 @@ def test_the_live_set_has_a_pad_a_chop_and_the_lane_as_notes(song, tmp_path, mon
     s = next(t.iter("OriginalSimpler"))
     env = lambda k: float(s.find(f"VolumeAndPan/Envelope/{k}/Manual").get("Value"))  # noqa: E731
     assert [env(k) for k in ("AttackTime", "DecayTime", "SustainLevel", "ReleaseTime")] == [10, 200, 0.5, 80]
+
+
+def test_in_live_every_pitch_of_a_chop_has_a_pad(song, tmp_path, monkeypatch, stems_scratch):
+    p = dict(P, coff=coff(c1=5), taps=[dict(s=0, j=1, len=4, d=2), dict(s=4, j=1, len=4), dict(s=8, j=2, len=4, d=-3), dict(s=12, j=1, len=4, d=2)])
+    _, (t,), _ = _live(tmp_path, monkeypatch, stems_scratch, [p])
+    pads = _pads(t)
+    assert {n: x[0] for n, x in pads.items()} == {61: "chop 2 +5 st", 62: "chop 3 -3 st", 76: "chop 2 +7 st"} and len({x[1] for x in pads.values()}) == 3
+    (clip,) = t.iter("MidiClip")
+    assert [n[:2] for n in _notes(clip)] == [(0.0, 76), (1.0, 61), (2.0, 62), (3.0, 76)]
+    _, (t,), _ = _live(tmp_path / "2", monkeypatch, stems_scratch, [dict(p, pm="tape")])
+    pads = _pads(t)
+    assert {n: x[4] for n, x in pads.items()} == {61: 5, 62: -3, 76: 7} and len({x[1] for x in pads.values()}) == 1
 
 
 def test_in_live_a_looping_chop_has_its_rounds_written_out(song, tmp_path, monkeypatch, stems_scratch):

@@ -3,21 +3,23 @@
 // mx-schop.js, which says how its chops are read (S) and plays them through voice().
 //
 // What a part keeps, each only once it is set: trans (the song, semitones), ct (the song, cents), coff ({chords: [16], eighths: [16]}: a chop's own
-// semitones, a set for each way of cutting), pm ('tape': a moved chop's speed goes with its pitch; none: its length is kept). A chop sounds at
-// song.semis (the shift to the mix's key) + trans + ct/100 + coff, counted from the record.
+// semitones, a set for each way of cutting), a note's d (its semitones from its chop), pm ('tape': a moved chop's speed goes with its pitch; none: its length is kept). A chop sounds at
+// song.semis (the shift to the mix's key) + trans + ct/100 + coff + d, counted from the record.
 //
 // The song's own shift is in the sixteen bars the server makes (as its tempo is). A chop moved with its length kept is a piece of them made
 // again at its pitch: the half bars around it (halfBars; mix/schop.py has the same). Until what is asked for is there, a chop plays what there
 // is at another speed, so the hand is heard at once; that is also all that "tape" is.
 (window.MASHUP=window.MASHUP||{}).chopPitch=function({MX,api,decode,TR,L}){return S=>{
- const CHOP=7,SONG=12,SPREAD=5;   // (semitones: a chop's most, the song's, and a spread's)
+ const CHOP=7,SONG=12,SPREAD=5,NOTE=14,FAR=48;   // (semitones: a chop's most, the song's, a spread's, and a note's from its chop: sixteen of the scale)
  const {num,cl,by}=S,KEYS=S.keys,r2=x=>Math.round(x*100)/100,whole=(v,n)=>cl(-n,Math.round(num(v)||0),n);
  const trans=p=>whole(p.trans,SONG),cents=p=>whole(p.ct,100);
  const songAt=p=>{const own=trans(p)+cents(p)/100,fit=p.song&&p.song.semis||0;return own?r2(fit+own):fit};   // (nothing of its own: the number as it was)
  const coff=(p,j)=>{const v=p.coff&&p.coff[by(p)];return Array.isArray(v)?whole(v[j],CHOP):0};
- // whether moved chop j changes speed with its pitch: the one place that says so. Its length is kept unless Tape is chosen (a blind round, one song each way: a far
- // move up was better as tape, a move down with the length kept)
- const tapes=(p,j)=>p.pm==='tape'&&!!coff(p,j);
+ // where note d of chop j sounds, in semitones from the record (at most FAR either way, as the server's pieces: mix/schop.py SC_MOST)
+ const total=(p,j,d)=>cl(-FAR,r2(songAt(p)+own(p,j,d)),FAR);
+ // whether moved chop j changes speed with its pitch: the one place that says so (the server's: schop.as_tape). Its length is kept unless Tape
+ // is chosen: which sounds better goes by the song, not by how far or which way (heard blind, three songs both ways)
+ const own=(p,j,d=0)=>coff(p,j)+d,tapes=(p,j,d)=>p.pm==='tape'&&!!own(p,j,d);
  const setOut=v=>{const o={};for(const k of ['chords','eighths'])if(v&&Array.isArray(v[k])&&v[k].some(x=>whole(x,CHOP)))o[k]=Array.from({length:16},(_,j)=>whole(v[k][j],CHOP));return Object.keys(o).length?o:undefined};
  const out=p=>({trans:trans(p)||undefined,coff:setOut(p.coff),pm:p.pm==='tape'?'tape':undefined});   // (ct is written with every part's)
  function put(p,j,v){const k=by(p),o=p.coff&&typeof p.coff==='object'?{...p.coff}:{};o[k]=Array.from({length:16},(_,i)=>i===j?whole(v,CHOP):coff(p,i));p.coff=setOut(o);if(!p.coff)delete p.coff}
@@ -25,14 +27,14 @@
  // ---------- the pieces: a moved chop at its own length
  // the half bars (of 32) a chop's piece holds: Start to End with its fade and release, and one more each side (mix/schop.py chop_piece)
  function halfBars(p,c,bpm){const hb=120/bpm,h0=cl(0,Math.floor(c.a/hb+1e-6)-1,31),end=c.b+S.fade(p)/1000+Math.max(0.004,S.env(p).r/1000);return [h0,cl(h0+1,Math.ceil(end/hb-1e-6)+1,32)]}
- const PIECES=new Map(),MOST=150;   // (s of audio kept: about 50 MB)
+ const PIECES=new Map(),MOST=240;   // (s of audio kept: about 80 MB)
  let none=false,due=new Map();      // none: this server makes no pieces: a moved chop keeps playing at another speed
  const pieceKey=(p,h,bpm)=>[p.song.track,p.song.bar0,p.song.k||1,bpm,S.lay(p).join(),h.join('-')].join('|');
- function pieceOf(p,j,bpm=p._sm&&p._sm.bpm){if(!p.song||!bpm||!coff(p,j)||tapes(p,j))return null;const h=[...halfBars(p,S.times(p,bpm)[j],bpm),r2(songAt(p)+coff(p,j))];return {h,key:pieceKey(p,h,bpm),bpm}}
+ function pieceOf(p,j,d=0,bpm=p._sm&&p._sm.bpm){if(!p.song||!bpm||!own(p,j,d)||tapes(p,j,d))return null;const h=[...halfBars(p,S.times(p,bpm)[j],bpm),total(p,j,d)];return {h,key:pieceKey(p,h,bpm),bpm}}
  function trim(){let s=0;for(const x of PIECES.values())s+=x.buf?x.buf.duration:0;for(const [k,x] of PIECES){if(s<=MOST)break;if(x.buf){s-=x.buf.duration;PIECES.delete(k)}}}
- // the pieces its moved chops need, the chosen one's first; a moment later, so that a drag asks only for where it rests
- function ask(id,wait=70){clearTimeout(due.get(id));const p=MX.slots[id];if(none||!p||!p.song||!p._sm||!p.coff)return;due.set(id,setTimeout(()=>fetch_(id,p),wait))}
- async function fetch_(id,p){if(MX.slots[id]!==p||!p._sm)return;const sel=S.sel(id,p),bpm=p._sm.bpm,js=Array.from({length:16},(_,j)=>j).sort((a,b)=>(b===sel)-(a===sel)),want=js.map(j=>pieceOf(p,j)).filter((x,i,a)=>x&&!PIECES.has(x.key)&&a.findIndex(y=>y&&y.key===x.key)===i);if(!want.length)return;
+ // the pieces its moved chops and notes need, the chosen chop's first; a moment later, so that a drag asks only for where it rests
+ function ask(id,wait=70){clearTimeout(due.get(id));const p=MX.slots[id];if(none||!p||!p.song||!p._sm||!p.coff&&!S.notes(id,p)&&!S.taps(p).some(n=>n.d))return;due.set(id,setTimeout(()=>fetch_(id,p),wait))}
+ async function fetch_(id,p){if(MX.slots[id]!==p||!p._sm)return;const sel=S.sel(id,p),bpm=p._sm.bpm,js=[...Array.from({length:16},(_,j)=>[j,0]),...S.taps(p).map(n=>[n.j,noteOf(n.d)]),...(S.notes(id,p)?keysFor(p,sel).map(d=>[sel,d]):[])].sort((a,b)=>(b[0]===sel)-(a[0]===sel)),want=js.map(([j,d])=>pieceOf(p,j,d)).filter((x,i,a)=>x&&!PIECES.has(x.key)&&a.findIndex(y=>y&&y.key===x.key)===i).slice(0,64);if(!want.length)return;
   want.forEach(x=>PIECES.set(x.key,{}));
   try{const s=p.song,r=await api('api/stems/schop',{song:{track:s.track,bar0:s.bar0,k:s.k||1,semis:songAt(p)},bpm,lay:S.lay(p),pieces:want.map(x=>x.h)});
    if(r&&!r.error&&!Array.isArray(r.pieces)){none=true;want.forEach(x=>PIECES.delete(x.key));return}
@@ -42,9 +44,9 @@
    if(MX.slots[id]===p)S.carry(id,p)}   // (a key still held goes on in it)
   catch(e){want.forEach(x=>PIECES.delete(x.key));console.warn('sample chops: a moved chop',e)}}
  // what chop j plays from now, and at what speed: its piece when that is there, else the sixteen bars
- function voice(p,j){const x=pieceOf(p,j),q=x&&PIECES.get(x.key),m=q&&q.buf?q:p._sm;if(x&&q&&q.buf){PIECES.delete(x.key);PIECES.set(x.key,q)}
-  const have=m===p._sm?p._sm.semis??songAt(p):m.semis;return {m,have,rate:rateTo(p,j,have)}}
- const rateTo=(p,j,have)=>{const d=r2(songAt(p)+coff(p,j)-have);return d?Math.pow(2,d/12):1};
+ function voice(p,j,d){const x=pieceOf(p,j,d),q=x&&PIECES.get(x.key),m=q&&q.buf?q:p._sm;if(x&&q&&q.buf){PIECES.delete(x.key);PIECES.set(x.key,q)}
+  const have=m===p._sm?p._sm.semis??songAt(p):m.semis;return {m,have,rate:rateTo(p,j,have,d)}}
+ const rateTo=(p,j,have,d)=>{const x=r2(total(p,j,d)-have);return x?Math.pow(2,x/12):1},noteOf=d=>whole(d,NOTE);
 
  // ---------- which shifts keep a chop in the key: from the chord that sounds in it, with the layers that are on. Nothing is said of one with
  // no clear chord (noise, a run of notes, one note alone, hardly any sound)
@@ -69,15 +71,24 @@
   const sum=a=>a.reduce((s,v)=>s+v,1e-9),sw=sum(W),sr_=sum(R),mix=W.map((v,i)=>v/sw+R[i]/sr_),norm=Math.hypot(...mix),C=mix.map(v=>v/norm);
   // the major or minor chord that explains the most of it. CLEAR and STRONG were set on 30 songs against the chords on file and tried on 30 others: it spoke for
   // 42 in 100 bars, and 6 in 100 of the shifts it named took that chord out of the key
-  let best=0,T=null;for(let t=0;t<12;t++)for(const h of [[0,3,7],[0,4,7]]){const c=h.map(x=>(t+x)%12),v=c.reduce((s,x)=>s+C[x],0)/Math.sqrt(3);if(v>best){best=v;T=c}}
+  let best=0,T=null,root=0;for(let t=0;t<12;t++)for(const h of [[0,3,7],[0,4,7]]){const c=h.map(x=>(t+x)%12),v=c.reduce((s,x)=>s+C[x],0)/Math.sqrt(3);if(v>best){best=v;T=c;root=t}}
   if(best<CLEAR)return null;
-  const top=Math.max(...C);return C.map((v,i)=>v>=top*STRONG||T.includes(i)?i:-1).filter(i=>i>=0)}
+  const top=Math.max(...C);const o=C.map((v,i)=>v>=top*STRONG||T.includes(i)?i:-1).filter(i=>i>=0);o.root=root;return o}
  const scaleOf=key=>{const K=window.SLICETUNE?SLICETUNE.keyOf(key):null;return K?new Set(SLICETUNE.SCALE[K.minor?'minor':'major'].map(x=>(x+K.root)%12)):null};
  const keyNow=()=>MX.key||MX.info&&MX.info.key||'';
  // the shifts of chop j (its own semitones, -7 to 7) that leave all its notes in the key, or null when that is unsure
- function inKey(p,j){const m=p._sm,sc=scaleOf(keyNow());if(!m||!m.mono||!sc)return null;const c=S.times(p,m.bpm)[j],K=m.notes||(m.notes=new Map()),k=[m.on,c.a.toFixed(3),c.b.toFixed(3)].join('|');
+ function inKey(p,j){const T=heard(p,j),sc=scaleOf(keyNow());if(!T||!sc)return null;const o=[];for(let s=-CHOP;s<=CHOP;s++)if(stays(T,sc,s))o.push(s);return o.length?o:null}
+ const stays=(T,sc,s)=>T.every(t=>sc.has(((t+s)%12+12)%12));
+ // the notes of chop j as the song is set now (root: its chord's), or null
+ function heard(p,j){const m=p._sm;if(!m||!m.mono)return null;const c=S.times(p,m.bpm)[j],K=m.notes||(m.notes=new Map()),k=[m.on,c.a.toFixed(3),c.b.toFixed(3)].join('|');
   if(!K.has(k)){K.set(k,notesIn(m.mono,m.buf.sampleRate,c.a,c.b,m.semis||0));while(K.size>64)K.delete(K.keys().next().value)}
-  const T=K.get(k);if(!T)return null;const by_=Math.round(songAt(p))-Math.round(m.semis||0),o=[];for(let s=-CHOP;s<=CHOP;s++)if(T.every(t=>sc.has(((t+s+by_)%12+12)%12)))o.push(s);return o.length?o:null}
+  const T=K.get(k);if(!T)return null;const by_=Math.round(songAt(p))-Math.round(m.semis||0),up=t=>((t+by_)%12+12)%12,o=T.map(up);o.root=up(T.root);return o}
+ // one chop on all sixteen keys: its semitones a key, low to high, itself on the eighth. They are the scale's notes counted from its chord's root (from the key's own
+ // where the chord is unsure; every semitone where the mix has no key)
+ function keysFor(p,j){const sc=scaleOf(keyNow()),T=heard(p,j),K=sc&&SLICETUNE.keyOf(keyNow()),root=T?((T.root+coff(p,j))%12+12)%12:K?K.root:0,all=[];for(let d=-NOTE;d<=NOTE;d++)if(!d||!sc||sc.has(((root+d)%12+12)%12))all.push(d);
+  const i=cl(0,all.indexOf(0)-7,all.length-16);return all.slice(i,i+16)}
+ // whether that note leaves all of the chop's notes in the key: true, false, or null when it is unsure
+ const keyStays=(p,j,d)=>{const T=heard(p,j),sc=scaleOf(keyNow());return T&&sc?stays(T,sc,own(p,j,d)):null};
  // all sixteen, each on a shift that keeps it in the key, no two neighbors alike where there is a choice; one that is unsure stays as recorded
  function spread(p){let was=null;const used={};return Array.from({length:16},(_,j)=>{const l=(inKey(p,j)||[0]).filter(s=>Math.abs(s)<=SPREAD);if(!l.includes(0)&&!l.length)l.push(0);
   const cost=s=>(s===was?10:0)+2*(used[s]||0)+Math.abs(s)*0.2+Math.abs(songAt(p)+s)*0.1,s=l.slice().sort((a,b)=>cost(a)-cost(b)||a-b)[0];was=s;used[s]=(used[s]||0)+1;return s})}
@@ -89,7 +100,10 @@
 
  // ---------- the Pitch editor
  const sg=v=>(v>0?'+':v<0?'−':'')+Math.abs(v),st=v=>`${sg(v)} semitone${Math.abs(v)===1?'':'s'}`;
- const tag=(p,j)=>{const v=coff(p,j);return v?`<em>${sg(v)}</em>`:''};
+ const tag=(p,j)=>{const v=coff(p,j);return v?`<em>${sg(v)}</em>`:''},noteTag=d=>noteOf(d)?`<em>${sg(noteOf(d))}</em>`:'';
+ // the sixteen pads: a chop each, or the chosen chop's sixteen notes
+ function padsHTML(id,p){const sel=S.sel(id,p);if(!S.notes(id,p))return KEYS.map((k,j)=>`<button type="button" class="scpad${j===sel?' sel':''}" data-scpad="${j}" aria-label="Chop ${j+1}, key ${k}">${k}${tag(p,j)}</button>`).join('');
+  return keysFor(p,sel).map((d,i)=>{const ok=keyStays(p,sel,d);return `<button type="button" class="scpad scnk${d?'':' sel'}${ok===false?' dim':''}" data-scnkey="${i}" aria-label="Chop ${KEYS[sel]}, ${d?st(d):'as it is'}, key ${KEYS[i]}" title="${d?st(d):'as it is'}${ok===null?'':ok?', in the key':', leaves the key'}">${KEYS[i]}<em>${sg(d)}</em></button>`}).join('')}
  function chopHTML(id,p){const j=S.sel(id,p),v=coff(p,j),ok=inKey(p,j),steps=Array.from({length:2*CHOP+1},(_,i)=>i-CHOP);
   return `<b>Chop <kbd>${KEYS[j]}</kbd></b><div class="scpst" data-scpst="${id}" role="slider" tabindex="0" aria-label="Chop ${KEYS[j]}, semitones" aria-valuemin="-${CHOP}" aria-valuemax="${CHOP}" aria-valuenow="${v}" aria-valuetext="${v?st(v):'as recorded'}${ok&&ok.includes(v)?', in the key':''}" title="press or drag to move this chop, and hear it · ← → a semitone · double-click puts it back">${steps.map(s=>`<i class="${s===v?'on':''}${ok&&ok.includes(s)?' in':''}">${sg(s)}</i>`).join('')}</div>
    <span class="scpsay">${ok?`<u></u>Ringed: it stays in ${esc(said(keyNow()))}.`:''}</span>`}
@@ -97,11 +111,12 @@
  function songSay(p){const f=p.song&&p.song.semis||0;return f?`The mix’s key already moves it ${st(f)}.`:''}
  const seg=(id,p)=>[['','Length kept','a moved chop keeps its length, so it stays on the beat'],['tape','Tape','a moved chop is faster when it is higher, slower when it is lower, as a tape or a record is']].map(([k,l,t])=>`<button type="button" class="tbtn${(p.pm==='tape'?'tape':'')===k?' on':''}" data-scpm="${id}:${k}" aria-pressed="${(p.pm==='tape'?'tape':'')===k}" title="${t}">${l}</button>`).join('');
  const allHTML=(id,p)=>`<b>All sixteen</b><div class="scprow">${seg(id,p)}</div><div class="scprow"><button type="button" class="tbtn" data-scpspread="${id}" ${Array.from({length:16},(_,j)=>inKey(p,j)).some(Boolean)?'title="each chop on a pitch that stays in the key, neighbors on different ones"':'disabled title="which notes the chops play isn’t clear enough here"'}>Spread over the key</button>${p.coff&&p.coff[by(p)]?`<button type="button" class="tbtn" data-scpback="${id}" title="every chop as recorded again">Put all back</button>`:''}</div>`;
+ const keysHTML=(id,p)=>{const on=S.notes(id,p),j=S.sel(id,p);return `<b>The keys play</b><div class="scprow"><button type="button" class="tbtn${on?'':' on'}" data-scpkeys="${id}:" aria-pressed="${!on}">Sixteen chops</button><button type="button" class="tbtn${on?' on':''}" data-scpkeys="${id}:notes" aria-pressed="${on}" title="the keys and pads play the chosen chop on sixteen notes, low to high; Record writes them">Chop ${KEYS[j]} on sixteen notes</button></div><span class="scpsay">${on?`Low to high; click another chop on the waveform to play that one.${keyStays(p,j,0)===null?'':' Dim: it leaves the key.'}`:''}</span>`};
  const html=(id,p)=>`<div class="scpi" data-scpi="${id}"><div class="trdev"><b>The song</b>${TR.num(id,'sctrans','Semitones')}${TR.num(id,'scct','Cents')}<span class="scpsay" data-scpsong>${songSay(p)}</span></div>
-  <div class="trdev" data-scpchop>${chopHTML(id,p)}</div><div class="trdev" data-scpall>${allHTML(id,p)}</div></div>`;
+  <div class="trdev" data-scpchop>${chopHTML(id,p)}</div><div class="trdev" data-scpall>${allHTML(id,p)}</div><div class="trdev" data-scpkey>${keysHTML(id,p)}</div></div>`;
  // the open editor again, in place: the chosen chop, what stays in the key (what has the focus keeps it)
  function paint(id){const box=L.querySelector(`[data-scpi="${CSS.escape(id)}"]`),p=MX.slots[id];if(!box||!p||!p._sm)return;
-  for(const [k,h] of [['scpchop',chopHTML(id,p)],['scpall',allHTML(id,p)]]){const el=box.querySelector(`[data-${k}]`);if(el._h===h)continue;const on=el.contains(document.activeElement)&&document.activeElement,at=on&&(on.dataset.scpst!=null?'[data-scpst]':on.dataset.scpm!=null?`[data-scpm="${CSS.escape(on.dataset.scpm)}"]`:on.dataset.scpspread!=null?'[data-scpspread]':'');el.innerHTML=h;el._h=h;if(at)el.querySelector(at)?.focus({preventScroll:true})}
+  for(const [k,h] of [['scpchop',chopHTML(id,p)],['scpall',allHTML(id,p)],['scpkey',keysHTML(id,p)]]){const el=box.querySelector(`[data-${k}]`);if(el._h===h)continue;const on=el.contains(document.activeElement)&&document.activeElement,at=on&&(on.dataset.scpst!=null?'[data-scpst]':on.dataset.scpm!=null?`[data-scpm="${CSS.escape(on.dataset.scpm)}"]`:on.dataset.scpspread!=null?'[data-scpspread]':on.dataset.scpkeys!=null?`[data-scpkeys="${CSS.escape(on.dataset.scpkeys)}"]`:'');el.innerHTML=h;el._h=h;if(at)el.querySelector(at)?.focus({preventScroll:true})}
   const s=box.querySelector('[data-scpsong]'),t=songSay(p);if(s.textContent!==t)s.textContent=t}
 
  // the chop's steps under the hand: pressed, the chop sounds at that pitch; dragged, it moves with the hand; let go, it is kept
@@ -116,9 +131,10 @@
  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&drag){end(false);e.preventDefault();e.stopImmediatePropagation()}},true);
  L.addEventListener('keydown',e=>{const el=e.target.closest('[data-scpst]'),d={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];if(!el||!d||e.metaKey||e.ctrlKey||e.altKey)return;e.preventDefault();e.stopPropagation();
   const id=el.dataset.scpst,p=MX.slots[id],j=S.sel(id,p);if(move(id,p,j,cl(-CHOP,coff(p,j)+d,CHOP))){S.sound(id,j);S.quiet();S.changed(id)}});
- L.addEventListener('click',e=>{const m=e.target.closest('[data-scpm]'),s=e.target.closest('[data-scpspread]'),b=e.target.closest('[data-scpback]');if(!m&&!s&&!b)return;const id=m?m.dataset.scpm.split(':')[0]:(s||b).dataset[s?'scpspread':'scpback'],p=MX.slots[id];if(!p)return;
+ L.addEventListener('click',e=>{const q=e.target.closest('[data-scpkeys]');if(q){const [id,k]=q.dataset.scpkeys.split(':'),p=MX.slots[id];if(p){S.setNotes(id,p,k==='notes');S.paint(id);ask(id)}return}
+  const m=e.target.closest('[data-scpm]'),s=e.target.closest('[data-scpspread]'),b=e.target.closest('[data-scpback]');if(!m&&!s&&!b)return;const id=m?m.dataset.scpm.split(':')[0]:(s||b).dataset[s?'scpspread':'scpback'],p=MX.slots[id];if(!p)return;
   if(m){if(m.dataset.scpm.endsWith(':tape'))p.pm='tape';else delete p.pm}
   else{const o={...p.coff};if(s)o[by(p)]=spread(p);else delete o[by(p)];p.coff=setOut(o);if(!p.coff)delete p.coff}
   S.bend(id);S.changed(id);S.paint(id)});
- return {ask,coff,halfBars,html,inKey,notesIn,out,paint,PIECES,rateTo,songAt,spread,tag,tapes,voice,get none(){return none}};
+ return {ask,coff,halfBars,html,inKey,keysFor,keyStays,noteOf,notesIn,noteTag,padsHTML,out,paint,PIECES,rateTo,songAt,spread,tag,tapes,voice,get none(){return none}};
 }};

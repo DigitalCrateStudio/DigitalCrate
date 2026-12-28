@@ -207,3 +207,37 @@ def test_the_live_set_offers_playable_chops_for_sample_chops_alone(pg):
     pg.evaluate("document.getElementById('mxexport').click()")
     pg.wait_for_selector("#mxexsk")
     assert pg.locator("#mxexsk option").all_inner_texts() == ["Sample Chops as audio", "Sample Chops as playable chops"]
+
+
+def test_one_chop_is_played_on_all_the_keys_and_recorded_with_its_notes(pg):
+    sid = pg.evaluate(ID)
+    pg.evaluate(f"CRATE.scView({ID},{P}).sel=0;{P}.taps=[]")
+    pg.click('[data-scpkeys$=":notes"]')
+    assert pg.locator(".scpad").count() == 16 and pg.inner_text(".scpad.sel").split() == ["R", "0"]       # itself on the eighth
+    assert len({round(pg.locator(".scpi>.trdev").nth(i).bounding_box()["y"]) for i in range(4)}) == 1     # (its four cards in one row)
+    notes = pg.evaluate(f"CRATE.chopPitch.keysFor({P},0)")
+    pg.wait_for_function(f"CRATE.chopPitch.PIECES.size>=15&&[...CRATE.chopPitch.PIECES.values()].every(x=>x.buf)", timeout=20000)
+    fit = pg.evaluate(f"{P}.song.semis")
+    assert sorted(x[2] for x in pg.pieces.asked[-1]["pieces"]) == [fit + d for d in notes if d]
+    pg.keyboard.down("a")                                              # the ninth key: a note above
+    got = pg.evaluate(f"(v=>[v.j,v.d,v.rate,v.have])({P}._sc)")
+    assert got == [0, notes[8], 1, fit + notes[8]]
+    pg.wait_for_function("document.querySelector('.scpad.on')?.dataset.scnkey==='8'")
+    pg.keyboard.up("a")
+    pg.locator('[data-scnkey="2"]').click()                            # and a pad
+    assert pg.evaluate(f"{P}._sc.d") == notes[2]
+    pg.click(f'[data-screc="{sid}"]')
+    pg.wait_for_function("CRATE.MX.on&&CRATE.MX.scRec")
+    pg.wait_for_timeout(400)
+    pg.keyboard.down("a")
+    pg.wait_for_timeout(300)
+    pg.keyboard.up("a")
+    assert [(n["j"], n.get("d")) for n in slot(pg)["taps"]] == [(0, notes[8])]
+    assert pg.inner_text(".scnt") == f"{'+' if notes[8] > 0 else '−'}{abs(notes[8])}"
+    pg.wait_for_function(f"{P}._sc&&{P}._sc.d==={notes[8]}&&{P}._sc.rate===1&&CRATE.MX.on", timeout=8000)     # the lane plays it so
+    pg.evaluate("CRATE.mxPlay(false)")
+    assert pg.evaluate(f"BLEND.ask({P},0,'C').body.schop.taps[0].d") == notes[8]
+    pg.click('[data-scpkeys$=":"]')
+    pg.keyboard.down("a")
+    assert pg.evaluate(f"[{P}._sc.j,{P}._sc.d]") == [8, 0]             # sixteen chops again
+    pg.keyboard.up("a")

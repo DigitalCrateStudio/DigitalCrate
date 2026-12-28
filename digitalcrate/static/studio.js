@@ -2727,7 +2727,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
   BL.isSkip = p => !!p && p.track == null && Array.isArray(p.loops);
   // Sample Chops (static/mx-schop.js): told by its lines; what it plays, as a request carries it and as one text
   BL.isSchop = p => !!p && p.track == null && Array.isArray(p.lines);
-  BL.schopOut = p => ({ song: p.song, lines: p.lines, lay: p.lay, cutby: p.cutby, bar8: p.bar8, braces: p.braces, way: p.way, xfade: p.xfade, adsr: p.adsr, sbpm: p.sbpm, brbpm: p.brbpm, trans: p.trans || undefined, ct: p.ct || undefined, coff: p.coff, pm: p.pm, taps: (p.taps || []).map(n => ({ s: n.s, j: n.j, len: n.len })) });
+  BL.schopOut = p => ({ song: p.song, lines: p.lines, lay: p.lay, cutby: p.cutby, bar8: p.bar8, braces: p.braces, way: p.way, xfade: p.xfade, adsr: p.adsr, sbpm: p.sbpm, brbpm: p.brbpm, trans: p.trans || undefined, ct: p.ct || undefined, coff: p.coff, pm: p.pm, taps: (p.taps || []).map(n => ({ s: n.s, j: n.j, len: n.len, d: n.d || undefined })) });
   BL.schopSig = p => JSON.stringify(BL.schopOut(p));
   BL.schopPlays = p => BL.isSchop(p) && !!p.song && (p.taps || []).length > 0;
   BL.skipPlays = p => BL.isSkip(p) && (p.from === 'vocals' ? p.loops.length > 0 && (p.seq || []).some(j => j >= 0 && j < (p.chops || []).length) : (p.seq || []).some(j => j >= 0 && j < p.loops.length && !!p.loops[j]));   // (a Vocal Chopper's steps are its chops)

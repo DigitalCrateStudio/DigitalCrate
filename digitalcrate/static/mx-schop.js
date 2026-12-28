@@ -55,17 +55,18 @@
  NUM.scbpm={min:SC_SLOW,max:SC_FAST,step:1,fine:0.1,def:120,unit:'',after:'skip',done:id=>scChanged(id),tip:'the song\'s tempo here: all sixteen bars are stretched to it, their pitch kept, and every chop stays where it is in them. Reset: the mix\'s tempo',
   get:p=>+scBpm(p).toFixed(1),put:scTempo,reset:(p,id)=>{if(num(p.sbpm)){scTempo(p,id,null);scChanged(id)}}};
  // ---------- its pitch: static/mx-choppitch.js
- const PITCH=pitch({num,cl,by:scBy,keys:SC_KEYS,fade:scFade,env:scEnv,lay:p=>scLay(p),times:(p,bpm)=>scTimes(p,bpm),sel:(id,p)=>scView(id,p).sel,changed:id=>scChanged(id),
+ const PITCH=pitch({num,cl,by:scBy,keys:SC_KEYS,fade:scFade,env:scEnv,lay:p=>scLay(p),times:(p,bpm)=>scTimes(p,bpm),sel:(id,p)=>scView(id,p).sel,notes:(id,p)=>!!scView(id,p).notes,setNotes:(id,p,on)=>{scView(id,p).notes=on},taps:p=>scTaps(p),changed:id=>scChanged(id),
   paint:id=>scPaint(id),bend:id=>scBend(id),tune:id=>scTune(id),carry:(id,p)=>scCarry(id,p),
   sound:(id,j,on)=>{const p=MX.slots[id],v=p&&p._sc;if(on&&v&&v.j===j&&AC.currentTime<v.end)return;if(AC.state!=='running')AC.resume();if(!p._c){chain(id);apply(id)}const vo=scHit(id,p,j,AC.currentTime);if(vo)held.set('pitch',{v:vo,t:vo.t,j,id,p})},
   quiet:()=>{const h=held.get('pitch');if(h)setTimeout(()=>{if(held.get('pitch')===h)scRelease('pitch')},Math.max(0,450-1000*(AC.currentTime-h.t)))}});   // (a chop pressed only for a moment is still heard)
  // ---------- what a part keeps (save, the track's history, the dirty check): written out field by field
  const brOut=v=>{const B=(Array.isArray(v)?v:[]).slice(0,16).map(o=>o&&typeof o==='object'?{a:num(o.a)||0,b:num(o.b),ls:num(o.ls),le:num(o.le)}:{a:0,b:null,ls:null,le:null});
   while(B.length&&!B[B.length-1].a&&B[B.length-1].b==null&&B[B.length-1].ls==null&&B[B.length-1].le==null)B.pop();return B};
+ const tapOut=n=>({s:n.s,j:n.j,len:n.len,...(PITCH.noteOf(n.d)?{d:PITCH.noteOf(n.d)}:{})});   // (d: its semitones from its chop, once it has any)
  const scOut=p=>isSc(p)?{song:p.song?{track:p.song.track,bar0:p.song.bar0,k:p.song.k||1,semis:p.song.semis||0,artist:p.song.artist||'',title:p.song.title||''}:undefined,
    lines:p.lines.slice(),lay:Array.isArray(p.lay)?p.lay.slice():SC_STEMS.map(x=>x[0]),cutby:scBy(p),bar8:cl(0,Math.trunc(num(p.bar8)||0),14),
    braces:{chords:brOut(p.braces&&p.braces.chords),eighths:brOut(p.braces&&p.braces.eighths)},way:scWay(p),xfade:scFade(p),adsr:scEnv(p),sbpm:num(p.sbpm)?scBpm(p):null,brbpm:num(p.brbpm),
-   taps:scTaps(p).map(n=>({s:n.s,j:n.j,len:n.len})),...PITCH.out(p)}:{};
+   taps:scTaps(p).map(tapOut),...PITCH.out(p)}:{};
  const scSongKey=p=>p&&p.song?JSON.stringify([p.song.track,p.song.bar0,p.song.k||1]):'';
  const scPlays=p=>isSc(p)&&!!p.song&&scTaps(p).length>0;
  // a change kept: the track's history holds the part as it is now (↶ ↷ bring it back as you left it), then save
@@ -77,7 +78,7 @@
  const scAll=p=>scBy(p)==='eighths'?{t0:cl(0,Math.trunc(num(p.bar8)||0),14)*8*scE8(p),span:16*scE8(p)}:{t0:0,span:scDur(p)};   // (the sixteen chops, filling the view)
  function scView(id,p){const of=[scSongKey(p),scBy(p),p.bar8||0].join('|'),bpm=scBpm(p);let v=VIEWS.get(id);if(v&&v.bpm!==bpm){v.t0*=v.bpm/bpm;v.span*=v.bpm/bpm;v.bpm=bpm}   // (another tempo: the same bars in view)
  
-  if(!v||v.of!==of){v={...scAll(p),of,bpm,sel:v?v.sel:0,brace:v?v.brace:'a'};VIEWS.set(id,v)}return v}
+  if(!v||v.of!==of){v={...scAll(p),of,bpm,sel:v?v.sel:0,brace:v?v.brace:'a',notes:!!(v&&v.notes)};VIEWS.set(id,v)}return v}
  const scFit=(p,v)=>{v.span=cl(0.02,v.span,scDur(p));v.t0=cl(0,v.t0,scDur(p)-v.span)};
  const scZoomed=(p,v)=>v.span<scAll(p).span*0.98;
  // closer than all sixteen: a chop chosen out of sight is brought into view, at the same closeness
@@ -140,24 +141,24 @@
   const e=Math.max(when,now);if(v.off!=null&&v.off<=e)return;v.off=e;
   try{g.cancelScheduledValues(e);g.linearRampToValueAtTime(scEnvAt(v,e),e);g.linearRampToValueAtTime(0,e+v.env.r);v.src.stop(e+v.env.r+0.02)}catch(x){}v.end=e+v.env.r}
  // on: a voice that goes on with one that sounded at another tempo ({d: s into it, et: when that one began})
- function scHit(id,p,j,when,len,on){const m=p._sm;if(!scReady(p)||MX.slots[id]!==p)return null;const c=scTimes(p,m.bpm)[j];if(!c)return null;
-  const t=Math.max(when,AC.currentTime),way=scWay(p),lp=way==='loop'||way==='pong',E=scEnv(p),d0=on?on.d:0,{m:from,have,rate}=PITCH.voice(p,j),o=from.off?from.off/from.buf.sampleRate:0;if(p._sc)scOff(p._sc,t);
+ function scHit(id,p,j,when,len,on,d=0){const m=p._sm;if(!scReady(p)||MX.slots[id]!==p)return null;const c=scTimes(p,m.bpm)[j];if(!c)return null;
+  const t=Math.max(when,AC.currentTime),way=scWay(p),lp=way==='loop'||way==='pong',E=scEnv(p),d0=on?on.d:0,{m:from,have,rate}=PITCH.voice(p,j,d),o=from.off?from.off/from.buf.sampleRate:0;if(p._sc)scOff(p._sc,t);
   const src=AC.createBufferSource(),g=AC.createGain(),lb=lp?scLoopBuf(p,c,way,from):null;if(rate!==1)src.playbackRate.value=rate;src.connect(g);g.connect(chain(id).in);src.onended=()=>{src.disconnect();g.disconnect()};scLight();
   if(lp){src.buffer=lb.buf;src.loop=true;src.loopStart=lb.lead;src.loopEnd=lb.buf.duration;src.start(t,d0<lb.lead?d0:lb.lead+(d0-lb.lead)%(lb.buf.duration-lb.lead))}else{src.buffer=from.buf;src.start(t,Math.min(c.a+d0-o,from.buf.duration-0.01))}
-  const v={src,g,j,t,et:on?on.et:t,d0,pt:t,pd:d0,have,rate,len:c.b-c.a,bpm:m.bpm,a:c.a,own:scLast(p,j,c.b-c.a-d0,rate),way,lb,off:null,end:Infinity,env:{a:Math.max(0.001,E.a/1000),dc:Math.max(0.001,E.d/1000),s:E.s/100,r:Math.max(0.004,E.r/1000)}};
+  const v={src,g,j,d,t,et:on?on.et:t,d0,pt:t,pd:d0,have,rate,len:c.b-c.a,bpm:m.bpm,a:c.a,own:scLast(p,j,c.b-c.a-d0,rate,d),way,lb,off:null,end:Infinity,env:{a:Math.max(0.001,E.a/1000),dc:Math.max(0.001,E.d/1000),s:E.s/100,r:Math.max(0.004,E.r/1000)}};
   g.gain.setValueAtTime(0,t);if(on)g.gain.linearRampToValueAtTime(scEnvAt(v,t+0.01),t+0.01);
   for(const[x,y]of[[1,v.et+v.env.a],[v.env.s,v.et+v.env.a+v.env.dc]])if(!on||y>t+0.01)g.gain.linearRampToValueAtTime(x,y);
   if(!lp)scOff(v,t+v.own);if(len&&way!=='shot')scOff(v,t+len);p._sc=v;return v}
  // how long s seconds of a chop last at a speed: tape's, as long as that takes; a stand-in for a piece ends no later than the piece will
- const scLast=(p,j,s,rate)=>Math.max(0,rate===1?s:PITCH.tapes(p,j)||rate>1?s/rate:s);
+ const scLast=(p,j,s,rate,d)=>Math.max(0,rate===1?s:PITCH.tapes(p,j,d)||rate>1?s/rate:s);
  // how far into its chop a voice is (its speed may have changed since it began)
  const scInto=(v,now)=>v.pd+(now-v.pt)*v.rate;
  // the pitch is moved: what sounds bends with it at once
- function scBend(id){const p=MX.slots[id],v=p&&p._sc,now=AC.currentTime;if(!v||now>=v.end)return;const rate=PITCH.rateTo(p,v.j,v.have);if(rate===v.rate)return;const t=Math.max(now,v.t);v.pd=scInto(v,t);v.pt=t;v.rate=rate;v.src.playbackRate.setTargetAtTime(rate,t,0.006);
-  if(!v.lb)scOff(v,t+scLast(p,v.j,v.len-v.pd,rate))}
+ function scBend(id){const p=MX.slots[id],v=p&&p._sc,now=AC.currentTime;if(!v||now>=v.end)return;const rate=PITCH.rateTo(p,v.j,v.have,v.d);if(rate===v.rate)return;const t=Math.max(now,v.t);v.pd=scInto(v,t);v.pt=t;v.rate=rate;v.src.playbackRate.setTargetAtTime(rate,t,0.006);
+  if(!v.lb)scOff(v,t+scLast(p,v.j,v.len-v.pd,rate,v.d))}
  // the key is still down as the song comes at another tempo or pitch, or its chop's piece comes: the chop goes on from the same place in the bars
- function scCarry(id,p){const o=p._sc,now=AC.currentTime,h=o&&[...held.values()].find(h=>h.v===o);if(!h||o.bpm===p._sm.bpm&&(o.rate===1||PITCH.voice(p,o.j).rate===o.rate)||o.off!=null&&o.off<=now)return;
-  o.env.r=0.01;h.v=scHit(id,p,o.j,now,null,{d:scInto(o,now)*o.bpm/p._sm.bpm,et:o.et})||o}
+ function scCarry(id,p){const o=p._sc,now=AC.currentTime,h=o&&[...held.values()].find(h=>h.v===o);if(!h||o.bpm===p._sm.bpm&&(o.rate===1||PITCH.voice(p,o.j,o.d).rate===o.rate)||o.off!=null&&o.off<=now)return;
+  o.env.r=0.01;h.v=scHit(id,p,o.j,now,null,{d:scInto(o,now)*o.bpm/p._sm.bpm,et:o.et},o.d)||o;h.v.k=o.k}
  const scPos=(v,now)=>{const d=scInto(v,now),b=v.lb;if(!b||d<b.lead)return v.a+d;const k=(d-b.lead)%(v.way==='pong'?2*b.L:b.L);return v.way==='loop'?b.ls+k:k<b.L?b.le-k:b.ls+(k-b.L)};
  // the track stops (the transport, the die, the track taken out): its voice goes quiet at once
  function scStop(p,when){const v=p&&p._sc;if(!v)return;const t=Math.max(when||0,AC.currentTime);try{v.g.gain.cancelScheduledValues(t);v.g.gain.setTargetAtTime(0,t,0.006);v.src.stop(t+0.05)}catch(x){}v.off=v.off==null?t:Math.min(v.off,t);v.end=Math.min(v.end,t+0.03);p._sc=null;if(p._st)p._st=null}
@@ -169,23 +170,24 @@
   MX.order.forEach(id=>{const p=MX.slots[id];if(!isSc(p)||!scReady(p))return;
    if(!p._st||p._st.t0!==MX.t0||p._st.sl!==sl)p._st={t0:MX.t0,sl,k:Math.max(0,Math.ceil((now-MX.t0)/sl-1e-6))};
    const S=p._st;while(MX.t0+S.k*sl<ahead){const when=MX.t0+S.k*sl,s=S.k%STEPS;
-    for(const n of scTaps(p))if(n.s===s&&n._k!==S.k){try{scHit(id,p,n.j,when,Math.min(n.len,STEPS-n.s)*sl)}catch(e){console.error('sample chops',id,e)}}S.k++}})}
+    for(const n of scTaps(p))if(n.s===s&&n._k!==S.k){try{scHit(id,p,n.j,when,Math.min(n.len,STEPS-n.s)*sl,null,PITCH.noteOf(n.d))}catch(e){console.error('sample chops',id,e)}}S.k++}})}
 
  // ---------- playing a chop: the keys and the pads. A tap plays the chop; a new chop cuts the one before it
  const held=new Map(),isDown=new Set();
- function scWrite(p,s,j,len){p.taps=scTaps(p).filter(n=>n.s!==s);for(const n of p.taps)if(n.s<s&&n.s+n.len>s)n.len=s-n.s;const n={s,j,len};p.taps.push(n);return n}
- function scPress(id,j,key){if(isDown.has(key))return;const p=MX.slots[id];if(!isSc(p))return;isDown.add(key);const v=scView(id,p),rec=MX.on&&MX.scRec===id;
+ function scWrite(p,s,j,len,d){p.taps=scTaps(p).filter(n=>n.s!==s);for(const n of p.taps)if(n.s<s&&n.s+n.len>s)n.len=s-n.s;const n={s,j,len,...(d?{d}:{})};p.taps.push(n);return n}
+ // k: the pad or key of the sixteen, where they play the chosen chop's notes
+ function scPress(id,j,key,k){if(isDown.has(key))return;const p=MX.slots[id];if(!isSc(p))return;isDown.add(key);const v=scView(id,p),d=k!=null?PITCH.keysFor(p,j)[k]:0,rec=MX.on&&MX.scRec===id;
   if(v.sel!==j){v.sel=j;if(!rec)scSee(p,v);scPaint(id)}
   if(AC.state!=='running')AC.resume();if(!p._c){chain(id);apply(id)}
-  const vo=scHit(id,p,j,AC.currentTime);if(!vo){isDown.delete(key);return}const h={v:vo,t:vo.t,j,id,p};held.set(key,h);
-  if(rec){const sl=scSL(),late=(AC.outputLatency||0)+(AC.baseLatency||0),k=Math.max(0,Math.floor((vo.t-late-MX.t0)/sl+0.5-SC_EARLY)),s=k%STEPS;h.note=scWrite(p,s,j,1);h.note._k=k;scPaint(id)}}
+  const vo=scHit(id,p,j,AC.currentTime,null,null,d);if(!vo){isDown.delete(key);return}vo.k=k;const h={v:vo,t:vo.t,j,id,p};held.set(key,h);
+  if(rec){const sl=scSL(),late=(AC.outputLatency||0)+(AC.baseLatency||0),k=Math.max(0,Math.floor((vo.t-late-MX.t0)/sl+0.5-SC_EARLY)),s=k%STEPS;h.note=scWrite(p,s,j,1,d);h.note._k=k;scPaint(id)}}
  function scRelease(key){isDown.delete(key);const h=held.get(key);if(!h)return;held.delete(key);const now=AC.currentTime,v=h.v,p=h.p,sl=scSL(),
    e=v.way==='shot'?Math.max(now,v.t+v.own):v.lb?now:Math.min(now,v.t+v.own);   // (one shot: Start to End; hold: to the key coming up or End; the loops: to the key coming up)
   if(v.way!=='shot')scOff(v,now);
   if(h.note&&scTaps(p).includes(h.note)){const nx=scTaps(p).filter(n=>n!==h.note&&n.s>h.note.s).map(n=>n.s).sort((a,b)=>a-b)[0];
    h.note.len=Math.max(1,Math.min(Math.round((e-h.t)/sl),(nx??STEPS)-h.note.s));if(MX.slots[h.id]===p){scChanged(h.id);scPaint(h.id)}}}
  window.addEventListener('keydown',e=>{if(st.tab!=='M'||e.metaKey||e.ctrlKey||e.altKey||e.repeat)return;const t=e.target;if(t&&(['INPUT','SELECT','TEXTAREA'].includes(t.tagName)||t.isContentEditable))return;
-  const id=TR.selected,p=id&&MX.slots[id];if(!id||role(id)!=='schop'||!isSc(p))return;const j=SC_CODES.indexOf(e.code);if(j<0)return;e.preventDefault();e.stopImmediatePropagation();scPress(id,j,e.code)},true);
+  const id=TR.selected,p=id&&MX.slots[id];if(!id||role(id)!=='schop'||!isSc(p))return;const j=SC_CODES.indexOf(e.code);if(j<0)return;e.preventDefault();e.stopImmediatePropagation();const v=scView(id,p);v.notes?scPress(id,v.sel,e.code,j):scPress(id,j,e.code)},true);
  window.addEventListener('keyup',e=>{if(SC_CODES.includes(e.code)&&(isDown.has(e.code)||held.has(e.code)))scRelease(e.code)},true);
  window.addEventListener('blur',()=>{for(const k of [...isDown])scRelease(k)});
 
@@ -207,14 +209,14 @@
   const pill=k=>`<span class="scnum${k===k0?' cur':''}" data-scnum="${k}" title="${SC_BR[k]}, in seconds from the top of the sixteen bars: drag sideways, a millisecond a pixel (hold ⇧ for a tenth of that) · click to type a value · ↑ ↓ step · double-click puts it back" tabindex="0" role="spinbutton" aria-label="${SC_BR[k]}" aria-valuenow="${c[k].toFixed(4)}" aria-valuetext="${c[k].toFixed(4)} s">${SC_BR[k]} <output>${c[k].toFixed(4)} s</output></span>`;
   return `<span class="scfk"><kbd>${SC_KEYS[v.sel]}</kbd>line ${scPlace(c.e)}</span>${pill('a')}${pill('b')}${lp?pill('ls')+pill('le')+TR.num(id,'scfade','Fade'):''}<span class="scsp"></span><button type="button" class="scvb" data-sczchop title="fill the view with this chop">Zoom to chop</button><button type="button" class="scvb" data-sczall title="all sixteen chops">Show all</button>`}
  function scLaneHTML(id,p){const C=scChops(p),T=scTaps(p);
-  return C.map((c,j)=>`<div class="sclr${Math.floor(j/4)%2?' alt':''}"><span class="scll" data-scpad="${j}" title="${SC_KEYS[j]}: play this chop"><kbd>${SC_KEYS[j]}</kbd>${scPlace(c.e)}${PITCH.tag(p,j)}</span><div class="sclc">${Array.from({length:STEPS},(_,s)=>`<i class="scc${s%16===0?' bar':s%4===0?' beat':''}" data-sccell="${j}:${s}"></i>`).join('')}${T.filter(n=>n.j===j).map(n=>`<u class="scnt" data-scnote="${j}:${n.s}" style="left:${(100*n.s/STEPS).toFixed(3)}%;width:${(100*Math.min(n.len,STEPS-n.s)/STEPS).toFixed(3)}%" title="click: take this note out"></u>`).join('')}</div></div>`).join('')+`<i class="scph" data-scph></i>`}
+  return C.map((c,j)=>`<div class="sclr${Math.floor(j/4)%2?' alt':''}"><span class="scll" data-scpad="${j}" title="${SC_KEYS[j]}: play this chop"><kbd>${SC_KEYS[j]}</kbd>${scPlace(c.e)}${PITCH.tag(p,j)}</span><div class="sclc">${Array.from({length:STEPS},(_,s)=>`<i class="scc${s%16===0?' bar':s%4===0?' beat':''}" data-sccell="${j}:${s}"></i>`).join('')}${T.filter(n=>n.j===j).map(n=>`<u class="scnt" data-scnote="${j}:${n.s}" style="left:${(100*n.s/STEPS).toFixed(3)}%;width:${(100*Math.min(n.len,STEPS-n.s)/STEPS).toFixed(3)}%" title="${n.d?`${PITCH.noteOf(n.d)>0?'+':'−'}${Math.abs(PITCH.noteOf(n.d))} semitones · `:''}click: take this note out">${PITCH.noteTag(n.d)}</u>`).join('')}</div></div>`).join('')+`<i class="scph" data-scph></i>`}
  const scSub=(id,p)=>scDealing(id)?'finding a song…':p._loading&&!scReady(p)?'loading its song…':p.err?'couldn’t load its song':p.song?`bars ${Math.round(p.song.bar0)+1}–${Math.round(p.song.bar0)+Math.max(1,Math.round(16*(p.song.k||1)))} · 16 chops · ${scTaps(p).length} note${scTaps(p).length===1?'':'s'}`:'no song: the die deals one';
  function scRow(id,p,{open,name,die,more,shut}){scLight();const v=scView(id,p),have=scHave(p),on=scLay(p),rec=MX.scRec===id,sg=p.song||{};
   const src=`<div class="trsrc" title="${esc((sg.artist||'')+' — '+(sg.title||''))}">${sg.title?esc(sg.artist||'')+' — '+esc(sg.title):'Sample Chops'}<span class="sub" data-scsub>${esc(scSub(id,p))}</span></div>`;
   const settings=`<label class="scsel">Chop <select data-sccut="${id}" aria-label="Where the chops are cut" title="where the sixteen chops are cut: at the song's chord changes, or sixteen 8th notes in a row">${[['chords','chord changes'],['eighths','8th notes']].map(([k,l])=>`<option value="${k}"${scBy(p)===k?' selected':''}>${l}</option>`).join('')}</select></label>${scBy(p)==='eighths'?`<span class="scnum" data-scbar8="${id}" title="the two bars the keys play, an 8th note a key: drag sideways">From bar <b>${cl(0,Math.trunc(num(p.bar8)||0),14)+1}</b></span>`:''}<label class="scsel">Play <select data-scway="${id}" aria-label="How a chop plays" title="hold: while the key is down, no further than End · one shot: Start to End · loop: round between the loop's braces · back and forth: backward to the loop's start and forward again">${SC_WAYS.map(([k,l])=>`<option value="${k}"${scWay(p)===k?' selected':''}>${l}</option>`).join('')}</select></label><span class="scbpm${num(p.sbpm)?' cur':''}" data-scbpm="${id}">${TR.num(id,'scbpm','BPM')}</span>`;
   const recb=`<button type="button" class="tbtn screc${rec?' on':''}" data-screc="${id}" aria-pressed="${rec}" title="Record: what you play on the keys is written into the lane, on the nearest 16th (a late hit goes to the line before it)">Record</button>`;
   const par=`<div class="scpar">${SC_ENVS.map(([k,l])=>TR.num(id,'sc'+k,l)).join('')}<span class="scsp"></span><span class="sclays" role="group" aria-label="Layers">${SC_STEMS.map(([k,l])=>have.includes(k)?`<button type="button" class="sclay" data-sclay="${k}" aria-pressed="${on.includes(k)}" title="${l}: on or off">${l}</button>`:`<span class="sclay off" title="this song has no ${l.toLowerCase()}">${l}</span>`).join('')}<span class="sclay off" title="the drums are always out">Drums</span></span><span class="scnote" title="how long the lane is, and what Record snaps to">2 bars · 1/16</span></div>`;
-  const pads=`<div class="scpads">${SC_KEYS.map((k,j)=>`<button type="button" class="scpad${j===v.sel?' sel':''}" data-scpad="${j}" aria-label="Chop ${j+1}, key ${k}">${k}${PITCH.tag(p,j)}</button>`).join('')}</div>`;
+  const pads=`<div class="scpads">${PITCH.padsHTML(id,p)}</div>`;
   return `${open}<div class="trh">${name}${trSM(id,p)}<span class="trgroup trpick">${die}${trHist(id,'song','')}</span>${src}<div class="trbars">${settings}</div><span class="trgroup">${recb}</span><span class="trgroup">${trVol(id,p)}</span>${more}${shut}</div>
    <div class="scbox" data-scbox="${id}">${par}<div class="scwrow">${pads}<div class="scwbox" data-scwbox>${scWaveHTML(id,p)}</div></div><div class="scnums" data-scnums>${scNumsHTML(id,p)}</div><div class="sclane" data-sclane>${scLaneHTML(id,p)}</div></div>${TR.actions(id)}${TR.dock(id)}</div>${BLEND.cpHTML(id)}`}
  // the box's own parts drawn again in place (a drag redraws these, not the whole list)
@@ -222,7 +224,8 @@
  function scPaint(id,lane){const p=MX.slots[id],box=scBox(id);if(!isSc(p)||!box)return;const v=scView(id,p);
   box.querySelector('[data-scwbox]').innerHTML=scWaveHTML(id,p);const nums=box.querySelector('[data-scnums]'),on=document.activeElement;
   if(!nums.querySelector('input')){const at=nums.contains(on)&&(on.dataset.scnum?`[data-scnum="${on.dataset.scnum}"]`:on.dataset.v&&'[data-v]');nums.innerHTML=scNumsHTML(id,p);if(at)nums.querySelector(at)?.focus({preventScroll:true})}   // (not under a value being typed; what had the focus keeps it)
-  box.querySelectorAll('.scpad').forEach(el=>{const j=+el.dataset.scpad,t=PITCH.tag(p,j),e=el.querySelector('em');el.classList.toggle('sel',j===v.sel);if((e?e.outerHTML:'')!==t){if(e)e.remove();if(t)el.insertAdjacentHTML('beforeend',t)}});PITCH.paint(id);
+  {const el=box.querySelector('.scpads'),h=PITCH.padsHTML(id,p);if(el._h!==h){el.innerHTML=h;el._h=h}}   // (only when they changed: a pad stays under the pointer that holds it)
+  if(v.notes&&v._asked!==v.sel){v._asked=v.sel;PITCH.ask(id)}PITCH.paint(id);
   if(lane!==false)box.querySelector('[data-sclane]').innerHTML=scLaneHTML(id,p);
   const sub=box.parentElement.querySelector('[data-scsub]');if(sub)sub.textContent=scSub(id,p)}
  // a brace put at a time, kept to a tenth of a millisecond. Start goes anywhere between the chop before and this
@@ -257,6 +260,7 @@
    else if(t.closest('[data-sclp]'))drag={id,br:'loop',t:scChops(p)[v.sel].le,x:e.clientX};
    else drag={id,pan:e.clientX,moved:0,cp:cp?+cp.dataset.sccp:-1};
    hold(p);   scPaint(id,false);e.preventDefault();return}
+  const nk=t.closest('[data-scnkey]');if(nk){scPress(id,v.sel,'ptr',+nk.dataset.scnkey);e.preventDefault();return}
   const pad=t.closest('[data-scpad]');if(pad){scPress(id,+pad.dataset.scpad,'ptr');e.preventDefault();return}
   const nt=t.closest('[data-scnote]');if(nt){const [j,s]=nt.dataset.scnote.split(':').map(Number);p.taps=scTaps(p).filter(n=>!(n.j===j&&n.s===s));scChanged(id);scPaint(id);return}
   const cell=t.closest('[data-sccell]');if(cell){const [j,s]=cell.dataset.sccell.split(':').map(Number);scWrite(p,s,j,2);scChanged(id);scPaint(id);if(!MX.on){if(AC.state!=='running')AC.resume();scHit(id,p,j,AC.currentTime,2*scSL())}}});
@@ -301,6 +305,7 @@
    if(rh){const inView=v&&pos>=view.t0&&pos<view.t0+view.span;rh.style.display=inView?'block':'none';if(inView)rh.style.left=(100*(pos-view.t0)/view.span).toFixed(3)+'%'}
    box.querySelectorAll('.sccp.on').forEach(el=>{if(+el.dataset.sccp!==under)el.classList.remove('on')});if(under>=0){const el=box.querySelector(`[data-sccp="${under}"]`);if(el)el.classList.add('on')}
    const lit=v&&(v.off==null||now<v.off)?v.j:-1;box.querySelectorAll('[data-scpad].on').forEach(el=>{if(+el.dataset.scpad!==lit)el.classList.remove('on')});if(lit>=0)box.querySelectorAll(`[data-scpad="${lit}"]`).forEach(el=>el.classList.add('on'));
+   if(view.notes){const q=lit===view.sel?PITCH.keysFor(p,lit).indexOf(v.d):-1;box.querySelectorAll('[data-scnkey]').forEach(el=>el.classList.toggle('on',+el.dataset.scnkey===q))}
    if(ph){ph.style.display=MX.on?'block':'none';if(MX.on)ph.style.setProperty('--x',String((((now-MX.t0)/sl)%STEPS+STEPS)%STEPS/STEPS))}})}
 
  // ---------- the die: another song, cut the same way; what you played stays (its braces begin again: they were that
@@ -319,7 +324,7 @@
   const q=r.part;rec.push(q.track);if(rec.length>80)rec.splice(0,rec.length-80);try{localStorage.setItem('dcStemsRecent',JSON.stringify(MX.recent))}catch(e){}
   if(isSc(old))scNote(id,old);   // (as you left it: an undo since its last change too)
   stopSrc(id);
-  const keep=isSc(old)?{...tkKept(old),lay:old.lay,cutby:scBy(old),bar8:old.bar8||0,way:scWay(old),xfade:scFade(old),adsr:scEnv(old),sbpm:num(old.sbpm)?scBpm(old):null,...(old.pm==='tape'?{pm:'tape'}:{}),taps:scTaps(old).map(n=>({s:n.s,j:n.j,len:n.len}))}
+  const keep=isSc(old)?{...tkKept(old),lay:old.lay,cutby:scBy(old),bar8:old.bar8||0,way:scWay(old),xfade:scFade(old),adsr:scEnv(old),sbpm:num(old.sbpm)?scBpm(old):null,...(old.pm==='tape'?{pm:'tape'}:{}),taps:scTaps(old).map(tapOut)}
    :{...(old?tkKept(old):{db:-2}),lay:SC_STEMS.map(x=>x[0]),cutby:'chords',bar8:0,way:'hold',xfade:SC_XFADE,adsr:{...SC_ADSR},taps:[]};
   MX.slots[id]=Object.assign(keep,{stem:'schop',song:{track:q.track,bar0:q.bar0,k:q.k||1,semis:q.semis||0,artist:q.artist||'',title:q.title||''},lines:[],braces:{chords:[],eighths:[]},brbpm:isSc(old)?scBpm(old):MX.bpm,n:2,since:performance.now(),_next:null,_loading:true});if(MX._added===id){MX._added=null;TR.select(id)}   // (one just added is the chosen track)
   done();hpush(id);draw();await sync()}   // (its name at once; its audio as it comes)

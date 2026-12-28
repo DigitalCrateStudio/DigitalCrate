@@ -780,7 +780,9 @@ deals a song, shows **loading its song…** while the server fits its sixteen ba
   semitones up or down. **Spread over the
   key** gives each of the sixteen one of its ringed steps, at most five away, and neighbors different ones where it can; **Put all back** undoes
   that. **Length kept** makes a moved chop anew at its own length, so it stays on the beat; **Tape** plays it faster when it is higher and slower
-  when it is lower. Far moves up often sound better as tape, moves down with the length kept: try both. A moved chop carries its number on its pad. Each way of cutting has its own pitches.
+  when it is lower. Some songs sound better one way and some the other: try both. A moved chop carries its number on its pad. Each way of cutting has its own pitches.
+  **The keys play** puts the chosen chop on all sixteen keys and pads, on notes of the scale from low to high; click another chop on the waveform to
+  play that one. **Record** writes them, and a note in the lane says how far it is from its chop.
 - **Looking closer.** Hold ⌘ and scroll, or pinch, over the waveform to look closer or wider, and scroll or drag
   sideways to move along the song. **Zoom to chop** fits the selected chop; **Show all** goes back to the sixteen bars.
 - **Attack, Decay, Sustain, Release** (sliders: press or drag one, or click its number to type) shape every note. **Instruments**, **Bass** and **Vocals**
