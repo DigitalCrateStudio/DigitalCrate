@@ -43,7 +43,7 @@ COUNTED = 0.18         # one counted at double or half the other's: it lines up,
 FADES = {2: 0.05, 1: 0.6}      # joined by ear, by how many of the two have no beat: a beat that stops and starts again
                        # between every two songs is worse than most matched joins, so songs without one end up together
 CUT = 1.6              # two beats that can't be brought together: worse than nearly any matched join
-FREELY = dict(cut=0.0, echo=0.0, fade=0.6)     # those three where the beats would fit: nothing is wrong with them, but a fade lets two beats run apart
+FREELY = dict(cut=0.0, echo=0.0)     # those two where the beats would fit: nothing is wrong with them
 CUT_KEY = 0.35         # how much of a key clash a cut leaves (nothing sounds together)
 ENERGY = (0.08, 0.9, 1.3)      # a step in energy (0..1) that passes, the cost of the rest, and how much worse a drop is
 # A hole in the middle: how far (dB) the sum of the two songs stays under the quieter of the songs either side. By ear, both joins
@@ -104,7 +104,7 @@ LEAST_BARS = 8         # never shorter by itself
 ALL_THROUGH = 0.8, 0.7, 0.5    # both sing in so much of it, or the keys cost so much and the chords rub in so many of its bars: strongly, all the way
 SHAKY = 0.5            # two beat grids, the worse of them trusted less than this: better not to lean on them
 JUMP = 0.25            # a step in energy the transition should make something of
-LENGTH = dict(slow=32, xfade=32, filter=16, eq=32, bassline=32, loop=16, stems=32, vocal=32, acapella=32, chords=32, quiet=8, drop=8, weave=48)    # the most bars each blend takes by itself. The ones without bars: echo, cut, fade
+LENGTH = dict(slow=32, xfade=32, filter=16, eq=32, bassline=32, loop=16, stems=32, vocal=32, acapella=32, chords=32, quiet=8, drop=8, weave=48, fade=32)    # the most bars each blend takes by itself. Without bars: echo, cut, and a fade of songs whose beats can't meet
 FITS = (4, 8, 16, 24, 32, 48, 64, 96, 128)     # the lengths Fix goes through. By hand it is any number of bars both songs have, from the first of them on ...
 EVERY = 4              # ... and this many at a time where nothing finer is asked for
 STAY = 4               # bars a song is by itself between its two joins at the least, when you shape them

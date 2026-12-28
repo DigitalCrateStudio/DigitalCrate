@@ -1182,7 +1182,7 @@ for making a mix at a desk, not for playing one live.
   shaped as long as the two songs stay neighbors.
 - **Styles made of whole songs:** *Slow blend*, *Crossfade*, *Filter sweep*, *EQ blend* (highs, then mids, then lows change hands), *Bass
   swap* (both play in full, the bass goes from one to the other on a line), *Loop* (a few bars of the old song go round under the
-  new one), *Echo out*, *Cut* and *Long fade*.
+  new one), *Echo out*, *Cut* and *Long fade* (the crossfader alone, bass and all: on the beat where the two tempos can meet, by the clock where they can't).
 - **Styles made of their parts:** for two songs whose stems are kept, voice, music, bass and drums change hands one by one, and never
   two voices or two basses at once. *Stem transition* (drums, bass, music, voice, with the drums narrowed until the bass lands),
   *Vocal swap* (the new voice over the old music), *Acapella* (the old voice over the new music), *Chord loop* (a few bars of the

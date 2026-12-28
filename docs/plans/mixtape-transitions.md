@@ -146,7 +146,7 @@ soft songs. *Needs* nothing. *Hides* tempo and key. *Fails* if used often, or if
 large drop in level or energy, and mid-phrase.
 
 **Long fade.** Equal power, with the new song's low end held back until halfway and swapped over 4 seconds. If keys clash, the old one's mids drop 6 dB in the first third.
-*Needs* at least one side without a beat. *Fails* over two busy melodies.
+Two songs whose beats can meet are matched and fade over bars, like any blend; only the others fade over seconds. *Fails* over two busy melodies.
 
 **Let it finish.** No processing. The new song starts 0 to 2 seconds after the last sound (by ear: 0.5 after a cold stop, 0 as a recorded fade reaches -30 dB). *Hides*
 everything. *Fails* only if it is every join: then it is a playlist.

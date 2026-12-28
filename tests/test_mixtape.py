@@ -685,12 +685,32 @@ def test_three_kinds_are_offered_by_the_rule():
     assert j["styles"][1]["bars"] == 16 and j["styles"][2] == dict(blend="cut", bars=None, word="Easy", say=j["styles"][2]["say"]) and not j["chosen"]
     asked = evaluate(F, [1, 2], joins=[dict(a=1, b=2, blend="fade")])["joins"][0]
     assert asked["blend"] == "fade" and [s["blend"] for s in asked["styles"]] == ["slow", "filter", "cut", "fade"]      # (yours, after the three)
-    # (yours is judged by what it needs; songs that can't be matched stay off the beat whatever you choose)
-    assert asked["word"] == "Works" and asked["chosen"] and "not lined up" in " ".join(w["say"] for w in asked["why"])
+    assert asked["on"] and asked["chosen"] and asked["tempo"]["meet"]
+    # (songs that can't be matched stay off the beat whatever you choose)
     apart = evaluate(F, [1, 3], joins=[dict(a=1, b=3, blend="cut")])["joins"][0]
     assert apart["word"] == N.OFF and apart["chosen"] and not evaluate(F, [1, 3])["joins"][0]["chosen"]
     row = evaluate(F, [1, 3, 2, 3 + 3])["joins"]
     assert [x["blend"] for x in row if not x["on"]][:2] == ["echo", "cut"]                       # (not the same effect twice running)
+
+
+def test_a_long_fade_is_on_the_beat_where_the_two_can_meet():
+    """It used to go by the clock whatever the songs were: two beats ran side by side, though 106 and 109.3 are easily brought together."""
+    from digitalcrate.mixtape.plan import judge
+    from digitalcrate.mixtape.timeline import timeline
+    F = crate((106, 0), (109.3, 0), (90, 0), dict(bpm=None))
+    fade = lambda a, b, **x: judge(F, [a, b], joins=[dict(a=a, b=b, blend="fade", **x)])["joins"][0]      # noqa: E731
+    j = fade(1, 2)
+    assert j["blend"] == "fade" and j["on"] and j["word"] != N.OFF and j["bars"] >= 16 and j["secs"] is None
+    assert 106 <= j["tempo"]["meet"] <= 109.3 and j["room"]["bars"]
+    assert fade(1, 2, bars=32)["bars"] == 32 and fade(1, 2, out=60, into=8, bars=24)["out"] == 60      # (shaped like any other on the beat)
+    st = evaluate(F, [1, 2], joins=[dict(a=1, b=2, blend="fade")])
+    T = timeline(st, F)
+    s, e = (T["joins"][0][k]["sec"] for k in ("start", "end"))
+    old, new = (np.array([m[3] for m in x["markers"] if m[0] is not None and s - 0.01 <= m[3] <= e + 0.01]) for x in T["songs"])
+    assert len(new) >= 16 and all(np.abs(old - v).min() < 0.005 for v in new)                          # every bar line on one of the other's
+    for a, b in ((1, 3), (1, 4)):                                                                      # too far apart; no beat: by the clock, as ever
+        x = fade(a, b)
+        assert not x["on"] and x["bars"] is None and x["secs"] >= N.FADE_S[0] and x["word"] == N.OFF
 
 
 def test_a_join_shaped_in_part_keeps_the_rest_and_fits_the_songs():

@@ -150,7 +150,7 @@ class Stand:
         now["out"], now["into"] = (min(max(now[k], room[k][0]), room[k][1]) for k in ("out", "into"))
         now["swap"] = e.get("swap", now["bars"] // 2) if now["bars"] and now["blend"] in ("slow", "xfade", "filter") else None
         cant = {} if self.taken else {k: "both songs have to be prepared for it" for k in ("stems", "vocal", "acapella", "chords", "quiet", "drop", "weave")}
-        if self.taken and now["blend"] in ("stems", "weave"):
+        if self.taken and now["blend"] in ("stems", "vocal", "weave"):
             n = now["bars"]
             lines = {k: e.get(k, v) for k, v in dict(voice=n * 3 // 4, music=n // 2, swap=n // 2, drums=n // 4).items()}
             now["mute"] = e.get("mute") or None
@@ -2073,7 +2073,7 @@ def test_a_style_is_chosen_beside_the_picture_and_goes_on_from_the_same_place(ma
     assert pg.inner_text(".mt-kind") == "Slow blend" and pg.is_hidden(".mt-kinds")
     pg.click("[data-mt=kind]")
     names = pg.eval_on_selector_all(".mt-kinds button", "l=>l.map(b=>[b.firstChild.textContent,b.getAttribute('aria-checked')])")
-    assert names[:4] == [["Slow blend", "true"], ["Crossfade", "false"], ["Filter sweep", "false"], ["EQ blend", "false"]] and len(names) == 16 and pg.inner_text(".mt-say") == "Suggested. Both are full there, so they can stay long"
+    assert names[:4] == [["Slow blend", "true"], ["Crossfade", "false"], ["Filter sweep", "false"], ["EQ blend", "false"]] and len(names) == 15 and pg.inner_text(".mt-say") == "Suggested. Both are full there, so they can stay long"
     pg.hover(".mt-kinds button >> nth=2")
     assert pg.inner_text(".mt-say") == "Filter sweep: the first ends bright"
     pg.click("[data-mt=hear]")
@@ -2187,8 +2187,8 @@ def test_a_part_of_either_song_is_left_out_from_the_name_of_its_row(make):
     pg.click(".mt-row >> nth=0")
     pg.click(f".sh-menu button:has-text('Only {b}')")
     assert shaped(pg)[0]["mute"] == ["a music", "b music", "a voice"]
-    kind(pg, "Weave")                      # another way with parts: what is left out stays out
-    assert shaped(pg) == [dict(a=1, b=2, blend="weave", mute=["a music", "b music", "a voice"])]
+    kind(pg, "Vocal swap")                 # another way with parts: what is left out stays out
+    assert shaped(pg) == [dict(a=1, b=2, blend="vocal", mute=["a music", "b music", "a voice"])]
     pg.wait_for_function("SHELL.mixtape.settled")
     kind(pg, "Slow blend")                             # whole songs have no parts to leave out
     assert shaped(pg) == []
@@ -2927,6 +2927,9 @@ def test_weave_is_one_step_and_says_what_it_could_not_do(make):
     assert [j["blend"] for j in shaped(pg)] == ["weave"] * 3 and pg.inner_text("#toast") == "Woven from start to end"
     assert pg.locator(".mt-join .mt-what:has-text('woven')").count() == 3 and "changed by you" not in pg.inner_text(".mt-list")
     assert pg.inner_text(".mt-kind") == "Weave"
+    pg.click("[data-mt=kind]")                                         # (it is the button's own: not one of the kinds to pick)
+    assert not pg.locator(".mt-kinds button:has-text('Weave')").count() and not pg.locator(".mt-kinds .sh-on").count()
+    pg.click("[data-mt=kind]")
     pg.click("[data-mt=undo]")
     assert shaped(pg) == []
     pg = woven(make, 1, 2, 10)                                         # (92 bpm: the beats don't meet)

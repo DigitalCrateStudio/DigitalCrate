@@ -15,7 +15,7 @@ import numpy as np
 
 from . import numbers as N
 from .order import FULL, Search, shape_costs, walls
-from .score import OFF_BEAT, SHAPES, Limits, Table, needs, pct, size
+from .score import OFF_BEAT, ON_A_LINE, SHAPES, Limits, Table, needs, pct, size
 from .shifts import costs_at, how, pair_costs, ready, solve
 
 
@@ -398,7 +398,7 @@ def _fitted(feats, plain, yours):
             bars = min(usual, most) if "bars" not in j else _long(j["bars"], most, k, blend)
             j["bars"] = bars
         la, lb = bars, int(np.ceil(bars / k))
-        if not s["on"] and all(x["blend"] in OFF_BEAT for x in s["styles"]) or blend in OFF_BEAT:      # (no overlap, or a fade's)
+        if not s["on"] and all(x["blend"] in OFF_BEAT for x in s["styles"]) or blend in ON_A_LINE or blend == "fade" and "slow" in s["cant"]:      # (no overlap, or that of a fade by the clock)
             la, lb = 0, 1 if blend != "fade" or nb is None else int(np.ceil(N.FADE_S[1] / float(np.median(np.diff(feats[s["b"]]["bars"])))))
         if "out" in j or "into" in j:
             if na is None:                                              # (a song without bars: seconds)

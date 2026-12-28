@@ -22,7 +22,8 @@ from . import clutter, parts, places, steady
 from .features import long_bars, stretch
 
 DS = np.arange(-2 * N.KEY_MOST, 2 * N.KEY_MOST + 1)      # the next song's semitones less this one's
-OFF_BEAT = ("echo", "cut", "fade")      # the blends that need no shared beat
+OFF_BEAT = ("echo", "cut", "fade")      # the blends that need no shared beat ...
+ON_A_LINE = ("echo", "cut")      # ... and those with no use for one, as nothing overlaps. A fade is on the beat wherever the two can meet
 MODES = ("meet", "drift", "steady")
 SHAPES = ("rise", "fall", "arc", "flat")
 
@@ -454,7 +455,7 @@ class Table:
     def _as(self, a, b, ds, lean, want, blend, can):
         """The join a -> b with this blend: where it lies and what it costs. want: what you set of its place (own: its bass too).
         -> dict(o, r: the stretches; place; on; total; dip; rubs, _clutter()'s; ck, cc, cth: what keys, chords and a hole cost; sing; bass; told)"""
-        on, k, shaped = can and blend not in OFF_BEAT, float(self.k[a, b]), (a, b) in self.shaped
+        on, k, shaped = can and blend not in ON_A_LINE, float(self.k[a, b]), (a, b) in self.shaped
         spot = None if shaped and want.get("out") is not None else self._spot(a, b, ds, blend, want, k, on)
         costs = float(self.on[a, b, ds]), float(self.off[a, b, ds])
         if spot:
@@ -807,7 +808,7 @@ class Table:
         ta, tb = f"{pa * np.exp(xa / 100):.0f}", f"{pb * np.exp(xb / 100):.0f}"
         if not on:
             need = needs(float(self.gap[a, b]), self.cap[a], self.cap[b], self.cap_out[a] + self.cap_in[b])
-            return f"{ta} into {tb}: {need}" if need else f"{ta} into {tb}: " + ("both beats are heard, not lined up" if blend == "fade" else "nothing has to line up")
+            return f"{ta} into {tb}: {need}" if need else f"{ta} into {tb}: nothing has to line up"
         w = (f"both at {ta}" if ta == tb else f"{ta} into {tb}")
         if k != 1:
             w = f"{ta} into {tb}, counted at {'double' if k == 2 else 'half'} time"
