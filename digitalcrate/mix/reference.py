@@ -10,7 +10,8 @@ from .. import mixfx
 from . import align, loops
 from .common import load_audio
 from .core import DRUM_ROLES, rvb_res
-from .kinds import RACK, SLICERS, role_kind
+from .kinds import RACK, SCHOP, SLICERS, role_kind
+from .schop import schop_loop
 
 
 def _channel(y, part, bpm, reverb, export_fx, make_ir):
@@ -70,6 +71,8 @@ def write_references(parts, sections, sources, bpm, key, profiles, bars, mode, r
                         loops.rack_loop(part, bpm, path, **opts)
                     elif kind in SLICERS:
                         loops.skip_loop(part, bpm, path, key=key, **opts)
+                    elif kind == SCHOP:
+                        schop_loop(part, bpm, path)
                     else:
                         raise ValueError(f"Missing reference audio for {sid}")
                 y, _ = load_audio(path, C.SR)

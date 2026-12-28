@@ -774,6 +774,13 @@ deals a song, shows **loading its song…** while the server fits its sixteen ba
   The sound follows about half a second behind your hand, and a chop you are holding carries on from the same place. Every
   Start, End and loop stays where it is in the bars, and the lane stays at the mixer's tempo. A double-click goes back to the
   mixer's. The die keeps the tempo for the next song.
+- **Pitch.** The **Pitch** button opens three cards. **The song** moves all of it by semitones and cents, on top of what the mix's key asks. **Chop**
+  moves the selected chop up to seven semitones either way: press a step or drag along them, and you hear the chop there. The steps with a ring
+  leave all the notes that sound in it in the mix's key; there are none where its notes aren't clear. Chords have few: often only five or seven
+  semitones up or down. **Spread over the
+  key** gives each of the sixteen one of its ringed steps, at most five away, and neighbors different ones where it can; **Put all back** undoes
+  that. **Length kept** makes a moved chop anew at its own length, so it stays on the beat; **Tape** plays it faster when it is higher and slower
+  when it is lower. Far moves up often sound better as tape, moves down with the length kept: try both. A moved chop carries its number on its pad. Each way of cutting has its own pitches.
 - **Looking closer.** Hold ⌘ and scroll, or pinch, over the waveform to look closer or wider, and scroll or drag
   sideways to move along the song. **Zoom to chop** fits the selected chop; **Show all** goes back to the sixteen bars.
 - **Attack, Decay, Sustain, Release** (sliders: press or drag one, or click its number to type) shape every note. **Instruments**, **Bass** and **Vocals**
@@ -783,9 +790,10 @@ deals a song, shows **loading its song…** while the server fits its sixteen ba
   note as long as the key was down: on the nearest 16th, allowing for the time the sound takes to reach your ears,
   and a hit that is a little late goes to the line before it rather than the next. Stopping the mix turns Record off.
 - **The die** deals another song and keeps the lane, the way of playing, the envelope and the layers; the braces
-  start again. The track's ↶ ↷ go back through its songs.
-- **Out.** The play strip and the Live set render the lane as a two-bar audio loop. It is not bounced to a layer,
-  the Master Groove does not move its notes, and it has no MIDI in the Live set.
+  and the pitch start again. The track's ↶ ↷ go back through its songs.
+- **Out.** The play strip renders the lane as a two-bar audio loop, and so does the Live set, unless you choose playable
+  chops there: then it has a Drum Rack with a pad for each chop you use, and the lane as notes. It is not bounced to a
+  layer, and the Master Groove does not move its notes.
 
 ### Variations
 

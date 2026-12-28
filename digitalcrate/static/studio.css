@@ -723,6 +723,14 @@ input[type=range]{touch-action:pan-y;cursor:ew-resize}
 .scfk{width:124px;margin-right:2px;flex:none;display:flex;align-items:center;gap:6px;color:var(--mute);font:10px/1 ui-monospace,"SF Mono",Menlo,monospace}
 .scfk kbd{padding:2px 5px;border-radius:3px;background:var(--tc);color:#10140f;font:700 10px/1 ui-monospace,"SF Mono",Menlo,monospace}
 .scvb{height:22px;padding:0 9px;border:1px solid #ffffff1f;border-radius:5px;background:none;color:var(--mute);font-size:10.5px;font-weight:600;white-space:nowrap;cursor:pointer}.scvb:hover{color:var(--ink)}
+/* its Pitch editor (mx-choppitch.js): the song, the chosen chop's steps (ringed: it stays in the key), all sixteen; and a moved chop's number on its pad, tab and row */
+.scpi{display:flex;gap:10px;align-items:stretch;flex-wrap:wrap}.trdock .scpi .trdev{min-width:0;gap:6px}.trdock .scpi .trdev:first-child{width:230px}
+.scpi kbd{font:inherit;color:var(--trcol,var(--KEYS))}.scpst{display:flex;gap:3px;touch-action:none;user-select:none;-webkit-user-select:none;cursor:ew-resize;border-radius:7px}
+.scpst i{width:30px;height:28px;box-sizing:border-box;display:grid;place-items:center;border-radius:6px;background:var(--bg);color:var(--mute);font:600 11.5px/1 ui-monospace,"SF Mono",Menlo,monospace;font-style:normal}
+.scpst i.in{color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--trcol,var(--KEYS))}.scpst i.on{background:var(--trcol,var(--KEYS));color:#10140f}.scpst i.on.in{box-shadow:inset 0 0 0 1.5px var(--trcol,var(--KEYS)),inset 0 0 0 3px #10140fb0}.scpst:focus-visible{outline:2px solid var(--lit,var(--acc));outline-offset:3px}
+.scpsay{min-height:15px;font-size:12px;line-height:15px;color:var(--mute)}.scpsay u{display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:3px;box-shadow:inset 0 0 0 1.5px var(--trcol,var(--KEYS));text-decoration:none}
+.scprow{display:flex;gap:5px}.scpi .scprow button{font-size:12.5px;min-height:28px;padding:0 10px}
+.scpad{position:relative}.scpad:has(em){grid-template-columns:auto auto;justify-content:center;gap:2px}:is(.scpad,.scll,.sccp>b) em{font:600 9px/1 ui-monospace,"SF Mono",Menlo,monospace;font-style:normal;opacity:.8}.sccp>b em{margin-left:3px}.scll em{margin-left:6px}
 .sclane{position:relative;--lx:132px;--lp:0px}
 .sclr{display:flex;height:15px}.sclr+.sclr{margin-top:1px}
 .scll{width:124px;margin-right:8px;flex:none;display:flex;align-items:center;gap:6px;padding-left:5px;box-sizing:border-box;border-left:2px solid var(--tc);color:var(--tc);font:600 10px/1 ui-monospace,"SF Mono",Menlo,monospace;cursor:pointer}

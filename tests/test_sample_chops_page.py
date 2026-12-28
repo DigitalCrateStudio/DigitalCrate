@@ -19,7 +19,7 @@ var MX={bpm:120,slots:{},order:[],hist:{},hpos:{},recent:{}},none=function(){};
 var el={addEventListener:none,querySelector:function(){return null},querySelectorAll:function(){return []}};
 """
 MOUNT = """
-var X=MASHUP.schop({api:none,apply:none,barLenM:function(){return 240/MX.bpm},chain:none,decode:none,draw:none,hpush:none,L:el,MX:MX,
+var X=MASHUP.schop({pitch:MASHUP.chopPitch({MX:MX,api:none,decode:none,TR:{},L:el}),api:none,apply:none,barLenM:function(){return 240/MX.bpm},chain:none,decode:none,draw:none,hpush:none,L:el,MX:MX,
   play:none,role:function(){return 'schop'},save:none,state:function(){return {slots:{}}},stopSrc:none,sync:none,tkKept:function(){return {}},
   TR:{},trHist:none,trSM:none,trVol:none});
 var D=JSON.parse(readFile(DATA));
@@ -29,7 +29,7 @@ var D=JSON.parse(readFile(DATA));
 def run(tmp_path, body, **data):
     (tmp_path / "data.json").write_text(json.dumps(data))
     f = tmp_path / "t.js"
-    f.write_text(STUBS + f"load({str(STATIC / 'mx-schop.js')!r});var DATA={str(tmp_path / 'data.json')!r};" + MOUNT + body)
+    f.write_text(STUBS + f"load({str(STATIC / 'mx-choppitch.js')!r});load({str(STATIC / 'mx-schop.js')!r});var DATA={str(tmp_path / 'data.json')!r};" + MOUNT + body)
     r = subprocess.run([str(JSC), str(f)], capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stdout + r.stderr
     return json.loads(r.stdout)

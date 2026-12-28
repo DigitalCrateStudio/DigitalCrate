@@ -32,6 +32,8 @@ def info(state):
         sm = _semis(state, s, p, lib, tk)
         out[sid] = dict(semis=sm, src_bpm=m["bpm"], key=songkeys.name(*_part_key(m, p)),
                         swing=(m.get("groove") or {}).get("swing"))
+        if "~" in str(sid) and int(p.get("off") or 0):
+            out[sid]["off"] = int(p["off"])   # (Sample Chops' song with semitones of its own: what of semis is them)
         pr = clean_pr(p.get("pr"), round(16 * _line(m, p)[0]), whole=True) if s in PITCHED and p.get("pr") else []
         if pr:
             con = con or _db()

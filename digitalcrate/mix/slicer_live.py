@@ -250,6 +250,74 @@ def simpler(path, dest, start, end, name, reverse=False, release=4):
     return dev
 
 
+def _chop_simpler(path, dest, start, end, name, env, semis=0):
+    """simpler(), with Sample Chops' envelope ({a, dc, s, r}, seconds and 0..1: schop.clean_adsr, straight lines as the
+    mixer's) and its Transpose at semis (played faster or slower, as tape)."""
+    from .. import als
+    dev = simpler(path, dest, start, end, name, release=round(env["r"] * 1000, 3))
+    at = "VolumeAndPan/Envelope/"
+    for k, v in (("AttackTime", env["a"] * 1000), ("DecayTime", env["dc"] * 1000)):
+        als._set(dev, f"{at}{k}/Manual", round(max(0.1, v), 3))
+    als._set(dev, f"{at}SustainLevel/Manual", max(0.0003162277571, env["s"]))
+    for k in ("AttackSlope", "DecaySlope", "ReleaseSlope"):
+        als._set(dev, f"{at}{k}/Manual", 0)
+    als._set(dev, "Pitch/TransposeKey/Manual", int(semis))
+    return dev
+
+
+def build_schop(p, bpm, parts, reg, dest):
+    """Sample Chops' pads and notes: a pad a chop its lane plays, on the chop's own key (C3 + its place among the
+    sixteen; at another pitch or cut another way in a later section, a pad after those), its Simpler playing it from the
+    song's sixteen bars with the part's envelope. A chop that is moved plays its own piece of the song, or, as tape, the
+    same file with the Simpler's Transpose set. One that loops plays a file with its rounds written out, long enough
+    for the longest note. A note lasts until its chop is let go (schop.lane_notes: the next note at the latest), so its release rings on under the next
+    chop as in the mixer. -> (notes [(beat, pad note, beats, velocity, probability)], beats)"""
+    import soundfile as sf
+    from ..export import _safe
+    from . import schop as SC
+    song = p.get("song") or {}
+    base = _safe("Sample Chops - " + " - ".join(x for x in (song.get("artist"), song.get("title")) if x))[:56]
+    way, fade, env = SC.chop_ways(p)
+    _, _, coff, tape = SC.chop_shifts(p)
+    mix, times, moved, beats = SC.chops_mix(p, bpm), SC.chop_times(p, SC.sample_bpm(p, bpm)), SC.moved_chops(p, bpm), SC.SC_LANE * 4.0
+
+    def keep(y):
+        f = parts / f"{base} {hashlib.sha1(np.ascontiguousarray(y).tobytes()).hexdigest()[:8]}.wav"
+        if not f.exists():
+            sf.write(str(f), y.T, C.SR, subtype="FLOAT")
+        return f
+
+    pads, notes = {}, []
+    for s, j, off in SC.lane_notes(p, bpm):
+        if j not in pads:
+            rate, src, c = SC.chop_rate(p, j), mix, times[j]
+            if j in moved:
+                src, at = moved[j]
+                c = SC.moved_times(c, at, C.SR)
+            if way in ("loop", "pong"):
+                n = int(np.ceil((beats * 60 / bpm + env["r"]) * rate * C.SR))
+                f, a, b = keep(SC.chop_audio(src, C.SR, c, way, fade, n).astype(np.float32)), 0, n - 1
+            else:
+                f, a = keep(src), int(round(c["a"] * C.SR))
+                b = min(src.shape[1], int(round((c["b"] + env["r"] * rate) * C.SR)) + 1) - 1
+            semis = coff[j] if tape else 0
+            k = (str(f), a, b, semis, tuple(sorted(env.items())))
+            if k not in reg["keys"]:
+                own = (j, "own") not in reg["keys"]
+                note = 60 + j if own else max([60 + SC.SC_KEYS - 1] + [x["note"] for x in reg["pads"]]) + 1
+                if own:
+                    reg["keys"][j, "own"] = note
+                if note <= 127:
+                    nm = f"chop {j + 1}" + (f" {coff[j]:+d} st" if coff[j] else "")
+                    reg["pads"].append(dict(name=nm, file=f, note=note, gain=1.0, mute=False,
+                                            device=lambda f=f, a=a, b=b, nm=nm, semis=semis: _chop_simpler(f, dest, a, b, nm, env, semis)))
+                reg["keys"][k] = note if note <= 127 else None
+            pads[j] = reg["keys"][k]
+        if pads[j] is not None:
+            notes.append((s / 4, pads[j], min(off * bpm / 60, beats - s / 4), NOTE_VEL, 1.0))
+    return notes, beats
+
+
 def _fixed_plan(p, empty, passes, pass_offset, *, bpm=120):
     """Use the audio renderer’s seeded decisions and local note times for this pass range."""
     from . import loops as L

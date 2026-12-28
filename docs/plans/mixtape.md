@@ -1,7 +1,7 @@
 # Plan: Mixtape, whole songs in the best order with smooth transitions
 
 Status: in the app. You can add songs, get an order (or choose among several), hear and shape every join, work on the whole mix in a
-timeline, and save it as one audio file. Open: the Live set, **Swap**, **Find a bridge**, pins, and a few smaller things.
+timeline, and save it as one audio file or as an Ableton Live set. Open: a **Limits** panel, locks, and a few smaller things.
 [Where each phase stands](#phases) and [what changed since this was written](#what-changed-since-this-was-written) say it in full;
 the guide says how it works now. Where the text below describes a screen or a number that differs from the guide, the guide is right.
 All songs, tempos and times in the examples are made up.
@@ -278,25 +278,42 @@ any join, undo, save, copy the running order as text. Songs that fit nowhere are
 
 | Done | Open |
 | --- | --- |
-| Not placed. Correcting beat 1 and the key of a song. How far a song may be moved in tempo and key, asked under **Weave** for the whole Mixtape. Two songs kept apart. An order keeps the transitions you shaped while their songs stay neighbors | **Swap** and **Find a bridge**: the engine has both (`plan.swaps`, `plan.bridges`), but no call and no button. **Pins** and locks: the engine works around them (`suggest`: `first`, `last`, `places`, `locks`), the page can't set them. A **Limits** panel, with one tempo for the whole Mixtape and a limit per song. **Half and double tempo** as a correction (`features`: `count`) |
+| Not placed. Correcting beat 1 and the key of a song. How far a song may be moved in tempo and key, asked under **Weave** for the whole Mixtape. Two songs kept apart. An order keeps the transitions you shaped while their songs stay neighbors. **Swap** and **Find a bridge** (`mixtape-offers.js`). A song pinned first, last or where it is, or counted at half or double its tempo | **Locks** for two songs that stay together: the engine keeps to them (`suggest`: `locks`), the page can't set them. A **Limits** panel, with one tempo for the whole Mixtape and a limit per song |
 
 **3. The transition editor. Done.** Start, length and slide are dragged in the picture; nine styles for whole songs and six made of their
 parts; the **Timeline** shows the whole mix and changes it.
 
-**4. The Live set. Done** (`mixtape/liveset.py`, `/api/mixtape/set`): a track per song with its clips tied to the
-corrected beats, the tempo, levels, fades, the bass change, filter, EQ blend, echo, bars that go round, takes and what you moved by hand (all from the join's controls, `desk.py`), and locators. Two bounces from Live agreed
-with the app: levels within 0.7 dB, two songs in a join within 3 ms of each other. Live runs a rising tempo a few ms late, all songs alike. A song
-with a join made of parts is a group: the song where it plays whole, and a track for each of its parts around the join. Joins that are stretched by
-more than 4% are on a muted track as well, **As heard**, as the app has them. *Listen:* bounce three transitions from Live and compare with the app's preview: beats within 5 ms
-from the first transition to the last, levels within 1 dB. Try clips in one piece against a clip split so that its
-untouched middle plays unprocessed. New since the plan: joins made of a song's parts need a track per part there, and bars that go
-round need extra clips.
+**4. The Live set. Done** (`mixtape/liveset.py`, `/api/mixtape/set`): a track per song with its clips tied to the corrected beats, the tempo,
+levels, fades, the bass change, filter, EQ blend, echo, bars that go round, takes, what you moved by hand (all from the join's controls, `desk.py`),
+and locators. A song with a join made of parts is a group: the song where it plays whole, and a track for each of its parts around the join.
+
+Five test sets were bounced from Live and compared with the app, a bar at a time:
+
+| | Measured |
+| --- | --- |
+| Joins of whole songs | Levels within 0.7 dB, the two songs within 3 ms of each other |
+| A join made of parts | -0.2 to +1.2 dB. The parts' gain was then lowered by 0.5 dB, which by calculation makes it -0.7 to +1.0 dB; that wasn't bounced again |
+| Where a song goes over to its parts | No click and no hole. By calculation 0.1 dB of step overall, up to 0.7 dB in a band |
+| Echoes | Live's own filter in Delay takes the lows off every repeat, so it is off and an EQ Eight in the echo's rack does its work |
+
+What stays different in Live:
+
+- **Lows.** Complex and Complex Pro make kicks 1 to 3 dB louder under 180 Hz. The 0.5 dB makes up for it on average only, and comes from three songs.
+- **Rising tempo.** Live runs late by about 1.2 ms for each BPM the tempo has risen, 19 ms at most in the bounces (after eight minutes with many rises). All songs are late alike, so
+  they stay together.
+- **Joins stretched by more than 4%** sound a little different. They are on a muted track as well, **As heard**, as the app has them.
 
 **5. The audio file. Done**, as a 24-bit WAV, and **Play all** plays the whole Mixtape from any place. Open: the tracklist with times
 and the cue sheet. The times are there (`timeline.tracklist`); **Copy as text** doesn't use them yet.
 
 **6. Later, if wanted.** Transitions by stem are done, and went further: see Weave below. Open: a shape for the order (the engine takes
-one, `suggest`: `shape`), and learning from the joins you keep and change.
+one, `suggest`: `shape`), and learning from the joins you keep and change. Two more ideas:
+
+- **Does the moment suit?** The word for a join comes mostly from tempo, keys, voices and holes in the middle. A join can be Easy and still sound thin
+  because the incoming song is sparse at that place, or because the two moments have little to do with each other. The app could weigh how full the
+  incoming song is there and how alike the two moments are, and offer a later or an earlier place. To be tried blind before it changes any word.
+- **Parts already stretched, as a choice for the Live set.** The app would write a join's parts at the tempo they play at, so that Live doesn't stretch
+  them: closer to what the app plays, lows included, but the tempo can't be changed in Live afterwards without stretching them again.
 
 ### What changed since this was written
 
@@ -355,7 +372,7 @@ Complex Pro is good enough at 2 to 4%; how much energy should count in the order
    passed by ear: with two songs 4% apart, glides of 4 and 8 bars and one steady tempo all sounded natural. 8 bars is the
    default. Wider gaps have not been heard yet.
 2. **Limits to start with:** 4% and 1 semitone; 7% under Weave.
-3. **First output:** the audio file, as it turned out. The Live set is next.
+3. **First output:** the audio file, as it turned out. The Live set came after it.
 4. **Name:** Mixtape.
 
 Taken as recommended unless changed: a song that doesn't fit goes to Not placed with the reason, and reference-only songs may be

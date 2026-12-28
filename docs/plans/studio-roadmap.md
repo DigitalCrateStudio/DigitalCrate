@@ -4,7 +4,7 @@
 
 [Playback, bounce and Live](03-rendering.md) now includes a shared browser voice layer, opt-in Master Groove for hits, export previews, selected pass ranges, fixed MIDI and snapshot reference WAVs. Browser and server strip playback distinguish changed bounced stems. The Live drum rack calibration bounce at 120 BPM and 44.1 kHz had no missing MIDI clicks or clipping. The rack comparisons measured zero sample lag and a level difference within 0.34 dB. The listening check passed for those rack examples. Other instruments and effects still need their own Live listening checks when changed.
 
-**Next** · [The order from here](component-library.md#the-order-from-here): Mixtape to Ableton with Swap and Find a bridge, then the two choppers brought together, then keys, MIDI and library loops on the drum rack and the slicer. The region editor and the pitch card (phases 7 and 8) are done in slices along the way.
+**Next** · [The order from here](component-library.md#the-order-from-here): the two choppers brought together, then keys, MIDI and library loops on the drum rack and the slicer. The region editor and the pitch card (phases 7 and 8) are done in slices along the way. Mixtape to Ableton, with Swap and Find a bridge, is done: [what was measured in Live](mixtape.md#phases).
 
 **Musical direction** · Use the [musicality audit and listening plan](musicality.md) across these workstreams. Its first example, a vocal phrase with a one-shot reply, is now one of Explore's ideas, *Right behind the voice*.
 

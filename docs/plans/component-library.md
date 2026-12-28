@@ -155,9 +155,9 @@ Chopper on any stem, a one-shot with a drawn melody (8c), and opening a copy of 
 
 ## The order from here
 
-- **a. Mixtape to Ableton**, with **Swap** and **Find a bridge** ([the Mixtape plan](mixtape.md), its phases 2 and 4). It
-  touches none of the files below.
-- **b. The two choppers brought together.** Sample Chops gets pitch (8a), Variations and Explore; both get the same
+- **a. Mixtape to Ableton: done**, with **Swap** and **Find a bridge**. [The Mixtape plan](mixtape.md#phases), phase 4, has what was
+  measured in Live and what stays different there.
+- **b. The two choppers brought together: next.** Sample Chops gets pitch (8a), Variations and Explore; both get the same
   handles on the waveform (7a). Sample Chops' lane goes onto the pattern grid first: Variations and Explore read it.
 - **c. More to play and more to layer.** Keys and MIDI on the drum rack and the slicer, library loops as the slicer's
   layers (7b, 8b).
