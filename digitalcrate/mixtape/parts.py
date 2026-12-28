@@ -16,7 +16,7 @@ song stretched whole (stretched one by one they are not).
 import numpy as np
 
 from .. import config as C
-from . import numbers as N
+from . import desk, numbers as N
 from .work import CORES, Pool
 
 PARTS = ("voice", "music", "bass", "drums")
@@ -64,27 +64,32 @@ def _four(x):
     return (x,) * 4 if not isinstance(x, tuple) else (*x, *x) if len(x) == 2 else x
 
 
-def lines(blend, bars, clash=False, voices=None, yours=None, mute=()):
-    """bars: of the overlap (None: it has none to count, so places are shares of it). clash: their chords do, so the music is
+def moved(v, to, n):
+    """A part's change as you put it: at bar `to` (None: you didn't). Where the old one leaves by itself, only the new one's coming moves."""
+    if to is None:
+        return v
+    by = float(np.clip(to, 0, n)) - at(v)
+    return [float(np.clip(p + by, 0, n)) if not apart(v) or i > 1 else p for i, p in enumerate(v)]
+
+
+def lines(blend, bars, clash=False, voices=None, yours=None, mute=(), take=0):
+    """For every kind but stems, whose lines are those of ways.py. blend None: what Weave weighs a place by (numbers.WOVEN). bars: of the overlap (None: it has none to count, so places are shares of it). clash: their chords do, so the music is
     together as briefly as can be, or not at all (bare: the bars there is none in, from and to). voices: (old, new), how much each sings in every bar, or None: not known. yours: {voice, music, bass,
-    drums: the bar it changes on}, those you set. mute: which of MUTES are left out while the two overlap. -> dict(of: bars, and by part [old from, old to, new from, new to])"""
-    R, n, yours = N.STEMS[blend], bars or 1, yours or {}
+    drums: the bar it changes on}, those you set. mute: which of MUTES are left out while the two overlap. take: desk.places. -> dict(of: bars, and by part [old from, old to, new from, new to])"""
+    R, n, yours = desk.places(blend, take) if blend else N.WOVEN, bars or 1, yours or {}
     bare, out = R.get("bare") if clash and bars else None, dict(of=n)
     R = dict(R, voice=bare["voice"], music=(*bare["music"], 1, 1)) if bare else R
     for part in PARTS if not bare else ("voice", "bass", "drums", "music"):
         x = R["clash"] if clash and part == "music" and "clash" in R else R[part]
         v = [p * n for p in _four(x)]
         if bars:
-            snap = 1 if blend != "weave" or part == "voice" else 8 if n >= 32 else 4 if n >= 16 else 1       # (it is long enough for them to fall on phrase lines)
+            snap = 1 if blend or part == "voice" else 8 if n >= 32 else 4 if n >= 16 else 1       # (it is long enough for them to fall on phrase lines)
             v = [float(snap * round(p / snap)) for p in v] if part != "music" else [round(p * 4) / 4 for p in v]
         if part == "voice" and bars and not isinstance(x, tuple) and 0 < x and voices:
             v = [float(_between_lines(*voices, v[0], n))] * 4
         if bare and part == "music":
             v[2:] = _back(out, voices, n, bare["back"])
-        if yours.get(part) is not None:
-            by = float(np.clip(yours[part], 0, n)) - at(v)
-            v = [float(np.clip(p + by, 0, n)) if not apart(v) or i > 1 else p for i, p in enumerate(v)]
-        out[part] = v
+        out[part] = moved(v, yours.get(part), n)
     for x in mute or ():
         who, part = x.split()
         over = min(1.0, n / 8) if part == "music" else 0.0     # (the music goes and comes over a bar, the rest on the line)
@@ -148,7 +153,12 @@ def gains(p, t):
         first = own_line(p)
         for part in ("bass", "drums"):
             out[part] = out[part][0], np.clip((t - first + CUT_S) / CUT_S, 0, 1)
-    return out
+    return desk.faders(p, t, out) if p["join"].get("deck") else out
+
+
+def recipe(p):
+    """What its kind and take make of this join (numbers.STEMS)."""
+    return desk.places(p["join"]["blend"], p["join"].get("take"))
 
 
 def own_line(p):
@@ -191,19 +201,20 @@ def _sweep(p, t, points):
 
 
 def squeeze(p):
-    """Where the drums change before the bass does: the seconds a high-pass climbs over them from, the change, the last beat before the
+    """Where the drums change before the bass does: the seconds a high-pass climbs over them from, the change (or so many bars before the bass), the last beat before the
     bass, the bass; or None: it doesn't, or there is no time for it."""
     H = p["join"]["hand"]
     d, b, Q = H["drums"], H["bass"], N.SQUEEZE
-    if not N.STEMS[p["join"]["blend"]].get("squeeze") or apart(d) or apart(b) or p.get("bars") is None or b[0] - d[0] < Q["least"]:
+    if not recipe(p).get("squeeze") or apart(d) or apart(b) or p.get("bars") is None or b[0] - d[0] < Q["least"]:
         return None
-    return tuple(float(seconds(p, x)) for x in (max(0, d[0] - Q["before"]), d[0], b[0] - 0.25, b[0]))
+    s = max(d[0], b[0] - Q["most"])
+    return tuple(float(seconds(p, x)) for x in (max(0, s - Q["before"]), s, b[0] - 0.25, b[0]))
 
 
 def _drums(p, y, new):
     """A song's drums through what the recipe does to them."""
     from .preview import _pass, _steps, low_cut
-    R, H, t, got = N.STEMS[p["join"]["blend"]], p["join"]["hand"], _steps(y.shape[1]), squeeze(p)
+    R, H, t, got = recipe(p), p["join"]["hand"], _steps(y.shape[1]), squeeze(p)
     if got:                                                    # (both kits: narrower and narrower, then all of it with the bass)
         Q, (s0, s1, last, line) = N.SQUEEZE, got
         low = s1 + (last - s1) * Q["then"]
@@ -221,29 +232,34 @@ def _drums(p, y, new):
 
 def mix(p):
     """The two songs in their parts (p["a"], p["b"]: (8, n)) -> (2, n) float32, not limited."""
-    from .preview import _pass, _steps
     n = p["a"].shape[1]
-    t, R = np.arange(n) / C.SR, N.STEMS[p["join"]["blend"]]
-    G, out, at = gains(p, t), np.zeros((2, n), np.float32), 2 * PARTS.index("drums")
-    with Pool(2) as both:                                      # (their filters are most of the work)
-        kits = list(both.map(lambda q: _kit(p, p["ab"[q]][at:at + 2], bool(q)) if G["drums"][q].any() else None, (0, 1)))
+    G = gains(p, np.arange(n) / C.SR)
+    heard, more = layers(p, {(q, part) for q in (0, 1) for part in PARTS if G[part][q].any()})
     with CORES.one():
-        for q, who in enumerate("ab"):
-            for i, part in enumerate(PARTS):
-                y, g = p[who][2 * i:2 * i + 2], G[part][q].astype(np.float32)
-                if not g.any():
-                    continue
-                if part == "drums":
-                    y = kits[q]
-                if part == "music" and not q and p.get("round") is not None:
-                    a, b = (float(seconds(p, x * p["join"]["hand"]["of"])) for x in R["closes"])
-                    y = _pass(y, "highpass", _sweep(p, _steps(n), [(a, 15), (b, 2500)]), 2)
-                out += y * g
-        if p.get("round") is not None:                             # (the new song's bars that go round: in, opening, and gone where its own begin)
-            s, b = p["over"][0], float(seconds(p, R["opens"][1] * p["join"]["hand"]["of"]))
-            y = _pass(p["round"], "lowpass", _sweep(p, _steps(n), [(s, 220), (b, 21000)]), 2)
-            out += y * bridge_level(p, t).astype(np.float32)
+        out = np.zeros((2, n), np.float32) if more is None else more
+        for (q, part), y in heard.items():
+            out += y * G[part][q].astype(np.float32)
         return out
+
+
+def layers(p, which=None):
+    """What a join in parts is put together from, everything done to it but how loud each part is -> ({(0 the old song's, 1 the new
+    one's; part): (2, n)}, the new song's bars that go round, or None). which: only these of them."""
+    from .preview import _pass, _steps
+    n, R, on = p["a"].shape[1], recipe(p), lambda q, part: which is None or (q, part) in which
+    out = {(q, part): p["ab"[q]][2 * i:2 * i + 2] for q in (0, 1) for i, part in enumerate(PARTS) if on(q, part)}
+    with Pool(2) as both:                                      # (their filters are most of the work)
+        out.update(zip(kits := [k for k in out if k[1] == "drums"], both.map(lambda k: _kit(p, out[k], bool(k[0])), kits)))
+    if p.get("round") is None:
+        return out, None
+    with CORES.one():
+        if (0, "music") in out:
+            a, b = (float(seconds(p, x * p["join"]["hand"]["of"])) for x in R["closes"])
+            out[0, "music"] = _pass(out[0, "music"], "highpass", _sweep(p, _steps(n), [(a, 15), (b, 2500)]), 2)
+        # (the bars that go round: in, opening, and gone where its own begin)
+        s, b = p["over"][0], float(seconds(p, R["opens"][1] * p["join"]["hand"]["of"]))
+        y = _pass(p["round"], "lowpass", _sweep(p, _steps(n), [(s, 220), (b, 21000)]), 2)
+        return out, y * bridge_level(p, np.arange(n) / C.SR).astype(np.float32)
 
 
 def _kit(p, y, new):
@@ -253,7 +269,7 @@ def _kit(p, y, new):
 
 def bridge_level(p, t):
     """How loud the new song's bars that go round are at seconds t: they come in, and are gone where its own begin."""
-    (s, e), a = p["over"], float(seconds(p, N.STEMS[p["join"]["blend"]]["opens"][0] * p["join"]["hand"]["of"]))
+    (s, e), a = p["over"], float(seconds(p, recipe(p)["opens"][0] * p["join"]["hand"]["of"]))
     return np.sin(np.clip((t - s) / max(a - s, CUT_S), 0, 1) * np.pi / 2) * np.clip((e - t) / CUT_S, 0, 1)
 
 

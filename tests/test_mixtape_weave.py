@@ -18,11 +18,11 @@ FOUR = (120, 0), (121, 0), (122, 0), (121, 0)
 def test_every_join_is_woven_and_they_follow_close_on_one_another():
     F = ready(*FOUR)
     joins, left = weave(F, [1, 2, 3, 4])
-    assert not left and [(j["a"], j["b"], j["blend"]) for j in joins] == [(1, 2, "weave"), (2, 3, "weave"), (3, 4, "weave")]
+    assert not left and [(j["a"], j["b"], j["blend"]) for j in joins] == [(1, 2, "stems"), (2, 3, "stems"), (3, 4, "stems")]
     st = judge(F, [1, 2, 3, 4], joins=joins)
     for j, asked in zip(st["joins"], joins):
         assert [j[k] for k in ("blend", "out", "into", "bars")] == [asked[k] for k in ("blend", "out", "into", "bars")], "it was moved to fit"
-        assert 0 < j["music"] < j["drums"] < j["swap"] < j["voice"] <= j["bars"]
+        assert j["who"] == j["ways"][0] and "who" not in asked                 # (whose part is heard when: the best there is, as long as you don't say)
         assert not j["swap"] % 4 and not j["drums"] % 4
     T = timeline(st, F)
     assert not T["problems"]
@@ -42,12 +42,15 @@ def test_keys_that_clash_are_no_reason_not_to_weave_the_chords_are_left_out_for_
     for keys in ((0, 6), (0, 1)):
         F = ready((120, keys[0]), (121, keys[1]))
         joins, left = weave(F, [1, 2], no)
-        assert not left and joins[0]["blend"] == "weave", keys
-        j = judge(F, [1, 2], no, joins=joins)["joins"][0]
-        assert j["blend"] == "weave" and j["hand"]["bare"][1] - j["hand"]["bare"][0] >= 4 and j["word"] != "Rough"
-        assert any("the music is out for" in w["say"] for w in j["why"]) and not [w for w in j["why"] if w["what"] in ("clutter", "thin")]
+        assert not left and joins[0]["blend"] == "stems", keys
+        ways = judge(F, [1, 2], no, joins=joins)["joins"][0]["ways"]
+        assert any(w[1] == "-" for w in ways) and any(w[1] != "-" for w in ways)
+        j = judge(F, [1, 2], no, joins=[dict(joins[0], who=next(w for w in ways if w[1] == "-"))])["joins"][0]
+        assert j["blend"] == "stems" and j["hand"]["bare"][1] - j["hand"]["bare"][0] >= 4 and j["word"] != "Rough"
+        assert any("music of both is out for" in w["say"] for w in j["why"]) and not [w for w in j["why"] if w["what"] in ("clutter", "thin")]
     F = ready((120, 0), (121, 0))
-    assert not judge(F, [1, 2], no, joins=weave(F, [1, 2], no)[0])["joins"][0]["hand"].get("bare")
+    j = judge(F, [1, 2], no, joins=weave(F, [1, 2], no)[0])["joins"][0]
+    assert not j["hand"].get("bare") and not any("-" in w for w in j["ways"])
 
 
 def test_what_cannot_be_woven_says_why_and_stays_as_you_shaped_it():

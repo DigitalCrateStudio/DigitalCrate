@@ -24,7 +24,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import beat1 as B1, cachecap, config as C, keycheck, memguard, quiet
-from . import numbers as N, parts, pictures, preview as P, saved, whole as H
+from . import desk, numbers as N, parts, pictures, preview as P, saved, whole as H
 from .features import DIR, _corrected, _file, _meta, _rows as bar_rows, _your_key, ask_again, cached, features, tempo_of
 from .mend import mend
 from .orders import about, fit, orders as orders_of
@@ -33,6 +33,7 @@ from .preview import SR
 from .score import MODES, lp
 from .timeline import Tempo, timeline
 from .weave import weave as weave_of
+from .ways import named, now as as_now
 from .work import CORES, Dropped, Failed, Pool, Reader, Renders
 
 MOST = 200             # songs in a Mixtape
@@ -107,20 +108,25 @@ def _state(req):
             raise ValueError(f"{_name(x)} can't be kept apart from itself")
     if not isinstance(joins, list) or not all(isinstance(j, dict) for j in joins) or not isinstance(semis, dict) or not isinstance(limits, dict):
         raise ValueError("this Mixtape can't be read: its joins, key shifts or limits are not in the form they should be")
+    joins = [as_now(j) for j in joins]
     for j in joins:
         _ids([j.get("a"), j.get("b")], "a join")
         # (a number the songs have no room for is brought to the nearest that fits: plan.judge)
         for k, what, lo, hi in (("out", "where a join starts", -1e6, 1e6), ("into", "where a join comes in", -1e6, 1e6), ("bars", "the length of a join, in bars,", -1e6, 1e6),
                                 ("swap", "the bar the bass changes on", -1e6, 1e6), ("voice", "the bar the voice changes on", -1e6, 1e6),
                                 ("music", "the bar the music changes on", -1e6, 1e6), ("drums", "the bar the drums change on", -1e6, 1e6),
-                                ("glide", "how many bars the tempo moves over", 0, N.GLIDES[-1]), ("bpm", "the tempo two songs meet at", 20, 400)):
+                                ("glide", "how many bars the tempo moves over", 0, N.GLIDES[-1]), ("bpm", "the tempo two songs meet at", 20, 400), ("take", "the number of a take", 0, desk.MOST)):
             _number(j, k, what, lo, hi)
+        if j.get("deck") is not None:
+            j["deck"] = desk.checked(j["deck"])
         if j.get("blend") not in (None, *BLENDS):
             raise ValueError(f"there is no blend called {j['blend']}")
         if j.get("moves") not in (None, "both", "a", "b"):
             raise ValueError("what moves to the other's tempo should be a, b or both")
         if not isinstance(j.get("mute") or [], list) or any(x not in parts.MUTES for x in j.get("mute") or ()):
             raise ValueError("the parts left out of a join are not in the form they should be")
+        if j.get("who") is not None and not named(j["who"]):
+            raise ValueError("whose parts are heard in a join is not in the form it should be")
         if j.get("loop"):
             _loop(j["loop"])
     _ids(list(semis), "the key shifts")
@@ -786,7 +792,7 @@ def weave(req):
     known = _know(state["songs"] + state["aside"])
     feats, runs, made, left = known[1], [[]], [], []
     head = _kept(req, state, feats)
-    given = {(int(j["a"]), int(j["b"])) for j in state["joins"] if j.get("blend") == "weave"}
+    given = {(int(j["a"]), int(j["b"])) for j in state["joins"] if j.get("blend") == "stems"}
     keep = [ab for ab in zip(head, head[1:]) if ab in given]
     for t in state["songs"]:
         runs = runs[:-1] + [runs[-1] + [t]] if t in feats else runs + [[]]
@@ -813,13 +819,13 @@ def fix(req):
 
 # ------------------------------------------------------------------ one join as sound
 
-_SOUNDS = ("on", "blend", "bass", "swap", "out", "into", "bars", "bars_b", "loop", "secs", "out_s", "into_s", "count", "hand", "bridge", "glide")
+_SOUNDS = ("on", "blend", "bass", "swap", "out", "into", "bars", "bars_b", "loop", "secs", "out_s", "into_s", "count", "hand", "bridge", "glide", "take", "deck")
 
 
 def _made_by():
     """What makes the sound, as text: another version of it makes another preview."""
     here = Path(__file__).parent
-    files = [here / f for f in ("numbers.py", "blends.py", "timeline.py", "preview.py", "parts.py", "whole.py", "web.py")] + [here.parent / "mix" / "ssmap.py"]
+    files = [here / f for f in ("numbers.py", "blends.py", "timeline.py", "preview.py", "parts.py", "desk.py", "whole.py", "web.py")] + [here.parent / "mix" / "ssmap.py"]
     return hashlib.sha1(b"".join(f.read_bytes() for f in files)).hexdigest()
 
 
@@ -846,7 +852,7 @@ def _clip(J, run, n):
     hi = goes["start"]["beat"] if goes else T["songs"][n + 1]["end"]["beat"]
     start, end = t0, t1
     if j["blend"] == "echo":                                           # (its echoes come up over the last bars)
-        start = at(k0 - T["songs"][n]["bar"] * N.ECHO["bars"]) if fa["bars"] else t0 - 8
+        start = at(k0 - T["songs"][n]["bar"] * desk.echo(j)["bars"]) if fa["bars"] else t0 - 8
     if jt["on"]:                                                       # (from before the tempo moves, where it does: timeline.py's glides)
         meets = j["tempo"]["meet"]
         moves = lambda own: 100 * abs(meets / own - 1) > N.AS_IS
@@ -884,9 +890,9 @@ def _left_alone():
             _USED[0] = quiet.clock()
         with _KEEPS:
             if quiet.clock() - _USED[0] >= IDLE:
-                for k in (_SIDES, _PARTS):
+                for k in (_SIDES, _PARTS, _LIVE):
                     k.empty()
-            if not _SIDES.d and not _PARTS.d:
+            if not _SIDES.d and not _PARTS.d and not _LIVE.d:
                 _IDLE[0] = None
                 return
 
@@ -928,6 +934,7 @@ class _Kept:
             return key, self.d[key]
 
 
+_LIVE, _HOW = _Kept(160), {}          # the join the page mixes itself, and the one before it (live)
 _SIDES, _PARTS = _Kept(min(KEPT_MB[0], memguard.ram() // 2 ** 25)), _Kept(KEPT_MB[1])
 
 
@@ -967,9 +974,8 @@ def _folder():
     return C.DATA_DIR / DIR / "previews"
 
 
-def preview(req):
-    """One join as a sound file, and as a picture. ahead: no hurry. view: the picture alone, without waiting for the sound."""
-    state = _state(req)
+def _one(state, req):
+    """The join a request is about -> (a, b, the state judged, its run, its _clip, its file, the seconds before and after its overlap)"""
     a, b = _ids([req.get("a"), req.get("b")], "a join")
     if (a, b) not in zip(state["songs"][:-1], state["songs"][1:]):
         raise ValueError("those two songs are not next to each other in this Mixtape")
@@ -981,8 +987,13 @@ def preview(req):
     run, n = next((r, i) for r in J.runs for i, j in enumerate(r[0]["joins"]) if (j["a"], j["b"]) == (a, b))
     c = _clip(J, run, n)
     f = _folder() / f"{c['key']}.wav"
-    s, (t0, t1), e = c["start"], c["over"], c["end"]
-    span = t0 - s, e - t1
+    return a, b, J, run, c, f, (c["over"][0] - c["start"], c["end"] - c["over"][1])
+
+
+def preview(req):
+    """One join as a sound file, and as a picture. ahead: no hurry. view: the picture alone, without waiting for the sound."""
+    a, b, J, run, c, f, span = _one(_state(req), req)
+    s, e = c["start"], c["end"]
     out = dict(secs=round(e - s, 3), over=[round(t - s, 3) for t in c["over"]], key=c["key"], **{"from": round(run[2] + s, 2)})
     try:
         if not req.get("view"):
@@ -999,6 +1010,63 @@ def preview(req):
         raise ValueError(f"the join of {_name(a)} and {_name(b)} could not be made: " + (
             "a file can't be read" if isinstance(why, (subprocess.CalledProcessError, OSError)) else "something went wrong")) from x
     return out
+
+
+def live(req):
+    """A join for the page to mix itself, whatever is moved meanwhile (desk.live) -> dict(how, id: ask for its sound by it (sound), gain (dB): what
+    makes it as loud as the file that plays)"""
+    state = _state(req)
+    a, b, J, run, c, f, span = _one(state, req)
+    state["joins"] = [{k: v for k, v in j.items() if k != "deck"} if (j["a"], j["b"]) == (a, b) else j for j in state["joins"]]
+    key = _one(state, req)[4]["key"]
+    if not _LIVE.find(lambda k: k == key):
+        def make():
+            p = _sides(run[0], J.feats, a, b, span, {t: J.rows[t]["path"] for t in (a, b)}, J.stamps)
+            how, base, y = desk.live(p)
+            _HOW[key] = how, list(base), np.stack(list(base.values())).astype("<f4")
+            while len(_HOW) > 6:
+                _HOW.pop(next(iter(_HOW)), None)
+            _LIVE.put(key, y)
+        try:
+            RENDERS.get("live-" + key, make, now=True)
+        except Failed as x:
+            raise ValueError(f"the join of {_name(a)} and {_name(b)} could not be made ready to be moved by hand") from x
+    how, names, _ = _HOW[key]
+    return dict(how=how, names=names, id=key, gain=c["trim"] + _turned_down(f, key, c, how))
+
+
+def _turned_down(f, key, c, how):
+    """How many dB a preview was turned down to stay under PEAK (_finish): its own sound outside the overlap against the song's."""
+    import soundfile as sf
+    n, over, got = how["n"], [int((t - c["start"]) * SR) for t in c["over"]], _LIVE.find(lambda k: k == key)
+    lo, hi = max(((SR // 10, over[0] - SR // 10), (over[1] + SR // 10, n - SR // 10)), key=lambda x: x[1] - x[0])
+    lo = max(lo, hi - 8 * SR)
+    if not got or hi - lo < SR // 2 or how["blend"] == "echo":
+        return 0.0
+    try:
+        with sf.SoundFile(f) as s:
+            s.seek(lo)
+            y = s.read(hi - lo, dtype="float32")
+    except (OSError, RuntimeError):                                    # (not made yet)
+        return 0.0
+    half, old = (len(got[1][0]) // 4 * 2 if not how["taken"] else 8), hi <= over[0]
+    x = got[1][0][slice(0, half) if old else slice(half, 2 * half), lo:hi].reshape(half // 2, 2, -1).astype(np.float32).sum(0) / 16384
+    rms = lambda v: float(np.sqrt((v ** 2).mean())) + 1e-6
+    return float(np.clip(20 * np.log10(rms(y) / rms(x)) - c["trim"], -12, 0)) if rms(x) > 1e-3 else 0.0
+
+
+def sound(req):
+    """The sound of a live() join, by its id: from, n: samples -> 16 bits, 16384 is full scale, a channel after the other; curves: 1: where everything stands instead, float32."""
+    key, _USED[0] = str(req.get("id") or ""), quiet.clock()
+    got = _LIVE.find(lambda k: k == key)
+    if not got or key not in _HOW:
+        raise ValueError("that sound is not there any more")
+    if req.get("curves"):
+        return _HOW[key][2].tobytes()
+    at, n = (int(req[k]) if str(req.get(k, "")).isdigit() else -1 for k in ("from", "n"))
+    if at < 0 or not 0 < n <= 2 ** 20:
+        raise ValueError("which part of the sound is not said")
+    return got[1][0][:, at:at + n].astype("<i2").tobytes()
 
 
 def _render(f, p, trim):
@@ -1298,7 +1366,7 @@ def open_(req):
     got = saved.load(name)
     if got is None:
         raise ValueError(f"there is no Mixtape called “{name}”")
-    return got
+    return dict(got, state=dict(got["state"], joins=[as_now(j) for j in got["state"].get("joins") or []]))
 
 
 def save(req):
@@ -1314,4 +1382,4 @@ def delete(req):
 
 
 CALLS = {("GET", "songs"): songs, ("GET", "read"): reading, ("GET", "shapes"): shapes, ("POST", "beat1"): beat1, ("POST", "listen"): listen, ("POST", "key"): key, ("POST", "count"): count, ("POST", "swap"): swap, ("POST", "bridge"): bridge, ("POST", "fix"): fix, ("GET", "list"): saved_list, ("POST", "read"): read, ("POST", "suggest"): suggest, ("POST", "orders"): orders,
-         ("POST", "plan"): plan, ("POST", "preview"): preview, ("POST", "weave"): weave, ("POST", "whole"): whole, ("POST", "timeline"): lines, ("GET", "waves"): waves, ("GET", "render"): render, ("POST", "render"): render, ("POST", "open"): open_, ("POST", "save"): save, ("POST", "delete"): delete}
+         ("POST", "plan"): plan, ("POST", "preview"): preview, ("POST", "live"): live, ("GET", "live"): sound, ("POST", "weave"): weave, ("POST", "whole"): whole, ("POST", "timeline"): lines, ("GET", "waves"): waves, ("GET", "render"): render, ("POST", "render"): render, ("POST", "open"): open_, ("POST", "save"): save, ("POST", "delete"): delete}

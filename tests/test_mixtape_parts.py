@@ -65,7 +65,7 @@ def test_the_parts_of_a_song_add_up_to_it_exactly(tmp_path, monkeypatch):
 
 # ------------------------------------------------------------------ which bar each part changes on
 
-@pytest.mark.parametrize("blend", list(N.STEMS))
+@pytest.mark.parametrize("blend", [None, *(k for k in N.STEMS if k != "stems")])       # (stems: tests/test_mixtape_ways.py)
 @pytest.mark.parametrize("bars", [4, 8, 16, 32, 64])
 @pytest.mark.parametrize("clash", [False, True])
 def test_one_voice_and_one_bass_at_a_time_whatever_the_recipe(blend, bars, clash):
@@ -85,34 +85,34 @@ def test_one_voice_and_one_bass_at_a_time_whatever_the_recipe(blend, bars, clash
 
 def test_a_voice_changes_where_no_line_is_cut_and_you_can_put_any_part_elsewhere():
     old, new = [1.0] * 10 + [0.0] * 7, [0.0] * 11 + [1.0] * 6
-    assert X.lines("stems", 16)["voice"] == [12.0] * 4 and X.lines("stems", 16, voices=(old, new))["voice"][0] in (10.0, 11.0)
-    H = X.lines("stems", 16, voices=(old, new), yours=dict(voice=14, music=5, bass=9, drums=99))
-    assert H["voice"] == [14.0] * 4 and X.at(H["music"]) == 5 and H["bass"] == [9.0] * 4 and H["drums"] == [16.0] * 4
+    assert X.lines("chords", 16)["voice"] == [12.0] * 4 and X.lines("chords", 16, voices=(old, new))["voice"][0] in (10.0, 11.0)
+    H = X.lines("bassline", 16, voices=(old, new), yours=dict(voice=14, music=5, bass=9, drums=99))
+    assert H["voice"] == [14.0] * 4 and X.at(H["music"]) == 5 and H["bass"] == [9.0] * 4 and X.at(H["drums"]) == 15
     H = X.lines("quiet", 8, yours=dict(drums=6))                     # the old one is gone as before: what you set is where the new one comes
     assert H["drums"] == [0.0, 0.0, 6.0, 6.0]
 
 
-def test_where_the_chords_clash_a_woven_join_goes_on_without_any():
-    H = X.lines("weave", 32, True)
+def test_where_the_chords_clash_weave_weighs_a_place_without_any():
+    H = X.lines(None, 32, True)
     assert H["music"][1] <= H["drums"][0] < H["bass"][0] < H["voice"][0] <= H["music"][2] and H["bare"] == H["music"][1:3]
-    assert "bare" not in X.lines("weave", 32)
-    p = dict(join=dict(hand=H, blend="weave"), over=(0.0, 64.0), bars=32, beat=0.5)
+    assert "bare" not in X.lines(None, 32)
+    p = dict(join=dict(hand=H, blend="stems"), over=(0.0, 64.0), bars=32, beat=0.5)
     old, new = X.gains(p, np.linspace(2 * H["bare"][0] + 0.02, 2 * H["bare"][1] - 0.02, 500))["music"]
     assert not old.any() and not new.any()
     # nobody of the first song sings any more: the new chords come with the new bass, not later
-    H = X.lines("weave", 32, True, voices=([1.0] * 12 + [0.0] * 21, [0.0] * 33))
+    H = X.lines(None, 32, True, voices=([1.0] * 12 + [0.0] * 21, [0.0] * 33))
     assert H["music"][2] == H["bass"][0]
     # and by hand they come where you put them
-    H = X.lines("weave", 32, True, yours=dict(music=14))
+    H = X.lines(None, 32, True, yours=dict(music=14))
     assert X.at(H["music"]) == 14 and "bare" not in H
 
 
 def test_a_part_that_is_left_out_is_gone_while_the_two_overlap_and_no_longer():
-    plain = X.lines("weave", 32)
-    H = X.lines("weave", 32, mute=["a music", "b voice"])
+    plain = X.lines(None, 32)
+    H = X.lines(None, 32, mute=["a music", "b voice"])
     assert H["music"][:2] == [0.0, 1.0] and H["music"][2:] == plain["music"][2:]         # (the old one's goes in a bar; the new one's comes as it did)
     assert H["voice"] == plain["voice"][:2] + [32.0, 32.0] and H["bass"] == plain["bass"] and H["drums"] == plain["drums"]
-    p = dict(join=dict(hand=X.lines("stems", 16, mute=X.MUTES), blend="stems"), over=(10.0, 42.0), bars=16, beat=0.5)
+    p = dict(join=dict(hand=X.lines("quiet", 16, mute=X.MUTES), blend="quiet"), over=(10.0, 42.0), bars=16, beat=0.5)
     G = X.gains(p, np.array([9.9, 12.5, 25.0, 39.5, 42.1]))
     for part in X.PARTS:
         assert np.allclose(G[part][0], [1, 0, 0, 0, 0]) and np.allclose(G[part][1], [0, 0, 0, 0, 1]), part
@@ -125,7 +125,7 @@ def test_a_part_that_is_left_out_is_gone_while_the_two_overlap_and_no_longer():
 
 @engine
 def test_nothing_is_heard_of_a_part_that_is_left_out():
-    F, st = join("stems", bars=16, mute=["b music", "a voice"])
+    F, st = join("bassline", bars=16, mute=["b music", "a voice"])
     p = P.sides(st, F, 1, 2, tones)
     y = P.mix(p)
     assert heard(y, p, HZ["b"]["music"], 13) < 0.05 and heard(y, p, HZ["b"]["music"], 16) > 0.9
@@ -134,7 +134,7 @@ def test_nothing_is_heard_of_a_part_that_is_left_out():
 
 @engine
 def test_what_is_heard_is_what_the_lines_say():
-    F, st = join("stems", bars=16)
+    F, st = join("stems", bars=16, who="ABBA")
     p = P.sides(st, F, 1, 2, tones)
     y, H = P.mix(p), st["joins"][0]["hand"]
     assert p["a"].shape[0] == 8 and y.shape[0] == 2
@@ -142,14 +142,14 @@ def test_what_is_heard_is_what_the_lines_say():
         at = int(H[part][0])
         assert heard(y, p, HZ["a"][part], at - 1) > 0.85 and heard(y, p, HZ["b"][part], at - 1) < 0.05, part
         assert heard(y, p, HZ["b"][part], at) > 0.85 and heard(y, p, HZ["a"][part], at) < 0.05, part
-    mid = [heard(y, p, HZ[k]["music"], 7.5) for k in "ab"]           # only the music is heard of both
+    mid = [heard(y, p, HZ[k]["music"], X.at(H["music"]) - 0.5) for k in "ab"]           # only the music is heard of both
     assert 0.5 < min(mid) and max(mid) < 0.9
     assert heard(y, p, HZ["a"]["music"], -1) > 0.9 and heard(y, p, HZ["b"]["music"], 16) > 0.9
 
 
 @engine
 def test_the_drums_are_narrowed_until_the_last_beat_before_the_bass_and_no_sooner():
-    F, st = join("stems", bars=16)
+    F, st = join("stems", bars=16, who="ABAB", drums=4, swap=8)
     rng = np.random.default_rng(1).standard_normal(SR * 300).astype(np.float32) * 0.1
 
     def noise(track, a, b):
@@ -212,10 +212,10 @@ def test_a_drop_a_stretch_without_drums_and_bars_that_go_round_are_found():
 
 def test_what_is_offered_for_songs_that_can_be_taken_apart():
     f = dict(old=True, new=True, meets=True, trust=1.0, sing=False, clash=False, strong=False, by_hand=False, jump=False, parts=True, drop=False, quiet=False,
-             round=False, bridge=False, sings=(False, False))
+             round=False, bridge=False)
     three = lambda **k: [x for x, _ in choose.styles(dict(f, **k))]  # noqa: E731
     assert three()[:2] == ["slow", "stems"] and three(parts=False) == ["slow", "filter", "cut"]
-    assert three(sing=True)[0] == "stems" and "vocal" in three(sing=True) and three(clash=True, bridge=True)[:2] == ["stems", "chords"]
+    assert three(sing=True)[0] == "stems" and three(clash=True, bridge=True)[:2] == ["stems", "chords"]
     assert three(meets=False)[0] == "quiet" and three(meets=False, parts=False)[0] == "echo" and three(jump=True, drop=True)[0] == "drop"
     for k in ({}, dict(sing=True), dict(clash=True), dict(meets=False), dict(jump=True, drop=True), dict(clash=True, round=True)):
         assert len(three(**k)) >= 3 and len(set(three(**k))) == len(three(**k))
@@ -227,8 +227,8 @@ def test_one_that_cannot_be_made_says_why_and_the_whole_songs_do_as_before():
     assert j["blend"] != "stems" and "prepared" in j["cant"]["stems"] and any("can't be made" in w["say"] for w in j["why"]) and j["hand"] is None
     assert {"bassline", "loop", "eq"}.isdisjoint(j["cant"])
     F = ready((90, 0), (128, 0))                                     # their beats can't meet: only what needs none
-    j = judge(F, [1, 2], joins=[dict(a=1, b=2, blend="vocal")])["joins"][0]
-    assert "beats" in j["cant"]["vocal"] and "quiet" not in j["cant"] and "echo" not in j["cant"]
+    j = judge(F, [1, 2], joins=[dict(a=1, b=2, blend="stems")])["joins"][0]
+    assert "beats" in j["cant"]["stems"] and "quiet" not in j["cant"] and "echo" not in j["cant"]
     assert judge(F, [1, 2], joins=[dict(a=1, b=2, blend="quiet")])["joins"][0]["hand"]["of"] == 1
 
 
@@ -256,7 +256,7 @@ def test_the_picture_has_a_row_for_each_part(monkeypatch):
     monkeypatch.setattr(pictures, "peaks", lambda t, path: np.full((3, 240 * pictures.FINE), 128, np.uint8))
     monkeypatch.setattr(pictures, "part_peaks", lambda t, path: np.full((4, 240 * pictures.PART_FINE), 128, np.uint8))
     for blend in ("stems", "chords"):
-        F, st = join(blend, bars=16)
+        F, st = join(blend, bars=16, **(dict(who="ABAB") if blend == "stems" else {}))
         p = P.place(st, F, 1, 2)
         v = pictures.view(p, F, {1: "", 2: ""})
         H = st["joins"][0]["hand"]

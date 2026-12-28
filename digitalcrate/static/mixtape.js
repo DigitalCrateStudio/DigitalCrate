@@ -42,7 +42,7 @@ function step(back){tagged='';GO=null;if($('mtoffer')){clearTimeout(toast.t);$('
  if(from[from.length-1].count){const x=from.pop(),here={s:snap()};to.push({...x,...here.s});countSet(x.count,back?x.was:x.now,()=>{ST=fill(JSON.parse(x.s));WHY=JSON.parse(x.w)}).catch(e=>{to.pop();from.push(x);draw();toast(e.message)});return}
  if(from[from.length-1].key){const x=from.pop();to.push(x);keySet(x.key,back?x.was:x.now).catch(e=>{from.push(to.pop());draw();toast(e.message)});return}to.push(snap());const x=from.pop();ST=fill(JSON.parse(x.s));WHY=JSON.parse(x.w);know();settle();if(CUR)follow(CUR)}
 // another Mixtape in place of this one: its undo starts anew
-function put(state,saved,why={}){GO=null;LEFT.clear();MORE.clear();MENDED.clear();anyTempo();ST=fill(state);WHY=why;SAVED=saved&&{name:saved.name,at:saved.at,J:J()};PAST.length=FUTURE.length=0;PLAN=null;JOINS=new Map();SONGS=new Map();CUR=null;stop();say('');know();settle()}
+function put(state,saved,why={}){GO=null;LEFT.clear();TRIED.clear();TAKEN.clear();MENDED.clear();anyTempo();ST=fill(state);WHY=why;SAVED=saved&&{name:saved.name,at:saved.at,J:J()};PAST.length=FUTURE.length=0;PLAN=null;JOINS=new Map();SONGS=new Map();CUR=null;stop();say('');know();settle()}
 try{const d=JSON.parse(localStorage.getItem('dcMixtape')||'null');if(d&&d.st){ST=fill(d.st);WHY=d.why||{};SAVED=d.saved||null;if(SAVED)SAVED.J=JSON.stringify(fill(JSON.parse(SAVED.J)));(d.facts||[]).forEach(s=>FACTS.set(s.track,s))}}catch(e){}
 // the names of songs that came without them: a draft, a saved one
 async function know(){const ids=[...new Set([...all(),...ST.apart.flat()])].filter(i=>!INFO.has(i));if(!ids.length)return;
@@ -83,7 +83,7 @@ async function suggest(){if(BUSY||all().length<2)return;const n=++ASKED;clearTim
 // like any other. GO: they are in the list, and woven as they are read: the first FEW
 // together, so that there is something to hear, then the others after them. done: those woven so far, whose places and joins stay; out: those that fit nowhere yet,
 // tried again when more are read. sort: some are new to it, so an order comes first; J: the list as they left it
-let GO=null;const FEW=3,FAR=7;   // %: how far a song may be sped up or slowed down in a weave, to start with (a join alone: 4)
+let GO=null;const FEW=3,FAR=7;   // %: how far a song may be sped up or slowed down in a weave, to start with (a join alone: 4, which is what no weave has set yet)
 function weaveThese(ids,lim){const on=new Set(ids),sort=ids.some(i=>!ST.songs.includes(i)),had=ST.songs.filter(i=>on.has(i));anew(ids);
  const made=change(()=>{ST.songs.forEach(i=>{if(!on.has(i)){delete ST.semis[i];delete WHY[i]}});ST.songs=[...had,...ids.filter(i=>!had.includes(i))];ST.aside=ST.aside.filter(i=>!on.has(i));ids.forEach(i=>{delete WHY[i]});ST.limits={...ST.limits,...lim}});
  GO={sort,made,J:J(),done:new Set(),out:[]};say('');if(made)reading(true);draw();goOn()}
@@ -136,7 +136,7 @@ const nextOf=k=>{const o=order();return o[o.indexOf(k)+1]};
 const file=k=>{const e=READY.get(k);return e&&e.rev===REV&&e.s==='ready'?e:null};
 function shelve(key,u){FILES.set(key,u);for(const [x,v] of FILES){if(FILES.size<=KEEP)break;if(HEAR&&HEAR.u===v||x===key)continue;FILES.delete(x);URL.revokeObjectURL(v);READY.forEach((e,k)=>{if(e.u===v)READY.delete(k)})}}
 // the songs themselves are known otherwise than they were: what came before is of no use
-function renew(){REV++;WAYS.clear()}
+let GEN=0;function renew(){REV++;GEN++;WAYS.clear()}
 const wayOf=(k,joins)=>k+JSON.stringify({...ST,joins}),keepWay=(w,r)=>{WAYS.delete(w);WAYS.set(w,r);if(WAYS.size>40)WAYS.delete(WAYS.keys().next().value)};
 async function fetched(r,signal){let u=FILES.get(r.key);if(u)FILES.delete(r.key);else{const f=await fetch(r.url,{signal}).catch(()=>null);if(!f||!f.ok)throw new Error('The audio of this join did not arrive.');const x=await f.blob();u=FILES.get(r.key)||URL.createObjectURL(x)}shelve(r.key,u);return u}
 function prepare(k,early){const was=READY.get(k);if(was&&was.rev===REV&&was.s!=='bad'&&(early||was.s==='ready'||was.s==='asked'&&!was.early))return was.p;if(was&&was.s==='asked'&&was.rev!==REV)was.ac.abort();
@@ -150,35 +150,37 @@ function ahead(){clearTimeout(aheadT);aheadT=setTimeout(async()=>{const o=order(
  letGo((e,x)=>e.early&&(e.rev!==REV||!two.includes(x)));for(const x of two)if(x&&n===aheadN&&here()&&JOINS.has(x))await Promise.resolve(prepare(x,true)).catch(()=>{});if(n===aheadN)others(k)},250)}  // (one that fails says so when it is asked for)
 // the other ways the row under the picture has from this song into the next, made while this one is heard
 let OTHERS=null;
-function others(k){const sig=k+REV;if(KNOWN!==REV||!JOINS.has(k)||OTHERS&&OTHERS.sig===sig)return;noOthers();const o=OTHERS=Object.assign(new AbortController(),{sig}),[a,b]=k.split('>').map(Number),now=nowOf(k).blend;
- waysOf(k).forEach(async x=>{if(x===now)return;const joins=inWay(k,x),way=wayOf(k,joins);if(WAYS.has(way)&&FILES.has(WAYS.get(way).key))return;
-  try{const r=await spare('preview',{state:{...ST,joins},a,b},o.signal);if(!r.url)return;await fetched(r,o.signal);if(OTHERS===o)keepWay(way,r)}catch(e){}})}
+function others(k){const sig=k+REV;if(KNOWN!==REV||!JOINS.has(k)||OTHERS&&OTHERS.sig===sig)return;noOthers();const o=OTHERS=Object.assign(new AbortController(),{sig}),now=nowOf(k).blend,w=JOINS.get(k).ways,i=w?w.indexOf(nowOf(k).who):-1;if(i>=0)new Set([1,-1].map(d=>w[(i+d+w.length)%w.length])).forEach(x=>readied(k,asTake(k,x),o));waysOf(k).forEach(x=>{if(x!==now)readied(k,inWay(k,x),o)});if(JOINS.get(k).takes)readied(k,asTake(k,(nowOf(k).take||0)+1),o)}
+async function readied(k,joins,o){const [a,b]=k.split('>').map(Number),way=wayOf(k,joins);if(WAYS.has(way)&&FILES.has(WAYS.get(way).key))return;
+ try{const r=await spare('preview',{state:{...ST,joins},a,b},o.signal);if(!r.url)return;await fetched(r,o.signal);if(OTHERS===o)keepWay(way,r)}catch(e){}}
 function noOthers(){if(OTHERS){OTHERS.abort();OTHERS=null}}
 // ---------- its picture: asked for by itself, as it is there long before the sound; an answer with the sound brings it too
 const VIEWS=new Map();let viewC=null,viewT=0,viewBad='';
 function seen(k,rev,r){if(!r.view||rev!==REV&&VIEWS.has(k))return;   // (made before the last change and late: the picture doesn't go back to it)
  VIEWS.delete(k);VIEWS.set(k,{rev,k,key:r.key,view:r.view,secs:r.secs,over:r.over||[0,0],from:r.from});for(const x of VIEWS.keys()){if(VIEWS.size<=24)break;VIEWS.delete(x)}if(k===CUR)look2()}
-function look2(){if(HAND)return;const k=CUR,v=VIEWS.get(k);viewBad='';if(!v){PIC.set(null)}else PIC.set(framed(v))  // (of an older order: it stays until the new one is there)
+function look2(){if(HAND)return;const k=CUR,v=VIEWS.get(k);viewBad='';if(!v){PIC.set(null)}else PIC.set(framed(v));DECK.paint();  // (of an older order: it stays until the new one is there)
  q('.mt-kb').hidden=!!(v&&v.view.lanes);q('.mt-kv').hidden=!(v&&!v.view.lanes&&[v.view.a,v.view.b].some(x=>x.voice&&x.voice.length));$pic.classList.toggle('mt-late',!v&&!!k);if(k&&(!v||v.rev!==REV)){if(viewC&&viewC.k===k&&viewC.rev===REV)return;if(viewC)viewC.abort();clearTimeout(viewT);const c=viewC=Object.assign(new AbortController(),{k,rev:REV});
   viewT=setTimeout(async()=>{if(!JOINS.has(k)||!here()||LINEUP&&!JOINS.get(k).hand){if(viewC===c)viewC=null;return}   // (in the Timeline only one made of parts needs its own picture)
    const [a,b]=k.split('>').map(Number);try{const r=await call('preview',{state:ST,a,b,view:true},false,c.signal);if(viewC===c)viewC=null;if(c.rev===REV)seen(k,c.rev,r)}
    catch(e){if(viewC===c)viewC=null;if(!c.signal.aborted&&k===CUR&&!VIEWS.has(k)){viewBad=e.message;pane()}}},40)}}
 const framed=v=>{const j=JOINS.get(v.k)||{};return {...v,meet:j.tempo&&j.tempo.meet,bars:j.bars,clutter:j.clutter}};
-function stop(){turn++;PANEL1.quiet();if(!HEAR)return;const a=HEAR.a,k=HEAR.k;HEAR=null;letGo((e,x)=>x===k&&!e.early);if(a){a.onended=a.onerror=null;a.pause()}lit()}
+function stop(){turn++;PANEL1.quiet();if(PASS)passEnd();if(!HEAR)return;const a=HEAR.a,k=HEAR.k;HEAR=null;LIVE.quiet();letGo((e,x)=>x===k&&!e.early);if(a){a.onended=a.onerror=null;a.pause()}lit()}
 // everything else that sounds stops first (shell-playing.js)
 const hush=()=>SH.stopAll();
-async function play(k){
+// mid: from just before the middle of the transition, where one in stems is heard as it is named
+const inMid=(over,t)=>{const n=nowOf(CUR).bars||16,[a,b]=over,at=u=>a+u*(b-a),s=at(3/8-1/n);return t!=null&&t>=s&&t<at(5/8-1.5/n)?t:Math.max(0,s)};
+async function play(k,mid){
  hush();stop();const n=turn;if(!JOINS.has(k))return;CUR=k;HEAR={k,s:'wait'};lit();
- try{const e=await prepare(k);if(n!==turn)return;const a=new Audio(e.u);HEAR={k,s:'play',a,u:e.u,secs:e.secs,over:e.over,from:e.from,view:e.view};
+ try{const e=await prepare(k);if(n!==turn)return;const a=new Audio(e.u);HEAR={k,s:'play',a,u:e.u,secs:e.secs,over:e.over,from:e.from,view:e.view};if(mid)a.currentTime=inMid(e.over);
   a.onended=()=>{if(n===turn)stop()};a.onerror=()=>{if(n===turn)bad(k,'This audio could not be played.')};lit();await a.play();tick();ahead()}
  catch(e){if(n===turn)bad(k,e.name==='NotAllowedError'?'It is ready: press play again.':e.message)}}
 function bad(k,why){stop();READY.delete(k);HEAR={k,s:'bad',why};lit()}
 // it was changed while it sounds: the old one goes on until the new one is there, which goes on from the same place of the music
 let flow=0;
-async function follow(k){const h=HEAR,n=++flow;if(!h||h.k!==k||h.s==='bad')return;if(h.s==='wait'){play(k);return}h.next=true;pane();
- try{const e=await prepare(k);if(n!==flow||HEAR!==h)return;if(e.u===h.u){h.next=false;pane();return}const a=new Audio(e.u);await new Promise((ok,no)=>{a.onloadedmetadata=ok;a.onerror=()=>no(new Error('This audio could not be played.'))});if(n!==flow||HEAR!==h)return;
-  a.currentTime=Math.max(0,Math.min(e.secs-.1,SH.mixPics.across(h.view,e.view,h.a.currentTime)));await a.play();if(n!==flow||HEAR!==h){a.pause();return}
-  const t=turn;h.a.onended=h.a.onerror=null;h.a.pause();HEAR={k,s:'play',a,u:e.u,secs:e.secs,over:e.over,from:e.from,view:e.view};a.onended=()=>{if(t===turn)stop()};a.onerror=()=>{if(t===turn)bad(k,'This audio could not be played.')};lit();tick()}
+async function follow(k,mid){const h=HEAR,n=++flow;if(!h||h.k!==k||h.s==='bad')return;if(h.s==='wait'){play(k,mid);return}const live=()=>LIVE.on===h.a&&LIVE.sig===liveSig(k);if(live())LIVE.deck((entry(k)||{}).deck);h.next=true;pane();
+ try{const e=await prepare(k);if(n!==flow||HEAR!==h)return;if(e.u===h.u||live()){if(live()){LIVE.deck((entry(k)||{}).deck);Object.assign(h,{over:e.over,from:e.from,view:e.view})}h.next=false;pane();return}const a=new Audio(e.u);await new Promise((ok,no)=>{a.onloadedmetadata=ok;a.onerror=()=>no(new Error('This audio could not be played.'))});if(n!==flow||HEAR!==h)return;
+  const t0=SH.mixPics.across(h.view,e.view,h.a.currentTime);a.currentTime=Math.max(0,Math.min(e.secs-.1,mid?inMid(e.over,t0):t0));await a.play();if(n!==flow||HEAR!==h){a.pause();return}
+  const t=turn;LIVE.quiet();h.a.onended=h.a.onerror=null;h.a.pause();HEAR={k,s:'play',a,u:e.u,secs:e.secs,over:e.over,from:e.from,view:e.view};a.onended=()=>{if(t===turn)stop()};a.onerror=()=>{if(t===turn)bad(k,'This audio could not be played.')};lit();tick()}
  catch(e){if(n===flow&&HEAR===h){h.next=false;pane();toast(`The change is not to be heard: ${e.message}`)}}}
 // from a place in it (t: seconds, in the picture): the one that sounds goes there, another starts there
 async function hearFrom(t){if(!CUR)return;if(HEAR&&HEAR.k===ALL&&HEAR.a){const v=PIC.data,j=HEAR.a.plan.joins.find(j=>pair(j.a,j.b)===CUR);if(v&&j){HEAR.a.currentTime=j.from+t-v.over[0];return}}if(!HEAR||HEAR.s!=='play')await play(CUR);if(HEAR&&HEAR.a)HEAR.a.currentTime=Math.max(0,SH.mixPics.across(PIC.data&&PIC.data.view,HEAR.view,t))}
@@ -230,13 +232,14 @@ const el=mk(`<section id="mixtape" class="mt" aria-label="Mixtape" hidden>
    <button data-mt="undo">Undo</button><button data-mt="redo">Redo</button><button data-mt="copy" title="Artist, title, tempo and key of each song">Copy as text</button><button data-mt="send" title="The whole Mixtape as one WAV file">Export audio</button><button data-mt="save" class="mt-btn">Save</button></div>
   <div class="mt-note" role="alert" hidden></div><div class="mt-tape" role="img" aria-label="The whole Mixtape: every song as long as it plays, and where they overlap" hidden></div></header>
  <section class="mt-line2 mt-card" aria-label="Timeline" hidden></section>
- <div class="mt-body"><section class="mt-side mt-card" aria-label="The songs in order"><div class="mt-tools"><button data-mt="add" class="mt-btn" aria-expanded="false">Add songs</button><button data-mt="suggest" class="mt-btn">Suggest an order</button><button data-mt="orders" class="mt-btn" aria-expanded="false" title="Several orders of these songs, best first, to look at and hear before you choose">Other orders</button><button data-mt="weave" class="mt-btn" aria-haspopup="dialog" title="Pick songs by tempo. Voice, music, bass and drums then change hands one at a time, all the way through, so one song always runs under the next">Weave</button><span class="mt-stat" role="status"></span><button data-mt="wipe" class="mt-wipe" title="Take every song out of the list">Clear</button></div>
+ <div class="mt-body"><section class="mt-side mt-card" aria-label="The songs in order"><div class="mt-tools"><button data-mt="add" class="mt-btn" aria-expanded="false">Add songs</button><button data-mt="suggest" class="mt-btn">Suggest an order</button><button data-mt="orders" class="mt-btn" aria-expanded="false" title="Several orders of these songs, best first, to look at and hear before you choose">Other orders</button><button data-mt="weave" class="mt-btn" aria-haspopup="dialog" title="Pick songs whose tempos can meet. Each then runs under the next for long, parts of the one with parts of the other">Weave</button><span class="mt-stat" role="status"></span><button data-mt="wipe" class="mt-wipe" title="Take every song out of the list">Clear</button></div>
    <div class="mt-scroll"><div class="mt-list"></div></div></section>
-  <section class="mt-pane mt-card" aria-label="The selected join" hidden><div class="mt-hd"><button data-mt="hear" class="mt-play mt-big">${I.play}${I.stop}<i class="mt-spin"></i></button><span class="sh-well mt-ways"><span class="mt-styles" role="radiogroup" aria-label="Style"></span><button data-mt="more" class="mt-more" aria-haspopup="menu" title="Every way to go from one song into the next">More${CHEV}</button></span>
+  <section class="mt-pane mt-card" aria-label="The selected join" hidden><div class="mt-hd"><button data-mt="hear" class="mt-play mt-big">${I.play}${I.stop}<i class="mt-spin"></i></button><span class="mt-ways"><button data-mt="kind" class="mt-btn mt-kind" aria-expanded="false" aria-controls="mtkinds" title="Every way to go from one song into the next, to try one after the other"><b></b>${CHEV}</button><span class="mt-take" role="group"><button data-mt="takeb"><svg viewBox="0 0 9 10" width="9" height="10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 1.5 2.5 5 6 8.5"/></svg></button><b></b><span class="mt-cells"></span><button data-mt="taken"><svg viewBox="0 0 9 10" width="9" height="10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 1.5 6.5 5 3 8.5"/></svg></button></span><span class="mt-rank" role="status"></span></span>
     <span class="sh-sp"></span><button data-mt="bridge" class="mt-btn" title="Look for a song that joins well with both, to go between them" hidden>Find a bridge</button><button data-mt="fix" class="mt-btn" aria-haspopup="menu" title="Say what sounds wrong, and it is put right a step at a time">Fix${CHEV}</button><button data-mt="next" class="mt-txt" title="The next join">Next</button></div>
    <div class="mt-ht"><span class="mt-no"></span><b></b><span class="mt-say"></span><span class="mt-t"></span></div>
-   <div class="mt-cap mt-ca"></div><div class="mt-pic" role="group" aria-label=""></div><div class="mt-cap mt-cb"></div>
-   <div class="mt-foot"><span class="mt-lab">Length</span><span class="sh-num mt-long" role="spinbutton" tabindex="0" aria-label="How long both are heard" title="How long both are heard: drag sideways, or click to type. Shift with Left and Right does the same"><b></b></span><button data-mt="length" class="mt-ic mt-lm" aria-haspopup="menu" title="How long both are heard" aria-label="How long both are heard">${CHEV}</button><button data-mt="why" class="mt-txt" aria-expanded="false">Why${CHEV}</button></div>
+   <div class="mt-main"><div class="mt-kinds" id="mtkinds" role="radiogroup" aria-label="Kind of transition" hidden><div></div></div><div class="mt-mid"><div class="mt-cap mt-ca"></div><div class="mt-pic" role="group" aria-label=""></div><div class="mt-cap mt-cb"></div></div></div>
+   <div class="mt-deck" role="group" aria-label="The controls of this transition" hidden><div class="mt-dauto"><button data-mt="rec" class="mt-ic mt-rec" aria-pressed="false" aria-label="Record" title="Record (R): it plays, and what you do to the controls meanwhile becomes their automation"><svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><circle cx="8" cy="8" r="5" fill="currentColor"/></svg></button><button data-mt="reauto" class="mt-ic mt-re" aria-label="Re-enable automation" title="Re-enable automation: every control you moved goes on by itself again" disabled><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.6 2.4 2.6 5.4l3 3M2.8 5.4h7a3.6 3.6 0 0 1 0 7.2H8.6"/><circle cx="5.4" cy="12.6" r="1.7" fill="currentColor" stroke="none"/></svg></button></div><div class="mt-dset"></div></div>
+   <div class="mt-foot"><button data-mt="why" class="mt-txt" aria-expanded="false">Why${CHEV}</button></div>
    <div class="mt-because" hidden><dl class="mt-why"></dl><div class="mt-key"><span class="mt-kb"><i class="mt-k1"></i><i class="mt-k2"></i><i class="mt-k3"></i>Low, mid, high</span><span><i class="mt-kf"></i>Faint: turned down</span><span class="mt-kv"><i></i>Singing</span></div></div></section>
   <aside class="mt-ords mt-card" aria-label="Other orders" hidden></aside>
   <aside class="mt-offers mt-card" aria-label="Songs that fit" hidden></aside>
@@ -253,7 +256,7 @@ const q=s=>el.querySelector(s),$list=q('.mt-list'),$scroll=q('.mt-scroll'),$name
 const $bpm=q('#mtbpm'),$far=q('#mtfar'),$semi=q('#mtkey'),AROUND={on:false,his:false};SH.num($semi,{label:'Key ±'});
 const around=()=>{if(!AROUND.on)return null;const f=1+$far.value/100;return[$bpm.value/f,$bpm.value*f]};
 const set=(e,t)=>{if(e.textContent!==t)e.textContent=t};
-const PIC=SH.mixPics.joinPic($pic,t=>hearFrom(t),()=>{const b=btn('closer');b.setAttribute('aria-pressed',PIC.near);b.setAttribute('aria-label',PIC.near?'Whole join':'Closer')},{can:()=>holds(CUR),turns:()=>turning(CUR),pace:b=>pace(b),part:(p,b)=>partMenu(p,b),says:p=>partSays(p),to:(...a)=>handTo(...a),drop:keep=>handDrop(keep)}),TAPE=SH.mixPics.tapePic($tape,k=>edit(k),{play:t=>{if(ST.songs.length>1)allFrom(t)},hold:k=>{pick(k);return holds(k)},to:(...a)=>handTo(...a),drop:keep=>handDrop(keep)});
+const PIC=SH.mixPics.joinPic($pic,t=>hearFrom(t),()=>{const b=btn('closer');b.setAttribute('aria-pressed',PIC.near);b.setAttribute('aria-label',PIC.near?'Whole join':'Closer')},{can:()=>holds(CUR),turns:()=>turning(CUR),pace:b=>pace(b),says:p=>partSays(p),to:(...a)=>handTo(...a),drop:keep=>handDrop(keep)}),TAPE=SH.mixPics.tapePic($tape,k=>edit(k),t=>{if(ST.songs.length>1)allFrom(t)});
 
 // closer: a glass on the picture, there while the pointer is
 {const b=mk('<button data-mt="closer" class="mt-ic mt-zoom" aria-pressed="false" aria-label="Closer" title="Four bars over the whole width, to compare single hits, and back (or pinch, or Command and scroll)"><svg viewBox="0 0 14 14" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="6" cy="6" r="4"/><path d="M9.1 9.1 12.4 12.4"/></svg></button>');b.addEventListener('pointerdown',e=>e.stopPropagation());$pic.append(b)}
@@ -282,7 +285,7 @@ const worded=w=>{const [c,m]=MARK[w]||['off',''];return `<b class="mt-word mt-${
 // what is worth saying of a join in the list: only what is out of the ordinary
 function unusual(j){const t=j.tempo||{},o=[],up=(SONGS.get(j.b)||{}).semis,say=x=>(j.why||[]).find(w=>w.what===x);if(!j.on)o.push(happens(j)[0].toLowerCase());else{if(j.bars&&j.bars<16)o.push(many(j.bars,'bar'));if(Math.max(Math.abs(t.change_a||0),Math.abs(t.change_b||0))>1)o.push(`meets at ${dec(t.meet)}`)}
  if(up)o.push(`${up>0?'+':''}${up}`);if(j.loop)o.push('loops to make room');if(/both sing\b/.test((say('place')||{}).say||''))o.push('both sing');if(say('thin'))o.push(say('thin').say.split(':')[0]);
- if(!o.length&&j.word!=='Easy')o.push(biggest(j));if(entry(pair(j.a,j.b)))o.push(j.blend==='weave'?'woven':'changed by you');if(isApart(j.a,j.b))o.unshift('you keep these apart');return o}
+ if(!o.length&&j.word!=='Easy')o.push(biggest(j));if(entry(pair(j.a,j.b))&&!j.who)o.push('changed by you');if(isApart(j.a,j.b))o.unshift('you keep these apart');return o}
 // a key in a word or two, for the list
 function keyShort(s){const k=s.key||{},n=x=>x&&x.name,a=n(k.start_was)||n(k.start),b=n(k.end_was)||n(k.end);if(k.unsure||!a&&!b)return 'Unclear';if(s.semis)return `${a||b} → ${n(k.start)||n(k.end)}`;return a&&b&&a!==b?`${a} / ${b}`:a||b}
 
@@ -304,17 +307,17 @@ function songRow(id,n){const s=n==null&&FACTS.has(id)?own(FACTS.get(id)):SONGS.g
 function joinRow(a,b){const k=pair(a,b),j=JOINS.get(k);
  if(!j){const w=[a,b].some(i=>failed(i)||waits(i));return `<div class="mt-gap">${w||NOTE.plan?'':'Working out how they join'}</div>`}
  const u=unusual(j);return `<div class="mt-join mt-j${(MARK[j.word]||['off'])[0]}" data-join="${k}"><button class="mt-play" data-mt="play" title="Play or stop this join" aria-label="Play or stop this join">${I.play}${I.stop}<i class="mt-spin"></i></button>
-<div class="mt-line" role="button" tabindex="0" title="${esc(happens(j).map((t,n)=>n?t:upper(t)).join(', '))}. Left and Right move it by four bars, with Option by one; with Shift they make it shorter or longer">${worded(j.word)}<span class="mt-what">${esc(u.join(' · '))}</span></div><button class="mt-edit" data-mt="edit" title="Change where it starts, how long it is and its style">Edit</button></div>`}
+<div class="mt-line" role="button" tabindex="0" title="${esc(happens(j).map((t,n)=>n?t:upper(t)).join(', '))}. Left and Right move it by four bars, with Option by one; with Shift they make it shorter or longer">${worded(j.word)}${j.who?`${minis(j.who)}<span class="mt-rk">${rankOf(k,j)}</span>`:''}<span class="mt-what">${esc(u.join(' · '))}</span></div><button class="mt-edit" data-mt="edit" title="Change where it starts, how long it is and its style">Edit</button></div>`}
 // where each song lies in the whole, near enough for a picture: laid end to end, over the joins the plan has
 const HEARD=new Map();  // {id: [from, to], the seconds of the song that are played}
 function layOut(L=ST.songs){const own=L===ST.songs;if(own)HEARD.clear();const out={songs:[],joins:[],tempo:[]};let t=0,pre=null;L.forEach((id,x)=>{if(failed(id)){pre=null;return}const s=SONGS.get(id),d=s&&s.duration||(INFO.get(id)||{}).secs||0,j=JOINS.get(pair(id,L[x+1])),bpm=s&&(s.tempo.played||s.tempo.bpm)||null;
   const lap=j=>j.on&&j.tempo.meet?(j.bars||0)*(s&&s.tempo.meter||4)*60/j.tempo.meet:j.secs||0,a=pre?pre.into||0:0,n=j?lap(j):0,b=Math.max(a+1,j&&j.out_s!=null?Math.min(d,j.out_s+n):d),from=pre?pre.from:t,to=from+b-a;
   if(own)HEARD.set(id,[a,b]);out.songs.push({id,title:nameOf(id).title,from,to,a,b,bpm});const m=pre?pre.to:from,e=j?Math.max(m,to-n):to;if(pre&&!pre.j.on)out.tempo.push([m,null]);out.tempo.push([Math.min(m,e),bpm],[e,bpm]);
-  if(j){pre={j,from:to-n,to,into:j.into_s};out.joins.push({k:pair(j.a,j.b),a:j.a,b:j.b,from:to-n,to,word:j.word,say:`${nameOf(j.a).title} into ${nameOf(j.b).title}, ${j.word}`,hand:j.hand,bars:j.bars,at:{voice:j.voice,music:j.music,swap:j.swap,drums:j.drums}});if(j.on&&j.tempo.meet)out.tempo.push([to-n,j.tempo.meet],[to,j.tempo.meet])}else{pre=null;out.tempo.push([to,null])}t=to});
+  if(j){pre={j,from:to-n,to,into:j.into_s};out.joins.push({k:pair(j.a,j.b),a:j.a,b:j.b,from:to-n,to,word:j.word,say:`${nameOf(j.a).title} into ${nameOf(j.b).title}, ${j.word}`});if(j.on&&j.tempo.meet)out.tempo.push([to-n,j.tempo.meet],[to,j.tempo.meet])}else{pre=null;out.tempo.push([to,null])}t=to});
  out.secs=t;return out}
 let LAID={songs:[],joins:[]};
 function tape(){if(LOOK)return;   // (another order is looked at: that is what the strip shows)
- const parted=LAID.joins.some(j=>(JOINS.get(j.k)||{}).blend==='weave'),on=(ST.songs.length>2||parted)&&!LINEUP;LAID.woven=parted;$tape.classList.toggle('mt-woven',parted);$tape.hidden=!on;if(!on)return;const [a,b]=(CUR||'').split('>').map(Number);LAID.songs.forEach(s=>{s.shape=SHAPES.get(s.id);s.hue=s.id===a?'a':s.id===b?'b':''});LAID.joins.forEach(j=>j.cur=j.k===CUR);TAPE.set(LAID)}
+ const on=ST.songs.length>2&&!LINEUP;$tape.hidden=!on;if(!on)return;const [a,b]=(CUR||'').split('>').map(Number);LAID.songs.forEach(s=>{s.shape=SHAPES.get(s.id);s.hue=s.id===a?'a':s.id===b?'b':''});LAID.joins.forEach(j=>j.cur=j.k===CUR);TAPE.set(LAID)}
 let late=false;  // something to draw came during a drag
 function draw(){if(DRAG&&DRAG.on){late=true;return}LAID=layOut();el.classList.toggle('mt-blank',!all().length);
  const n=ST.songs.length,w=all().filter(waits).length,k=focusKey(),top=$scroll.scrollTop;
@@ -340,7 +343,7 @@ function draw(){if(DRAG&&DRAG.on){late=true;return}LAID=layOut();el.classList.to
 let LOOK=null;
 function peek(o){const was=LOOK;LOOK=o;el.classList.toggle('mt-look',!!o);if(o)faint();else if(was)draw()}
 function faint(){const o=LOOK,top=$scroll.scrollTop,gap=(a,b)=>JOINS.has(pair(a,b))?joinRow(a,b):'<div class="mt-gap"></div>';$list.innerHTML=`<div class="mt-songs">${o.songs.map((id,x)=>songRow(id,x+1)+(x<o.songs.length-1?gap(id,o.songs[x+1]):'')).join('')}</div>${o.aside.length?`<div class="mt-aside"><div class="mt-sh"><b>Not placed</b><span>${o.aside.length}</span></div>${o.aside.map(id=>songRow(id,null)).join('')}</div>`:''}`;
- $list.querySelectorAll('.mt-song').forEach(r=>r.classList.toggle('mt-moved',o.moved.has(+r.dataset.id)));$scroll.scrollTop=top;if($tape.hidden)return;const L=layOut(o.songs);L.woven=false;L.songs.forEach(s=>{s.shape=SHAPES.get(s.id);s.hue=o.moved.has(s.id)?'b':''});$tape.classList.remove('mt-woven');TAPE.set(L);TAPE.at(null)}
+ $list.querySelectorAll('.mt-song').forEach(r=>r.classList.toggle('mt-moved',o.moved.has(+r.dataset.id)));$scroll.scrollTop=top;if($tape.hidden)return;const L=layOut(o.songs);L.songs.forEach(s=>{s.shape=SHAPES.get(s.id);s.hue=o.moved.has(s.id)?'b':''});TAPE.set(L);TAPE.at(null)}
 // ---------- the other orders (mixtape-orders.js), in the place of the join while they are open
 const ORD=SH.mixOrders({box:$ords,state:()=>ST,call:(p,b)=>call(p,b),nameOf,mark:w=>`<b class="mt-word mt-${(MARK[w]||['off'])[0]}">${esc(w)}</b>`,look:peek,hearing:()=>HEAR,readable:()=>all().filter(i=>!waits(i)&&!failed(i)).length>1,
  use:o=>{if(change(()=>{ST.songs=[...o.songs];ST.aside=[...o.aside];ST.songs.forEach(i=>{delete WHY[i]})})){const now=J();offer('This is the order now','Undo',()=>{if(J()===now)step(true)})}},hear:hearWeakest});
@@ -376,7 +379,7 @@ function pane(){const k=CUR,j=JOINS.get(k);$pane.hidden=ST.songs.length<1||!$add
 let doing='';  // what is going on with it, while something is: said in the place of the reason
 const html=(e,h)=>{if(e.mtH!==h){e.mtH=h;e.innerHTML=h}};
 let raf=0;
-function tick(){cancelAnimationFrame(raf);if(!HEAR||HEAR.s!=='play'||HEAR.order||!here())return;if(HEAR.k===ALL){tickAll(HEAR);raf=requestAnimationFrame(tick);return}const t=HEAR.a.currentTime,j=LAID.joins.find(j=>j.k===HEAR.k);if(LINEUP){const j=lined().joins.find(j=>pair(j.a,j.b)===HEAR.k);if(j)LINE.at(Math.max(0,j.from+t-HEAR.over[0]));raf=requestAnimationFrame(tick);return}PIC.at(SH.mixPics.across(HEAR.view,PIC.data&&PIC.data.view,t));if(j)TAPE.at(j.from+(t-HEAR.over[0])*((j.to-j.from)/(HEAR.over[1]-HEAR.over[0]||1)||1));set(q('.mt-t'),`${at(t)} / ${at(HEAR.secs)}`);raf=requestAnimationFrame(tick)}
+function tick(){cancelAnimationFrame(raf);if(PASS)passOn();DECK.paint();if(!HEAR||HEAR.s!=='play'||HEAR.order||!here())return;if(HEAR.k===ALL){tickAll(HEAR);raf=requestAnimationFrame(tick);return}const t=HEAR.a.currentTime,j=LAID.joins.find(j=>j.k===HEAR.k);if(LINEUP){const j=lined().joins.find(j=>pair(j.a,j.b)===HEAR.k);if(j)LINE.at(Math.max(0,j.from+t-HEAR.over[0]));raf=requestAnimationFrame(tick);return}PIC.at(SH.mixPics.across(HEAR.view,PIC.data&&PIC.data.view,t));if(j)TAPE.at(j.from+(t-HEAR.over[0])*((j.to-j.from)/(HEAR.over[1]-HEAR.over[0]||1)||1));set(q('.mt-t'),`${at(t)} / ${at(HEAR.secs)}`);raf=requestAnimationFrame(tick)}
 
 // the join it has come to is the one that is shown, until you look at another
 function tickAll(h){const t=h.a.currentTime,p=h.a.plan;if(LINEUP)LINE.at(carry(t,p,lined()));const off=j=>Math.max(j.from-t,t-j.to,0),j=p.joins.reduce((a,b)=>off(b)<=off(a)?b:a),k=!h.stay&&!LINEUP&&off(j)<=8&&pair(j.a,j.b);if(k&&k!==h.at&&JOINS.has(k)&&!HAND&&!(DRAG&&DRAG.on)){h.at=k;if(k!==CUR){CUR=k;lit()}}
@@ -390,7 +393,7 @@ const lined=()=>LINED,$line=q('.mt-line2'),LINE=SH.mixLine($line,{
  play:t=>{const p=LINED;if(HEAR&&HEAR.k===ALL&&HEAR.a)HEAR.a.currentTime=carry(t,p,HEAR.a.plan);else playAll(x=>carry(t,p,x))},stop:()=>stop(),
  near:t=>nearTo(t),
  loop:l=>{btn('unloop').hidden=!l;if(HEAR&&HEAR.k===ALL&&HEAR.a)HEAR.a.loop=repeats(HEAR.a.plan)},select:k=>pick(k),open:k=>edit(k),walk:d=>{walk(d);const j=LINED.joins.find(j=>pair(j.a,j.b)===CUR);if(j)LINE.show(j.from-4,j.to+4)},
- hold:k=>{if(k!==CUR)pick(k);return holds(k)},can:()=>CUR?holds(CUR):{},to:(...a)=>handTo(...a),drop:keep=>handDrop(keep),put:(id,before)=>move(id,'songs',before==null?ST.songs.length:ST.songs.indexOf(before)),view:k=>VIEWS.get(k),says:p=>partSays(p),part:(p,b)=>partMenu(p,b),
+ hold:k=>{if(k!==CUR)pick(k);return holds(k)},can:()=>CUR?holds(CUR):{},to:(...a)=>handTo(...a),drop:keep=>handDrop(keep),put:(id,before)=>move(id,'songs',before==null?ST.songs.length:ST.songs.indexOf(before)),view:k=>VIEWS.get(k),says:p=>partSays(p),
  waves:async(ids,fine)=>{const r=await call(`waves?ids=${ids.join(',')}${fine?`&rate=1000&from=${fine[0]}&to=${fine[1]}`:''}`),un=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0));return new Map(Object.entries(r.waves||{}).map(([i,w])=>[+i,{rate:w.rate,from:w.from||0,bands:w.bands.map(un)}]))}});
 // a place that will likely be played next, made ready: where the pointer rests, and where the line stands
 const nearTo=async t=>{if(ST.songs.length<2||elsewhere()||KNOWN!==REV||HEAR&&(HEAR.k!==ALL||!HEAR.a)||!HEAR&&SH.sounds().length)return;try{const p=LINED,a=HEAR?HEAR.a:(await standing()).a;if(LINEUP)a.near(carry(t,p,a.plan))}catch(e){}};let nearT=0;
@@ -406,8 +409,8 @@ async function askLine(){const rev=asking=REV;try{const r=await call('timeline',
 // where in new layout b the song goes on that is heard at second t of a (the one that comes, from the middle of an overlap on), or null. a, b: /timeline's answers
 function bySong(t,a,b){const l=a.songs.filter(s=>s.from<=t&&t<s.to);if(!l.length)return null;const s=l.length>1&&t>(l[1].from+l[0].to)/2?l[1]:l[0],to=b.songs.find(x=>x.track===s.track);if(!to)return null;
  const at=(m,t,i,o)=>{for(let k=0;k<m.length-1;k++){const p=m[k],q=m[k+1];if(q[i]>p[i]&&t>=p[i]-1e-6&&t<=q[i])return p[o]+(t-p[i])*(q[o]-p[o])/(q[i]-p[i])}return null},u=at(s.map,t,0,1);return u==null?null:at(to.map,u,1,0)}
-// the styles, the length, Fix and what is said of it are the same buttons in both views: they go to the one that is shown
-const LENT=[['.mt-ways','ways'],['.mt-lab','len'],['.mt-long','len'],['[data-mt=length]','len'],['[data-mt=fix]','fix'],['.mt-say','say']].map(([s,slot])=>{const e=q(s),home=document.createComment('');e.before(home);return {e,home,slot:$line.querySelector(`[data-slot=${slot}]`)}});
+// the styles, Fix and what is said of it are the same buttons in both views: they go to the one that is shown
+const LENT=[['.mt-ways','ways'],['[data-mt=fix]','fix'],['.mt-say','say'],['.mt-kinds','ways'],['.mt-deck','deck']].map(([s,slot])=>{const e=q(s),home=document.createComment('');e.before(home);return {e,home,slot:$line.querySelector(`[data-slot=${slot}]`)}});
 function lend(on){LENT.forEach(x=>on?x.slot.append(x.e):x.home.after(x.e))}
 // from one view to the other: what plays goes on, and so does everything else
 function viewTo(on){if(on===LINEUP)return;LINEUP=on;try{localStorage.setItem('dcMixView',on?'timeline':'transitions')}catch(e){}closeMenu();lend(on);if(on){aheadN++;noOthers();letGo(e=>e.early);if(!$add.hidden)addOpen(false);if(ORD.on)ordersOpen(false);PANEL1.close();if(PIC.near)PIC.closer(false)}views();draw();if(on)LINE.opened();else ahead();tick()}
@@ -448,7 +451,7 @@ const MOST=200,inRange=()=>[...WV.PICK.values()].filter(WV.within);
 const WV=picker($dlg,{span:around,by:[$bpm,$far],said(P){tempoSaid();const n=[...P.PICK.values()].filter(P.within).length,no=P.PICK.size-n,un=P.ranged()&&P.CAT.unread,free=P.CAT.end&&P.CAT.total<=MOST&&P.CAT.rows.some(s=>!P.PICK.has(s.id));
  set(q('.mt-dlg .mt-an'),n>MOST?`${many(n,'song')} ticked. A Mixtape holds ${MOST}`:[n?`${many(n,'song')} ticked`:P.CAT.total?many(P.CAT.total,'song'):'',no?`${no.toLocaleString()} outside ${rangeSaid()}`:!n&&P.ranged()?rangeSaid():'',!n&&un?`${un.toLocaleString()} more ${un===1?'has':'have'} no tempo yet`:''].filter(Boolean).join(' · '));
  btn('anybpm').hidden=!P.ranged();btn('wall').hidden=!free;set(btn('wall'),`Tick all ${P.CAT.total}`);btn('wnone').hidden=!P.PICK.size;btn('wgo').disabled=n<2||n>MOST;set(btn('wgo'),n>1?`Weave ${many(n,'song')}`:'Weave')}});
-function weaveOpen(){if(BUSY)return;WV.PICK.clear();ST.songs.forEach(i=>WV.PICK.set(i,INFO.get(i)||{id:i}));$far.value=ST.joins.some(j=>j.blend==='weave')?ST.limits.tempo:Math.max(FAR,ST.limits.tempo);$semi.value=ST.limits.key;middle();$dlg.showModal();SH.syncAll();WV.open();if(ST.songs.length)fresher(ST.songs)}
+function weaveOpen(){if(BUSY)return;WV.PICK.clear();ST.songs.forEach(i=>WV.PICK.set(i,INFO.get(i)||{id:i}));$far.value=ST.limits.tempo===4?FAR:ST.limits.tempo;$semi.value=ST.limits.key;middle();$dlg.showModal();SH.syncAll();WV.open();if(ST.songs.length)fresher(ST.songs)}
 async function fresher(ids){try{const r=await call(`songs?ids=${ids.join(',')}&n=200`);r.songs.forEach(s=>{INFO.set(s.id,s);if(WV.PICK.has(s.id))WV.PICK.set(s.id,s)});if(middle())WV.find(0);WV.marks()}catch(e){}}  // (a tempo that was not known before it was read)
 function weaveGo(){const ids=inRange().map(s=>s.id);if(ids.length<2)return;$dlg.close();weaveThese(ids,{tempo:+$far.value,key:$semi.value===''?1:+$semi.value})}
 function anyTempo(his=false){AROUND.on=false;AROUND.his=his;tempoSaid()}
@@ -488,79 +491,147 @@ window.addEventListener('pointerup',e=>{if(DRAG&&e.pointerId===DRAG.p)dragEnd(tr
 
 // ================= shaping the selected join =================
 // What is set by hand is an entry in ST.joins, {a, b, and out + into, bars, blend, swap (the bass), voice, music, drums: the bar each changes
-// hands on, mute: the parts left out ('a music': the old song's music), moves: which song goes to the other's tempo, glide: over how many bars; only those set}. It outlives its songs
+// hands on, who: whose voice, music, bass and drums are heard in the middle of one in stems (A, B, or - for no music; not set: the best), mute: the parts left out ('a music': the old song's music), moves: which song goes to the other's tempo, glide: over how many bars; only those set}. It outlives its songs
 // being moved apart. The plan has the rest: what was made of it (j.out…), what there is room for, and what was suggested.
 const STYLES={slow:['Slow blend','Both for a long time, the bass changing hands in the middle'],xfade:['Crossfade','One goes down as the other comes up'],filter:['Filter sweep','The old one thins out from the bottom, the new one opens from it'],
- echo:['Echo out','The old one stops on a beat and rings on over the new one'],cut:['Cut','One stops, the other starts on the beat'],fade:['Long fade','The old one goes, then the new one comes'],
+ echo:['Echo out','The old one stops on a beat and rings on over the new one'],cut:['Cut','One stops, the other starts on the beat'],fade:['Long fade','The two melt into each other, bass and all'],
  eq:['EQ blend','The highs change hands first, then the mids, then the lows'],bassline:['Bass swap','Both play in full, and the bass goes from one to the other on a line'],loop:['Loop','A few bars of the old one go round under the new one'],
- stems:['Stem transition','Drums, bass, music and voice change hands one after the other'],vocal:['Vocal swap','The new voice over the old music, then the music follows'],acapella:['Acapella','The old voice goes on over the new music'],
- chords:['Chord loop','A few bars of the new one’s chords go round under the old voice'],quiet:['Breakdown','The old beat stops, a breath, then the new one starts'],drop:['Drop swap','The old one builds up, and the new one drops'],weave:['Weave','A long one: the new song’s parts come in one by one while the old one’s still play']};
-const WHOLE=['slow','xfade','filter','eq','bassline','loop','echo','cut','fade'],PARTED=['weave','stems','vocal','acapella','chords','quiet','drop'];
+ stems:['Stems','Parts of the one play with parts of the other: whose voice, music, bass and drums, you can step through'],
+ chords:['Chord loop','A few bars of the new one’s chords go round under the old voice'],quiet:['Breakdown','The old beat stops, a breath, then the new one starts'],drop:['Drop swap','The old one builds up, and the new one drops']};
+const WHOLE=['slow','xfade','filter','eq','bassline','loop','echo','cut','fade'],PARTED=['stems','chords','quiet','drop'];
 const BYPART=['bassline','loop',...PARTED],PLACED=['loop','quiet','drop'],LINES={voice:'Voice',music:'Music',swap:'Bass',drums:'Drums'};  // PLACED: they look for a place of their own in the songs
 const entry=k=>ST.joins.find(j=>pair(j.a,j.b)===k);
-const nowOf=k=>{const j=JOINS.get(k)||{},s=j.suggested||{},e=entry(k)||{},o={};['out','into','bars','swap','blend','voice','music','drums','moves','glide'].forEach(x=>o[x]=KNOWN===REV?j[x]:e[x]??s[x]??j[x]);o.mute=(KNOWN===REV?j.mute:e.mute)||[];return o};  // (the plan says what was made of a choice; until it does, the choice)
-const holds=k=>{const j=JOINS.get(k),r=j&&j.room;if(!r)return {};const some=x=>x&&x[1]>x[0];return {move:j.out!=null&&j.into!=null&&some(r.out),end:!!j.bars&&(r.bars||[]).length>1,slide:j.into!=null&&some(r.into),swap:j.swap!=null&&j.bars>1&&!out(j,'b bass'),...Object.fromEntries(['voice','music','drums'].map(x=>[x,!!j.hand&&j[x]!=null&&j.bars>1&&!out(j,'b '+x)]))}};  // (a part that is left out has no line to hold)
+const nowOf=k=>{const j=JOINS.get(k)||{},s=j.suggested||{},e=entry(k)||{},o={};['out','into','bars','swap','blend','voice','music','drums','moves','glide','take','deck'].forEach(x=>o[x]=KNOWN===REV?j[x]:e[x]??s[x]??j[x]);if(!STYLES[o.blend]&&o.blend)o.blend='stems';o.who=o.blend!=='stems'?null:KNOWN===REV?j.who:e.who||(j.ways||[])[0]||null;o.mute=(KNOWN===REV?j.mute:e.mute)||[];if(KNOWN!==REV){o.take=e.take||0;o.deck=e.deck||null}return o};  // (the plan says what was made of a choice; until it does, the choice)
+const holds=k=>{const j=JOINS.get(k),r=j&&j.room;if(!r)return {};const some=x=>x&&x[1]>x[0];return {move:j.out!=null&&j.into!=null&&some(r.out),start:!!j.bars&&j.out!=null&&j.into!=null&&some(r.start),end:!!j.bars&&some(r.end),slide:j.into!=null&&some(r.into),swap:j.swap!=null&&j.bars>1&&!out(j,'b bass'),...Object.fromEntries(['voice','music','drums'].map(x=>[x,!!j.hand&&j[x]!=null&&j.bars>1&&!out(j,'b '+x)]))}};  // (a part that is left out has no line to hold)
 const out=(j,x)=>(j.mute||[]).includes(x);
 // what a move by d bars makes of a join (now: how it is). The start goes by four bars, in step with the suggested one, and both
-// songs go along; the new song, once it is at its very beginning, stays there. A new length leaves the start where it is, if the
-// old song goes on long enough: else it is let go of, and the join starts earlier
+// songs go along; the new song, once it is at its very beginning, stays there. start, end: how long both are heard, from either end, in
+// fours as well: the other end stays where it is
 function shaped(k,now,kind,d,one){const j=JOINS.get(k),r=j.room,s=j.suggested||j,in2=(v,[a,b])=>Math.max(a,Math.min(b,v));
  if(kind==='move'){const lo=r.out[0]-now.out,hi=r.out[1]-now.out;let m=one?Math.round(d):(s.out??now.out)+4*Math.round((now.out+d-(s.out??now.out))/4)-now.out;if(one)m=in2(m,[lo,hi]);else{while(m>hi)m-=4;while(m<lo)m+=4;if(m>hi)m=0}return {out:now.out+m,into:in2(now.into+m,r.into)}}
- if(kind==='end')return longer(k,now,r.bars.reduce((a,b)=>Math.abs(b-now.bars-d)<Math.abs(a-now.bars-d)?b:a));
+ if(kind==='start'||kind==='end'){const [lo,hi]=r[kind],x=now.bars+(kind==='end'?d:-d),n=j.blend==='loop'?4:one?Math.max(1,j.count||1):4;let to=n*Math.round(x/n);while(to>hi)to-=n;while(to<lo)to+=n;return longer(k,now,to>hi?now.bars:to,kind==='start')}
  if(kind==='slide')return {out:now.out,into:in2(now.into-Math.round(d),r.into)};
  return {[kind]:in2(Math.round(now[kind]+d),[1,now.bars])}}
-const spill=(k,now,bars)=>now.out==null?0:Math.max(0,now.out+bars-JOINS.get(k).room.out[1]-JOINS.get(k).bars);  // (how many bars past the old song's end it would go)
-const longer=(k,now,bars)=>now.out==null||now.into==null||spill(k,now,bars)?{bars}:{out:now.out,into:now.into,bars};
+// a join made so long, from its start (the new song still comes in at the same bar of its own) or from its end. The lines set by hand stay where
+// they are in the music, and so does the bass of two whole songs
+function longer(k,now,bars,start){const by=start?bars-now.bars:0,e=entry(k)||{},f=now.out==null||now.into==null?{bars}:{out:now.out-by,into:now.into,bars};
+ if(bars!==now.bars)Object.keys(LINES).forEach(x=>{if(now[x]!=null&&(e[x]!=null||x==='swap'&&!JOINS.get(k).hand))f[x]=Math.max(Math.min(1,now[x]),Math.min(bars,now[x]+by))});return f}
+// what is in the way of a longer one
+const wall=(k,end)=>{const [a,b]=k.split('>').map(i=>nameOf(+i).title);return {a:`${a} ${end==='start'?'starts':'ends'} here`,b:`there is no more of ${b}`,before:'the transition before it is in the way',after:'the next transition is in the way'}[JOINS.get(k).room.stop?.[end]]||'that is as far as it goes'};
 const same=(f,now)=>Object.keys(f).every(x=>f[x]===now[x]);
 // ST.joins with f set for this pair: all of it as suggested is no choice at all
 function joinsWith(k,f){const [a,b]=k.split('>').map(Number),s=(JOINS.get(k)||{}).suggested,e={...(entry(k)||{a,b}),...f},was=nowOf(k).blend,now=f.blend;
- if(now&&now!==was){['voice','music','drums',...(BYPART.includes(was)||BYPART.includes(now)?['swap']:[]),...(PLACED.includes(was)||PLACED.includes(now)?['out','into','bars']:[])].forEach(x=>{if(!(x in f))delete e[x]});if(!BYPART.includes(now))delete e.mute}if(e.mute&&!e.mute.length)delete e.mute;  // (the lines of another style mean nothing in this one)
+ if(now&&now!==was){['voice','music','drums',...(BYPART.includes(was)||BYPART.includes(now)?['swap']:[]),...(PLACED.includes(was)||PLACED.includes(now)?['out','into','bars']:[])].forEach(x=>{if(!(x in f))delete e[x]});if(!BYPART.includes(now))delete e.mute;['take','deck'].forEach(x=>{if(!(x in f))delete e[x]})}
+ Object.keys(LINES).forEach(x=>{if(e[x]===null)delete e[x]});if((now||was)!=='stems')delete e.who;else{if('who' in f){delete e.mute;delete e.take}else if(!e.who&&was==='stems'&&(e.deck||Object.keys(LINES).some(x=>e[x]!=null)||['out','into','bars'].some(x=>x in f)))e.who=nowOf(k).who;if(!e.who)delete e.who;else if(!e.blend)e.blend='stems'}if(!e.take)delete e.take;if(e.deck&&!Object.keys(e.deck).length||!e.deck)delete e.deck;if((e.take||e.deck)&&!e.blend)e.blend=was;if(e.mute&&!e.mute.length)delete e.mute;  // (the lines of another style mean nothing in this one)
  Object.keys(LINES).forEach(x=>{if(e[x]!=null&&e.bars&&e[x]>e.bars)delete e[x]});
  const set=Object.keys(e).filter(x=>x!=='a'&&x!=='b');return [...ST.joins.filter(j=>pair(j.a,j.b)!==k),...(s&&set.every(x=>e[x]===s[x])?[]:[e])]}
 function shape(k,f,tag){if(change(()=>{ST.joins=joinsWith(k,f)},tag))follow(k)}
-function nudge(kind,dir,one){const k=CUR;if(!holds(k)[kind])return;const now=nowOf(k),b=JOINS.get(k).room.bars,f=kind==='end'?longer(k,now,b[Math.max(0,Math.min(b.length-1,(b.indexOf(now.bars)<0?b.findIndex(x=>x>now.bars):b.indexOf(now.bars))+dir))]):shaped(k,now,kind,kind==='move'&&!one?4*dir:dir,one);if(same(f,now))toast('That is as far as it goes');else shape(k,f,kind+k)}
+function nudge(kind,dir,one){const k=CUR;if(!holds(k)[kind])return;const now=nowOf(k),edge=kind==='start'||kind==='end',f=shaped(k,now,kind,(edge||kind==='move')&&!one?4*dir:dir,one);if(same(f,now))toast(edge&&(dir>0)===(kind==='end')?upper(wall(k,kind)):'That is as far as it goes');else shape(k,f,kind+k)}
 // by hand, in the picture: it follows at once, each picture asked for when the one before has come; the sound waits for the hand to let go
 let HAND=null;  // {k, now, f, shown: the last picture that came}
-function handTo(kind,d,one){const k=CUR,h=HAND||(HAND={k,now:nowOf(k)}),n=h.now,f=shaped(k,n,kind,d,one);if(!h.f||!same(f,h.f)){h.f=f;tryOut(h)}
- const over=kind==='end'?spill(k,n,f.bars):0,b=nameOf(+k.split('>')[1]).title;if(same(f,n)&&Math.abs(d)>=(kind==='move'&&!one?4:2))return {swap:LINES[kind]?n[kind]:null,say:'As far as it goes'};
- return kind==='move'?{start:f.out-n.out,end:f.out-n.out,say:`From bar ${f.out+1}${f.into-n.into!==f.out-n.out?`, ${b} from ${f.into?`bar ${f.into+1}`:'its start'}`:''}`}:kind==='end'?{start:-over,end:f.bars-n.bars-over,say:many(f.bars,'bar')}:kind==='slide'?{say:`${b} from bar ${f.into+1}`}:{swap:f[kind],say:`${LINES[kind]} at bar ${f[kind]}`}}
+function handTo(kind,d,one){if(PASS)passEnd();const k=CUR,h=HAND||(HAND={k,now:nowOf(k)}),n=h.now,f=shaped(k,n,kind,d,one);if(!h.f||!same(f,h.f)){h.f=f;tryOut(h)}
+ const b=nameOf(+k.split('>')[1]).title;if(kind==='start'||kind==='end'){const [lo,hi]=JOINS.get(k).room[kind],x=n.bars+(kind==='end'?d:-d),by=f.bars-n.bars,say=many(f.bars,'bar');return {start:kind==='start'?-by:0,end:kind==='end'?by:0,say:x>=Math.max(f.bars,hi-3)+(one?1:2)?`${say}: ${wall(k,kind)}`:say}}
+ if(same(f,n)&&Math.abs(d)>=(kind==='move'&&!one?4:2))return {swap:LINES[kind]?n[kind]:null,say:'As far as it goes'};
+ return kind==='move'?{start:f.out-n.out,end:f.out-n.out,say:`From bar ${f.out+1}${f.into-n.into!==f.out-n.out?`, ${b} from ${f.into?`bar ${f.into+1}`:'its start'}`:''}`}:kind==='slide'?{say:`${b} from bar ${f.into+1}`}:{swap:f[kind],say:`${LINES[kind]} at bar ${f[kind]}`}}
 async function tryOut(h){if(h.busy||LINEUP)return;h.busy=true;const [a,b]=h.k.split('>').map(Number);let got=null;while(HAND===h&&got!==h.f){const f=got=h.f;
   try{const r=await call('preview',{state:{...ST,joins:joinsWith(h.k,f)},a,b,view:true});if(HAND!==h||!r.view)break;h.shown={rev:-1,k:h.k,key:r.key,view:r.view,secs:r.secs,over:r.over||[0,0],from:r.from};PIC.set({...framed(h.shown),bars:f.bars??h.now.bars,clutter:null})}catch(e){break}}h.busy=false}
-function handDrop(keep){const h=HAND;HAND=null;if(!h){PIC.release();return false}const on=keep&&h.f&&!same(h.f,h.now);if(on){if(h.shown)VIEWS.set(h.k,h.shown);shape(h.k,h.f)}else look2();PIC.release();return !!on}
+function handDrop(keep){if(PASS)return false;const h=HAND;HAND=null;if(!h){PIC.release();return false}const on=keep&&h.f&&!same(h.f,h.now);if(on){if(h.shown)VIEWS.set(h.k,h.shown);shape(h.k,h.f)}else look2();PIC.release();return !!on}
+// ---------- its controls (mixtape-deck.js). The transition moves them. One that is moved by hand stays there all the way through, {at}, until its automation is let again: the transition's own, or what was played, which waits in {auto}
+const deckAt=()=>{const v=VIEWS.get(CUR);if(!v)return null;const [a,b]=v.over,h=HEAR&&HEAR.a&&!HEAR.order&&HEAR.s==='play'?HEAR:null;let t=b-a>.1?(a+b)/2:a-.05;
+ if(h&&h.k===CUR)t=SH.mixPics.across(h.view,v.view,h.a.currentTime);else if(h&&h.k===ALL){const c=h.a.plan.joins.find(j=>pair(j.a,j.b)===CUR),x=c?a+h.a.currentTime-c.from:-1;if(x>=0&&x<=v.secs)t=x}return {v,t}};
+const dkNow=()=>HAND&&HAND.f&&HAND.f.deck||(entry(CUR)||{}).deck||{},isOver=m=>!!m&&typeof m.at==='number',MOVES=new WeakMap(),moves=p=>{if(!p)return false;if(!MOVES.has(p))MOVES.set(p,p.some(([,y])=>Math.abs(y-p[0][1])>.004));return MOVES.get(p)};
+const dkName=c=>{const s=DECK.side(c);return `${DECK.what(c)}${s?`, ${nameOf(+CUR.split('>')[s==='a'?0:1]).title}`:''}`},liveHere=()=>LIVE.on&&HEAR&&LIVE.on===HEAR.a&&HEAR.k===CUR&&LIVE.at!=null;
+const without=(d,c,k=true)=>{const {[c]:m,...rest}=d||{};return k&&m&&m.auto?{...rest,[c]:m.auto}:rest};   // (k: what was played before is let again)
+const DOT=new Map(),DECK=SH.mixDeck(q('.mt-deck'),{title:s=>nameOf(+(CUR||'').split('>')[s==='a'?0:1]).title,latch:()=>!!PASS,
+ value:c=>{const m=dkNow()[c];return isOver(m)&&!(PASS&&PASS.has(c))?m.at:(liveHere()?LIVE.where(c):null)??DECK_AT(c)},
+ mine:c=>{const m=dkNow()[c];return Array.isArray(m)||isOver(m)&&!!m.auto},
+ auto:c=>{const m=dkNow()[c],v=VIEWS.get(CUR),r=isOver(m)?'off':Array.isArray(m)?'on':v&&v.rev===REV?moves((v.view.desk||{})[c])?'on':'':DOT.get(c)?'on':'';DOT.set(c,r);return r},   // (until its picture has come, as it was)
+ hold:(c,v)=>{goLive(CUR);if(PASS){PASS.put(c,passU(),v,true);return}if(!HAND||!HAND.knobs)HAND={k:CUR,now:nowOf(CUR),knobs:{}};HAND.knobs[c]=v},
+ to:(c,v)=>{const h=HAND;if(PASS){PASS.put(c,passU(),v);LIVE.hold(c,v);h.f={deck:PASS.deck()};tryOut(h);set(q('.mt-say'),`Recording: ${dkName(c)}`);return}if(!h||!h.knobs||h.knobs[c]==null)return;
+  const had=(h.now.deck||{})[c],auto=Array.isArray(had)?had:had&&had.auto,at=Math.round(v*1e4)/1e4;h.f={deck:{...(h.f?h.f.deck:h.now.deck),[c]:auto?{at,auto}:{at}}};LIVE.deck(h.f.deck);tryOut(h);reShown();
+  set(q('.mt-say'),`${dkName(c)}: held at ${Math.round(v*100)}%`)},
+ drop:(c,keep,v)=>{if(PASS){PASS.put(c,passU(),v);LIVE.deck(PASS.deck());LIVE.hold(c,null);return}const h=HAND;if(!h||!h.knobs||h.knobs[c]==null)return;delete h.knobs[c];if(!keep&&h.f){const was=(h.now.deck||{})[c];h.f={deck:{...h.f.deck,[c]:was}};if(was==null)delete h.f.deck[c]}if(Object.keys(h.knobs).length)return;
+  HAND=null;if(h.f&&JSON.stringify(h.f.deck)!==JSON.stringify(h.now.deck||{})){if(h.shown)VIEWS.set(h.k,h.shown);shape(h.k,h.f,'deck'+c+h.k)}else{LIVE.deck(h.now.deck);look2();pane()}},
+ restore:dkBack,erase:dkGone,
+ menu:(el,c)=>{const d=(entry(CUR)||{}).deck||{},m=d[c];if(PASS)return;openMenu(el,[{head:dkName(c)},{t:'Re-enable automation',off:!isOver(m),act:()=>dkBack(c)},{t:'Delete automation',note:'What you recorded. The transition moves it again',off:!(Array.isArray(m)||m&&m.auto),act:()=>dkGone(c)}])}});
+function dkTo(deck){if(liveHere())LIVE.deck(deck);shape(CUR,{deck})}   // (heard at once, before the plan has it)
+function dkBack(c){const d=(entry(CUR)||{}).deck;if(!PASS&&d&&isOver(d[c]))dkTo(without(d,c))}
+function dkGone(c){const d=(entry(CUR)||{}).deck;if(!PASS&&d&&d[c]!=null)dkTo(without(d,c,false))}
+// Re-enable: lit while any of them is held
+function reShown(){btn('reauto').disabled=!!PASS||!Object.values(dkNow()).some(isOver)}
+function reauto(){const d=(entry(CUR)||{}).deck;if(PASS||!d)return;dkTo(Object.keys(d).reduce((x,c)=>isOver(d[c])?without(x,c):x,d))}
+function DECK_AT(c){const x=deckAt(),p=x&&(x.v.view.desk||{})[c];return p?SH.mixPics.valueAt(p,x.t):DECK.fader(c)?.5:/p$|echo/.test(c)?0:1}
+// ---------- moved while it is heard: the page mixes it itself from then on (mixtape-live.js), until it stops or becomes another transition
+const LIVE=SH.mixLive((p,b)=>call(p,b)),liveSig=k=>{const n=nowOf(k);return k+JSON.stringify([{...n,take:n.take||0,deck:0},ST.semis,ST.limits,ST.songs,GEN])};
+const liveOpen=k=>{const [a,b]=k.split('>').map(Number);return LIVE.open(liveSig(k),{state:ST,a,b})},movable=k=>!!((JOINS.get(k)||{}).controls||[]).length;
+async function goLive(k){const h=HEAR;if(!h||h.k!==k||h.s!=='play'||!h.a||h.order||h.next||!movable(k))return false;if(LIVE.on===h.a&&LIVE.sig===liveSig(k))return true;try{await liveOpen(k)}catch(e){if(e.message&&HEAR===h)toast(`It is heard when you let go: ${e.message}`);return false}if(HEAR!==h)return false;return LIVE.start(h.a,PASS?PASS.deck():HAND&&HAND.f&&HAND.f.deck||(entry(k)||{}).deck)}
+q('.mt-deck').addEventListener('pointerenter',()=>{const h=HEAR;if(h&&h.k===CUR&&h.s==='play'&&!h.order&&!h.next&&movable(CUR))liveOpen(CUR).catch(()=>{})});   // (the hand is on its way)
+// Record: it plays from a little before the transition, or goes on from where it is, and what is done to the controls is written along it: one step, however many of them
+const LEAD=4;let PASS=null,READYING=false;
+const passU=()=>{const x=LIVE.how&&LIVE.how.span;return x&&HEAR&&HEAR.a?Math.max(0,Math.min(1,(HEAR.a.currentTime-x[0])/Math.max(x[1]-x[0],1e-3))):0};
+function recShown(){const b=btn('rec');b.classList.toggle('mt-recon',!!PASS);b.classList.toggle('mt-recwait',READYING);b.setAttribute('aria-pressed',!!PASS);reShown()}
+async function record(){if(PASS){passEnd();return}if(READYING)return;const k=CUR;if(!movable(k))return;READYING=true;recShown();
+ try{const on=()=>HEAR&&HEAR.k===k&&HEAR.s==='play'&&!HEAR.order,was=on();await liveOpen(k);if(CUR!==k||was&&!on())return;if(!was)await play(k);for(let i=0;on()&&HEAR.next&&i<150;i++)await wait(100);if(!on()||CUR!==k)return;
+  const h=HEAR,[s,e]=LIVE.how.span;if(!was||h.a.currentTime>e-1)h.a.currentTime=Math.max(0,s-LEAD);if(!await goLive(k)){if(on())toast('It could not be made ready to record');return}if(HEAR!==h)return;
+  const now=nowOf(k);PASS=Object.assign(SH.mixPass({...(entry(k)||{}).deck},LIVE.own),{k,u:0});HAND={k,now,pass:true};set(q('.mt-say'),'Recording: move the controls');tick()}
+ catch(e){if(e.message)toast(`It could not be made ready to record: ${e.message}`)}finally{READYING=false;recShown()}}
+function passOn(){const u=passU();if(u<PASS.u-.02||u>=1){passEnd();return}PASS.u=u;DECK.held.forEach((v,c)=>PASS.put(c,u,v))}
+function passEnd(){const p=PASS,h=HAND,names=p.names();PASS=null;HAND=null;recShown();if(!names.length){DECK.free();look2();pane();toast('Nothing was moved, so nothing is recorded');return}const deck=p.deck();LIVE.deck(deck);DECK.held.forEach((_,c)=>LIVE.hold(c,null));DECK.free();if(h.shown)VIEWS.set(h.k,h.shown);shape(p.k,{deck});toast(`Recorded: ${names.map(c=>{const s=DECK.side(c);return DECK.what(c)+(s?` of ${nameOf(+p.k.split('>')[s==='a'?0:1]).title}`:'')}).join(', ')}`)}
 // two songs that are not to be neighbors, whichever comes first. Only Suggest an order goes by it: nothing is moved until it is asked for
 const isApart=(a,b)=>ST.apart.some(([x,y])=>x===a&&y===b||x===b&&y===a);
 const meet=(a,b)=>change(()=>{ST.apart=ST.apart.filter(([x,y])=>!(x===a&&y===b||x===b&&y===a))});
 function keepApart(){if(!CUR)return;const [a,b]=CUR.split('>').map(Number);if(isApart(a,b)){meet(a,b);return}change(()=>{ST.apart=[...ST.apart,[a,b]]});offer('Suggest an order will keep them apart','Suggest an order',suggest)}
 function apartMenu(b){openMenu(b,[{head:'Songs kept apart'},...ST.apart.map(([x,y])=>({t:`${nameOf(x).title} and ${nameOf(y).title}`,note:'Let them meet',act:()=>{meet(x,y);if(ST.apart.length)apartMenu(b)}}))],{cls:'mt-files'})}
-// the ways beside Play: three styles, the suggested one first, and another once it was chosen (MORE), so that it can be gone back to; and how long
-const MORE=new Map();
-let sayOf='';
-function waysOf(k){const j=JOINS.get(k),s=j.suggested||{},b=nowOf(k).blend,l=(j.styles||[]).slice(0,3).map(x=>x.blend);if(l.includes(s.blend))l.sort((a,b)=>(b===s.blend)-(a===s.blend));if(!l.includes(b)&&STYLES[b])MORE.set(k,b);const x=MORE.get(k);if(x&&!l.includes(x)&&(x===b||!(j.cant||{})[x]))l.push(x);return l}
-function shaping(k,j){const now=nowOf(k),s=j.suggested||{},$row=q('.mt-ways'),l=j.styles||[];$row.hidden=!l.length;q('.mt-foot').hidden=!l.length;btn('fix').hidden=!l.length;if(!l.length){sayOf=happens(j).map((t,n)=>n?t:upper(t)).join(' · ');set(q('.mt-say'),doing||sayOf);return}const three=waysOf(k);
- const why=b=>{const x=l.find(x=>x.blend===b);return (b===s.blend?'Suggested. ':'')+(x&&x.say?upper(x.say):(STYLES[b]||[])[1]||'')};
- html(q('.mt-styles'),three.map((b,n)=>`<button role="radio" aria-checked="${b===now.blend}" class="${b===now.blend?'sh-on':''}" data-mt="blend" data-b="${b}" data-say="${esc(why(b))}" title="${esc(why(b))} (${n+1})">${STYLES[b]?STYLES[b][0]:esc(b)}</button>`).join(''));
- const put=MENDED.get(k);sayOf=put&&put.of===J1(entry(k))?put.say:why(now.blend);if(doing||!q('.mt-styles :hover'))set(q('.mt-say'),doing||sayOf);q('.mt-say').title=doing||sayOf;
- $long.hidden=!now.bars;q('.mt-lab').hidden=!now.bars;btn('length').hidden=!now.bars||!holds(k).end;$long.classList.toggle('sh-off',!holds(k).end);if(!LONG)set($long.firstChild,now.bars?many(now.bars,'bar'):'');$long.setAttribute('aria-valuenow',now.bars||0);
- const val={move:now.out!=null?`From bar ${now.out+1}`:'',end:now.bars?many(now.bars,'bar'):'',slide:now.into!=null?`From its bar ${now.into+1}`:'',};Object.keys(LINES).forEach(x=>val[x]=now[x]!=null?`At bar ${now[x]}`:'');[...Object.entries(PIC.grips),...[...$line.querySelectorAll('[data-lh]')].map(g=>[g.dataset.lh,g])].forEach(([x,g])=>{g.setAttribute('aria-valuetext',val[x]);g.setAttribute('aria-valuenow',{move:now.out,end:now.bars,slide:now.into,...now}[x]??0)})}
-q('.mt-styles').addEventListener('mouseover',e=>{const b=e.target.closest('[data-say]');if(b&&!doing)set(q('.mt-say'),b.dataset.say)});q('.mt-styles').addEventListener('mouseleave',()=>set(q('.mt-say'),doing||sayOf));
+// the kind of transition: a button that names it, and beside the picture the list of them all, always in the same order. It stays open while they are tried
+let sayOf='',KINDS=false;const TRIED=new Map();  // TRIED: {join: the last other kind it was}, made ready with those that suit it best
+function waysOf(k){const j=JOINS.get(k),l=(j.styles||[]).slice(0,3).map(x=>x.blend),x=TRIED.get(k);if(x&&!l.includes(x)&&!(j.cant||{})[x])l.push(x);return l}
+const $kinds=q('.mt-kinds');
+function kindsOpen(on){KINDS=on;$kinds.hidden=!on;btn('kind').setAttribute('aria-expanded',on);if(on){const b=$kinds.querySelector('.sh-on');if(b)b.scrollIntoView({block:'nearest'})}if(!on&&!doing)set(q('.mt-say'),sayOf)}
+const kindRow=(j,now,b)=>{const no=(j.cant||{})[b],[t,d]=STYLES[b],s=(j.suggested||{}).blend===b,x=(j.styles||[]).find(x=>x.blend===b),n=WHOLE.indexOf(b)+1,on=b===now.blend,off=no&&!on;return `<button role="radio" aria-checked="${on}" class="${on?'sh-on':off?'mt-cant2':''}"${off?' aria-disabled="true"':''} data-mt="blend" data-b="${b}" data-say="${esc(`${t}: ${off?no:x&&x.say||d.replace(/^./,c=>c.toLowerCase())}`)}"${n?` title="Key ${n}"`:''}><b>${t}</b>${s?'<i>Suggested</i>':''}</button>`};
+function shaping(k,j){const now=nowOf(k),s=j.suggested||{},$row=q('.mt-ways'),l=j.styles||[];$row.hidden=!l.length;q('.mt-foot').hidden=!l.length;btn('fix').hidden=!l.length;if(!l.length){if(KINDS)kindsOpen(false);DECK.set([]);sayOf=happens(j).map((t,n)=>n?t:upper(t)).join(' · ');set(q('.mt-say'),doing||sayOf);return}
+ const x=l.find(x=>x.blend===now.blend),why=now.who?shared(k,now.who):j.does&&now.take===j.take?j.does:(now.blend===s.blend?'Suggested. ':'')+(x&&x.say?upper(x.say):(STYLES[now.blend]||[])[1]||'');set(btn('kind').firstChild,STYLES[now.blend]?STYLES[now.blend][0]:now.blend);
+ taking(k,j,now);DECK.set(j.controls||[]);DECK.paint();reShown();
+ html($kinds.firstChild,`<h4>Whole songs</h4>${WHOLE.map(b=>kindRow(j,now,b)).join('')}<h4>Made of their parts</h4>${PARTED.map(b=>kindRow(j,now,b)).join('')}`);
+ const put=MENDED.get(k);sayOf=put&&put.of===J1(entry(k))?put.say:why;if(doing||!$kinds.querySelector('[data-say]:hover'))set(q('.mt-say'),doing||sayOf);q('.mt-say').title=doing||sayOf;
+ const val={move:now.out!=null?`From bar ${now.out+1}`:'',start:now.bars?many(now.bars,'bar'):'',end:now.bars?many(now.bars,'bar'):'',slide:now.into!=null?`From its bar ${now.into+1}`:'',};Object.keys(LINES).forEach(x=>val[x]=now[x]!=null?`At bar ${now[x]}`:'');[...Object.entries(PIC.grips),...[...$line.querySelectorAll('[data-lh]')].map(g=>[g.dataset.lh,g])].forEach(([x,g])=>{g.setAttribute('aria-valuetext',val[x]);g.setAttribute('aria-valuenow',{move:now.out,start:now.bars,end:now.bars,slide:now.into,...now}[x]??0)})}
+$kinds.addEventListener('mouseover',e=>{const b=e.target.closest('[data-say]');if(b&&!doing)set(q('.mt-say'),b.dataset.say)});$kinds.addEventListener('mouseleave',()=>set(q('.mt-say'),doing||sayOf));
+// one the pointer rests on is made ready, so that choosing it is heard at once
+let restT=0;$kinds.addEventListener('mouseover',e=>{clearTimeout(restT);const b=e.target.closest('button:not([aria-disabled])'),k=CUR;if(b&&b.dataset.b!==nowOf(k).blend)restT=setTimeout(()=>{if(k===CUR&&KNOWN===REV&&OTHERS&&OTHERS.sig===k+REV)readied(k,inWay(k,b.dataset.b),OTHERS)},180)});
+window.addEventListener('pointerdown',e=>{if(KINDS&&LINEUP&&here()&&!e.target.closest('.mt-kinds,.mt-ways'))kindsOpen(false)},true);   // (over the Timeline it is in the way)
 // from one of the ways to another: a way that was shaped by hand is found again as it was left. LEFT: {join: {style: what was set by hand, or null}}
 const LEFT=new Map(),J1=x=>JSON.stringify(x||null);
 function inWay(k,b){const had=(LEFT.get(k)||{})[b],s=(JOINS.get(k)||{}).suggested||{};return had?[...ST.joins.filter(j=>pair(j.a,j.b)!==k),had]:had===null&&s.blend===b?ST.joins.filter(j=>pair(j.a,j.b)!==k):joinsWith(k,{blend:b})}
-function way(k,b){const was=nowOf(k).blend;if(b===was)return;const joins=inWay(k,b);LEFT.set(k,{...LEFT.get(k),[was]:entry(k)||null});if(change(()=>{ST.joins=joins}))follow(k)}
+// whose voice, music, bass and drums are heard while the two overlap (ways.py): every way there is, best first, stepped through like the takes of another kind, or
+// a part at a time. who: a letter each, A the old song's, B the new one's, - neither's
+const PARTNAME={voice:'Voice',music:'Music',bass:'Bass',drums:'Drums'},PARTS4=Object.keys(PARTNAME),nth=n=>n+(n%100>10&&n%100<14?'th':['th','st','nd','rd'][n%10]||'th');
+const rankOf=(k,j=JOINS.get(k)||{})=>{const w=j.ways||[],e=entry(k)||{},i=w.indexOf(nowOf(k).who);return Object.keys(LINES).some(x=>e[x]!=null)?'Changed by you':i>0?`${nth(i+1)} of ${w.length}`:'Best fit'};
+const minis=who=>`<span class="mt-mini" aria-hidden="true">${[...who].map(x=>`<i class="mt-m${x==='-'?'0':x}"></i>`).join('')}</span>`;
+function shared(k,who){const [a,b]=k.split('>').map(i=>nameOf(+i).title).map(t=>t.length>36?t.slice(0,34).trim()+'…':t),of=x=>PARTS4.filter((p,i)=>who[i]===x),l=x=>x.length<2?x.join(''):`${x.slice(0,-1).join(', ')} and ${x[x.length-1]}`;return `${upper(l(of('B')))} from ${b}, ${l(of('A'))} from ${a}${who[1]==='-'?'. No music in the middle':''}`}
+// this one with one part from the other song (or, where that is a way, the music from neither); '': there is none
+function swapped(j,who,n){const w=j.ways||[],l='AB-',c=[1,2].map(d=>l[(l.indexOf(who[n])+d)%3]);return c.map(x=>who.slice(0,n)+x+who.slice(n+1)).find(x=>w.includes(x))||''}
+function taking(k,j,now){const w=now.who,g=q('.mt-take'),[a,b]=k.split('>').map(i=>nameOf(+i).title),b1=btn('takeb'),b2=btn('taken'),tip=(e,t)=>{e.title=t;e.setAttribute('aria-label',t)};g.hidden=!(j.takes||w);g.setAttribute('aria-label',w?'Whose parts are heard':'Take');g.classList.toggle('mt-parts',!!w);$pane.classList.toggle('mt-ab',!!w);
+ q('.mt-take b').hidden=!!w;q('.mt-cells').hidden=q('.mt-rank').hidden=!w;tip(b1,w?'The way before this':'The take before this');tip(b2,w?'The next way to share out the parts, best first':'Another take of it: the same kind, moving differently');b1.disabled=!w&&!now.take;b2.disabled=false;
+ if(!w){set(q('.mt-take b'),`Take ${(now.take||0)+1}`);return}
+ html(q('.mt-cells'),PARTS4.map((p,n)=>{const x=w[n],to=swapped(j,w,n),t=PARTNAME[p],say=to?`${t}: ${x==='-'?'from neither':`from ${x==='A'?a:b}`}. Click for ${to[n]==='-'?'none':`${to[n]==='A'?a:b}’s`}`:new Set((j.ways||[]).map(y=>y[n])).size<2?`Only ${x==='A'?a:b} has ${p==='voice'?'a voice':p} here`:'One part has to come from the other song';return `<button data-mt="part" data-n="${n}" class="mt-m${x==='-'?'0':x}" title="${esc(say)}" aria-label="${esc(say)}"${to?'':' aria-disabled="true"'}>${t}<em>${x==='-'?'–':x}</em></button>`}).join(''));
+ const r=rankOf(k,j);html(q('.mt-rank'),r==='Best fit'?`<b>${r}</b> of ${(j.ways||[]).length}`:r)}
+// the takes of a kind: each is found again as it was left (your moves, and the lines you dragged), and another one is always there. TAKEN: {join: {kind and number: what was set by hand}}
+const TAKEN=new Map(),OWN=['deck','voice','music','drums'],ownOf=k=>[...OWN,...((JOINS.get(k)||{}).hand?['swap']:[])];
+function asTake(k,n){const now=nowOf(k),had=(TAKEN.get(k)||{})[now.blend+n]||{},w=typeof n==='string';return joinsWith(k,{...Object.fromEntries(ownOf(k).map(x=>[x,had[x]??null])),...(w?{who:n===JOINS.get(k).ways[0]&&!Object.keys(had).length?null:n}:{take:n})})}
+function goTake(d){const k=CUR,j=JOINS.get(k)||{},now=nowOf(k),l=j.ways,n=(now.take||0)+d;if(now.who&&l)goWay(l[(Math.max(0,l.indexOf(now.who))+d+l.length)%l.length]);else if(j.takes&&n>=0&&n<=9999)takeOn(k,n)}
+function partTo(b){const j=JOINS.get(CUR),n=+b.dataset.n,to=j&&swapped(j,nowOf(CUR).who,n);if(to)goWay(to);else toast(b.title)}
+// (one that plays goes on where it is, in the middle; from anywhere else, or if nothing plays, it starts just before that. The Timeline plays on as it does)
+function goWay(w){const k=CUR;if(takeOn(k,w,true)&&!LINEUP&&(!HEAR||HEAR.k!==ALL)&&!(HEAR&&HEAR.k===k&&HEAR.s!=='bad'))play(k,true)}
+function takeOn(k,n,mid){const now=nowOf(k),e=entry(k)||{},joins=asTake(k,n);TAKEN.set(k,{...TAKEN.get(k),[now.blend+(now.who||now.take||0)]:Object.fromEntries(ownOf(k).filter(x=>e[x]!=null).map(x=>[x,e[x]]))});if(!change(()=>{ST.joins=joins}))return false;follow(k,mid);return true}
+function way(k,b){const was=nowOf(k).blend;if(b===was)return;const joins=inWay(k,b);LEFT.set(k,{...LEFT.get(k),[was]:entry(k)||null});TRIED.set(k,was);if(change(()=>{ST.joins=joins}))follow(k)}
 // whether there is anything to choose about the tempo of the two
 const turning=k=>{const j=JOINS.get(k);if(!j)return false;const T=j.tempo||{},n=nowOf(k);return !!(j.on&&T.meet&&(n.moves!=null||n.glide!=null||Math.abs(T.change_a||0)>=.05||Math.abs(T.change_b||0)>=.05))};
-function moreStyles(b){const j=JOINS.get(CUR),k=CUR,now=nowOf(k),s=j.suggested||{},one=x=>{const o=(j.styles||[]).find(y=>y.blend===x),no=(j.cant||{})[x],[t,d]=STYLES[x];return {t,note:no?upper(no):(x===s.blend?'Suggested. ':'')+(o&&o.say?upper(o.say):d),off:!!no&&x!==now.blend,on:x===now.blend,act:()=>way(k,x)}};
- openMenu(b,[{head:'Whole songs'},...WHOLE.map(one),{sep:1},{head:'Voice, music, bass and drums apart'},...PARTED.map(one)],{cls:'mt-stylesm'})}
-// whose voice, music, bass or drums are heard while the two overlap: the name of each row says it, and has the choice
-const partSays=p=>{const [a,b]=(CUR||'').split('>').map(Number),m=nowOf(CUR).mute,x=m.includes('a '+p),y=m.includes('b '+p),t=PARTNAME[p];return x&&y?`${t} out`:x?`${t}: ${nameOf(b).title}`:y?`${t}: ${nameOf(a).title}`:t},PARTNAME={voice:'Voice',music:'Music',bass:'Bass',drums:'Drums'};
-function partMenu(p,b){const k=CUR,[a,c]=k.split('>').map(i=>nameOf(+i).title),m=nowOf(k).mute,had=['a','b'].filter(x=>m.includes(`${x} ${p}`))+'',t=PARTNAME[p].toLowerCase();
- openMenu(b,[{head:`${PARTNAME[p]}, while both play`},...[['','Both',`One’s ${t} hand${p==='drums'?'':'s'} over to the other’s`],['b',`Only ${a}`,'The other’s waits until the end'],['a',`Only ${c}`,'The first’s stops where the join starts'],['a,b','Neither',`No ${t} while they overlap`]].map(([x,t,note])=>({t,note,on:x===had,
-  act:()=>shape(k,{mute:[...m.filter(y=>!y.endsWith(' '+p)),...x.split(',').filter(Boolean).map(y=>`${y} ${p}`)]})}))],{cls:'mt-stylesm'})}
+// the name of a part's row; where a part of either is left out (as could once be chosen) it says so
+const partSays=p=>{const [a,b]=(CUR||'').split('>').map(Number),m=nowOf(CUR).mute,x=m.includes('a '+p),y=m.includes('b '+p),t=PARTNAME[p];return x&&y?`${t} out`:x?`${t}: ${nameOf(b).title}`:y?`${t}: ${nameOf(a).title}`:t};
 // what sounds wrong: the server says what to change (mend.py), the mildest thing first; asked again it goes a step further
 const WRONG=[['chords','The chords clash','One song’s music waits, then both do'],['early','It comes in too early','Eight bars later'],['late','It comes in too late','Eight bars earlier'],['voice','A voice is cut off','The voices change between two lines'],['busy','Too much at once','Shorter, then with fewer parts']];
 function fixes(b){const k=CUR,j=JOINS.get(k),s=j.suggested||{},[a,c]=k.split('>').map(Number),clash=(j.why||[]).some(w=>(w.what==='clutter'||w.what==='key')&&(w.size==='some'||w.size==='big'));
  openMenu(b,[{head:'What’s wrong?'},...WRONG.map(([x,t,note])=>({t,note:x==='chords'&&clash?'They do clash here. '+note:note,act:()=>mend(k,x)})),{sep:1},...[[a,'mt-ca'],[c,'mt-cb']].filter(([i])=>SONGS.has(i)).map(([i,at])=>({t:`${nameOf(i).title} is in another key`,note:`Now ${keyShort(SONGS.get(i)).replace('Unclear','unclear')}`,act:()=>facts(q(`.${at} .mt-facts`),LINEUP?btn('fix'):undefined)})),
-  {sep:1},isApart(a,c)?{t:'Let them meet',note:'You keep these two apart',act:keepApart}:{t:'These two don’t suit each other',note:'Suggest an order will never put one next to the other',act:keepApart},...(entry(k)?[{t:'Start over',note:`Back to what was suggested: ${[STYLES[s.blend]&&STYLES[s.blend][0],s.bars&&many(s.bars,'bar'),s.out!=null&&`from bar ${s.out+1}`].filter(Boolean).join(', ')}`,act:()=>{LEFT.delete(k);if(change(()=>{ST.joins=ST.joins.filter(j=>pair(j.a,j.b)!==k)}))follow(k)}}]:[])],{cls:'mt-stylesm'})}
+  {sep:1},isApart(a,c)?{t:'Let them meet',note:'You keep these two apart',act:keepApart}:{t:'These two don’t suit each other',note:'Suggest an order will never put one next to the other',act:keepApart},...(entry(k)?[{t:'Start over',note:`Back to what was suggested: ${[STYLES[s.blend]&&STYLES[s.blend][0],s.bars&&many(s.bars,'bar'),s.out!=null&&`from bar ${s.out+1}`].filter(Boolean).join(', ')}`,act:()=>{LEFT.delete(k);TAKEN.delete(k);if(change(()=>{ST.joins=ST.joins.filter(j=>pair(j.a,j.b)!==k)}))follow(k)}}]:[])],{cls:'mt-stylesm'})}
 // what a change was, said under the ways for as long as the join is left like that. {join: {say, of: what was set}}
 const MENDED=new Map();
 async function mend(k,what){const n=REV,[a,b]=k.split('>').map(Number);try{const r=await call('fix',{state:ST,a,b,what});if(n!==REV)return;if(!r.set){toast(r.say);return}MENDED.set(k,{say:r.say,of:J1(joinsWith(k,r.set).find(j=>pair(j.a,j.b)===k))});shape(k,r.set)}catch(e){toast(e.message)}}
@@ -569,18 +640,6 @@ const GLIDES=[0,4,8,16,32];
 function pace(b){const j=JOINS.get(CUR),k=CUR,now=nowOf(k),m=now.moves||'both',g=now.glide??8,[a,c]=k.split('>').map(i=>nameOf(+i).title);
  openMenu(b,[{head:'Who moves'},...[['both','Both','They meet in between'],['a',a,'All the way to the next song’s tempo'],['b',c,'It starts at the first song’s tempo']].map(([x,t,note])=>({t,note,on:x===m,act:()=>shape(k,{moves:x})})),
   {sep:1},{head:'How long that takes'},...GLIDES.map(n=>({t:n?many(n,'bar'):'At once',note:n===8?'Usual':n?'':'On the line, with no glide',on:n===g,act:()=>shape(k,{glide:n})}))],{cls:'mt-stylesm'})}
-// how long both are heard is a number: dragged sideways through the lengths there is room for (the picture goes along), or typed
-// (the usual ones, that there is room for, as a menu)
-function lengths(b){const k=CUR,l=(JOINS.get(k).room||{}).bars||[],now=nowOf(k).bars,s=(JOINS.get(k).suggested||{}).bars,few=l.length>10?l.filter(n=>[1,2,4,8,12,16,24,32,48,64,96,128].includes(n)||n===now||n===s):l;openMenu(b,[{head:'How long both are heard'},...few.map(n=>({t:many(n,'bar'),note:n===s?'Suggested':'',on:n===now,act:()=>longTo(n)}))],{cls:'mt-files'})}
-let LONG=null,longT=0;const $long=q('.mt-long'),nearest=(l,n)=>l.reduce((a,b)=>Math.abs(b-n)<Math.abs(a-n)?b:a);
-$long.addEventListener('pointerdown',e=>{if(e.button||e.target.tagName==='INPUT'||!holds(CUR).end)return;e.preventDefault();$long.focus({preventScroll:true});const l=JOINS.get(CUR).room.bars,b=nowOf(CUR).bars;LONG={x:e.clientX,l,b,i:l.indexOf(nearest(l,b)),on:false};$long.setPointerCapture(e.pointerId)});
-$long.addEventListener('pointermove',e=>{const g=LONG;if(!g)return;const d=e.clientX-g.x;if(!g.on&&Math.abs(d)<4)return;g.on=true;const n=g.l[Math.max(0,Math.min(g.l.length-1,g.i+Math.round(d/14)))];if(n===g.n)return;g.n=n;set($long.firstChild,many(n,'bar'));handTo('end',n-g.b)});
-const longEnd=keep=>{const g=LONG;LONG=null;if(!g)return;if(g.on){handDrop(keep);pane()}else if(keep){clearTimeout(longT);longT=setTimeout(longType,230)}};
-$long.addEventListener('pointerup',()=>longEnd(true));$long.addEventListener('pointercancel',()=>longEnd(false));
-$long.addEventListener('dblclick',()=>{clearTimeout(longT);const s=(JOINS.get(CUR)||{}).suggested;if(s&&s.bars&&holds(CUR).end)longTo(s.bars)});
-function longTo(n){const k=CUR,now=nowOf(k),b=nearest(JOINS.get(k).room.bars,n);if(b!==now.bars)shape(k,longer(k,now,b))}
-function longType(typed){if(!holds(CUR).end||$long.querySelector('input'))return;const t=mk(`<input class="sh-type" value="${nowOf(CUR).bars}" inputmode="numeric" aria-label="Bars">`),v=$long.firstChild,k=CUR;v.hidden=true;$long.append(t);t.focus();if(typed)t.value=typed;else t.select();let done=false;
- const end=ok=>{if(done)return;done=true;const n=+t.value;t.remove();v.hidden=false;if(ok&&n>0&&k===CUR)longTo(n)};t.onblur=()=>end(true);t.onkeydown=e=>{e.stopPropagation();if(e.key==='Enter'){end(true);$long.focus()}else if(e.key==='Escape'){e.preventDefault();end(false);$long.focus()}}}
 
 // ================= beat 1 =================
 // Where a song's bars start, settled by ear in a small panel (beat1.js, which Mashup has too). It belongs to the song and is kept
@@ -647,7 +706,7 @@ function facts(b,by=b){const id=+b.dataset.song,s=SONGS.get(id)||FACTS.get(id);i
  openMenu(by,[{head:`The key of ${nameOf(id).title}`},...near.map(([t,note])=>({t,note:`${note}: often mixed up`,act:()=>keyIs(id,t)})),...(yourKey(s)?[{t:'As it was found',note:'Take your correction back',act:()=>keyIs(id,null)}]:[]),{sep:1},box,...(s.beat1?[{sep:1},{t:'Beat 1',note:'Hear where its bars start, and move it if it is wrong',act:()=>beatOpen(id,b.closest('.mt-ca')?'mt-ca':b.closest('.mt-cb')?'mt-cb':'')}]:[]),...(counts.length?[{sep:1},{head:'Its tempo'},...counts]:[]),{sep:1},...pinItems(id)],{cls:'mt-keysm'})}
 
 // ================= clicks and keys =================
-const DO={menu,vlist:()=>viewTo(false),vline:()=>viewTo(true),unloop:()=>LINE.key({key:'Escape'},()=>{}),orders:()=>ordersOpen(!ORD.on),swap:b=>{const id=+b.closest('[data-id]').dataset.id;offersOpen(OFFERS.q&&OFFERS.q.id===id?null:{id})},bridge:()=>{const [a,b]=CUR.split('>').map(Number);offersOpen({a,b})},offers:()=>offersOpen(null),edit:b=>edit(b.closest('[data-join]').dataset.join),thisone:()=>{if(HEAR&&HEAR.near)edit(HEAR.near)},length:lengths,beat:b=>{const c=b.closest('.mt-cap'),id=+b.dataset.song;if(PANEL1.now&&PANEL1.now.id===id)PANEL1.close();else beatOpen(id,c?c.matches('.mt-ca')?'mt-ca':'mt-cb':'')},check:()=>{const ids=unsure();if(ids.length)beatOpen(ids[0],'',{ids,i:0})},facts,fix:fixes,more:moreStyles,blend:b=>way(CUR,b.dataset.b),why:b=>{const w=q('.mt-because');w.hidden=!w.hidden;b.setAttribute('aria-expanded',!w.hidden);if(!w.hidden)w.scrollIntoView({block:'nearest'})},retry:b=>retry([+b.closest('[data-id]').dataset.id]),undo:()=>step(true),redo:()=>step(false),copy,save:()=>save(),suggest,weave:weaveOpen,wshut:()=>$dlg.close(),wall:WV.all,wnone:WV.none,wgo:weaveGo,wipe,all:toggleAll,send,add:()=>addOpen($add.hidden),shut:()=>addOpen(false),clear:ADD.none,put:addPicked,again:b=>(b.closest('.mt-dlg')?WV:ADD).find(0),anybpm:()=>{anyTempo(true);WV.find(0)},
+const DO={reauto,menu,vlist:()=>viewTo(false),vline:()=>viewTo(true),unloop:()=>LINE.key({key:'Escape'},()=>{}),orders:()=>ordersOpen(!ORD.on),swap:b=>{const id=+b.closest('[data-id]').dataset.id;offersOpen(OFFERS.q&&OFFERS.q.id===id?null:{id})},bridge:()=>{const [a,b]=CUR.split('>').map(Number);offersOpen({a,b})},offers:()=>offersOpen(null),edit:b=>edit(b.closest('[data-join]').dataset.join),thisone:()=>{if(HEAR&&HEAR.near)edit(HEAR.near)},beat:b=>{const c=b.closest('.mt-cap'),id=+b.dataset.song;if(PANEL1.now&&PANEL1.now.id===id)PANEL1.close();else beatOpen(id,c?c.matches('.mt-ca')?'mt-ca':'mt-cb':'')},check:()=>{const ids=unsure();if(ids.length)beatOpen(ids[0],'',{ids,i:0})},facts,fix:fixes,kind:()=>kindsOpen(!KINDS),rec:()=>record(),takeb:()=>goTake(-1),taken:()=>goTake(1),part:b=>partTo(b),blend:b=>b.matches('[aria-disabled]')?toast(b.dataset.say):way(CUR,b.dataset.b),why:b=>{const w=q('.mt-because');w.hidden=!w.hidden;b.setAttribute('aria-expanded',!w.hidden);if(!w.hidden)w.scrollIntoView({block:'nearest'})},retry:b=>retry([+b.closest('[data-id]').dataset.id]),undo:()=>step(true),redo:()=>step(false),copy,save:()=>save(),suggest,weave:weaveOpen,wshut:()=>$dlg.close(),wall:WV.all,wnone:WV.none,wgo:weaveGo,wipe,all:toggleAll,send,add:()=>addOpen($add.hidden),shut:()=>addOpen(false),clear:ADD.none,put:addPicked,again:b=>(b.closest('.mt-dlg')?WV:ADD).find(0),anybpm:()=>{anyTempo(true);WV.find(0)},
  hear:()=>toggleJoin(CUR),closer:()=>PIC.closer(!PIC.near),next:()=>{const k=nextOf(CUR);if(k){play(k);show(k)}},play:b=>toggleJoin(b.closest('[data-join]').dataset.join),remove:b=>remove(+b.closest('[data-id]').dataset.id)};
 el.addEventListener('click',e=>{const n=e.target.closest('[data-mtnote]');if(n){NOTE.acts[+n.dataset.mtnote][1]();return}
  const b=e.target.closest('[data-mt]');if(b){if(!b.disabled)DO[b.dataset.mt](b);return}const l=e.target.closest('.mt-line');if(l)pick(l.closest('[data-join]').dataset.join)});
@@ -659,14 +718,13 @@ window.addEventListener('pointerdown',e=>{clicked=e.target.closest&&e.target.clo
 window.addEventListener('keydown',e=>{if(!here()||e.isComposing)return;const t=e.target,on=t.closest?s=>t.closest(s):()=>null,key=e.key.toLowerCase(),mod=e.metaKey||e.ctrlKey,own=()=>{e.preventDefault();e.stopImmediatePropagation()};
  if($dlg.open){if(key==='escape'){if(!on('.sh-type')){own();$dlg.close()}}else if(mod&&key==='s')own();else if(!mod&&key!=='tab'&&!on('button,input,.mt-pick,.sh-num'))e.stopImmediatePropagation();return}  // (what to weave: nothing behind it hears a key)
  if(on('.dock,.sh-menu,#modal')||$('khelp')&&!$('khelp').hidden)return;  // (the sketch at the foot, a menu and a dialog keep their own keys)
+ if(DECK.key(e)){own();return}
  if(PANEL1.key(e))return;  // (the panel has the keys while it is open)
  if(typing(t)){if(mod&&key==='s'&&!e.shiftKey&&!e.altKey){own();if(t===$name)rename();saveKey()}else if(key==='escape'&&t===$q){own();addOpen(false)}return}
- if(on('.mt-long')&&!mod&&(e.key==='ArrowUp'||e.key==='ArrowDown'||e.key==='Enter')){own();if(e.key==='Enter')longType();else nudge('end',e.key==='ArrowUp'?1:-1);return}
- if(on('.mt-long')&&!mod&&!e.altKey&&/^\d$/.test(e.key)){own();longType(e.key);return}  // (typed over the number, not a style)
  if(LINEUP&&e.key===' '&&(!HEAR||HEAR.s==='bad')&&SH.mashupPlays?.()){own();SH.stopAll();spaceDown=true;return}
  if(LINEUP&&!mod&&!document.querySelector('.sh-menu')&&!(on('[data-lh]')&&(e.key==='ArrowLeft'||e.key==='ArrowRight'))&&!(t.tagName==='BUTTON'&&t!==clicked&&(e.key===' '||e.key==='Enter'))&&LINE.key(e,own)){if(e.key===' ')spaceDown=true;return}
  if(mod&&!e.altKey){if(key==='z'){own();step(!e.shiftKey)}else if(key==='s'&&!e.shiftKey){own();saveKey()}return}
- if(key==='escape'){own();if(HAND)PIC.cancel();else if(DRAG)dragEnd(false);else if(document.querySelector('.sh-menu'))closeMenu();else if(!$add.hidden)addOpen(false);else if(ORD.on)ordersOpen(false);else if(OFFERS.on)offersOpen(null);else if(PIC.near)PIC.closer(false);return}
+ if(key==='escape'){own();if(PASS)passEnd();else if(HAND)PIC.cancel();else if(DRAG)dragEnd(false);else if(document.querySelector('.sh-menu'))closeMenu();else if(!$add.hidden)addOpen(false);else if(ORD.on)ordersOpen(false);else if(OFFERS.on)offersOpen(null);else if(PIC.near)PIC.closer(false);else if(KINDS){kindsOpen(false);btn('kind').focus({preventScroll:true})}return}
  if(e.key==='Tab')clicked=null;const up=e.key==='ArrowUp';if(up||e.key==='ArrowDown'){const g=on('.mt-grip');
   if(e.altKey&&g){own();const id=+g.closest('[data-id]').dataset.id,w=ST.songs.includes(id)?'songs':'aside',i=ST[w].indexOf(id);if(up?i:i<ST[w].length-1)move(id,w,up?i-1:i+2);return}
   if(mod||e.altKey||e.shiftKey||on('.mt-add,.mt-ords,.mt-offers'))return;own();walk(up?-1:1);return}
@@ -674,16 +732,17 @@ window.addEventListener('keydown',e=>{if(!here()||e.isComposing)return;const t=e
  if(e.altKey||e.shiftKey)return;
  if(e.key==='Enter'&&on('.mt-line')){own();pick(on('[data-join]').dataset.join);return}
  if(e.key===' '){if(on('.mt-add .mt-pick')||t.tagName==='BUTTON'&&t!==clicked&&!on('.mt-join'))return;own();spaceDown=true;if(!e.repeat){if((!HEAR||HEAR.s==='bad')&&SH.mashupPlays?.())SH.stopAll();else if(HEAR&&(HEAR.k===ALL||HEAR.order))stop();else if(CUR)toggleJoin(CUR)}return}
- if(/^[1-4]$/.test(e.key)&&JOINS.has(CUR)&&!on('.mt-add')){own();const b=waysOf(CUR)[e.key-1];if(b)way(CUR,b)}},true);
+ if(key==='r'&&!e.repeat&&JOINS.has(CUR)&&!on('.mt-add')){own();record();return}
+ if(/^[1-9]$/.test(e.key)&&JOINS.has(CUR)&&!on('.mt-add')){own();const b=WHOLE[e.key-1],j=JOINS.get(CUR);if((j.styles||[]).length&&!(j.cant||{})[b])way(CUR,b)}},true);
 window.addEventListener('keyup',e=>{if(e.key!==' '||!spaceDown)return;spaceDown=false;e.preventDefault();e.stopImmediatePropagation()},true);  // (a focused button would act on the release)
 
 // ================= coming and going =================
 lend(LINEUP);views();
 let was=false;
-function sync(){const now=here();if(now===was)return;was=now;el.hidden=!now;if(!now){clearTimeout(walkT);aheadN++;noOthers();if(HEAR&&HEAR.a){flow++;flowAll++;HEAR.next=false}else stop();letGo(()=>true);   // (what sounds goes on, with its Stop in the top bar; what was only being made is dropped)
+function sync(){const now=here();if(now===was)return;was=now;el.hidden=!now;if(!now){clearTimeout(walkT);aheadN++;noOthers();if(PASS)passEnd();if(HEAR&&HEAR.a){flow++;flowAll++;HEAR.next=false}else stop();letGo(()=>true);   // (what sounds goes on, with its Stop in the top bar; what was only being made is dropped)
  if(viewC)viewC.abort();viewC=null;clearTimeout(againT);PIC.cancel();PANEL1.close();dragEnd(false);closeMenu();if($dlg.open)$dlg.close();return}know();draw();judge();sent(true);LINE.opened();tick()}
 new MutationObserver(sync).observe(B,{attributes:true,attributeFilter:['data-shp']});  // (the frame writes where it is there, whichever way it went)
 sync();
-SH.mixtape={stop,get heard(){if(!HEAR||HEAR.s==='bad')return null;return HEAR.k===ALL?ST.name:HEAR.k.split('>').map(i=>nameOf(+i).title).join(' into ')},get state(){return ST},get plan(){return PLAN},get hearing(){return HEAR},get sending(){return SENT},carry,meetAt:SH.mixSound.meetAt,get line(){return LINE},get timeline(){return LINEUP},get current(){return CUR},get picture(){return PIC},get tape(){return TAPE},get orders(){return ORD},get offers(){return OFFERS},get beat(){return PANEL1.now},
+SH.mixtape={stop,get heard(){if(!HEAR||HEAR.s==='bad')return null;return HEAR.k===ALL?ST.name:HEAR.k.split('>').map(i=>nameOf(+i).title).join(' into ')},get state(){return ST},get plan(){return PLAN},get hearing(){return HEAR},get sending(){return SENT},carry,meetAt:SH.mixSound.meetAt,get line(){return LINE},get timeline(){return LINEUP},get current(){return CUR},get picture(){return PIC},get tape(){return TAPE},get orders(){return ORD},get offers(){return OFFERS},get beat(){return PANEL1.now},get live(){return LIVE},get recording(){return !!PASS},record:()=>{if(here())record()},midi:(c,v)=>here()&&DECK.midi(c,v),
  get settled(){return KNOWN===REV&&!BUSY&&!HAND&&(!CUR||LINEUP&&!(JOINS.get(CUR)||{}).hand||(VIEWS.get(CUR)||{}).rev===REV)},get ready(){return [...READY].filter(([k])=>file(k)).map(([k])=>k)}};  // (for the tests and the console)
 })();

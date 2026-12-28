@@ -18,7 +18,7 @@ import subprocess
 import numpy as np
 
 from .. import config as C, keycheck
-from . import numbers as N, parts
+from . import desk, numbers as N, parts
 from .blends import _curve, _halves, edges, levels, swap_bar, sweep, together  # noqa: F401  (together: asked for here too)
 from .timeline import Tempo, timeline
 from .work import CORES, Pool
@@ -418,6 +418,11 @@ def volumes(p, t, blend=None):
     """(old, new): the gain the blend gives each song at seconds t."""
     if in_parts(p, blend):
         return parts.level(p, t)
+    return desk.volumes(p, t) if desk.moved(p, blend) else _volumes(p, t, blend)
+
+
+def _volumes(p, t, blend=None):
+    """The same of a kind's usual take, with nothing moved."""
     blend, (s, e) = _asked(p, blend, None)[0], p["over"]
     x = np.clip((t - s) / max(e - s, 1e-3), 0, 1)
     if blend in ("cut", "echo"):
@@ -436,6 +441,8 @@ def lows(p, t, blend=None, bass=None):
     from ..mixfx import EQ_LP_Q_DB, biquad
     if in_parts(p, blend):
         return parts.gains(p, t)["bass"]
+    if desk.moved(p, blend):
+        return desk.lows(p, t)
     t, win = np.asarray(t, float), handover(p, blend, bass)
 
     def through(kind, hz, stages):
@@ -474,7 +481,7 @@ def mix(p, blend=None, bass=None):
     if in_parts(p, blend):
         return parts.mix(p)
     with CORES.one():
-        return _mix(p, blend, bass)
+        return desk.mix(p) if desk.moved(p, blend) and p["join"]["blend"] != "echo" else _mix(p, blend, bass)
 
 
 def _mix(p, blend, bass):
@@ -497,28 +504,37 @@ def _mix(p, blend, bass):
 
 def _echo_rise(p, t):
     """How far the echo out has come at seconds t, 0..1: over its last bars before the line, and 0 past it. -> (that, a beat of the old song)"""
-    old, s = p.get("beats", {}).get("a", ()), p["over"][0]
-    beat = float(np.median(np.diff(old[-17:]))) if len(old) > 8 else p["beat"]
-    beat *= 0.5 if beat > 1.0 else 2 if beat < 0.25 else 1
-    start = s - 4 * N.ECHO["bars"] * beat
+    (start, beat), s = _echo_start(p), p["over"][0]
     return np.where(t < s, np.clip((t - start) / (s - start), 0, 1), 0.0), beat
 
 
+def _echo_start(p):
+    """-> (the second it begins to come, a beat of the old song)"""
+    old = p.get("beats", {}).get("a", ())
+    beat = float(np.median(np.diff(old[-17:]))) if len(old) > 8 else p["beat"]
+    beat *= 0.5 if beat > 1.0 else 2 if beat < 0.25 else 1
+    return p["over"][0] - 4 * desk.echo(p["join"])["bars"] * beat, beat
+
+
 def _echo(p):
-    """The old song with its lows sinking over the last bars, and its echoes: half a beat apart, each quieter and duller, coming up
+    """The old song with its lows sinking over the last bars, and its echoes: so many beats apart, each quieter and duller, coming up
     under it and ringing on past the line -> (song, echoes)"""
     from ..mixfx import biquad
     from scipy.signal import lfilter
-    a, E = p["a"], N.ECHO
+    a, E = p["a"], desk.echo(p["join"])
     n, at = a.shape[1], int(p["over"][0] * SR)
     rise, beat = _echo_rise(p, np.arange(n) / SR)
     i = int(np.argmax(rise > 0)) if rise.any() else at
+    send, low = rise, E["low"] * rise
+    if p["join"].get("deck"):                                        # (how much of it, and how far its lows sink: as you moved them)
+        c = desk.curves(p, np.arange(n) / SR)["v"]
+        send, low = 2 * c["echo"] * (rise > 0), -N.DESK["kill"] * (1 - c["al"])
     dry = a.copy()
     # (the filter starts where it does nothing yet, and the song is gone where it ends)
-    dry[:, i:at] = _filter(a[:, i:at], lambda g: biquad("lowshelf", SR, N.CUT_HZ[1], gain=g), np.round(E["low"] * rise[i:at][::STEP], 2)) if at > i else dry[:, i:at]
-    out, step, x = np.zeros_like(a), int(beat / 2 * SR), (a * rise * E["wet"])[:, i:at]
+    dry[:, i:at] = _filter(a[:, i:at], lambda g: biquad("lowshelf", SR, N.CUT_HZ[1], gain=g), np.round(low[i:at][::STEP], 2)) if at > i else dry[:, i:at]
+    out, step, x = np.zeros_like(a), int(beat * E["beats"] * SR), (a * send * E["wet"]).astype(np.float32)[:, i:at]
     c, d = biquad("lowpass", SR, E["dull"])
-    for k in range(int(np.log(0.003) / np.log(E["feedback"])) + 1):
+    for k in range(int(np.log(0.003) / np.log(1.122 * E["feedback"])) + 1):        # (the filter lifts what is just under its corner by 1 dB each time round)
         x = lfilter(c / d[0], d / d[0], x, axis=1).astype(np.float32) * (E["feedback"] if k else 1)
         lo = i + (k + 1) * step
         hi = min(n, lo + x.shape[1])

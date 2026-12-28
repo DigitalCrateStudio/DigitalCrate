@@ -2,7 +2,7 @@
 that nearly all of it is made of two songs at once. No song is heard whole.
 
     weave(feats, order, limits, semis, joins, keep)  ->  (joins, left)
-        joins   [{a, b, out, into, bars, blend: weave}], to be judged like any you shape by hand
+        joins   [{a, b, out, into, bars, blend: stems}], to be judged like any you shape by hand: whose part is heard when is the best of ways.py
         left    [{a, b, say}]: the pairs that can't be woven, and why. They stay as they are: as suggested, or as in the joins given
         keep    [(a, b)]: joins among those given that stay as they are too, and are in neither list
 
@@ -20,9 +20,9 @@ BEST = 3               # places kept at every bar of either song
 
 def weave(feats, order, limits=None, semis=None, joins=(), keep=()):
     plain = judge(feats, order, limits, (), semis)
-    can = [j["on"] and "weave" not in j["cant"] for j in plain["joins"]]
+    can = [j["on"] and "stems" not in j["cant"] for j in plain["joins"]]
     keep = {(int(a), int(b)) for a, b in keep} & {(int(j["a"]), int(j["b"])) for j in joins}
-    left = [dict(a=j["a"], b=j["b"], say=j["cant"].get("weave") or "their beats would have to meet for it") for j, ok in zip(plain["joins"], can) if not ok and (j["a"], j["b"]) not in keep]
+    left = [dict(a=j["a"], b=j["b"], say=j["cant"].get("stems") or "their beats would have to meet for it") for j, ok in zip(plain["joins"], can) if not ok and (j["a"], j["b"]) not in keep]
     can = [ok and (j["a"], j["b"]) not in keep for j, ok in zip(plain["joins"], can)]
     stay = [j for j in joins if (int(j["a"]), int(j["b"])) in keep | {(x["a"], x["b"]) for x in left}]
     plain = judge(feats, order, limits, stay, semis) if stay else plain
@@ -62,7 +62,7 @@ def _run(feats, tab, js, first, up, low, high):
             return
         i = int(np.argmin(best))
         for ps, way in reversed(back):
-            out.append({k: ps[i][k] for k in ("a", "b", "out", "into", "bars")} | dict(blend="weave"))
+            out.append({k: ps[i][k] for k in ("a", "b", "out", "into", "bars")} | dict(blend="stems"))
             i = int(way[i]) if way is not None else i
     for n, ps in enumerate(pairs):
         cost, way = np.array([p["cost"] for p in ps]), None
@@ -104,7 +104,7 @@ def _places(feats, tab, j, i, up):
         for o, old in olds:
             for r, new in news:
                 sung = (old["sung"], new["sung"]) if old["voice"] and new["voice"] else None
-                hand = parts.lines("weave", L, voices=sung)
+                hand = parts.lines(None, L, voices=sung)
                 got.append((dear + W["skip"] * r / nb + _cost(old, new, hand, L), o, r, hand, old, new, sung))
         rough = np.array([g[0] for g in got]).reshape(len(olds), len(news))
         best = (rough.argsort(1).argsort(1) < BEST) | (rough.argsort(0).argsort(0) < BEST)
@@ -113,13 +113,13 @@ def _places(feats, tab, j, i, up):
                 p = dict(out=o, into=r, bars=L, bars_b=lb, loop=None, hand=hand)
                 clash, rubs = tab.clashes(i, i + 1, ds, p, k)
                 if clash:                                      # (the music is out of both: best where somebody sings over the drums and the bass)
-                    p["hand"], c, rubs = parts.lines("weave", L, True, sung), c - _cost(old, new, hand, L), 0.0
+                    p["hand"], c, rubs = parts.lines(None, L, True, sung), c - _cost(old, new, hand, L), 0.0
                     x, y = (int(b) for b in p["hand"].get("bare", (0, 0)))
                     line = int(parts.at(p["hand"]["voice"]))
                     alone = np.where(np.arange(L) < line, old["sung"][:L], new["sung"][:L])[x:y] if sung else np.ones(y - x)
                     c += _cost(old, new, p["hand"], L) + W["bare"][0] + W["bare"][1] * (y - x) + W["bare"][2] * int((alone < 0.1).sum())
-                dip = None if clash else tab._dip(i, i + 1, p, k, "weave")
-                c += W["rub"] * rubs + (float(thin_cost(dip["level"], dip["high"])) if dip else 0.0) + tab._flows(i, i + 1, p, k, "weave")[0]
+                dip = None if clash else tab._dip(i, i + 1, p, k)
+                c += W["rub"] * rubs + (float(thin_cost(dip["level"], dip["high"])) if dip else 0.0) + tab._flows(i, i + 1, p, k, "stems")[0]
                 out.append(dict(a=j["a"], b=j["b"], out=o, into=r, bars=L, to=r + lb, cost=c))
     return out
 

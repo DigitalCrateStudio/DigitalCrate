@@ -9,7 +9,8 @@
 It never touches the songs themselves: a wrong key or beat 1 is corrected for the song (web.key, web.beat1)."""
 import numpy as np
 
-from .parts import MUTES, at
+from . import numbers as N, ways
+from .parts import at
 from .score import played
 
 WHAT = ("chords", "early", "late", "voice", "busy")
@@ -29,22 +30,27 @@ def _parts(j):
     return j["on"] and "stems" not in j["cant"]
 
 
-def _with(j, *more):
-    return [x for x in MUTES if x in (*(j["mute"] or ()), *more)]
+def _bare(j):
+    """The way it is made of parts now, without the music of either in the middle."""
+    who = j["who"][0] + "-" + j["who"][2:]
+    return who if ways.named(who) else who[:3] + "BA"[who[3] == "B"]
 
 
 def _chords(j, feats):
-    had = j["mute"] or ()
     if not j["on"]:
         return None, "The two are hardly heard at once as it is. If it still sounds wrong, the key of one of them may be: click it to correct it"
     if _parts(j):
-        if not j["hand"]:
-            return dict(blend="stems", mute=["b music"]), "Made of the songs’ parts now, and the new one’s music waits until the old one’s is gone"
-        if not {"a music", "b music"} & set(had) and not j["hand"].get("bare"):
-            return dict(mute=_with(j, "b music")), "The new one’s music now waits until the old one’s is gone"
-        if not {"a music", "b music"} <= set(had):
-            return dict(mute=_with(j, "a music", "b music")), "The music of both is out while they overlap: voice, bass and drums carry it over"
+        if j["blend"] != "stems":
+            return dict(blend="stems"), "Made of the songs’ parts now, of those that go together best"
+        if j["who"][1] != "-":
+            return dict(who=_bare(j)), "The music of both is out in the middle now: voice, bass and drums carry it over"
     return dict(blend="echo"), "The old one now stops and rings out, so the two are never in each other’s way"
+
+
+def _lengths(j):
+    """The usual lengths there is room for."""
+    r = j["room"]["bars"]
+    return [x for x in N.FITS if r[0] <= x <= r[1]] if r and j["bars"] else []
 
 
 def _early(j, feats):
@@ -82,7 +88,7 @@ def _voice(j, feats):
         if now < n:
             return dict(voice=n), "The old voice now stays until the end of the join"
         return None, "The voices already change where the least of a line is cut: drag the line in the Voice row to put it elsewhere"
-    more = [x for x in j["room"]["bars"] if j["bars"] and x > j["bars"]]
+    more = [x for x in _lengths(j) if x > j["bars"]]
     if more:
         end = len(feats[j["a"]]["bars"]) - 1                    # (it starts where it did, or as late as leaves room for it)
         return dict(out=min(j["out"], end - more[0]), into=j["into"], bars=more[0]), f"Both are heard for {more[0]} bars now, so the old voice has longer to go"
@@ -103,11 +109,12 @@ def _sung(j, feats):
 def _busy(j, feats):
     if not j["on"]:
         return None, "The two are hardly heard at once as it is"
-    less = [x for x in j["room"]["bars"] if SHORT <= x <= j["bars"] / 2] or [x for x in j["room"]["bars"] if SHORT <= x < j["bars"]]
+    less = [x for x in _lengths(j) if SHORT <= x <= j["bars"] / 2] or [x for x in _lengths(j) if SHORT <= x < j["bars"]]
     if less:
         return dict(out=j["out"], into=j["into"], bars=less[-1]), f"Both are heard for {less[-1]} bars now, not {j['bars']}"
     if _parts(j):
-        for part, say in (("music", "music"), ("drums", "drums")):
-            if f"a {part}" not in (j["mute"] or ()):
-                return dict(mute=_with(j, f"a {part}"), **({} if j["hand"] else dict(blend="stems"))), f"The old one’s {say} now stop{'s' if part == 'music' else ''} as the new one comes in"
+        if j["blend"] != "stems":
+            return dict(blend="stems"), "Made of the songs’ parts now: one voice, one bass and one beat at a time"
+        if j["who"][1] != "-":
+            return dict(who=_bare(j)), "The music of both is out in the middle now"
     return dict(blend="cut"), "One now stops where the other starts"

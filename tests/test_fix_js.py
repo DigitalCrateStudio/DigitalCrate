@@ -1,5 +1,6 @@
 """The page scripts parse, and studio.js's fetch-and-decode cache forgets a failed load (run under JavaScriptCore's
 jsc, which ships with macOS; skipped where it isn't there)."""
+import json
 import re
 import subprocess
 from pathlib import Path
@@ -24,7 +25,7 @@ def _parses(tmp_path, code):
     return _jsc(tmp_path, f"new Function(readFile({str(p)!r}));print('ok')")
 
 
-@pytest.mark.parametrize("name", ["studio.js", "shell.js", "shell-tools.js", "shell-places.js", "shell-sketch.js", "shell-playing.js", "mixtape.js", "mixtape-view.js", "mixtape-orders.js", "mixtape-offers.js", "mixtape-sound.js", "mixtape-timeline.js"] + sorted(p.name for p in STATIC.glob("mx-*.js")))
+@pytest.mark.parametrize("name", ["studio.js", "shell.js", "shell-tools.js", "shell-places.js", "shell-sketch.js", "shell-playing.js", "mixtape.js", "mixtape-view.js", "mixtape-live.js", "mixtape-deck.js", "mixtape-orders.js", "mixtape-offers.js", "mixtape-sound.js", "mixtape-timeline.js"] + sorted(p.name for p in STATIC.glob("mx-*.js")))
 def test_studio_js_parses(tmp_path, name):
     rc, out = _parses(tmp_path, (STATIC / name).read_text())
     assert rc == 0 and "ok" in out, out
@@ -80,3 +81,24 @@ decodedOnce(C,'a','u').then(()=>print('first resolved?!'),e=>{
     assert "first failed HTTP 500 cached=false" in out
     assert "second decoded:bytes+baked calls=2" in out
     assert "third decoded:bytes+baked calls=2" in out      # a good load is kept
+
+
+def test_what_is_played_along_a_transition_is_kept_in_few_points(tmp_path):
+    """mixPass: a control goes with the hand while it is held; before, between and after that it does what it did: its own way, or what was played before."""
+    rc, out = _jsc(tmp_path, "window=globalThis;SHELL={mk:0};" + (STATIC / "mixtape-live.js").read_text() + (STATIC / "mixtape-deck.js").read_text() + """
+      const J=JSON.stringify,own=(c,u)=>u;let p=SHELL.mixPass({},own);
+      p.put('x',.2,.5,true);for(let i=1;i<=100;i++)p.put('x',.2+i*.002,.5+i*.004);print(J(p.deck()));
+      p=SHELL.mixPass({x:[[0,1],[1,0]],al:{at:.1}},own);p.put('x',.4,.9,true);p.put('x',.5,.9);print(J(p.deck()));
+      p=SHELL.mixPass({x:{at:.3,auto:[[.2,1],[.6,1]]}},own);p.put('x',.4,.5,true);p.put('x',.5,.5);p.put('x',.8,0,true);p.put('x',.9,0);print(J(p.deck()));
+      p=SHELL.mixPass({x:{at:.3}},own);p.put('x',.2,.5,true);p.put('x',.3,.5);p.put('x',.5,.7,true);p.put('x',.6,.7);print(J(p.deck()));
+      p=SHELL.mixPass({},own);p.put('x',.5,.9,true);print(J(p.deck()));
+      p=SHELL.mixPass({},own);for(let i=0;i<=1000;i++)p.put('x',i/1000,Math.round(i/1000*127)/127,!i);print(p.deck().x.length);
+      p=SHELL.mixPass({},own);for(let i=0;i<=9000;i++)p.put('x',i/9000,i%2,!i);print(p.deck().x.length);""")
+    assert rc == 0, out
+    got = [json.loads(x) for x in out.split("\n") if x]
+    assert got[0] == {"x": [[.2, .5], [.4, .9]]}                       # let go: it goes on by itself from there
+    assert got[1] == {"al": {"at": .1}, "x": [[0, 1], [.3992, .6008], [.4, .9], [.5, .9], [.5008, .4992], [1, 0]]}
+    assert got[2]["x"] == [[.2, 1], [.3992, 1], [.4, .5], [.5, .5], [.5008, 1], [.6, 1], [.6016, .6016], [.7992, .7992], [.8, 0], [.9, 0]]
+    assert got[3]["x"] == [[.2, .5], [.3, .5], [.3008, .3008], [.4992, .4992], [.5, .7], [.6, .7]]
+    assert got[4]["x"] == [[.5, .9], [.5, .9]]
+    assert got[5] <= 12 and got[6] <= 1500                             # the steps of a controller are a line again; and never more than the server takes

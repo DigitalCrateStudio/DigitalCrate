@@ -17,7 +17,7 @@ import numpy as np
 
 from .. import config as C, keycheck
 from ..sections import LABELS
-from . import numbers as N, parts as X, preview as P
+from . import desk, numbers as N, parts as X, preview as P
 from .features import DIR
 from .timeline import Tempo
 from .work import CORES, JOB, PICTURE, Pool
@@ -32,6 +32,7 @@ PART_FULL = dict(voice=0.3, music=0.24, bass=0.24, drums=0.42)     # the peak of
 PART_FINE = 100        # columns a second kept of a song's parts
 CLOSER, FINEST = (100, 1000), 1000       # columns a second a song can be had at by itself, and the most that is kept of it
 MAP = 0.005            # seconds a song's map onto the Mixtape may be off
+BANDS = dict(mid=670.0, high=6000.0)     # Hz a picture calls the mids and the highs
 CLOSE = 0.004          # how far a drawn curve may be from the real one (0..1)
 
 _LOCKS, _LOCK = {}, threading.Lock()
@@ -117,12 +118,26 @@ def view(p, feats, paths, trim=0.0):
     for what, curves in (("level", P.volumes(p, t)), ("bass", P.lows(p, t))):
         for k, y in zip("ab", curves):
             out[k][what] = _points(t, y)
+    if not P.in_parts(p):                              # (the mids and highs only where something is done to them)
+        for band, hz in BANDS.items():
+            got = desk.tones(p, t, hz) if set(p["join"].get("controls") or ()) & {"am", "ah", "ahp", "alp"} else ()
+            for k, y in zip("ab", got):
+                if y.min() < 0.97:
+                    out[k][band] = _points(t, y)
+    # where each control stands along the overlap, and half a second past its ends
+    out["desk"] = {k: _points(t, y) for k, y in _stands(p, t).items()}
     if P.in_parts(p):
         out["lanes"] = _lanes(p, ids, paths, trim, t)
     # (the line may count two of the first song's beats as one, for the sake of a song before it: here it is as that song counts)
     swap, T = P.handover(p), np.array(p["line"]) / [1, p["songs"]["a"]["count"]]
     tempo = [[0.0, _tempo(T, 0.0)], *(x for x in T if 0 < x[0] < p["secs"]), [p["secs"], _tempo(T, p["secs"])]]
     return dict(rate=RATE, **out, swap=swap and [_s(v) for v in swap], tempo=[[_s(s), round(float(v), 2)] for s, v in tempo])
+
+
+def _stands(p, t):
+    if P.in_parts(p):
+        return {k: desk.stands(*g) for k, g in X.gains(p, t).items()}
+    return desk.curves(p, t)["v"] if p["join"].get("controls") else {}
 
 
 def _lanes(p, ids, paths, trim, t):
@@ -216,6 +231,8 @@ def _times(p):
         t += [float(X.seconds(p, b)) + np.array([-X.CUT_S, -X.CUT_S / 2, 0.0]) for v in X.PARTS for b in p["join"]["hand"][v]]
         if p.get("bars") is None:
             t += [X.own_line(p) + np.array([-X.CUT_S, 0.0])]
+    if desk.moved(p) or p["join"]["blend"] == "echo":  # (a take may climb in steps, and what was played by hand goes anywhere)
+        t += [np.linspace(P._echo_start(p)[0] if p["join"]["blend"] == "echo" else s, e, 2400)]
     return np.unique(np.clip(np.concatenate(t), 0, p["secs"]))
 
 
@@ -254,7 +271,7 @@ def shape(f, bands=None):
 
 
 def _rows(f):
-    """How much there is of a song's voice, music, bass and drums in every bar, 0..99, for a picture of a whole woven Mixtape; None: not known."""
+    """How much there is of a song's voice, music, bass and drums in every bar, 0..99, for a picture of one far away; None: not known."""
     R = f["rows"]
     if R is None or not f.get("prepared") or not R.get("bands") or R.get("voice") is None:
         return None

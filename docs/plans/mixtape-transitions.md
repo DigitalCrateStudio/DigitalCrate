@@ -8,7 +8,7 @@ Status: mostly built, in some places differently. It extends [the Mixtape plan](
 | Slow blend | Built, without its mid and high moves: only the bass is changed by EQ |
 | Filter sweep, Echo out, Cut, Long fade | Built. The reverb tail for Echo out isn't |
 | Loop bridge | Built as **Loop**. Bars also go round, at either song, where one is too short |
-| Part by part | Built, as six styles, and Weave for a whole Mixtape. **Loop** and **Bass swap** use the parts too, where both songs have stems |
+| Part by part | Built, as **Stems** (whose voice, music, bass and drums are heard is stepped through, best fit first), three more styles, and Weave for a whole Mixtape. **Loop** and **Bass swap** use the parts too, where both songs have stems |
 | Quiet-part change | Built as **Breakdown**, for songs with stems only |
 | Let it finish | Not built |
 | EQ blend, Bass swap | Added since |
@@ -146,7 +146,7 @@ soft songs. *Needs* nothing. *Hides* tempo and key. *Fails* if used often, or if
 large drop in level or energy, and mid-phrase.
 
 **Long fade.** Equal power, with the new song's low end held back until halfway and swapped over 4 seconds. If keys clash, the old one's mids drop 6 dB in the first third.
-*Needs* at least one side without a beat. *Fails* over two busy melodies.
+Two songs whose beats can meet are matched and fade over bars, like any blend; only the others fade over seconds. *Fails* over two busy melodies.
 
 **Let it finish.** No processing. The new song starts 0 to 2 seconds after the last sound (by ear: 0.5 after a cold stop, 0 as a recorded fade reaches -30 dB). *Hides*
 everything. *Fails* only if it is every join: then it is a playlist.

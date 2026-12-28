@@ -685,12 +685,32 @@ def test_three_kinds_are_offered_by_the_rule():
     assert j["styles"][1]["bars"] == 16 and j["styles"][2] == dict(blend="cut", bars=None, word="Easy", say=j["styles"][2]["say"]) and not j["chosen"]
     asked = evaluate(F, [1, 2], joins=[dict(a=1, b=2, blend="fade")])["joins"][0]
     assert asked["blend"] == "fade" and [s["blend"] for s in asked["styles"]] == ["slow", "filter", "cut", "fade"]      # (yours, after the three)
-    # (yours is judged by what it needs; songs that can't be matched stay off the beat whatever you choose)
-    assert asked["word"] == "Works" and asked["chosen"] and "not lined up" in " ".join(w["say"] for w in asked["why"])
+    assert asked["on"] and asked["chosen"] and asked["tempo"]["meet"]
+    # (songs that can't be matched stay off the beat whatever you choose)
     apart = evaluate(F, [1, 3], joins=[dict(a=1, b=3, blend="cut")])["joins"][0]
     assert apart["word"] == N.OFF and apart["chosen"] and not evaluate(F, [1, 3])["joins"][0]["chosen"]
     row = evaluate(F, [1, 3, 2, 3 + 3])["joins"]
     assert [x["blend"] for x in row if not x["on"]][:2] == ["echo", "cut"]                       # (not the same effect twice running)
+
+
+def test_a_long_fade_is_on_the_beat_where_the_two_can_meet():
+    """It used to go by the clock whatever the songs were: two beats ran side by side, though 106 and 109.3 are easily brought together."""
+    from digitalcrate.mixtape.plan import judge
+    from digitalcrate.mixtape.timeline import timeline
+    F = crate((106, 0), (109.3, 0), (90, 0), dict(bpm=None))
+    fade = lambda a, b, **x: judge(F, [a, b], joins=[dict(a=a, b=b, blend="fade", **x)])["joins"][0]      # noqa: E731
+    j = fade(1, 2)
+    assert j["blend"] == "fade" and j["on"] and j["word"] != N.OFF and j["bars"] >= 16 and j["secs"] is None
+    assert 106 <= j["tempo"]["meet"] <= 109.3 and j["room"]["bars"]
+    assert fade(1, 2, bars=32)["bars"] == 32 and fade(1, 2, out=60, into=8, bars=24)["out"] == 60      # (shaped like any other on the beat)
+    st = evaluate(F, [1, 2], joins=[dict(a=1, b=2, blend="fade")])
+    T = timeline(st, F)
+    s, e = (T["joins"][0][k]["sec"] for k in ("start", "end"))
+    old, new = (np.array([m[3] for m in x["markers"] if m[0] is not None and s - 0.01 <= m[3] <= e + 0.01]) for x in T["songs"])
+    assert len(new) >= 16 and all(np.abs(old - v).min() < 0.005 for v in new)                          # every bar line on one of the other's
+    for a, b in ((1, 3), (1, 4)):                                                                      # too far apart; no beat: by the clock, as ever
+        x = fade(a, b)
+        assert not x["on"] and x["bars"] is None and x["secs"] >= N.FADE_S[0] and x["word"] == N.OFF
 
 
 def test_a_join_shaped_in_part_keeps_the_rest_and_fits_the_songs():
@@ -698,14 +718,16 @@ def test_a_join_shaped_in_part_keeps_the_rest_and_fits_the_songs():
     F = crate((120, 0), (122, 0), (121, 0))
     plain = judge(F, [1, 2, 3])["joins"]
     j = plain[0]
-    assert j["by"] == "suggested" and j["suggested"] == {k: j[k] for k in ("out", "into", "bars", "blend")}
-    assert j["room"]["out"][0] <= j["out"] <= j["room"]["out"][1] and j["bars"] in j["room"]["bars"] and set(j["room"]["bars"]) <= set(N.FITS)
+    assert j["by"] == "suggested" and j["suggested"] == {k: j[k] for k in ("out", "into", "bars", "blend", "swap")}
+    assert j["room"]["out"][0] <= j["out"] <= j["room"]["out"][1] and j["room"]["bars"][0] == 4 <= j["bars"] <= j["room"]["bars"][1]
     first = lambda *js: judge(F, [1, 2, 3], joins=[dict(a=1, b=2, **x) for x in js])["joins"][0]
     x = first(dict(out=60))
     assert (x["out"], x["into"], x["bars"], x["by"]) == (60, j["into"], j["bars"], "you") and x["suggested"] == j["suggested"]
     x = first(dict(bars=8))
     assert (x["out"] + 8, x["into"], x["bars"]) == (j["out"] + j["bars"], j["into"], 8)
-    assert first(dict(bars=13))["bars"] == 16 and first(dict(bars=10 ** 6))["bars"] == N.FITS[-1] and first(dict(bars=-3))["bars"] == 4
+    assert first(dict(bars=13))["bars"] == 13 and first(dict(bars=-3))["bars"] == 4
+    most = first(dict(bars=10 ** 6))
+    assert most["bars"] % 4 == 0 and most["bars"] > 64 and most["out"] >= 0      # (as long as both songs last)
     n = len(F[1]["bars"]) - 1
     x = first(dict(out=10 ** 6, into=-50))
     assert (x["out"] + x["bars"], x["into"]) == (n, 0)
@@ -719,7 +741,35 @@ def test_a_join_shaped_in_part_keeps_the_rest_and_fits_the_songs():
     assert all(x["by"] == "suggested" for x in apart)
     free = crate((120, 0), dict(bpm=None), (90, 0))
     for x in judge(free, [1, 2, 3], joins=[dict(a=1, b=2, out=5000, into=5000), dict(a=2, b=3, bars=8, out=-1)])["joins"]:
-        assert not x["on"] and x["by"] == "you" and x["room"]["bars"] == []
+        assert not x["on"] and x["by"] == "you" and x["room"]["bars"] is None
+
+
+def test_a_join_grows_from_either_end_as_far_as_both_songs_go():
+    from digitalcrate.mixtape.plan import judge
+    F = crate((120, 0), (122, 0), (121, 0))
+    n = [len(F[t]["bars"]) - 1 for t in (1, 2, 3)]
+    one = lambda order=(1, 2), at=0, **x: judge(F, list(order), joins=[dict(a=1, b=2, **x)])["joins"][at]
+    # slid, so that it lies late in the old song: it was offered no more than what is left of that, wherever it might begin
+    j = one(out=n[0] - 24, into=10, bars=24)
+    r = j["room"]
+    assert (j["out"], j["into"], j["bars"]) == (n[0] - 24, 10, 24) and r["end"] == [4, 24] and r["stop"]["end"] == "a"
+    assert r["start"] == [4, min(n[0], n[1] - 10)] and r["bars"] == r["start"] and r["start"][1] > 64
+    # its start earlier: the old song's end of it and the bar the new one comes in at stay
+    for m in (28, 48, 72, r["start"][1]):
+        x = one(out=n[0] - m, into=10, bars=m)
+        assert (x["out"], x["into"], x["bars"], x["bars_b"]) == (n[0] - m, 10, m, m), m
+    # its end later: the start stays; and then the new song is what runs out
+    j = one(out=20, into=n[1] - 40, bars=16)
+    assert j["room"]["end"] == [4, 40] and j["room"]["stop"] == dict(start="a", end="b")
+    x = one(out=20, into=n[1] - 40, bars=40)
+    assert (x["out"], x["into"], x["bars"]) == (20, n[1] - 40, 40)
+    # the joins either side are in the way, not the songs
+    js = [dict(a=1, b=2, out=n[0] - 16, into=0, bars=16), dict(a=2, b=3, out=60, into=0, bars=16)]
+    p, q = judge(F, [1, 2, 3], joins=js)["joins"]
+    assert p["room"]["start"][1] == 60 - N.STAY and p["room"]["stop"]["start"] == "after"
+    assert q["room"]["start"][1] == 60 + 16 - (16 + N.STAY) and q["room"]["stop"]["start"] == "before"
+    # bars that go round do so in fours
+    assert one(out=n[0] - 40, into=0, bars=30, blend="loop")["bars"] in (28, 32)
 
 
 # ------------------------------------------------------------------ songs kept apart
