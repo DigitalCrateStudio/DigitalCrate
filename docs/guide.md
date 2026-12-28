@@ -1070,7 +1070,8 @@ your last choices are kept. **⇩ save the Live set…** then asks where to save
   and leaves the old ones in the parts folder.
 - **Effects** come along one of two ways (the **?** beside the choice explains them).
   - **effects as Live devices** (the default) sets Live's own devices to match, fitted to the mixer by measuring
-    them in Live. On each track that uses them: an EQ Eight (hi's low-pass as two 12 dB high cuts), a Delay, and a Hybrid Reverb playing the mixer's own
+    them in Live. On each track that uses them: an EQ Eight (hi's low-pass as two 12 dB high cuts), a Delay rack (the part as it is beside
+    its echoes: **Delay** holds the time and feedback, that chain's volume is the amount), and a Hybrid Reverb playing the mixer's own
     impulse response with the mixer's filters in it, its own EQ off. A track with its own reverb plays a file of its
     own: its room, decay and pre-delay made as the mixer makes them, its high cut filtered in (Hybrid's own Pre-Delay
     and EQ stay off; a long pre-delay and the high cut in such a file have not yet been checked against Live by a
@@ -1078,8 +1079,8 @@ your last choices are kept. **⇩ save the Live set…** then asks where to save
     side by side in a Delay & Reverb rack (Dry, Delay and Reverb chains, as the mixer runs them). Harmonics become a
     rack that plays the part beside a Saturator (the driven sound) or a Roar (the octave), before the EQ. With **GLUE** on, Drums
     and Tops go into a group track with a Compressor; with **MASTER** on, the Main track gets an EQ Eight and two
-    Compressors, its fader at -0.9 dB. You can change all of it in Live. It is close, not identical (the echoes are
-    a little duller around 4 to 5 kHz; the compressors keep their own pace). Each track's devices are set from the
+    Compressors, its fader at -0.9 dB. You can change all of it in Live. It is close, not identical (the
+    echoes all have one tone, where here each is a little duller than the last; the compressors keep their own pace). Each track's devices are set from the
     first snapshot it plays in: a later snapshot's levels and mutes carry, but not its own EQ, delay, reverb or
     harmonics, and the message after the export says how many snapshots that leaves out (**effects rendered** keeps
     them). **As the strip plays** instead puts such a part on a second track set its way, except a layer that stays
@@ -1249,6 +1250,12 @@ for making a mix at a desk, not for playing one live.
   ready. Space stops. It goes on when you go to another place. If a mashup is still playing when you come here, Space stops that first.
 - **Export audio** saves the mixtape as one file (WAV, 24-bit) in `Mixtapes`, in your Ableton samples folder, and shows it in
   Finder. It never replaces an earlier one: the next is called *2*. The same button stops it.
+- **Ableton…**, beside it, writes the mixtape as a Live set: a track for each song, with the tempo, the fades, the filters and the echoes as Live's own,
+  to be changed there. It says first how big the set will be and where it goes, and nothing is made until you press **Write the Live set**. Some joins get a plain
+  blend in Live for now, such as those made of the songs' parts: they are listed, each with the reason, and the muted track **As heard** has how they sound here. Solo it to
+  compare. The set goes into `Mixtapes`, in a folder of its own, and Finder shows it. It never replaces an earlier one: the next is called *2*. The button shows how far it is
+  and stops it; you can go on working and listening. In Live, a song you move takes its clips and fades along, but the tempo stays where it is. What you change
+  in Live doesn't come back here.
 - **Beat 1:** joins line songs up by the first beat of the bar, and the app sometimes has it on the wrong beat. **Beat 1**, on a
   song's row and under its tempo and key at the picture, plays a few seconds with a click on every beat and a higher one on beat 1. If that
   isn't where you count one, **Earlier** and **Later** move it; **That's right** keeps it for the song, in every Mixtape. Songs the
@@ -1260,7 +1267,7 @@ for making a mix at a desk, not for playing one live.
 - **Keys:** Up and Down walk the joins, Space plays or stops, Left and Right move the join (⇧ changes its length; in the Timeline they move the
   line by a bar, ⇧ by eight, and + − 0 go closer, further and back to the whole mix), ⌘Z and ⇧⌘Z undo
   and redo, ⌘S saves, R records your moves.
-- **Copy as text** copies the running order. What isn't saved survives a reload, marked *Unsaved*.
+- **Copy as text**, at the top where there is room and always in the menu beside the name, copies the running order. What isn't saved survives a reload, marked *Unsaved*.
 
 What comes next is in the [plan](plans/mixtape.md) and its [transition styles](plans/mixtape-transitions.md).
 

@@ -24,7 +24,7 @@ from pathlib import Path
 import numpy as np
 
 from .. import beat1 as B1, cachecap, config as C, keycheck, memguard, quiet
-from . import desk, numbers as N, parts, pictures, preview as P, saved, whole as H
+from . import desk, liveset as L, numbers as N, parts, pictures, preview as P, saved, whole as H
 from .features import DIR, _corrected, _file, _meta, _rows as bar_rows, _your_key, ask_again, cached, features, tempo_of
 from .mend import mend
 from .orders import about, fit, orders as orders_of
@@ -1346,6 +1346,61 @@ def _save_audio(made, folder, name, reveal):
             x.unlink(missing_ok=True)
 
 
+# ------------------------------------------------------------------ as a Live set (liveset.py)
+
+SET, _SET = {}, threading.Lock()
+
+
+def live_set(req):
+    """GET: how far it is. POST: state: write this Mixtape as a Live set (look: only say what it would come to); stop: leave off. made: what
+    liveset.write says of it."""
+    if req.get("state") is None:
+        if req.get("stop") and SET:
+            SET["stop"] = True
+        return {k: v for k, v in SET.items() if k != "stop"}
+    from .. import als
+    state = _state(req)
+    if len(state["songs"]) < 2:
+        raise ValueError("a Mixtape needs two songs to be a Live set")
+    J, run = _laid(state)
+    try:
+        als.devices_ok()
+    except FileNotFoundError as e:
+        raise ValueError(str(e)) from None
+    if req.get("look"):
+        return dict(L.look(run[0]), folder=str(C.MIXTAPES_DIR))
+    need, near = L.room(run[0]), next(d for d in (C.MIXTAPES_DIR, *C.MIXTAPES_DIR.parents) if d.exists())
+    if shutil.disk_usage(near).free < need + 2 ** 30:
+        raise ValueError(f"there is too little room on the disk: it can take {need / 2 ** 30:.1f} GB")
+    with _SET:
+        if SET and SET["made"] is None and SET["fault"] is None:
+            raise ValueError("a Mixtape is being written as a Live set already")
+        SET.clear()
+        SET.update(id=os.urandom(4).hex(), done=0, of=len(run[0]["songs"]) + len(run[0]["joins"]), made=None, fault=None, stop=False)
+    threading.Thread(target=_save_set, args=(J, run, state["name"], req.get("reveal", True)), daemon=True, name="mixtape-live").start()
+    return live_set({})
+
+
+def _save_set(J, run, name, reveal):
+    path = lambda t: keycheck.song_file(J.rows[t]["path"])
+
+    def said(done, of):
+        SET.update(done=done, of=of)
+        if SET["stop"]:
+            raise InterruptedError
+    try:
+        got = L.write(run[0], run[1], J.feats, lambda t, a, b: P.read_part(path(t), a, b), lambda t, a, b: parts.read(t, path(t), a, b), C.MIXTAPES_DIR, name, said)
+        SET.update(made=got, done=SET["of"])
+        if reveal:
+            subprocess.Popen(["open", "-R", str(Path(got["dest"]) / got["als"])])
+    except InterruptedError:
+        SET["fault"] = "stopped"
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        SET["fault"] = "a song's file can't be read" if isinstance(e, subprocess.CalledProcessError) else "the disk is full" if isinstance(e, OSError) and e.errno == 28 else "something went wrong"
+
+
 # ------------------------------------------------------------------ saved ones
 
 def _called(req):
@@ -1382,4 +1437,4 @@ def delete(req):
 
 
 CALLS = {("GET", "songs"): songs, ("GET", "read"): reading, ("GET", "shapes"): shapes, ("POST", "beat1"): beat1, ("POST", "listen"): listen, ("POST", "key"): key, ("POST", "count"): count, ("POST", "swap"): swap, ("POST", "bridge"): bridge, ("POST", "fix"): fix, ("GET", "list"): saved_list, ("POST", "read"): read, ("POST", "suggest"): suggest, ("POST", "orders"): orders,
-         ("POST", "plan"): plan, ("POST", "preview"): preview, ("POST", "live"): live, ("GET", "live"): sound, ("POST", "weave"): weave, ("POST", "whole"): whole, ("POST", "timeline"): lines, ("GET", "waves"): waves, ("GET", "render"): render, ("POST", "render"): render, ("POST", "open"): open_, ("POST", "save"): save, ("POST", "delete"): delete}
+         ("POST", "plan"): plan, ("POST", "preview"): preview, ("POST", "live"): live, ("GET", "live"): sound, ("POST", "weave"): weave, ("POST", "whole"): whole, ("POST", "timeline"): lines, ("GET", "waves"): waves, ("GET", "render"): render, ("POST", "render"): render, ("GET", "set"): live_set, ("POST", "set"): live_set, ("POST", "open"): open_, ("POST", "save"): save, ("POST", "delete"): delete}

@@ -283,7 +283,10 @@ any join, undo, save, copy the running order as text. Songs that fit nowhere are
 **3. The transition editor. Done.** Start, length and slide are dragged in the picture; nine styles for whole songs and six made of their
 parts; the **Timeline** shows the whole mix and changes it.
 
-**4. The Live set. Open, and next.** *Listen:* bounce three transitions from Live and compare with the app's preview: beats within 5 ms
+**4. The Live set. Done, but for joins made of parts** (`mixtape/liveset.py`, `/api/mixtape/set`): a track per song with its clips tied to the
+corrected beats, the tempo, levels, fades, the bass change, filter, EQ blend, echo, bars that go round, takes and what you moved by hand (all from the join's controls, `desk.py`), and locators. Two bounces from Live agreed
+with the app: levels within 0.7 dB, two songs in a join within 3 ms of each other. Live runs a rising tempo a few ms late, all songs alike. A join
+made of parts gets a plain blend for now, and the app's own sound of it lies on a muted track, **As heard**. Next: a track per part there. *Listen:* bounce three transitions from Live and compare with the app's preview: beats within 5 ms
 from the first transition to the last, levels within 1 dB. Try clips in one piece against a clip split so that its
 untouched middle plays unprocessed. New since the plan: joins made of a song's parts need a track per part there, and bars that go
 round need extra clips.

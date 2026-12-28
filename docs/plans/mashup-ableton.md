@@ -94,10 +94,10 @@ reverb is one shared unit after the drums' and tops' group, which makes no diffe
 
 - **EQ:** an EQ Eight on the track, bands 1 to 3 as the mixer's (low shelf 200 Hz, bell 1 kHz Q 0.8, high shelf 5 kHz),
   Adaptive Q off, the device switched off when the slot's EQ is. No device when all three gains are 0.
-- **Delay:** a Delay on the track itself, not a return, because the note value and feedback are per track: synced to
-  the note value on both sides, the feedback, the filter at 221 Hz, width 9 (its upper edge at 5 kHz) for the mixer's
-  low-pass, and Dry/Wet from the amount by the curve measured in Live. The knob turns the dry down by
-  1 / (1 + amount); the track's clips are turned up by the same in their gain.
+- **Delay:** a rack on the track itself, not a return, because the note value and feedback are per track: "Dry" beside
+  "Delay", a Delay synced to the note value on both sides, all wet, its chain's volume the amount. An "Echo tone" EQ
+  Eight after it stands in for the mixer's low-pass: the Delay's own filter is a band-pass that also takes 5 dB off at
+  50 Hz, each time round, so it is off. The clips are still turned up by 1 + amount, and the rack's chains down by it.
 - **Reverb:** a Hybrid Reverb on each track with reverb on, after the EQ and the delay, in convolution-only routing
   playing the mixer's own impulse response, written as a WAV with the parts (`stems.reverb_ir`, the page's `makeIR`
   in Python). The mixer's filters round the convolver are the device's own EQ, which shapes the reverb and leaves the
@@ -139,7 +139,7 @@ automatic clip fade-in removed the click at each clip's first sample):
 | The side-chain from another track, devices on Main | they play as written (the duck devices respond to the key track; the bounce is unchanged by the devices at rest on Main) | used |
 | Hybrid Reverb's own EQ (180 Hz and 9 kHz cuts) | about -11 dB in the 60 to 125 Hz band, -3 dB at 125 to 250 Hz, -5 dB at 8 to 14 kHz, the middle untouched | as written: close to the mixer's filters |
 
-**Still different from the mixer:** the Delay filter's shape (above); on a track with both, the reverb also acts on
+**Still different from the mixer:** every echo has one tone (above: the Delay's filter is no longer used); on a track with both, the reverb also acts on
 the echoes; the mixer's reverb noise is generated at the browser's sample rate, the export's at 44.1 kHz (the same
 recipe, not the same samples at 48 kHz).
 
@@ -461,7 +461,7 @@ Baked: rendered into the part's audio file. Clip / track: a setting on the Live 
 | Snapshots | carried over | scenes (Session) or sections with locators (Arrangement) |
 | EQ | carried over (track device, or baked) | EQ Eight with the same three bands; off when the slot's EQ is off. The first snapshot's settings |
 | 8-band EQ | carried over (track device, or baked) | an EQ Eight with the track's eight bands, in place of the three-band one. The first snapshot's settings |
-| Delay | carried over (track device, or baked) | a Delay on the track: note value, feedback, filter, and Dry/Wet from the amount (the clips' gain makes up the dry). Close, not identical: Live's filter is a band-pass. The first snapshot's settings |
+| Delay | carried over (track device, or baked) | a Delay rack on the track: Dry beside Delay, whose volume is the amount: note value and feedback on the Delay, its filter off, and an Echo tone EQ Eight after it (`als.echoes`, the Mixtape's echo out too). The clips' gain makes up the rack's level. Close, not identical: every echo has the same tone, where the mixer's get duller one by one. The first snapshot's settings |
 | Reverb | carried over (track device, or baked) | a Hybrid Reverb on the track playing the mixer's impulse response, Dry/Wet from the amount (the clips' gain makes up the dry). In Live it also reverberates the delay's echoes, which the mixer doesn't. The level against the mixer's is unconfirmed. The first snapshot's settings |
 | A track's own reverb (room, decay, pre-delay, high cut) | carried over (track device, or baked) | the track's Hybrid Reverb plays a file of its own, made as the mixer makes it, the high cut filtered in; tracks with the same settings share a file, and a track without them plays the mixer's. Hybrid's own Pre-Delay and EQ stay off. A pre-delay past the rooms' own and the high cut are not yet checked against Live by a bounce |
 | Effect order | carried over (track devices in that order, or baked) | the devices sit in the track's order; rendered, the harmonics are rendered in the order too. Rendered with an order, an active Spatial FX or Duck stops the export with an error instead of being dropped. Not a sample-identical match: not yet checked by a bounce |

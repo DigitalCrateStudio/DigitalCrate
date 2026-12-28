@@ -1234,7 +1234,7 @@ def test_mashup_export_pitch_areas_rendered_or_as_envelopes(tmp_path, monkeypatc
 
 def test_mashup_export_writes_the_effects_as_live_devices(tmp_path, monkeypatch, stems_scratch):
     """The mixer's EQ, delay and reverb in the Live set, from Live's own default presets: an EQ Eight with the three
-    bands, a Delay at the note value and feedback with its Dry/Wet from the amount (and the dry made up in the clip's
+    bands, a Delay at the note value and feedback in a rack, its chain at the amount (and the rack's level made up in the clip's
     gain), and a Hybrid Reverb on the track playing our impulse response, its own EQ as the mixer's filters round the
     reverb and its Dry/Wet from the amount (the dry made up too; with a delay the two make-ups multiply). The returns
     and sends stay as Live's template has them. A track without an effect gets no device; effects=False is dry."""
@@ -1275,7 +1275,7 @@ def test_mashup_export_writes_the_effects_as_live_devices(tmp_path, monkeypatch,
     assert all(man(eq, f"Bands.{i}/Parameter{ab}/IsOn") == "false" for i in range(8) for ab in "AB" if (i, ab) not in ((0, "A"), (1, "A"), (2, "A")))
     assert man(devs(tr["Bass"])[0], "On") == "false"                         # its EQ is switched off: the device too
     assert (man(dl, "DelayLine_SyncL"), man(dl, "DelayLine_SyncR"), man(dl, "DelayLine_SyncedSixteenthL"),
-            man(dl, "DelayLine_SyncedSixteenthR"), man(dl, "DelayLine_Link"), man(dl, "Filter_On")) == ("true", "true", "2", "2", "true", "true")
+            man(dl, "DelayLine_SyncedSixteenthR"), man(dl, "DelayLine_Link"), man(dl, "Filter_On")) == ("true", "true", "2", "2", "true", "false")
     assert abs(float(man(dl, "Feedback")) - 0.5) < 1e-6 and float(man(dl, "DryWet")) == 1 and float(man(hy, "DryWet")) == 1   # all wet: the chains set the levels
     assert dl.find("DryWetMode").get("Value") == "0"
     clip = lambda t: next(t.iter("AudioClip"))
@@ -1293,7 +1293,7 @@ def test_mashup_export_writes_the_effects_as_live_devices(tmp_path, monkeypatch,
         s_ = np.sin(w * np.pi / 2) ** 2
         assert abs(dry - np.cos(np.pi / 2 * s_)) < 1e-9 and abs(np.sin(np.pi / 2 * s_) * 0.708 / dry - 0.9 * amount) < 1e-9
     assert abs(als.reverb_wet(0.708)[0] - 2 / np.pi * np.arcsin(np.sqrt(0.5))) < 1e-9 and als.reverb_wet(0)[0] == 0
-    assert (float(man(dl, "Filter_Frequency")), float(man(dl, "Filter_Bandwidth"))) == (221, 9)
+    assert chains[1].find("DeviceChain")[0].find("Devices")[1].find("UserName").get("Value") == "Echo tone"   # (instead of its filter, which takes the lows off)
     tracks = lambda l: ET.tostring(l.find("Tracks"))
     rets = [t for t in ls.find("Tracks") if t.tag == "ReturnTrack"]
     for t in ls.find("Tracks"):
@@ -1912,7 +1912,7 @@ def test_mashup_export_extras(tmp_path, monkeypatch, stems_scratch):
     A["slots"]["bass"].update(harm=0.8, hk="oct")
     plain = stems.export("Unit extras", 100, "C", [A, B, C], reveal=False, extras=False)
     lp = _live_set(dest / plain["als"])
-    assert "extras" not in plain["effects"] and not list(lp.iter("AudioEffectGroupDevice")) and not list(lp.iter("GroupTrack"))
+    assert "extras" not in plain["effects"] and [e.find("UserName").get("Value") for e in lp.iter("AudioEffectGroupDevice")] == ["Delay"] and not list(lp.iter("GroupTrack"))
     assert not len(lp.find("MainTrack/DeviceChain/DeviceChain/Devices"))
     assert als._shipped_extras == ("harmonics", "glue", "master")
     monkeypatch.setattr(als, "DEFAULT_EXTRAS", als._shipped_extras)
@@ -1931,7 +1931,7 @@ def test_mashup_export_extras(tmp_path, monkeypatch, stems_scratch):
     assert drums.find("TrackGroupId").get("Value") == tops.find("TrackGroupId").get("Value") == grp.get("Id")
     assert other.find("TrackGroupId").get("Value") == "-1" and [d.tag for d in grp.find("DeviceChain/DeviceChain/Devices")] == ["Compressor2"]
     devs = lambda t: list(t.find("DeviceChain/DeviceChain/Devices"))
-    assert [d.tag for d in devs(other)] == ["AudioEffectGroupDevice", "Eq8", "Delay"] and [d.tag for d in devs(bass)] == ["AudioEffectGroupDevice", "Compressor2"]
+    assert [d.tag for d in devs(other)] == ["AudioEffectGroupDevice", "Eq8", "AudioEffectGroupDevice"] and [d.tag for d in devs(bass)] == ["AudioEffectGroupDevice", "Compressor2"]
     rk = devs(other)[0]
     chains = [(b.find("Name/EffectiveName").get("Value"), [d.tag for d in b.find("DeviceChain")[0].find("Devices")],
                float(b.find("MixerDevice/Volume/Manual").get("Value"))) for b in rk.find("Branches")]
@@ -1939,7 +1939,7 @@ def test_mashup_export_extras(tmp_path, monkeypatch, stems_scratch):
     x, sr = sf.read(next(other.iter("AudioClip")).find("SampleRef/FileRef/Path").get("Value"), dtype="float64", always_2d=True)
     comp = mixfx.harm_comp(x.T, mixfx.harm_path(x.T, sr, "drive"), 0.5)
     assert [c[:2] for c in chains] == [("Dry", []), ("Harmonics", ["Saturator", "Eq8"])]
-    assert abs(chains[0][2] - comp * 1.25) < 1e-4 and abs(chains[1][2] - 0.35 * 0.5 * comp * 1.25) < 1e-4
+    assert abs(chains[0][2] - comp) < 1e-4 and abs(chains[1][2] - 0.35 * 0.5 * comp) < 1e-4
     assert all(float(b.find("MixerDevice/Panorama/Manual").get("Value")) == 0 for b in rk.find("Branches"))
     sat = rk.find("Branches")[1].find("DeviceChain")[0].find("Devices")[0]
     assert (sat.find("Type/Manual").get("Value"), float(sat.find("PreDrive/Manual").get("Value"))) == ("1", 23)
@@ -2653,8 +2653,8 @@ def test_rack_check_set(tmp_path, monkeypatch):
     tr = {t.find("Name/EffectiveName").get("Value"): t for t in ls.find("Tracks") if t.tag in ("MidiTrack", "AudioTrack")}
     assert list(tr) == ["Click baked", "Click groove", "Click audio", "Rack baked", "Rack groove", "Rack audio"]
     assert [tr[k].tag for k in tr] == ["MidiTrack", "MidiTrack", "AudioTrack"] * 2
-    assert [d.tag for d in tr["Rack baked"].find("DeviceChain/DeviceChain/Devices")] == ["DrumGroupDevice", "StereoGain", "Delay"]
-    assert [d.tag for d in tr["Rack audio"].find("DeviceChain/DeviceChain/Devices")] == ["Delay"]
+    assert [d.tag for d in tr["Rack baked"].find("DeviceChain/DeviceChain/Devices")] == ["DrumGroupDevice", "StereoGain", "AudioEffectGroupDevice"]
+    assert [d.tag for d in tr["Rack audio"].find("DeviceChain/DeviceChain/Devices")] == ["AudioEffectGroupDevice"]
     assert [d.tag for d in tr["Click groove"].find("DeviceChain/DeviceChain/Devices")] == ["DrumGroupDevice"]
     tests = {t["name"]: t for t in man["tests"]}
     kinds = [(t["kind"], t["form"]) for t in man["tests"]]

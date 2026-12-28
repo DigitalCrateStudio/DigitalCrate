@@ -1545,6 +1545,8 @@ def _scout_daily():
 def serve(port=8765, open_browser=True):
     global HTTPD
     from .app import configured
+    from .soundready import ready
+    ready()                                                             # (before the first thread)
     if configured():
         _db()
         from .edit import clear_previews

@@ -52,9 +52,21 @@ def _chains(rk):
 
 # ---------------------------------------------------------------- a stand-in for Live: the devices' measured laws
 def _unit_echo(d, n):
-    """The Delay's echoes all wet, as the mixer's delay at amount 1 (Live's band-pass filter aside: livecal measures it)."""
+    """The Delay's echoes all wet: each the feedback of the last, and nothing else, with its filter off (measured: livecal)."""
+    assert d.find("Filter_On/Manual").get("Value") == "false"
     note = {v: k for k, v in als.SIXTEENTHS.items()}[int(_man(d, "DelayLine_SyncedSixteenthL"))]
-    return mixfx.responses(n, SR, BPM, dict(delay=dict(note=note, feedback=_man(d, "Feedback"), amount=1.0)))[1][0]
+    once = np.exp(-2j * np.pi * np.fft.rfftfreq(n) * mixfx.delay_seconds(note, BPM) * SR)
+    return once / (1 - _man(d, "Feedback") * once)
+
+
+def _tone(d, n):
+    """What the Echo tone (a bell and a high cut) lets through."""
+    z, H = np.exp(-2j * np.pi * np.fft.rfftfreq(n)), 1.0
+    for i, kind in enumerate(("peaking", "lowpass")):
+        q = _man(d, f"Bands.{i}/ParameterA/Q")
+        b, a = mixfx.biquad(kind, SR, _man(d, f"Bands.{i}/ParameterA/Freq"), q=q if kind == "peaking" else 20 * np.log10(q), gain=_man(d, f"Bands.{i}/ParameterA/Gain"))
+        H = H * (b[0] + b[1] * z + b[2] * z * z) / (a[0] + a[1] * z + a[2] * z * z)
+    return H
 
 
 def _unit_reverb(n, ir, eq):
@@ -83,6 +95,8 @@ def _response(devs, n, ir=None):
         if d.tag == "Delay":
             w = _man(d, "DryWet") * np.pi / 2
             H = H * (np.cos(w) ** 2 + np.sin(w) ** 2 * _unit_echo(d, n))
+        elif d.tag == "Eq8" and d.find("UserName").get("Value") == "Echo tone":
+            H = H * _tone(d, n)
         elif d.tag == "Hybrid":
             s_ = np.sin(_man(d, "DryWet") * np.pi / 2) ** 2
             eq = d.find("Eq_On/Manual").get("Value") == "true"
@@ -121,13 +135,13 @@ def test_delay_and_reverb_sit_side_by_side_in_one_rack(tmp_path):  # ALS-4
     assert [d.tag for d in devs] == ["AudioEffectGroupDevice"]
     assert devs[0].find("UserName").get("Value") == "Delay & Reverb"
     ch = _chains(devs[0])
-    assert [(nm, tags) for nm, _, tags, _ in ch] == [("Dry", []), ("Delay", ["Delay"]), ("Reverb", ["Hybrid"])]
+    assert [(nm, tags) for nm, _, tags, _ in ch] == [("Dry", []), ("Delay", ["Delay", "Eq8"]), ("Reverb", ["Hybrid"])]
     vols = [v for _, v, _, _ in ch]                                         # the clip's make-up taken back out
     assert vols == pytest.approx([1 / M, 0.5 / M, 0.45 / als.HR_WET / M], abs=2e-6)
     dl, hy = ch[1][3][0], ch[2][3][0]
     assert _man(dl, "DryWet") == 1 and _man(hy, "DryWet") == 1               # all wet: the chain volume is the level
     assert _man(dl, "Feedback") == pytest.approx(0.35) and dl.find("DryWetMode").get("Value") == "0"
-    assert (_man(dl, "Filter_Frequency"), _man(dl, "Filter_Bandwidth")) == als.DELAY_FILTER
+    assert dl.find("Filter_On/Manual").get("Value") == "false" and ch[1][3][1].find("UserName").get("Value") == "Echo tone"
     assert hy.find("ImpulseResponseHandler/SampleSlot/Value/SampleRef/FileRef/Path").get("Value").endswith("ir.wav")
     ids = [e.get("Id") for e in _set(tmp_path / "FX.als").iter() if als.pointee(e.tag) and e.get("Id")]
     assert len(ids) == len(set(ids))
@@ -145,7 +159,9 @@ def test_the_rack_plays_what_the_mixer_plays(tmp_path):  # ALS-4: levels and top
         got = M * _response(_devs(t), n, mixfx.reverb_filtered(ir, SR))        # (the export's file: the mixer's filters in it)
         dry, wet = mixfx.responses(n, SR, BPM, dict(delay=d, send=send), ir)
         want = dry[0] + wet[0]
-        assert np.max(np.abs(got - want)) < 1e-4 * np.max(np.abs(want))
+        assert np.sum(np.abs(got - want) ** 2) < 3e-3 * np.sum(np.abs(want) ** 2)          # (but for the one tone of all its echoes)
+        lows = np.fft.rfftfreq(n, 1 / SR) < 300
+        assert np.max(np.abs(got - want)[lows]) < 0.01 * np.max(np.abs(want))
         # the old layout, a Delay feeding the Hybrid Reverb, reverberates the echoes: louder than the mixer
         old = M * _response([als.mixer_delay(d["note"], d["feedback"], amount), als.convolver(tmp_path / "Parts" / "ir.wav", tmp_path, rv["wet"])],
                             n, mixfx.reverb_filtered(ir, SR))
@@ -168,32 +184,49 @@ def test_harmonics_track_keeps_the_dry_chain_under_its_top(tmp_path):  # ALS-5, 
 
 
 @needs_live
-def test_one_effect_alone_is_written_as_before(tmp_path):
-    rv = dict(wet=0.36)
-    tr = _write(tmp_path, [dict(label="d", delay=dict(DLY)), dict(label="r", reverb=dict(rv)), dict(label="none"),
-                           dict(label="eq", eq=[3, 0, 0], delay=dict(DLY))])
-    assert [d.tag for d in _devs(tr["d"])] == ["Delay"] and [d.tag for d in _devs(tr["r"])] == ["Hybrid"]
-    assert _devs(tr["none"]) == [] and [d.tag for d in _devs(tr["eq"])] == ["Eq8", "Delay"]
-    strip = lambda e: ET.tostring(e).replace(b' Id="', b' x="')
-    ref_d = als.mixer_delay("1/8", 0.35, 0.5)
-    assert _man(_devs(tr["d"])[0], "DryWet") == pytest.approx(als.delay_wet(0.5), abs=1e-6)
-    assert _man(_devs(tr["r"])[0], "DryWet") == pytest.approx(als.reverb_wet(0.36)[0], abs=1e-6)
-    keys = ("DelayLine_SyncedSixteenthL", "Feedback", "Filter_Frequency", "Filter_Bandwidth", "DryWet")
-    assert [_man(_devs(tr["d"])[0], k) for k in keys] == [_man(ref_d, k) for k in keys]
-    assert strip(_devs(tr["d"])[0].find("DryWetMode")) == strip(ref_d.find("DryWetMode"))
+def test_one_effect_alone(tmp_path):
+    """A reverb alone is a Hybrid Reverb with a Dry/Wet; a delay is always a rack, its amount the volume of its echoes' chain."""
+    rv, M = dict(wet=0.36), als.series_makeup(DLY)
+    tr = _write(tmp_path, [dict(label="d", delay=dict(DLY), gain=M), dict(label="r", reverb=dict(rv)), dict(label="none"), dict(label="eq", eq=[3, 0, 0], delay=dict(DLY)),
+                           dict(label="h", delay=dict(DLY), harm=dict(kind="drive", amount=0.5, gain=0.9 * M)), dict(label="o", delay=dict(DLY), fxOrder=["dly", "eq"])])
+    assert [d.tag for d in _devs(tr["r"])] == ["Hybrid"] and _man(_devs(tr["r"])[0], "DryWet") == pytest.approx(als.reverb_wet(0.36)[0], abs=1e-6)
+    assert _devs(tr["none"]) == [] and [d.tag for d in _devs(tr["eq"])] == ["Eq8", "AudioEffectGroupDevice"]
+    want = dict(d=1 / M, eq=1 / M, h=1.0, o=1.0)                             # (the clip's make-up taken back out: on the chains, or on the harmonics' rack)
+    for k, dry in want.items():
+        rk = _devs(tr[k])[1 if k in ("eq", "h") else 0]
+        assert rk.find("UserName").get("Value") == "Delay" and [(nm, tags) for nm, _, tags, _ in _chains(rk)] == [("Dry", []), ("Delay", ["Delay", "Eq8"])]
+        assert [v for _, v, _, _ in _chains(rk)] == pytest.approx([dry, 0.5 * dry], abs=2e-6)
+        dl = _chains(rk)[1][3][0]
+        assert (_man(dl, "DelayLine_SyncedSixteenthL"), _man(dl, "Feedback"), _man(dl, "DryWet")) == (1, pytest.approx(0.35), 1)
+    assert _chains(_devs(tr["h"])[0])[0][1] == pytest.approx(0.9, abs=1e-5)
+
+
+@needs_live
+@pytest.mark.parametrize("feedback", [0.0, 0.35, 0.7, 0.9])
+def test_the_echoes_have_the_mixers_tone_and_keep_their_lows(feedback):
+    """Echo by echo against the mixer's: the lows as they are, the highs near enough for the first ones, which are the loud ones."""
+    n, f = 4 * SR, np.array([50, 100, 300, 1200, 4000])
+    (d, e), z = als.echoes(feedback, "1/8"), np.exp(-2j * np.pi * f / SR)
+    b, a = mixfx.biquad("lowpass", SR, 4500)
+    once = 20 * np.log10(np.abs(b[0] + b[1] * z + b[2] * z * z) / np.abs(a[0] + a[1] * z + a[2] * z * z))
+    tone = 20 * np.log10(np.abs(_tone(e, n)))[f * 4]
+    assert _man(d, "Feedback") == pytest.approx(feedback) and _man(d, "DryWet") == 1 and d.find("Filter_On/Manual").get("Value") == "false"
+    for k in (1, 2, 3, 4) if feedback else (1,):
+        off = np.abs(tone - k * once)
+        assert off[:3].max() < 0.15 and off[3] < 1.3 and off[4] < (2.4, 2.7, 4.5, 6.3)[k - 1]
 
 
 @needs_live
 def test_calibration_7_and_its_analysis(tmp_path):
     """livecal.write_fx's set, bounced by the stand-in (the measured laws), reads back as the mixer: every test as the
-    export writes it (two files, two levels) within 0.05 dB, "both" exactly delay + reverb - reference, and the reverb as Calibration 5 wrote
+    export writes it (two files, two levels) within 0.05 dB (with a delay 0.7 dB, but for the highest octave), "both" exactly delay + reverb - reference, and the reverb as Calibration 5 wrote
     it (Hybrid's EQ on the unfiltered file) about 2 dB short in the tails, as Live bounced it."""
     f = livecal.write_fx(tmp_path)
     assert f == tmp_path / "Calibration 7.als" and (tmp_path / "manifest 7.json").exists()
     ls = _set(f)
     tr = list(_tracks(ls).values())
     assert [t.find("Name/EffectiveName").get("Value") for t in tr] == ["01 reference", "02 delay", "03 reverb", "04 reverb send 1", "05 both", "06 reverb hall", "07 reverb eq"]
-    assert [[d.tag for d in _devs(t)] for t in tr] == [[], ["Delay"], ["Hybrid"], ["Hybrid"], ["AudioEffectGroupDevice"], ["Hybrid"], ["Hybrid"]]
+    assert [[d.tag for d in _devs(t)] for t in tr] == [[], ["AudioEffectGroupDevice"], ["Hybrid"], ["Hybrid"], ["AudioEffectGroupDevice"], ["Hybrid"], ["Hybrid"]]
     hy = [h for t in tr for h in t.iter("Hybrid")]
     assert [(h.find("Eq_On/Manual").get("Value"), Path(_ref(h)).name) for h in hy] == \
         [("false", "Reverb plate filtered.wav")] * 3 + [("false", "Reverb hall filtered.wav"), ("true", "Reverb plate.wav")]
@@ -209,8 +242,9 @@ def test_calibration_7_and_its_analysis(tmp_path):
     assert R["offset_samples"] == lead
     assert R["tests"]["reference"]["click tail"] is None and R["tests"]["reference"]["sweep"] == 0   # (silent in both: no number)
     for name in ("delay", "reverb", "reverb send 1", "both", "reverb hall"):
-        assert all(abs(v) < 0.05 for v in R["tests"][name].values()), (name, R["tests"][name])
-        assert all(abs(v) < 0.05 for v in R["bands_db"][name].values()), (name, R["bands_db"][name])
+        near = 0.05 if "reverb" in name else 0.7                               # (every echo has one tone: als.echoes)
+        assert all(abs(v) < near for v in R["tests"][name].values()), (name, R["tests"][name])
+        assert all(abs(v) < near for b, v in R["bands_db"][name].items() if b != "8000" or near < 0.1), (name, R["bands_db"][name])
     assert R["superposition_db"] < -60
     old = R["tests"]["reverb eq"]                                              # (Calibration 5 bounced -1.81, -0.30, -1.97)
     assert -2.3 < old["click tail"] < -1.4 and -2.4 < old["sweep tail"] < -1.5 and -0.6 < old["sweep"] < -0.1

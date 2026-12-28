@@ -17,7 +17,7 @@ import soundfile as sf
 
 COLORS = {"Vocals": 26, "Vocal Atmospheres": 25, "Pads & Atmospheres": 16, "Strings & Orchestral": 14, "Chords & Keys": 13, "Bass & Sub": 2,
           "Percussion": 4, "Leads & Melodic": 9, "FX & Textures": 21}
-WARP = {"beats": 0, "complex": 4, "pro": 6}
+WARP = {"beats": 0, "repitch": 3, "complex": 4, "pro": 6}
 
 
 def template():
@@ -166,6 +166,25 @@ def _clip(cid, c, color, drums, a, b):
                                      tenv=int(c.get("tenv", 100)), sec1=f"{secs:.6f}", beat1=_num(c['beats'])))
 
 
+def _song_clip(cid, c, color, a, b):
+    """An AudioClip playing a stretch of c's file once, from a to b in the arrangement. c["markers"]: [(second of the file, beat)], its
+    warp markers, the beats counted along the clip; c["from"]: the beat of them it starts on; mode: a WARP name, or None: Warp off, and
+    c["from"], c["to"] are seconds of the file; semis: its Transpose. Markers of ours only, and no clip leads the set's tempo."""
+    info = sf.info(str(c["file"]))
+    lo = float(c["from"])
+    clip = ET.fromstring(CLIP.format(id=cid, a=_num(a), b=_num(b), ls=_num(lo), le=_num(lo + b - a if c["mode"] else c["to"]), loop="false",
+                                     gain=f"{float(c.get('gain', 1)):.6f}", color=color, frames=info.frames, sr=info.samplerate,
+                                     warp=WARP[c["mode"] or "beats"], tenv=100, sec1="0", beat1="0"))
+    _set(clip, "IsWarped", "true" if c["mode"] else "false")
+    _set(clip, "PitchCoarse", int(c.get("semis") or 0))
+    marks = clip.find("WarpMarkers")
+    for m in list(marks):
+        marks.remove(m)
+    for k, (t, beat) in enumerate(c["markers"]):
+        ET.SubElement(marks, "WarpMarker", Id=str(k), SecTime=_num(t), BeatTime=_num(beat))
+    return clip
+
+
 def _transpose(clip, target, areas):
     """Pitch areas as the clip's Transposition envelope (Live: Clip View > Envelopes > Clip > Transposition): a step up
     or down in semitones over each area, 0 elsewhere. target: the track's TranspositionModulationTarget Id.
@@ -268,10 +287,10 @@ def mixer_eq8(bands, on=True):
     return d
 
 
-def insert_delay(delay):
-    d = mixer_delay(delay.get("note"), delay.get("feedback", 0.35), delay["amount"])
-    _par(d, "DryWet", 1.0)
-    return rack([("Dry", [], 1.0), ("Delay", [d], float(delay["amount"]))], name="Delay insert")
+def delay_rack(delay, gain=1.0):
+    """The mixer's delay on a track, as a rack: "Dry", the part as it is, beside "Delay", its echoes (echoes), that chain's volume their amount.
+    gain: on both chains (write_mashup takes the clips' make-up back out with it). delay: {note, feedback, amount}."""
+    return rack([("Dry", [], gain), ("Delay", echoes(delay.get("feedback", 0.35), delay.get("note")), float(delay["amount"]) * gain)], name="Delay")
 
 
 def insert_reverb(reverb, dest):
@@ -351,19 +370,41 @@ def reverb_wet(ratio, level=1.0):
     return 2 / math.pi * math.asin(math.sqrt(s_)), math.cos(x)
 
 
-DELAY_FILTER = (221.0, 9.0)   # Hz, width: Live's band-pass standing in for the mixer's 4.5 kHz low-pass, as below
+DELAY_FILTER = (221.0, 9.0)   # Hz, width: Live's band-pass at the mixer's 4.5 kHz. Off (mixer_delay): there for whoever switches it on
+
+# The tone of the mixer's echoes, by feedback: (feedback, a bell at 3750 Hz, Q 1, in dB, a high cut in Hz). The mixer's low-pass is in its loop, with a
+# small peak before it falls (+0.9 dB at 2 kHz, +1.7 at 4 kHz, -0.3 at 5 kHz, -10 at 8 kHz), so each echo is a little duller than the last and the
+# more they add up, the more of the peak there is. This is the sum of them all: within 0.6 dB, where it is worked out, up to a feedback of 70%. Past
+# about 80% the mixer's own echoes no longer fade at 4 kHz, and that is not followed: only how their highs go
+ECHO_HZ, ECHO_TONES = 3750.0, ((0.0, 3.2, 4880.0), (0.35, 3.7, 4700.0), (0.5, 4.4, 4500.0), (0.6, 5.4, 4280.0), (0.7, 7.4, 3900.0), (0.9, 7.4, 3000.0))
+
+
+def echo_tone(feedback):
+    """(the bell's dB, the high cut's Hz) for a delay with this feedback"""
+    import numpy as np
+    at, bell, cut = zip(*ECHO_TONES)
+    return float(np.interp(feedback, at, bell)), float(np.interp(feedback, at, cut))
+
+
+def echoes(feedback, note=None, secs=None, dull=4500.0):
+    """The echoes alone, one way for every export: [a Delay, all wet, at a note value or so many seconds apart; "Echo tone", an EQ Eight that gives them
+    the low-pass of the app's loop, dull Hz]. Not the Delay's own filter: that is a band-pass, and takes the lows off each time round as well (5 dB at
+    50 Hz), where the app's echoes keep them. Without it every echo is exactly the feedback of the last (both measured in Live: livecal)."""
+    d = mixer_delay(note, feedback, 1.0)
+    _par(d, "DryWet", 1.0)
+    if secs is not None:                       # (in seconds, not in the set's tempo: that can jump as they ring)
+        for side in "LR":
+            _par(d, f"DelayLine_Sync{side}", False); _par(d, f"DelayLine_Time{side}", secs)
+    (bell, cut), by = echo_tone(feedback), dull / 4500
+    e = eq8([(3, ECHO_HZ * by, bell, 1.0), (6, cut * by, 0.0, 0.7071)])
+    _set(e, "UserName", "Echo tone")
+    return [d, e]
 
 
 def mixer_delay(note, feedback, amount):
-    """The mixer's delay on its own track: one synced note value on both sides, its feedback, the echoes filtered.
-    Live's filter is a band-pass; measured (second calibration bounce, 18 settings), its upper edge sits at
-    frequency x 2^(width / 2): 200 Hz width 9, 280/8 and 400/7 (all 4.5 kHz) measure alike. The mixer's low-pass has
-    a small peak before it falls (+0.9 dB at 2 kHz, +1.7 at 4 kHz, -0.3 at 5 kHz, -10 at 8 kHz, -21 at 12 kHz), which
-    a band-pass edge can't follow. Closest measured: the 4.5 kHz edge, 1.87 dB RMS off over ten frequencies (-1.0,
-    -3.8, -3.8, -1.5, -0.5 dB at 2, 4, 5, 8, 12 kHz). Between that row and the 6.3 kHz one, an edge at 5 kHz comes to
-    1.60 dB (-1.0, -3.3, -3.0, +0.2, +1.4): worked out from the two rows, not measured itself, and a small gain. So
-    DELAY_FILTER: 221 Hz at the full width of 9 (the low edge then 10 Hz). Each echo is 3 dB short around 4 to 5 kHz,
-    and each repeat again. The time index and the feedback measured exact."""
+    """The mixer's delay line as a Delay: one synced note value on both sides, its feedback, its Dry/Wet from the amount (delay_wet), its filter off
+    (echoes). Live's filter is a band-pass; measured (second calibration bounce, 18 settings), its upper edge sits at frequency x 2^(width / 2), 3 dB
+    short of the mixer's low-pass around 4 to 5 kHz each time round. The time index and the feedback measured exact."""
     d = device("Delay")
     k = SIXTEENTHS.get(note, 1)
     _par(d, "DelayLine_Link", True); _par(d, "DelayLine_PingPong", False)
@@ -371,7 +412,7 @@ def mixer_delay(note, feedback, amount):
         _par(d, f"DelayLine_Sync{side}", True); _par(d, f"DelayLine_SyncedSixteenth{side}", k)
         _par(d, f"DelayLine_Offset{side}", 0.0)
     _par(d, "Feedback", max(0.0, min(0.95, float(feedback))))
-    _par(d, "Filter_On", True); _par(d, "Filter_Frequency", DELAY_FILTER[0]); _par(d, "Filter_Bandwidth", DELAY_FILTER[1])
+    _par(d, "Filter_On", False); _par(d, "Filter_Frequency", DELAY_FILTER[0]); _par(d, "Filter_Bandwidth", DELAY_FILTER[1])
     _par(d, "Modulation_AmountTime", 0.0); _par(d, "Modulation_AmountFilter", 0.0)
     _par(d, "DryWet", delay_wet(amount))
     d.find("DryWetMode").set("Value", "0")
@@ -421,18 +462,16 @@ def series_makeup(delay=None, reverb=None):
 def delay_reverb_rack(delay, reverb, dest, gain=1.0):
     """The mixer's delay and reverb side by side, as it plays them: each fed the part after its fader, the echoes and
     the reverb added to it (so the echoes are not reverberated). An Audio Effect Rack of three chains: "Dry" (empty),
-    "Delay" (mixer_delay all wet) and "Reverb" (convolver all wet), at the levels the mixer gives them beside the dry
+    "Delay" (echoes) and "Reverb" (convolver all wet), at the levels the mixer gives them beside the dry
     sound: the echoes at amount (the Delay all wet plays them at 1: delay_wet's sin^2), the reverb at wet x level /
     HR_WET (all wet it plays the response HR_WET / its level: ir_level). Both all-wet levels are the measured ones (livecal); the rack's
     chains are plain gains. gain: on every chain (write_mashup takes the clips' series make-up back out with it).
     delay: {note, feedback, amount}; reverb: {ir, wet}."""
-    d = mixer_delay(delay.get("note"), delay.get("feedback", 0.35), delay["amount"])
-    _par(d, "DryWet", 1.0)
     lv = _rv_level(reverb)
     r = convolver(reverb["ir"], dest, reverb["wet"], level=lv)
     _par(r, "DryWet", 1.0)
     g = float(gain)
-    return rack([("Dry", [], g), ("Delay", [d], float(delay["amount"]) * g), ("Reverb", [r], float(reverb["wet"]) * lv / HR_WET * g)],
+    return rack([("Dry", [], g), ("Delay", echoes(delay.get("feedback", 0.35), delay.get("note")), float(delay["amount"]) * g), ("Reverb", [r], float(reverb["wet"]) * lv / HR_WET * g)],
                 name="Delay & Reverb")
 
 
@@ -1324,7 +1363,7 @@ def _automate(track, targets):
         ET.SubElement(tv, "TimeAndValueTransforms")
 
 
-def write_mashup(dest, name, tracks, bpm, total_beats, locators=(), scenes=None, arrangement=True, groups=(), main=None):
+def write_mashup(dest, name, tracks, bpm, total_beats, locators=(), scenes=None, arrangement=True, groups=(), main=None, tempo=None):
     """The Mashup export as a Live set: clips in the Arrangement, in Session View, or both.
     tracks: [{label, category, volume (linear, 1 = 0 dB), mute, solo (the track's solo button), drums,
               clips: [{file (a WAV exactly `beats` long at bpm), start, end (beats in the arrangement), beats, gain,
@@ -1332,11 +1371,11 @@ def write_mashup(dest, name, tracks, bpm, total_beats, locators=(), scenes=None,
     locators: [(beat, name)]. Each clip loops its file from its start to its end, warped 1:1 at the set's tempo.
     A clip's pitch: [(from beat, to beat, semitones)] becomes its Transposition envelope (_transpose).
     The effects (all optional): a track's eq: [low, mid, high] dB with eq_on (an EQ Eight, switched off when eq_on is
-    false), delay: {note, feedback, amount} (a Delay), reverb: {ir: a WAV under dest, the mixer's filters in it
+    false), delay: {note, feedback, amount} (a rack: delay_rack), reverb: {ir: a WAV under dest, the mixer's filters in it
     (mixfx.reverb_filtered), wet: its level beside the dry sound, level: the file's (ir_level; read from it if left out)} (a Hybrid Reverb playing that response: convolver). In that order on the track; a track with both a
     delay and a reverb gets them side by side in one rack instead (delay_reverb_rack), as the mixer plays them. The
-    caller makes up what the devices in series would leave of the dry (series_makeup) in the clips' gain, or with harm
-    in its gain; for such a rack that make-up is taken back out (on the rack's chains, or on harm's gain, which keeps
+    caller makes up what devices with a Dry/Wet would leave of the dry (series_makeup) in the clips' gain, or with harm
+    in its gain; for a rack that make-up is taken back out (on the rack's chains, or on harm's gain, which keeps
     the harmonics rack's Dry chain under its +6 dB top). The returns and every send stay as Live's template has them.
     A track's breath: as breath_devices takes it (the breath EQ, Submerge and a Utility, after the blend and fades,
     before the effects above, their parameters automated); shadow_gain: [(beat, gain)] for a "Shadow" Utility first.
@@ -1344,7 +1383,9 @@ def write_mashup(dest, name, tracks, bpm, total_beats, locators=(), scenes=None,
     rack, before the EQ); a track's devices: device elements put after them,
     or functions of `ids` (a {track index: its Id in the set} dict) returning one, for a device that listens to
     another track; a track's group: the index into groups of the group track it plays into. groups: [{label,
-    devices}], each written before its first member. main: {devices, volume} for the Main track. A clip's fade:
+    devices}], each written before its first member. main: {devices, volume} for the Main track. tempo: [(beat, bpm)], a tempo that
+    moves, as automation on the Main track (None: bpm all through). A clip with markers is a stretch of a song (_song_clip). A track's
+    moving: ([devices], [(a parameter's element in one of them, [(beat, value)])]), after its blend. A clip's fade:
     False switches its Fade off. A track's fades: True puts a Utility first on it (before the effects, where the mixer
     fades a part), and each of its clips' fades, [(beat, gain)] (fade_events), is a clip envelope on its Gain; a clip
     without them holds it at 1.
@@ -1409,7 +1450,7 @@ def write_mashup(dest, name, tracks, bpm, total_beats, locators=(), scenes=None,
         nxt = _renumber(t, nxt)
         _set(t, "Name/EffectiveName", tr["label"])
         _set(t, "Name/UserName", tr["label"])
-        color = COLORS.get(tr.get("category"), 0)
+        color = tr.get("color", COLORS.get(tr.get("category"), 0))
         _set(t, "Color", color)
         dc = t.find("DeviceChain")
         _set(dc, "Mixer/Speaker/Manual", "false" if tr.get("mute") else "true")
@@ -1422,6 +1463,8 @@ def write_mashup(dest, name, tracks, bpm, total_beats, locators=(), scenes=None,
         bdevs = blend_devices(bl) if bl else []   # (the strip's blend: first, before the effects; after a Drum Rack)
         if rk is None:
             devs.extend(bdevs)
+        moving = tr.get("moving") or ([], [])
+        devs.extend(moving[0])
         sdev = None
         if tr.get("shadow_gain"):   # (a shadow track: its gain, the shadow's curve times its part's blend, first)
             sdev = utility(tr["shadow_gain"][0][1])
@@ -1448,7 +1491,7 @@ def write_mashup(dest, name, tracks, bpm, total_beats, locators=(), scenes=None,
             elif tr.get("eq") is not None:
                 blocks["eq"] = [mixer_eq(tr["eq"], tr.get("eq_on", True))]
             if tr.get("delay"):
-                blocks["dly"] = [insert_delay(tr["delay"])]
+                blocks["dly"] = [delay_rack(tr["delay"])]
             if tr.get("reverb"):
                 blocks["rev"] = [insert_reverb(tr["reverb"], dest)]
             blocks["duck"] = [d(ids) if callable(d) else d for d in tr.get("devices") or []]
@@ -1459,24 +1502,25 @@ def write_mashup(dest, name, tracks, bpm, total_beats, locators=(), scenes=None,
         else:
             devs.extend(brdevs)   # (breath before the mixer's own effects, as the page has it before the EQ)
             dl, rv = tr.get("delay"), tr.get("reverb")
-            both = series_makeup(dl, rv) if dl and rv else None   # (both: side by side in a rack, the caller's make-up taken back out)
+            made_up = series_makeup(dl, rv) if dl else None   # (a delay, and a reverb with it, are chains of a rack: the caller's make-up is taken back out)
             if tr.get("harm"):  # before the EQ: the mixer adds its harmonics back before the EQ, which shapes both
                 h = tr["harm"]
-                devs.append(harmonics_rack(h["kind"], h["amount"], gain=h.get("gain", 1.0) / (both or 1)))
+                devs.append(harmonics_rack(h["kind"], h["amount"], gain=h.get("gain", 1.0) / (made_up or 1)))
             if tr.get("eq8") is not None:
                 devs.append(mixer_eq8(tr["eq8"], tr.get("eq_on", True)))
             elif tr.get("eq") is not None:
                 devs.append(mixer_eq(tr["eq"], tr.get("eq_on", True)))
-            if both:
-                devs.append(delay_reverb_rack(dl, rv, dest, 1.0 if tr.get("harm") else 1 / both))
-            elif dl:
-                devs.append(mixer_delay(dl.get("note"), dl.get("feedback", 0.35), dl["amount"]))
+            if dl:
+                g = 1.0 if tr.get("harm") else 1 / made_up
+                devs.append(delay_reverb_rack(dl, rv, dest, g) if rv else delay_rack(dl, g))
             elif rv:
                 devs.append(convolver(rv["ir"], dest, rv["wet"], level=_rv_level(rv)))
             devs.extend(d(ids) if callable(d) else d for d in tr.get("devices") or [])
         nxt = _insert(t, devs, nxt)
         if bl:
             _automate(t, blend_targets(bdevs, bl))
+        if moving[1]:
+            _automate(t, [(el.find("AutomationTarget").get("Id"), ev) for el, ev in moving[1]])
         if brtargets:
             _automate(t, brtargets(brdevs))
         if sdev is not None:
@@ -1508,7 +1552,7 @@ def write_mashup(dest, name, tracks, bpm, total_beats, locators=(), scenes=None,
 
         make = (lambda cid_, c, a, b: midi_clip(cid_, dict(c, groove_id=gids[groove_key(c["groove"])] if c.get("groove") else -1), color, a, b)) \
             if rk is not None else \
-            (lambda cid_, c, a, b: _clip(cid_, c, color, tr.get("drums"), a, b))
+            (lambda cid_, c, a, b: _song_clip(cid_, c, color, a, b) if c.get("markers") else _clip(cid_, c, color, tr.get("drums"), a, b))
         if arrangement:
             events = dc.find("MainSequencer/ClipTimeable/ArrangerAutomation/Events" if rk is not None else "MainSequencer/Sample/ArrangerAutomation/Events")
             for c in sorted(tr["clips"], key=lambda c: c["start"]):
@@ -1554,13 +1598,21 @@ def write_mashup(dest, name, tracks, bpm, total_beats, locators=(), scenes=None,
             _set(mt, "DeviceChain/Mixer/Volume/Manual", f"{float(main['volume']):.6f}")
     ls.find("NextPointeeId").set("Value", str(nxt))
     main = mt
-    tempo = main.find("DeviceChain/Mixer/Tempo")
-    _set(tempo, "Manual", _num(bpm))
-    tid = tempo.find("AutomationTarget").get("Id")
+    tempo_el = main.find("DeviceChain/Mixer/Tempo")
+    _set(tempo_el, "Manual", _num(bpm))
+    tid = tempo_el.find("AutomationTarget").get("Id")
     for env in main.iter("AutomationEnvelope"):
         if env.find("EnvelopeTarget/PointeeId").get("Value") == tid:
             for ev in env.iter("FloatEvent"):
                 ev.set("Value", _num(bpm))
+            if tempo:   # (the lane shows the tempos there are)
+                _set(tempo_el, "MidiControllerRange/Min", max(20, int(min(v for _, v in tempo)) - 5))
+                _set(tempo_el, "MidiControllerRange/Max", min(999, int(max(v for _, v in tempo)) + 6))
+                evs = env.find("Automation/Events")
+                for ev in list(evs):
+                    evs.remove(ev)
+                for k, (t, v) in enumerate([(-63072000, tempo[0][1])] + list(tempo)):
+                    ET.SubElement(evs, "FloatEvent", Id=str(k), Time=_num(t), Value=_num(v))
     if arrangement:
         tp = ls.find("Transport")
         _set(tp, "LoopStart", 0); _set(tp, "LoopLength", _num(total_beats)); _set(tp, "LoopOn", "true")

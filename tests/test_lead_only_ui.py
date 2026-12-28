@@ -307,13 +307,15 @@ def test_a_saved_tune_is_heard_on_a_new_vocals_track(fx):
         page.evaluate("CRATE.api('api/stems/kind_default_save',{kind:'vocals',data:null})")
 
 
-def test_with_the_server_itself_the_lead_is_heard_seen_and_kept_under_the_tune_and_clean(fx, tmp_path_factory):
+def test_with_the_server_itself_the_lead_is_heard_seen_and_kept_under_the_tune_and_clean(fx, site, tmp_path_factory):
     """No stand-in: a made-up lead (330 Hz, where the voice hums 220) on the disk of the test's library."""
     import numpy as np
     import soundfile as sf
 
     from digitalcrate.mix.vclean import VCLEAN_V
-    d = next(tmp_path_factory.getbasetemp().glob("beat1*/lib/**/stems/t1"))
+    mine = f":{site.rstrip('/').rsplit(':', 1)[1]}/"                        # (other files' tests have such a library too: this server's is wanted)
+    root = next(r for r in tmp_path_factory.getbasetemp().glob("beat1*") if mine in (r / "server.log").read_text())
+    d = next(root.glob("lib/**/stems/t1"))
     f = d / f"vocals-clean{VCLEAN_V}.flac"
     y, sr = sf.read(d / "vocals.flac")
     t = np.arange(len(y)) / sr

@@ -19,6 +19,7 @@
     weave      every join of a Mixtape made of the songs' parts, one close on the other
     preview    one join as sound: the two songs apart on one clock, and the blends (numbers.BLENDS: made by recipe)
     whole      the whole Mixtape as sound, in pieces: to play it through, and to save it as a file
+    liveset    the whole Mixtape as an Ableton Live set
     web        what the page asks the server, a function per call (serve.py: /api/mixtape/...)
     pictures   waveforms of songs and joins, and a blend as curves, for the page to draw
     work       what goes on behind it: songs being read, previews being made

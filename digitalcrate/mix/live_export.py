@@ -382,6 +382,8 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
         from .. import als as _als
         try:
             _als.devices_ok()
+            if any(_export_fx(p).get("delay") for sec in sections for p in (sec.get("slots") or {}).values() if p):
+                _als._rack_template()              # (a delay is a rack: als.delay_rack)
         except (FileNotFoundError, KeyError, OSError) as e:
             mode, fx_note = "dry", f"none: {e}"
     effects = mode == "live"

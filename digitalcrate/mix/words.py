@@ -229,6 +229,8 @@ def song_words(track, a=None, b=None):
     from concurrent.futures import ThreadPoolExecutor
     from .render import contour, contour_ready
     from .vclean import vclean_file, vclean_ready
+    from ..soundready import ready
+    ready()                                                             # (it is read on several threads, also in a job)
     if not contour_ready(track):
         return None
     f = vclean_file(track) if vclean_ready(track) else core.DIR / f"t{int(track)}" / "vocals.flac"

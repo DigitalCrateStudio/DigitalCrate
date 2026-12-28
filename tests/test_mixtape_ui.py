@@ -18,6 +18,8 @@ from urllib.parse import parse_qs, urlparse
 import numpy as np
 import pytest
 
+from test_fix_srv import server  # noqa: F401
+from test_mixtape_web import lib, sounds, taken  # noqa: F401
 from test_ui import _port
 
 pytestmark = pytest.mark.ui
@@ -511,6 +513,17 @@ class Stand:
             self.out["fault"] = "stopped"
         return dict(getattr(self, "out", {}))
 
+    plain, mb = (), 850.4      # of the Live set: the joins that get a plain blend, and what it weighs
+
+    def do_set(self, body, q):
+        if body and body.get("look"):
+            return dict(plain=list(self.plain), mb=self.mb, folder="/Music/Samples/Mixtapes")
+        if body and body.get("state"):
+            self.als = dict(id="1", done=0, of=9, made=None, fault=None)
+        elif body and body.get("stop"):
+            self.als["fault"] = "stopped"
+        return dict(getattr(self, "als", {}))
+
     def do_preview(self, body, q):
         s = self.shape(body["state"], body["a"], body["b"])
         k = f"{body['a']}-{body['b']}{self.salt}-" + "-".join(str(s[x]) for x in ("out", "into", "bars", "blend", "swap")) + (s.get("who") or "").replace("-", "o") + "".join(sorted(self.keyed.values()))
@@ -679,7 +692,7 @@ def test_a_page_built_before_it_gets_it_as_served(base):
     """The frame's script loads it, as it does its other parts: nothing about it is written in the page."""
     page = urllib.request.urlopen(base + "Browser.html").read().decode()
     assert "mixtape" not in page and page.count("studio/shell.js") == 1
-    assert "'beat1.js','mixtape-view.js','mixtape-live.js','mixtape-deck.js','mixtape-orders.js','mixtape-offers.js','mixtape-sound.js','mixtape-timeline.js','mixtape.js'" in urllib.request.urlopen(base + "studio/shell.js").read().decode()
+    assert "'beat1.js','mixtape-view.js','mixtape-live.js','mixtape-deck.js','mixtape-orders.js','mixtape-offers.js','mixtape-set.js','mixtape-sound.js','mixtape-timeline.js','mixtape.js'" in urllib.request.urlopen(base + "studio/shell.js").read().decode()
     for f, kind in (("mixtape.js", "javascript"), ("mixtape-orders.js", "javascript"), ("mixtape-view.js", "javascript"), ("beat1.js", "javascript"), ("beat1.css", "css"), ("mixtape.css", "css")):
         r = urllib.request.urlopen(base + "studio/" + f)
         assert r.status == 200 and kind in r.headers["Content-Type"]
@@ -2946,7 +2959,7 @@ def test_one_saved_somewhere_else_is_asked_about(make):
 
 
 def test_the_running_order_is_copied_as_text(make):
-    pg = make(songs=[1, 2, 6], name="Late Drive")
+    pg = make(songs=[1, 2, 6], name="Late Drive", size=(1440, 900))      # (narrower, it is in the menu beside the name)
     pg.click("[data-mt=copy]")
     pg.wait_for_function("document.getElementById('toast').textContent==='Running order copied'")
     assert pg.evaluate("navigator.clipboard.readText()").splitlines() == [
@@ -3320,6 +3333,135 @@ def test_saving_as_audio_shows_how_far_it_is(make):
     assert "Not saved as audio: the disk is full." in pg.inner_text(".mt-note")
     assert "Export audio" in pg.inner_text("[data-mt=send]")
     assert pg.errors == []
+
+
+PLAIN = [dict(a=1, b=2, blend="stems", why="it is made of the songs' parts"), dict(a=2, b=3, blend="loop", why="it is stretched by more than 4%")]
+
+
+def test_a_live_set_says_what_comes_before_it_is_written(make):
+    pg = make(songs=[1, 2, 3, 4], name="Late drive", size=(1440, 900))
+    settled(pg)
+    stand, said = pg.stand, lambda: pg.inner_text(".mt-lvsay")
+    assert pg.inner_text("[data-mt=als]") == "Ableton…" and pg.is_visible("[data-mt=send]")
+    stand.plain = PLAIN
+    pg.click("[data-mt=all]")
+    playing(pg, "*")
+    pg.click("[data-mt=als]")
+    pg.wait_for_selector("[data-lv=go]:enabled")
+    assert "2 joins get a plain blend in Live for now" in said() and "Tin Roof into Night Bus Home (Stems): it is made of the songs' parts" in said()
+    assert "muted track As heard" in said() and "About 850 MB, in /Music/Samples/Mixtapes" in said()
+    assert [b.get("look") for b in stand.of("set") if b] == [True]     # nothing is written yet
+    pg.keyboard.press("Space")                                         # (the button that is on)
+    pg.wait_for_selector("[data-mt=als]:has-text('Writing 1 of 9: stop')")
+    assert not pg.is_visible(".mt-ldlg") and stand.of("set")[2]["state"]["songs"] == [1, 2, 3, 4]
+    playing(pg, "*")                                                   # what plays goes on, and the page can be used
+    pg.click('.mt-join[data-join="2>3"] .mt-line')
+    stand.als["done"] = 6
+    pg.wait_for_selector("[data-mt=als]:has-text('Writing 7 of 9: stop')")
+    stand.als.update(done=9, made=dict(dest="/Music/Samples/Mixtapes/Late drive 2", als="Late drive.als", songs=4, mb=1240.0, turned_down=-1.84, plain=PLAIN))
+    pg.wait_for_selector("[data-mt=als]:has-text('Ableton…')")
+    note = pg.inner_text(".mt-note")
+    assert "“Late drive 2” is written, 1.2 GB, and Finder shows it." in note and "turned down by 1.8 dB" in note and "the tempo stays where it is" in note
+    n = len(stand.of("set"))
+    pg.wait_for_timeout(1300)
+    assert len(stand.of("set")) == n                                  # nothing more is asked
+    pg.click(".mt-note button")
+    assert not pg.is_visible(".mt-note")
+
+
+def test_a_live_set_that_is_stopped_refused_or_fails_is_told_in_plain_words(make):
+    pg = make(songs=[1, 2, 3, 4], size=(1440, 900))
+    settled(pg)
+    stand, said = pg.stand, lambda: pg.inner_text(".mt-lvsay")
+    pg.click("[data-mt=als]")
+    pg.wait_for_selector("[data-lv=go]:enabled")
+    assert "plain blend" not in said() and "As heard" not in said()    # none: nothing said of them
+    pg.keyboard.press("Escape")
+    assert not pg.is_visible(".mt-ldlg") and len(stand.of("set")) == 2 and pg.is_visible(".mt-pane")
+    stand.plain = [dict(PLAIN[0], a=1 + k % 3, b=2 + k % 3) for k in range(9)]
+    pg.click("[data-mt=als]")
+    pg.wait_for_selector("[data-lv=go]:enabled")
+    assert pg.locator(".mt-lvsay li").count() == 5 and "and 4 more" in said()
+    pg.click("[data-lv=go]")
+    pg.wait_for_selector("[data-mt=als]:has-text('Writing')")
+    pg.click("[data-mt=als]")                                         # the same button stops it
+    pg.wait_for_selector("[data-mt=als]:has-text('Ableton…')")
+    assert pg.inner_text("#toast") == "Stopped. No Live set was made" and not pg.is_visible(".mt-note")
+    pg.click("[data-mt=als]")
+    pg.click("[data-lv=go]")
+    pg.wait_for_selector("[data-mt=als]:has-text('Writing')")
+    stand.als["fault"] = "the disk is full"
+    pg.wait_for_selector(".mt-note.mt-bad")
+    assert "The Live set could not be written: the disk is full." in pg.inner_text(".mt-note")
+    stand.fail["set"] = "Ableton Live isn't installed: a set starts from its empty one"
+    pg.click(".mt-note button:has-text('Try again')")
+    pg.wait_for_function("document.querySelector('.mt-lvsay').textContent.includes('installed')")
+    assert "Ableton Live isn't installed" in said() and not pg.is_visible("[data-lv=go]")
+    pg.click(".mt-ldlg button:has-text('Cancel')")
+    assert not pg.is_visible(".mt-ldlg")
+
+
+def test_a_live_set_is_written_by_the_server_itself(taken, server, make, monkeypatch):  # noqa: F811
+    """No stand-in: two made-up songs, prepared and read, and the set the page asked for is on the disk. (Finder isn't opened.)"""
+    from digitalcrate import als, config as C
+    from digitalcrate.mixtape import web as W
+    try:
+        als.devices_ok()
+    except (FileNotFoundError, OSError):
+        pytest.skip("Ableton Live isn't installed: a set starts from its empty one")
+    shown, popen = [], W.subprocess.Popen
+    monkeypatch.setattr(W.subprocess, "Popen", lambda a, *r, **k: shown.append(a) if a[0] == "open" else popen(a, *r, **k))
+
+    def real(route):
+        u, body = urlparse(route.request.url), route.request.post_data
+        code, headers, data = server(route.request.method, u.path + (f"?{u.query}" if u.query else ""), json.loads(body) if body else None)
+        route.fulfill(status=code, body=data, content_type=dict(headers).get("Content-Type") or dict(headers).get("Content-type") or "application/json")
+    pg = make(songs=[1, 2], stand=real, size=(1440, 900), name="Late drive")
+    settled(pg)
+    pg.click("[data-mt=als]")
+    pg.wait_for_selector("[data-lv=go]:enabled")
+    assert str(C.MIXTAPES_DIR) in pg.inner_text(".mt-lvsay") and " MB, in " in pg.inner_text(".mt-lvsay") and not C.MIXTAPES_DIR.exists()
+    for name in ("Late drive", "Late drive 2"):                        # the second goes beside the first, never over it
+        if not pg.is_visible("[data-lv=go]"):
+            pg.click("[data-mt=als]")
+            pg.wait_for_selector("[data-lv=go]:enabled")
+        pg.click("[data-lv=go]")
+        pg.wait_for_function("n=>!document.querySelector('.mt-note').hidden&&document.querySelector('.mt-note').textContent.includes(`“${n}” is written`)", arg=name, timeout=60000)
+        pg.click(".mt-note button")
+        f, = (C.MIXTAPES_DIR / name).glob("*.als")
+        assert f.stat().st_size > 1000 and shown[-1] == ["open", "-R", str(f)]
+
+
+@pytest.mark.parametrize("width", [1280, 1440, 1700])
+def test_the_head_keeps_its_one_line_with_all_its_buttons(make, width):
+    pg = make(songs=[1, 2, 3, 4], name="Late drive", size=(width, 900))
+    settled(pg)
+    one = lambda: pg.evaluate("(h=>{const y=[...h.children].filter(e=>e.offsetWidth&&e.offsetHeight).map(e=>{const r=e.getBoundingClientRect();return r.top+r.height/2});return Math.max(...y)-Math.min(...y)})(document.querySelector('.mt-head'))")  # noqa: E731
+    assert one() < 8
+    pg.click("[data-mt=als]")
+    pg.wait_for_selector("[data-lv=go]:enabled")
+    pg.click("[data-lv=go]")
+    pg.wait_for_selector("[data-mt=als]:has-text('Writing')")
+    pg.click("[data-mt=all]")
+    playing(pg, "*")
+    pg.wait_for_timeout(200)
+    assert one() < 8 and pg.is_visible("[data-mt=save]") and pg.is_visible("[data-mt=send]")
+    pg.click("[data-mt=menu]")
+    pg.locator(".sh-menu button", has_text="Copy as text").click()
+    pg.wait_for_function("document.getElementById('toast').innerText==='Running order copied'")
+
+
+def test_a_live_set_still_being_written_is_found_again_when_the_page_opens(make):
+    stand = Stand()
+    stand.als = dict(id="7", done=3, of=9, made=None, fault=None)
+    pg = make(songs=[1, 2, 3], stand=stand, size=(1440, 900))
+    pg.wait_for_selector("[data-mt=als]:has-text('Writing 4 of 9: stop')")
+    stand.als["fault"] = "stopped"
+    pg.wait_for_selector("[data-mt=als]:has-text('Ableton…')")
+    pg = make(songs=[1, 2, 3], stand=stand, size=(1440, 900))           # ended before the page opened: no news
+    settled(pg)
+    pg.wait_for_timeout(300)
+    assert "Stopped" not in pg.evaluate("(document.getElementById('toast')||{}).textContent||''") and not pg.is_visible(".mt-note")
 
 
 def test_another_style_goes_on_from_the_same_place_even_where_its_join_is_elsewhere(make):

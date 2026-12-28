@@ -79,7 +79,7 @@ def test_native_eq8_and_insert_order(tmp_path):
     root = ET.parse(gzip.open(path)).getroot()
     devs = root.find("LiveSet/Tracks/AudioTrack/DeviceChain/DeviceChain/Devices")
     assert [d.tag for d in devs] == ["AudioEffectGroupDevice", "Eq8"]
-    assert devs[0].find("UserName").get("Value") == "Delay insert"
+    assert devs[0].find("UserName").get("Value") == "Delay"
     band = devs[1].find("Bands.0/ParameterA")
     assert float(band.find("Q/Manual").get("Value")) == pytest.approx(0.7071, rel=1e-4)
     assert band.find("Mode/Manual").get("Value") == "1"
