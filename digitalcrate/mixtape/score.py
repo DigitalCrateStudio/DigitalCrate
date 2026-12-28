@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..audio import camelot, key_label
-from . import choose, numbers as N
+from . import choose, desk, numbers as N
 from .blends import band_gains, swap_bar, thin_cost, worst_dip
 from . import clutter, parts, places, steady
 from .features import long_bars, stretch
@@ -361,6 +361,7 @@ class Table:
         blend = want.get("blend") if want.get("blend") in OFF_BEAT or can or want.get("blend") == "quiet" else None
         refused = want.get("blend") if want.get("blend") in cant else None
         blend = styles[0][0] if refused or not blend else blend
+        want = {x: v for x, v in want.items() if x not in ("take", "deck")} if refused else want      # (they were another kind's)
         if blend not in [x for x, _ in styles]:
             styles.append((blend, choose.PLAIN.get(blend, "one down as the other comes up")))
         every = {x: first if x == "slow" and can else filt if x == "filter" and can else self._as(a, b, ds, lean, want, x, can) for x, _ in styles if x != blend}
@@ -405,8 +406,12 @@ class Table:
             x["size"] = "small" if x["what"] in ("bass", "limit") else size(x["cost"], N.SIZES)      # (facts, not faults)
         why.sort(key=lambda x: -x["cost"])
         played = lambda m: float(np.exp(m / 100))
+        own, taken = J["own"], bool(place["hand"])
+        take = int(own.get("take") or 0) if blend not in desk.ONE_WAY else 0
+        deck = {x: m for x, m in (own.get("deck") or {}).items() if x in desk.controls(blend, taken)}
         return dict(a=self.ids[a], b=self.ids[b], on=on, word=J["word"], chosen=want.get("blend") is not None and not refused, cost=round(total, 3), blend=blend,
-                    bass=J["bass"], style=self.style[a][b], dip=dip, clutter=clutter.where(rubs[1][ds], rubs[2]) if rubs else None, **place, count=k if on else 1.0,
+                    bass=J["bass"], take=take, deck=deck or None, controls=list(desk.controls(blend, taken)), takes=blend not in desk.ONE_WAY, does=desk.say(blend, take, taken),
+                    style=self.style[a][b], dip=dip, clutter=clutter.where(rubs[1][ds], rubs[2]) if rubs else None, **place, count=k if on else 1.0,
                     glide=int(want["glide"]) if on and want.get("glide") is not None else None, moves=(moves or "both") if on else None, cant=cant,
                     styles=[dict(blend=x, bars=every[x]["place"]["bars"], word=every[x]["word"], say=say) for x, say in styles],
                     tempo=dict(a=round(pa * played(xa), 2) if self.beat[a] else None,
@@ -488,7 +493,7 @@ class Table:
         cth, cc = float(thin_cost(dip["level"], dip["high"])) if dip else 0.0, float(rubs[0][ds]) if rubs else 0.0
         hold, whose = self._flows(a, b, place, k, blend) if on else (0.0, None)
         total += cth + cc + hold - guess if on else 0.0
-        return dict(o=o, r=r, base=base, word=word(total, not can), place=place, on=on, total=total, hold=hold, whose=whose, dip=dip, rubs=rubs, ck=ck, cc=cc, cth=cth, sing=sing, bass=bass, told=told)
+        return dict(o=o, r=r, base=base, word=word(total, not can), place=place, on=on, total=total, hold=hold, whose=whose, dip=dip, rubs=rubs, ck=ck, cc=cc, cth=cth, sing=sing, bass=bass, told=told, own=own)
 
     def _thin(self, A, B):
         """[pair, places]: what the hole in the middle of the joins A into B would cost on the beat, at every pair of stretches."""
@@ -672,7 +677,7 @@ class Table:
         n, mute = p["bars"], [x for x in parts.MUTES if x in (own.get("mute") or ())]
         p["mute"] = mute or None
         if not n:                                              # (off the beat: shares of it, not bars)
-            p["hand"] = parts.lines(blend, None, mute=mute)
+            p["hand"] = parts.lines(blend, None, mute=mute, take=own.get("take") or 0)
             return None
         A, B = (self.songs[i]["rows"]["voice"] for i in (a, b))
         loop = lambda s: p["loop"] if p["loop"] and p["loop"]["side"] == s else None
@@ -684,9 +689,9 @@ class Table:
         yours = {x: own.get("swap" if x == "bass" else x) for x in parts.PARTS}
         if blend == "chords" and "b music" not in mute:
             p["bridge"] = self._bridge(a, b, ds, p, k, True)
-        p["hand"] = parts.lines(blend, n, blend != "weave" and ck > N.AGAINST, sung, yours, mute)
-        if blend == "weave" and self.clashes(a, b, ds, dict(p, hand=parts.lines(blend, n, voices=sung)), k, ck)[0]:
-            p["hand"] = parts.lines(blend, n, True, sung, yours, mute)
+        p["hand"] = parts.lines(blend, n, blend != "weave" and ck > N.AGAINST, sung, yours, mute, own.get("take") or 0)
+        if blend == "weave" and self.clashes(a, b, ds, dict(p, hand=parts.lines(blend, n, voices=sung, take=own.get("take") or 0)), k, ck)[0]:
+            p["hand"] = parts.lines(blend, n, True, sung, yours, mute, own.get("take") or 0)
         p.update(swap=parts.at(p["hand"]["bass"]), **{x: parts.at(p["hand"][x]) for x in ("voice", "music", "drums")})
         if blend == "drop" and not (self._found(a, "out")["drops"] and self._found(b, "in")["drops"]):
             return "no build and drop were found in both, so it changes on a phrase line: put it where you hear them"

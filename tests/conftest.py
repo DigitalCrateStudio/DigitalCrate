@@ -78,7 +78,7 @@ def pytest_collection_modifyitems(config, items):
             continue
         skip = pytest.mark.skip(reason=f"run with {opt}")
         for it in items:
-            if mark in it.keywords:
+            if it.get_closest_marker(mark):          # (not by its name: a case called "slow" is no such test)
                 it.add_marker(skip)
 
 

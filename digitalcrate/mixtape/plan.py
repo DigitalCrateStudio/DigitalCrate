@@ -339,9 +339,11 @@ def judge(feats, order, limits=None, joins=(), semis=None, apart=()):
     """evaluate() for joins shaped by hand, a part of each if you like (only its length, only where it starts): the rest is as suggested,
     and what the songs have no room for is brought to the nearest that fits. Every join says as well
         by          suggested, or you
-        suggested   {out, into, bars, blend}: what it would be without your hand in it
+        suggested   {out, into, bars, blend, swap}: what it would be without your hand in it
         mute        which parts are left out (parts.MUTES), or None
-        room        {out: [from, to], into: [from, to], bars: [lengths]}: what the songs have room for as it stands (None: no bars to count)
+        room        {out: [from, to], into: [from, to]}: what the songs have room for as it stands (None: no bars to count), and how long it may be:
+                    bars: [least, most], start: [least, most] where it begins earlier or later and the old song's end of it stays, end: [least, most]
+                    where its start stays, stop: {start, end}: what is in the way there: a, b (the song has no more bars), before, after (its other join)
     apart: [[a, b], ...], songs you keep apart: your order stands, and their join says so (apart: true)"""
     away = _pairs(apart, feats)
     pairs = set(zip(order[:-1], order[1:]))
@@ -350,8 +352,8 @@ def judge(feats, order, limits=None, joins=(), semis=None, apart=()):
     got = evaluate(feats, order, limits, _fitted(feats, plain["joins"], yours), semis) if yours else plain
     for n, j in enumerate(got["joins"]):
         mine = yours.get((j["a"], j["b"]), {})
-        j.update(by="you" if set(mine) - {"a", "b"} else "suggested", suggested={k: plain["joins"][n][k] for k in ("out", "into", "bars", "blend")},
-                 room=_room(feats, got["joins"], n, "out" in mine), apart=frozenset((j["a"], j["b"])) in away)
+        j.update(by="you" if set(mine) - {"a", "b"} else "suggested", suggested={k: plain["joins"][n][k] for k in ("out", "into", "bars", "blend", "swap")},
+                 room=_room(feats, got["joins"], n), apart=frozenset((j["a"], j["b"])) in away)
         if j["apart"]:
             j["why"].insert(0, dict(what="apart", cost=0.0, say="you keep these two apart", size="big"))
     return got
@@ -393,7 +395,7 @@ def _fitted(feats, plain, yours):
         if na is not None and nb is not None:
             most = max(1, min(na - came, int(high * k)))
             usual = next((x["bars"] for x in s["styles"] if x["blend"] == blend and x["bars"]), s["bars"] or N.HELD_BARS)
-            bars = min(usual, most) if "bars" not in j else min([x for x in N.FITS if x <= most] or [most], key=lambda x: (abs(x - j["bars"]), x))
+            bars = min(usual, most) if "bars" not in j else _long(j["bars"], most, k, blend)
             j["bars"] = bars
         la, lb = bars, int(np.ceil(bars / k))
         if not s["on"] and all(x["blend"] in OFF_BEAT for x in s["styles"]) or blend in OFF_BEAT:      # (no overlap, or a fade's)
@@ -415,20 +417,30 @@ def _fitted(feats, plain, yours):
     return out
 
 
-def _room(feats, joins, n, fixed):
-    """fixed: you set where the first song's part starts (else a longer join may begin earlier)."""
+def _long(asked, most, k, blend):
+    """The bars a join you made so long has: what was asked for, in whole bars of both songs (bars that go round: in fours), as far as there is
+    room. Where there isn't, the last four that fit."""
+    step = N.EVERY if blend == "loop" else max(1, int(k))
+    n = most // N.EVERY * N.EVERY or most if asked > most else max(min(N.FITS[0], most), int(round(asked / step)) * step)
+    return n if n <= most else max(1, n - step)
+
+
+def _room(feats, joins, n):
     j, na, nb = joins[n], _count(feats[joins[n]["a"]]), _count(feats[joins[n]["b"]])
     low = (_ends(joins[n - 1]) or 0) + N.STAY if n else 0
     after = _leaves(feats, joins[n + 1]) if n + 1 < len(joins) else None
     high = nb if after is None else max(1, after - N.STAY)
     if not j["on"]:
-        return dict(out=None if na is None else [min(low, na), na], into=None if nb is None else [0, max(0, high - 1)], bars=[])
+        return dict(out=None if na is None else [min(low, na), na], into=None if nb is None else [0, max(0, high - 1)], bars=None, start=None, end=None, stop=None)
     la, lb, r, k = j["bars"], j["bars_b"], j["loop"], float(j["count"])
     more = r["bars"] * (r["times"] - 1) if r else 0
     la, lb = la - (more if r and r["side"] == "a" else 0), lb - (more if r and r["side"] == "b" else 0)
-    most = min(na - j["out"] if fixed else j["out"] + la - low, int((high - j["into"]) * k))
+    new, back, on = int((high - j["into"]) * k), j["out"] + la - low, na - j["out"]
+    least, there = min(N.FITS[0], j["bars"]), lambda old: max(j["bars"], min(old, new))
+    stop = lambda old, what: what if old <= new else "b" if after is None else "after"
     span = lambda a, z, now: [int(min(a, now)), int(max(z, now))]                  # (never a room the join itself isn't in)
-    return dict(out=span(low, na - la, j["out"]), into=span(0, high - lb, j["into"]), bars=[x for x in N.FITS if x <= most])
+    return dict(out=span(low, na - la, j["out"]), into=span(0, high - lb, j["into"]), bars=[least, max(there(back), there(on))], start=[least, there(back)], end=[least, there(on)],
+                stop=dict(start=stop(back, "before" if n else "a"), end=stop(on, "a")))
 
 
 def left_out(feats, order, aside, limits=None, joins=(), semis=None, apart=()):

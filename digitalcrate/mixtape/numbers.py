@@ -105,7 +105,8 @@ ALL_THROUGH = 0.8, 0.7, 0.5    # both sing in so much of it, or the keys cost so
 SHAKY = 0.5            # two beat grids, the worse of them trusted less than this: better not to lean on them
 JUMP = 0.25            # a step in energy the transition should make something of
 LENGTH = dict(slow=32, xfade=32, filter=16, eq=32, bassline=32, loop=16, stems=32, vocal=32, acapella=32, chords=32, quiet=8, drop=8, weave=48)    # the most bars each blend takes by itself. The ones without bars: echo, cut, fade
-FITS = (4, 8, 16, 24, 32, 48, 64)  # the lengths a hand may choose
+FITS = (4, 8, 16, 24, 32, 48, 64, 96, 128)     # the lengths Fix goes through. By hand it is any number of bars both songs have, from the first of them on ...
+EVERY = 4              # ... and this many at a time where nothing finer is asked for
 STAY = 4               # bars a song is by itself between its two joins at the least, when you shape them
 AGAINST = 0.4          # the key cost from which the keys are against it
 # The blends made by recipe, as data (docs/plans/mixtape-transitions.md). For the new song and the old one: its level, a bell
@@ -158,8 +159,11 @@ ROUND_BARS = 4         # the new song's chords that go round
 ROUND_FITS = 0.2, 0.15 # they may rub this much against the old song's at the most, and so much less than the songs do as they lie
 SWEEP = ((0, 20), (1 / 4, 200), (3 / 4, 4000), (1, 20000))     # the filter handoff's one cutoff (Hz) along the overlap, straight on a log scale:
                        # slow where the voices and chords are
-ECHO = dict(bars=4, low=-6.0, wet=0.35, feedback=0.7, dull=4500.0)     # the echo out: over its last bars the old song's lows sink by so many dB and
-                       # half-beat echoes come up to this level; past the line they ring on, each this much of the last
+ECHO = dict(bars=4, beats=0.5, low=-6.0, wet=0.35, feedback=0.7, dull=4500.0)     # the echo out: over its last bars the old song's lows sink by so many dB and
+                       # echoes so many beats apart come up to this level; past the line they ring on, each this much of the last
+DESK = dict(kill=24.0, reach=0.75, ease=2, last=0.5, smooth=0.03)      # the controls of a transition (desk.py): what a mid or high knob takes away at the most (dB); how far a
+                       # take turns the high- and low-pass; the bars over which what you moved comes in and goes, and those before the end by which all
+                       # is where it has to be; the seconds nothing in a take is quicker than
 CUT_HZ = (10.0, 180.0) # the low cut that changes the bass over: open, and shut. Two 12 dB stages of Live's EQ Eight
 BELL_HZ, BELL_Q = 670.0, 0.5   # the mids (180 Hz to 2.5 kHz)
 SHELF_HZ = 2500.0      # the highs

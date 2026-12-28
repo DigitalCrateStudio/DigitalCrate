@@ -1777,6 +1777,10 @@ const MIDI_NOTES=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'
 const MIDI_ACTIONS=[['play','play / stop the selected sample'],['next','next sample (and play it)'],['prev','previous sample (and play it)'],
  ['star','★ favorite'],['nope','✕ not for me (and go to the next)'],['pad1','first chop: the chop pads and a Vocal Chopper\'s chops (the next ones follow on the next notes)'],
  ['pknob','Vocal Chopper wheel (the mod wheel, CC 1, or any knob or fader; pitch bend turns it too)']];
+// the controls of the Mixtape's transitions: any knob or fader each, and the same one for several (a kind has only some of them); and its Record
+const MIDI_MIXTAPE=[['rec','Record'],['dk:x','Crossfader'],...[['a','First song'],['b','Second song']].flatMap(([s,l])=>[['l','low'],['m','mid'],['h','high'],['hp','high-pass'],['lp','low-pass']].map(([c,w])=>[`dk:${s}${c}`,`${l}: ${w}`])),
+ ['dk:echo','Echo'],['dk:voice','Voice'],['dk:music','Music'],['dk:bass','Bass'],['dk:drums','Drums']];
+const ofMixtape=k=>k.startsWith('dk:');
 const MIDI={map:(()=>{try{return JSON.parse(localStorage.getItem('midiMap')||'null')}catch(e){return null}})()||{play:'n:36',next:'n:37',prev:'n:38',star:'n:39',nope:'n:40',pad1:'n:44',pknob:'cc:1'},
  learn:null,inputs:[],status:'',last:''};
 function midiSave(){try{localStorage.setItem('midiMap',JSON.stringify(MIDI.map))}catch(e){}}
@@ -1784,6 +1788,7 @@ function midiRows(){return [...document.querySelectorAll('#list .row')]}
 function midiStep(d){const rows=midiRows();if(!rows.length)return;let k=rows.findIndex(r=>r.classList.contains('sel'));k=k<0?0:Math.max(0,Math.min(rows.length-1,k+d));
  const i=+rows[k].dataset.i;select(i,'list');rows[k].scrollIntoView({block:'nearest'});stopAll();const b=rows[k].querySelector('[data-play]');if(b)b.click()}
 function midiDo(a,k){const i=st.sel;
+ if(a==='rec'){if(window.SHELL&&SHELL.mixtape)SHELL.mixtape.record();return}
  if(a==='next')return midiStep(1);if(a==='prev')return midiStep(-1);
  if(a==='play'){if(players.size){stopAll();return}if(i==null){midiStep(0);return}const b=document.querySelector(`#list .row[data-i="${i}"] [data-play]`)||document.querySelector(`[data-play="${i}"]`);if(b)b.click();return}
  if(i==null)return;const s=S[i];
@@ -1794,9 +1799,11 @@ function midiMsg(e){const [st0,d1,d2]=e.data,type=st0&0xf0;let id=null;
  // the Vocal Chopper's wheel: a continuous control, every value it sends (learnt from the first CC that comes; the mod
  // wheel, CC 1, until another is learnt); pitch bend turns it too, and notes from chop pad 1's up play its chops
  if(!MIDI.learn&&window.CRATE&&window.CRATE.vcMidi&&(type===0xE0||type===0x90||type===0x80)&&window.CRATE.vcMidi(type,d1,d2,MIDI.map.pad1&&MIDI.map.pad1[0]==='n'?+MIDI.map.pad1.slice(2):44))return;
- if(type===0xB0&&(MIDI.learn==='pknob'||MIDI.map.pknob==='cc:'+d1)){MIDI.last='cc:'+d1;if(MIDI.learn==='pknob'){MIDI.map.pknob='cc:'+d1;Object.keys(MIDI.map).forEach(k=>{if(k!=='pknob'&&MIDI.map[k]===MIDI.map.pknob)delete MIDI.map[k]});MIDI.learn=null;midiSave();midiPanel();return}
+ if(type===0xB0&&(MIDI.learn==='pknob'||MIDI.map.pknob==='cc:'+d1&&!(MIDI.learn&&ofMixtape(MIDI.learn)))){MIDI.last='cc:'+d1;if(MIDI.learn==='pknob'){MIDI.map.pknob='cc:'+d1;Object.keys(MIDI.map).forEach(k=>{if(k!=='pknob'&&MIDI.map[k]===MIDI.map.pknob)delete MIDI.map[k]});MIDI.learn=null;midiSave();midiPanel();return}
   if(window.CRATE&&window.CRATE.mdKnobMidi)window.CRATE.mdKnobMidi(d2/127);return}
- if(MIDI.learn==='pknob')return;
+ if(type===0xB0&&(MIDI.learn?ofMixtape(MIDI.learn):true)){const id='cc:'+d1;if(MIDI.learn){MIDI.last=MIDI.map[MIDI.learn]=id;Object.keys(MIDI.map).forEach(k=>{if(!ofMixtape(k)&&MIDI.map[k]===id)delete MIDI.map[k]});MIDI.learn=null;midiSave();midiPanel();return}
+  const to=Object.keys(MIDI.map).filter(k=>ofMixtape(k)&&MIDI.map[k]===id);if(to.length){MIDI.last=id;if(window.SHELL&&SHELL.mixtape)to.forEach(k=>SHELL.mixtape.midi(k.slice(3),d2/127));return}}
+ if(MIDI.learn==='pknob'||MIDI.learn&&ofMixtape(MIDI.learn))return;
  if(type===0x90&&d2>0)id='n:'+d1;else if(type===0xB0&&d2>=64)id='cc:'+d1;if(!id)return;MIDI.last=id;
  if(MIDI.learn){MIDI.map[MIDI.learn]=id;Object.keys(MIDI.map).forEach(k=>{if(k!==MIDI.learn&&MIDI.map[k]===id)delete MIDI.map[k]});MIDI.learn=null;midiSave();midiPanel();return}
  const a=Object.keys(MIDI.map).find(k=>MIDI.map[k]===id&&k!=='pad1');if(a){midiDo(a);return}
@@ -1808,14 +1815,17 @@ async function midiInit(){if(!navigator.requestMIDIAccess){MIDI.status='this bro
 function midiBtn(){let b=$('midibtn');if(!b){b=document.createElement('button');b.id='midibtn';b.onclick=()=>{midiPanel();if(!MIDI.inputs.length&&!MIDI.status)midiInit()};$('expbtn').after(b)}
  b.textContent=MIDI.inputs.length?'🎹 '+MIDI.inputs.length:'🎹';b.title='MIDI controller: '+(MIDI.status||'click to connect')}
 function midiPanel(){const nm=id=>!id?'—':id[0]==='n'?`note ${id.slice(2)} (${MIDI_NOTES[+id.slice(2)%12]}${Math.floor(+id.slice(2)/12)-1})`:`CC ${id.slice(3)}`;
+ const rows=l=>`<div style="display:grid;grid-template-columns:1fr auto auto;gap:6px 10px;align-items:center">${l.map(([k,l])=>`<span>${esc(l)}</span><span class="sub">${esc(nm(MIDI.map[k]))}</span><button data-midilearn="${k}">${MIDI.learn===k?'press it now…':'learn'}</button>`).join('')}</div>`,was=document.querySelector('#midipanel details[open]>div'),open=!!was,down=was?was.scrollTop:0;
  // the audio buffer (this Mac's setting, from the next reload): stable gives a heavy mix time to render, low latency makes pads and keys answer quicker
  const buf=(()=>{try{return localStorage.getItem('dcAudioBuf')==='low'?'low':'stable'}catch(e){return 'stable'}})(),bufNow=typeof AUDIO_LOW!=='undefined'&&AUDIO_LOW?'low':'stable';
  modal(`<div id="midipanel"><h2 style="margin:0">🎹 MIDI controller and audio</h2>
  <div class="midibuf" title="the audio buffer: stable (bigger: a heavy mix has time to render, played a little later) or low latency (pads and keys answer quicker). From the next reload"><span>audio buffer</span><span class="seg">${[['stable','🛡 stable'],['low','⚡ low latency']].map(([v,l])=>`<button data-audiobuf="${v}" class="${buf===v?'on':''}" aria-pressed="${buf===v}">${l}</button>`).join('')}</span><span class="sub">${buf!==bufNow?'↻ from the next reload':'from the next reload'}</span></div>
  <div class="sub">${esc(MIDI.status||'connecting…')}</div>
  <div class="sub" style="margin:6px 0">Press <b>learn</b>, then the pad, key or button to use. Buttons that send CC work too (pressed = value ≥ 64).${MIDI.last?` Last received: ${esc(nm(MIDI.last))}.`:''}</div>
- <div style="display:grid;grid-template-columns:1fr auto auto;gap:6px 10px;align-items:center">${MIDI_ACTIONS.map(([k,l])=>`<span>${esc(l)}</span><span class="sub">${esc(nm(MIDI.map[k]))}</span><button data-midilearn="${k}">${MIDI.learn===k?'press it now…':'learn'}</button>`).join('')}</div>
+ ${rows(MIDI_ACTIONS)}
+ <details${open?' open':''} style="margin-top:10px"><summary>Mixtape: the controls of a transition</summary><div style="max-height:34vh;overflow:auto;padding:6px 10px 6px 0">${rows(MIDI_MIXTAPE)}</div></details>
  <div style="margin-top:10px;display:flex;gap:8px"><button id="midireset">reset to defaults</button><button onclick="$('modal').hidden=true">done</button></div></div>`);
+ document.querySelector('#midipanel details>div').scrollTop=down;
  $('midireset').onclick=()=>{MIDI.map={play:'n:36',next:'n:37',prev:'n:38',star:'n:39',nope:'n:40',pad1:'n:44',pknob:'cc:1'};midiSave();midiPanel()}}
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-audiobuf]');if(!b)return;const v=b.dataset.audiobuf,now=typeof AUDIO_LOW!=='undefined'&&AUDIO_LOW?'low':'stable';
  try{localStorage.setItem('dcAudioBuf',v)}catch(err){}midiPanel();toast(v===now?`back to the buffer playing now (${v==='low'?'low latency':'stable'})`:`the ${v==='low'?'low latency':'stable'} audio buffer is used once you reload the page`)});

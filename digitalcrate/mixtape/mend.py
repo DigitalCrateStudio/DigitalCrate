@@ -9,6 +9,7 @@
 It never touches the songs themselves: a wrong key or beat 1 is corrected for the song (web.key, web.beat1)."""
 import numpy as np
 
+from . import numbers as N
 from .parts import MUTES, at
 from .score import played
 
@@ -47,6 +48,12 @@ def _chords(j, feats):
     return dict(blend="echo"), "The old one now stops and rings out, so the two are never in each other’s way"
 
 
+def _lengths(j):
+    """The usual lengths there is room for."""
+    r = j["room"]["bars"]
+    return [x for x in N.FITS if r[0] <= x <= r[1]] if r and j["bars"] else []
+
+
 def _early(j, feats):
     return _move(j, 1)
 
@@ -82,7 +89,7 @@ def _voice(j, feats):
         if now < n:
             return dict(voice=n), "The old voice now stays until the end of the join"
         return None, "The voices already change where the least of a line is cut: drag the line in the Voice row to put it elsewhere"
-    more = [x for x in j["room"]["bars"] if j["bars"] and x > j["bars"]]
+    more = [x for x in _lengths(j) if x > j["bars"]]
     if more:
         end = len(feats[j["a"]]["bars"]) - 1                    # (it starts where it did, or as late as leaves room for it)
         return dict(out=min(j["out"], end - more[0]), into=j["into"], bars=more[0]), f"Both are heard for {more[0]} bars now, so the old voice has longer to go"
@@ -103,7 +110,7 @@ def _sung(j, feats):
 def _busy(j, feats):
     if not j["on"]:
         return None, "The two are hardly heard at once as it is"
-    less = [x for x in j["room"]["bars"] if SHORT <= x <= j["bars"] / 2] or [x for x in j["room"]["bars"] if SHORT <= x < j["bars"]]
+    less = [x for x in _lengths(j) if SHORT <= x <= j["bars"] / 2] or [x for x in _lengths(j) if SHORT <= x < j["bars"]]
     if less:
         return dict(out=j["out"], into=j["into"], bars=less[-1]), f"Both are heard for {less[-1]} bars now, not {j['bars']}"
     if _parts(j):

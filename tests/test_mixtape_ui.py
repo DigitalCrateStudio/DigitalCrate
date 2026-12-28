@@ -143,10 +143,10 @@ class Stand:
         """What a join is: as suggested, or with what the user set (Addition 2), brought to what there is room for."""
         x, y = self.songs[a]["bpm"], self.songs[b]["bpm"]
         far = abs(x / y - 1) * 50 if x and y else 99
-        sug = dict(out=96, into=self.into, bars=None if far > 4 else 16 if far < 2.2 else 8, blend="fade" if far > 4 else "slow")
-        room = dict(out=[64, 112], into=[0, 64], bars=[] if far > 4 else [4, 8, 16, 24, 32])
+        sug = dict(out=96, into=self.into, bars=None if far > 4 else 16 if far < 2.2 else 8, blend="fade" if far > 4 else "slow", swap=None if far > 4 else 8 if far < 2.2 else 4)
+        room = dict(out=[64, 112], into=[0, 64], **({} if far > 4 else dict(bars=[4, 32], start=[4, 32], end=[4, 24], stop=dict(start="before", end="a"))))
         e = next((j for j in st["joins"] if (j["a"], j["b"]) == (a, b)), {})
-        now = dict(sug, **{k: v for k, v in e.items() if k in sug or k in ("moves", "glide")})
+        now = dict(sug, **{k: v for k, v in e.items() if k in sug and k != "swap" or k in ("moves", "glide", "take", "deck")})
         now["out"], now["into"] = (min(max(now[k], room[k][0]), room[k][1]) for k in ("out", "into"))
         now["swap"] = e.get("swap", now["bars"] // 2) if now["bars"] and now["blend"] in ("slow", "xfade", "filter") else None
         cant = {} if self.taken else {k: "both songs have to be prepared for it" for k in ("stems", "vocal", "acapella", "chords", "quiet", "drop", "weave")}
@@ -155,10 +155,15 @@ class Stand:
             lines = {k: e.get(k, v) for k, v in dict(voice=n * 3 // 4, music=n // 2, swap=n // 2, drums=n // 4).items()}
             now["mute"] = e.get("mute") or None
             now.update(lines, hand=dict(of=n, bass=lines["swap"], **{k: lines[k] for k in ("voice", "music", "drums")}))
+        now.update(take=now.get("take", 0), deck=now.get("deck") or None, controls=self.controls(now), takes=now["blend"] != "cut", does=f"take {e['take']} of it" if e.get("take") else None)
         say = dict(slow="both are full there, so they can stay long", xfade="short enough for two voices", filter="the first ends bright", echo="it stops on a phrase", cut="the second starts with a bang", fade="nothing has to line up")
         three = ["fade", "echo", "cut"] if far > 4 else ["slow", "filter", "xfade"]
         kept = any({a, b} == set(p) for p in st.get("apart", []))
         return dict(now, **(dict(apart=True) if kept else {}), by="you" if len(e) > 2 else "suggested", suggested=sug, room=room, cant=cant, styles=[dict(blend=k, bars=now["bars"], word="Easy", say=say[k]) for k in three], clutter=self.clash.get((a, b)))
+
+    @staticmethod
+    def controls(s):
+        return ["voice", "music", "bass", "drums"] if s.get("hand") else dict(eq=["al", "am", "ah", "x", "bl", "bm", "bh"], filter=["al", "ahp", "alp", "x", "bl", "bhp", "blp"], fade=["x"], cut=[], echo=["al", "echo"]).get(s["blend"], ["al", "x", "bl"])
 
     def __call__(self, route):
         u = urlparse(route.request.url)
@@ -220,7 +225,17 @@ class Stand:
         w = (o1 - o0) / 16
         m2 = o0 + (o1 - o0) * s["swap"] / s["bars"] if s["swap"] else m
         return dict(rate=50, a=side(a, x, 0, o1, s["out"], [[o0, 1], [m, 1], [o1, 0]], [[m2 - w, 1], [m2 + w, 0]] if on else [[0, 1]]), b=side(b, y, o0, secs, s["into"], [[o0, 0], [m, 1]], [[m2 - w, 0], [m2 + w, 1]] if on else [[0, 1]]),
-                    swap=[m2 - w, m2 + w] if s["swap"] else None, tempo=tempo, **(dict(lanes=self.lanes(s, o0, o1, secs, t)) if s.get("hand") else {}))
+                    swap=[m2 - w, m2 + w] if s["swap"] else None, tempo=tempo, desk={k: self.stands(k, (s.get("deck") or {}).get(k), o0, o1) for k in s.get("controls", ())}, **(dict(lanes=self.lanes(s, o0, o1, secs, t)) if s.get("hand") else {}))
+
+    @staticmethod
+    def stands(k, by, o0, o1):
+        """A control along the join: a fader goes over, the old low goes and the new one comes; by: where it is held, or what was played."""
+        if isinstance(by, dict):
+            return [[o0, by["at"]], [o1, by["at"]]]
+        if isinstance(by, list):
+            return [[o0 + u * (o1 - o0), v] for u, v in by]
+        a, b = (1, 0) if k == "al" else (0, 1) if k in ("bl", "x", "voice", "music", "bass", "drums") else (0, 0) if k[-1] == "p" else (1, 1)
+        return [[o0 + u * (o1 - o0), a + (b - a) * u] for u in (0, .5, 1)]
 
     def lanes(self, s, o0, o1, secs, t):
         """The parts of both songs, each changing hands on its line (Addition 3)."""
@@ -510,6 +525,23 @@ class Stand:
     def do_audio(self, body, q):
         return wav(self.last)
 
+    def do_live(self, body, q):
+        """A join for the page to mix itself: how, and by its id where the controls stand and the sound (silence)."""
+        if body:
+            s = self.shape(body["state"], body["a"], body["b"])
+            r = self.do_view(body, q)
+            n, parts = int(r["secs"] * 44100), bool(s.get("hand"))
+            names = [k + x for k in s["controls"] for x in "ab"] if parts else [*s["controls"], "a", "b"]
+            how = dict(n=n, sr=44100, step=128, bars=s["bars"] or 16, blend=s["blend"], taken=parts, span=r["over"], controls=s["controls"], stages=1, ch=16 if parts else 4,
+                       desk=dict(ease=1, last=.5, kill=26), cut=[25, 200], bell=[1000, .7], shelf=2500)
+            t = np.clip((np.arange(n // 128 + 2) * 128 / 44100 - r["over"][0]) / (r["over"][1] - r["over"][0]), 0, 1)
+            rows = [1 - t if k in ("a", "al") or parts and k[-1] == "a" else t if k in ("b", "bl", "x") or parts else 0 * t if k[-1] == "p" else 0 * t + 1 for k in names]
+            self.made = how, np.stack(rows).astype("<f4")
+            return dict(how=how, names=names, id="live1", gain=0.0)
+        how, rows = self.made
+        a = int(q.get("from", [0])[0])
+        return rows.tobytes() if "curves" in q else bytes(2 * how["ch"] * max(0, min(int(q["n"][0]), how["n"] - a)))
+
     def do_list(self, body, q):
         return dict(mixtapes=[dict(name=k, songs=len(v[0]["songs"]), updated_at=v[1]) for k, v in self.saved.items()])
 
@@ -646,7 +678,7 @@ def test_a_page_built_before_it_gets_it_as_served(base):
     """The frame's script loads it, as it does its other parts: nothing about it is written in the page."""
     page = urllib.request.urlopen(base + "Browser.html").read().decode()
     assert "mixtape" not in page and page.count("studio/shell.js") == 1
-    assert "'beat1.js','mixtape-view.js','mixtape-orders.js','mixtape-offers.js','mixtape-sound.js','mixtape-timeline.js','mixtape.js'" in urllib.request.urlopen(base + "studio/shell.js").read().decode()
+    assert "'beat1.js','mixtape-view.js','mixtape-live.js','mixtape-deck.js','mixtape-orders.js','mixtape-offers.js','mixtape-sound.js','mixtape-timeline.js','mixtape.js'" in urllib.request.urlopen(base + "studio/shell.js").read().decode()
     for f, kind in (("mixtape.js", "javascript"), ("mixtape-orders.js", "javascript"), ("mixtape-view.js", "javascript"), ("beat1.js", "javascript"), ("beat1.css", "css"), ("mixtape.css", "css")):
         r = urllib.request.urlopen(base + "studio/" + f)
         assert r.status == 200 and kind in r.headers["Content-Type"]
@@ -1058,7 +1090,7 @@ def test_every_transition_shows_how_it_is_changed(make):
     pg = make(songs=[1, 2, 3], size=(1440, 900))
     drawn(pg, "1>2")
     assert pg.inner_text(".mt-no") == "Transition 1 of 2"
-    assert [pg.inner_text(f".mt-h{k} em") for k in ("move", "end")] == ["Drag to move", "Drag for length"] and pg.is_visible(".mt-hmove em") and pg.is_visible(".mt-hend em")
+    assert [pg.inner_text(f".mt-h{k} em") for k in ("start", "move", "end")] == ["Drag to start earlier", "16 bars", "Drag to end later"] and all(pg.is_visible(f".mt-h{k} em") for k in ("move", "end"))
     assert float(pg.evaluate("getComputedStyle(document.querySelector('.mt-hmove')).opacity")) > .8      # (with the pointer elsewhere)
     pg.mouse.move(700, 890)
     pg.click('.mt-join[data-join="2>3"] .mt-edit')
@@ -1066,7 +1098,7 @@ def test_every_transition_shows_how_it_is_changed(make):
     assert pg.evaluate("SHELL.mixtape.current") == "2>3" and "mt-flash" in pg.get_attribute(".mt-pic", "class") and pg.evaluate("document.activeElement.dataset.h") == "move" and silent(pg)
     still(pg)
     b, (a, z) = pg.locator(".mt-pic").bounding_box(), pg.evaluate("(p=>[(p.data.over[0]-p.left)*p.scale,(p.data.over[1]-p.left)*p.scale])(SHELL.mixtape.picture)")
-    for x, y, says in (((a + z) / 2, 45, "Drag to move"), (z + 1, 160, "Drag for length · click to play"), (z + 60, 45, "Drag for length"), (z - 20, b["height"] - 60, "Drag to slide this song · click to play"), (40, 150, "Click to play from here")):
+    for x, y, says in (((a + z) / 2, 45, "Drag to move"), (z + 1, 160, "Drag to end later · click to play"), (z + 60, 45, "Drag to end later"), (a - 1, 160, "Drag to start earlier · click to play"), (z - 20, b["height"] - 60, "Drag to slide this song · click to play"), (40, 150, "Click to play from here")):
         pg.mouse.move(b["x"] + x, b["y"] + y)
         assert pg.inner_text(".mt-pic .mt-does") == says and pg.is_visible(".mt-pic .mt-does")
     pg.mouse.move(b["x"] + z + 60, b["y"] + 45)                       # held by its words, too
@@ -1075,10 +1107,6 @@ def test_every_transition_shows_how_it_is_changed(make):
     pg.mouse.up()
     assert shaped(pg)[0]["a"] == 2 and shaped(pg)[0]["bars"] < 16
     settled(pg)
-    pg.click("[data-mt=length]")                                      # and its length from a menu
-    assert "Suggested" in pg.inner_text(".sh-menu")
-    pg.click(".sh-menu button:has-text('24 bars')")
-    assert shaped(pg)[0]["bars"] == 24
     pg.mouse.move(5, 5)
     assert not pg.is_visible(".mt-pic .mt-does")
 
@@ -1343,7 +1371,7 @@ def test_a_transition_is_moved_and_lengthened_in_the_timeline_by_its_handles_onl
     pg = timeline(make)
     pg.click("[data-mt=vline]")
     bar = pg.evaluate("SHELL.mixtape.line.scale") / 8                  # px of a bar of the transitions
-    assert [pg.inner_text(f".mt-lh-{h} em") for h in ("move", "end", "swap")] == ["Drag to move", "Drag for length", "Bass changes here"]
+    assert [pg.inner_text(f".mt-lh-{h} em") for h in ("move", "start", "end", "swap")] == ["16 bars", "Drag to start earlier", "Drag to end later", "Bass changes here"]
     x, y = handle(pg, "move")
     pg.mouse.move(x, y)
     assert "Drag to move" in pg.inner_text(".mt-does")
@@ -1420,14 +1448,14 @@ def test_its_style_length_and_fix_are_in_the_bar_and_the_parts_have_rows_there(m
     stand = Stand()
     stand.taken = True
     pg = timeline(make, 1, 2, 3, stand=stand)
-    assert pg.is_visible(".mt-lsel .mt-styles button >> nth=0") and pg.is_visible(".mt-lsel [data-mt=fix]") and "16 bars" in pg.inner_text(".mt-lsel .mt-long")
-    pg.click(".mt-lsel .mt-styles button:has-text('Filter sweep')")
+    assert pg.inner_text(".mt-lsel .mt-kind") == "Slow blend" and pg.is_visible(".mt-lsel [data-mt=fix]") and "16 bars" in pg.inner_text(".mt-lh-move")
+    kind(pg, "Filter sweep")
     assert shaped(pg) == [dict(a=1, b=2, blend="filter")]
     settled(pg)
-    pg.click(".mt-lsel [data-mt=more]")
-    pg.click(".sh-menu button:has-text('Stem transition')")
+    kind(pg, "Stem transition")
     pg.wait_for_function("SHELL.mixtape.line.data.joins[0].parts&&SHELL.mixtape.settled")
     pg.wait_for_selector(".mt-lh-drums:visible")
+    pg.click("[data-mt=kind]")                                         # (over the picture here, until it is put away)
     assert pg.locator(".mt-lrow").all_inner_texts() == ["Voice", "Music", "Bass", "Drums"] and not pg.is_visible(".mt-lh-swap")
     bar = pg.evaluate("(l=>(l.spot(l.data.joins[0].to)-l.spot(l.data.joins[0].from))/16)(SHELL.mixtape.line)")
     x, y = handle(pg, "drums")
@@ -1445,8 +1473,8 @@ def test_its_style_length_and_fix_are_in_the_bar_and_the_parts_have_rows_there(m
     fix(pg, "Start over")
     assert shaped(pg) == []
     pg.click("[data-mt=vlist]")                                        # and the same buttons are back in the other view
-    assert pg.is_visible(".mt-pane .mt-styles button >> nth=0") and pg.is_visible(".mt-pane .mt-long") and pg.is_visible(".mt-pane [data-mt=fix]")
-    assert pg.evaluate("[...document.querySelector('.mt-hd').children].map(e=>e.dataset.mt||e.className).join()") == "hear,sh-well mt-ways,sh-sp,bridge,fix,next"
+    assert pg.inner_text(".mt-pane .mt-kind") == "Slow blend" and "bars" in pg.inner_text(".mt-pane .mt-hmove") and pg.is_visible(".mt-pane [data-mt=fix]")
+    assert pg.evaluate("[...document.querySelector('.mt-hd').children].map(e=>e.dataset.mt||e.className).join()") == "hear,mt-ways,sh-sp,bridge,fix,next"
 
 
 def test_a_change_is_heard_while_a_stretch_repeats_without_a_jump(make):
@@ -1902,7 +1930,7 @@ def spot(pg, z):
     b = pg.locator(".mt-pic").bounding_box()
     o0, o1 = pg.evaluate("(p=>p.data.over.map(t=>(t-p.left)*p.scale))(SHELL.mixtape.picture)")
     top, low = b["y"] + 110, b["y"] + b["height"] - 60
-    return {"move": (b["x"] + o0 + 30, top), "end": (b["x"] + o1, top), "slide": (b["x"] + o1 + 40, low), "swap": (b["x"] + (o0 + o1) / 2, low)}[z]
+    return {"move": (b["x"] + o0 + 30, top), "end": (b["x"] + o1, top), "slide": (b["x"] + o1 + 40, low), "swap": (b["x"] + (o0 + o1) / 2, low), "start": (b["x"] + o0, top)}[z]
 
 
 def pull(pg, z, bars, drop=True):
@@ -1918,6 +1946,13 @@ def pull(pg, z, bars, drop=True):
 def closer(pg):
     pg.hover(".mt-pic")
     pg.click("[data-mt=closer]")
+
+
+def kind(pg, name):
+    """another kind of transition, from the list its button opens: it stays open for the next one"""
+    if pg.is_hidden(".mt-kinds"):
+        pg.click("[data-mt=kind]")
+    pg.click(f".mt-kinds button:has(b:text-matches('^{name}'))")
 
 
 def fix(pg, what):
@@ -1967,10 +2002,10 @@ def test_the_overlap_is_dragged_by_four_bars_and_both_songs_stay_together(make):
 
 def test_its_length_the_new_song_and_the_bass_are_dragged_too(make):
     pg = shaping(make)
-    pull(pg, "end", 6)
-    assert shaped(pg) == [dict(a=1, b=2, out=96, into=16, bars=24)]   # its start stays where it is
+    pull(pg, "end", 8)
+    assert shaped(pg) == [dict(a=1, b=2, out=96, into=16, bars=24, swap=8)]   # its start stays where it is, and the bass
     pg.wait_for_function("SHELL.mixtape.plan.joins[0].bars===24")
-    assert pg.inner_text(".mt-long") == "24 bars"
+    assert pg.inner_text(".mt-hmove") == "24 bars"
     pg.click("[data-mt=undo]")
     drawn(pg)
     pg.wait_for_function("SHELL.mixtape.plan.joins[0].bars===16&&SHELL.mixtape.picture.data.key.includes('-16-slow')")
@@ -2035,15 +2070,17 @@ def test_a_style_is_chosen_beside_the_picture_and_goes_on_from_the_same_place(ma
     stand = Stand()
     stand.hold = {"other"}                                             # (none of the other ways is there before it is asked for)
     pg = shaping(make, stand=stand)
-    names = pg.eval_on_selector_all(".mt-styles button", "l=>l.map(b=>[b.textContent,b.getAttribute('aria-checked')])")
-    assert names == [["Slow blend", "true"], ["Filter sweep", "false"], ["Crossfade", "false"]] and pg.inner_text(".mt-say") == "Suggested. Both are full there, so they can stay long"
-    pg.hover(".mt-styles button >> nth=1")
-    assert pg.inner_text(".mt-say") == "The first ends bright"
+    assert pg.inner_text(".mt-kind") == "Slow blend" and pg.is_hidden(".mt-kinds")
+    pg.click("[data-mt=kind]")
+    names = pg.eval_on_selector_all(".mt-kinds button", "l=>l.map(b=>[b.firstChild.textContent,b.getAttribute('aria-checked')])")
+    assert names[:4] == [["Slow blend", "true"], ["Crossfade", "false"], ["Filter sweep", "false"], ["EQ blend", "false"]] and len(names) == 16 and pg.inner_text(".mt-say") == "Suggested. Both are full there, so they can stay long"
+    pg.hover(".mt-kinds button >> nth=2")
+    assert pg.inner_text(".mt-say") == "Filter sweep: the first ends bright"
     pg.click("[data-mt=hear]")
     playing(pg, "1>2")
     pg.evaluate("SHELL.mixtape.hearing.a.currentTime=30;window.old=SHELL.mixtape.hearing.a")
     pg.stand.hold = {"preview", "other"}
-    pg.click(".mt-styles button >> nth=1")
+    kind(pg, "Filter sweep")
     until(pg, lambda: held(pg.stand, "preview"))
     assert pg.evaluate("!old.paused&&SHELL.mixtape.hearing.a===old") and "Preparing the change" in pg.inner_text(".mt-ht")   # the old one sounds until the new one is there
     pg.stand.hold = set()
@@ -2052,18 +2089,13 @@ def test_a_style_is_chosen_beside_the_picture_and_goes_on_from_the_same_place(ma
     pg.wait_for_function("SHELL.mixtape.hearing&&SHELL.mixtape.hearing.a!==old")
     assert pg.evaluate("old.paused&&!SHELL.mixtape.hearing.a.paused&&(d=>d>-.5&&d<10)(SHELL.mixtape.hearing.a.currentTime-old.currentTime)")   # (it has gone on since)
     assert shaped(pg) == [dict(a=1, b=2, blend="filter")]
-    pg.click("[data-mt=more]")
-    menu = pg.inner_text(".sh-menu")
-    assert all(n in menu for n in ("Slow blend", "Crossfade", "Filter sweep", "Echo out", "Cut", "Long fade")) and "Suggested" in menu
-    pg.click(".sh-menu button:has-text('Echo out')")
-    assert shaped(pg) == [dict(a=1, b=2, blend="echo")] and pg.inner_text(".mt-styles .sh-on") == "Echo out"
+    assert pg.is_visible(".mt-kinds")                                  # it stays open, and in the same order whatever is chosen
+    assert [n for n, _ in pg.eval_on_selector_all(".mt-kinds button", "l=>l.map(b=>[b.firstChild.textContent,b.getAttribute('aria-checked')])")] == [n for n, _ in names]
+    kind(pg, "Echo out")
+    assert shaped(pg) == [dict(a=1, b=2, blend="echo")] and pg.inner_text(".mt-kind") == "Echo out"
     settled(pg)
-    pg.click(".mt-long")                                               # its length is a number: typed, or dragged
-    pg.fill(".mt-long input", "7")
-    pg.keyboard.press("Enter")
-    assert shaped(pg)[0]["bars"] == 8                                  # (the nearest there is room for)
     fix(pg, "Start over")
-    assert shaped(pg) == [] and pg.inner_text(".mt-styles .sh-on") == "Slow blend"
+    assert shaped(pg) == [] and pg.inner_text(".mt-kind") == "Slow blend"
     pg.click("[data-mt=undo]")
     assert shaped(pg)[0]["blend"] == "echo"
 
@@ -2075,9 +2107,10 @@ def test_a_join_of_the_songs_parts_has_a_row_for_each_and_every_line_can_be_drag
     pg.click("[data-mt=why]")                                       # (what the colors mean is with the reasons)
     assert not pg.is_visible(".mt-row >> nth=0") and pg.is_visible(".mt-kb")
     pg.click("[data-mt=why]")
-    pg.click("[data-mt=more]")
-    assert not pg.locator(".sh-menu button:disabled").count()
-    pg.click(".sh-menu button:has-text('Stem transition')")
+    pg.click("[data-mt=kind]")
+    assert not pg.locator(".mt-kinds [aria-disabled]").count()
+    kind(pg, "Stem transition")
+    pg.click("[data-mt=kind]")                                         # (put away: the picture has its whole width)
     pg.wait_for_function("(d=>d&&d.view.lanes)(SHELL.mixtape.picture.data)")
     assert [t for t in pg.locator(".mt-row").all_inner_texts()] == ["Voice", "Music", "Bass", "Drums"] and pg.is_visible(".mt-row >> nth=3") and pg.is_hidden(".mt-kb")
 
@@ -2105,7 +2138,7 @@ def test_a_join_of_the_songs_parts_has_a_row_for_each_and_every_line_can_be_drag
     pg.focus("[data-h=voice]")
     pg.keyboard.press("ArrowRight")
     assert shaped(pg)[0]["voice"] == 10 and "Voice" not in pg.text_content(".mt-why")
-    pg.click(".mt-styles button >> nth=0")                            # another style: these lines mean nothing in it
+    kind(pg, "Slow blend")                            # another style: these lines mean nothing in it
     assert shaped(pg) == []
     pg.wait_for_function("(d=>d&&!d.view.lanes)(SHELL.mixtape.picture.data)")
     assert not pg.is_visible(".mt-row >> nth=0") and pg.locator("[data-h=voice]").get_attribute("hidden") is not None
@@ -2116,8 +2149,7 @@ def test_the_sound_of_an_older_shape_that_comes_late_does_not_bring_its_picture_
     stand.taken = True
     pg = shaping(make, stand=stand)
     stand.hold.add("preview")
-    pg.click("[data-mt=more]")
-    pg.click(".sh-menu button:has-text('Stem transition')")
+    kind(pg, "Stem transition")
     pg.wait_for_function("(d=>d&&d.view.lanes)(SHELL.mixtape.picture.data)")
     for _ in range(100):
         if stand.held:
@@ -2125,7 +2157,7 @@ def test_the_sound_of_an_older_shape_that_comes_late_does_not_bring_its_picture_
         pg.wait_for_timeout(50)
     assert stand.held                                                 # (its sound is being made)
     stand.hold.add("plan")
-    pg.click(".mt-styles button >> nth=0")
+    kind(pg, "Slow blend")
     pg.wait_for_function("(d=>d&&!d.view.lanes)(SHELL.mixtape.picture.data)")
     stand.hold.add("view")
     stand.release()
@@ -2137,8 +2169,7 @@ def test_a_part_of_either_song_is_left_out_from_the_name_of_its_row(make):
     stand = Stand()
     stand.taken = True
     pg = shaping(make, stand=stand)
-    pg.click("[data-mt=more]")
-    pg.click(".sh-menu button:has-text('Stem transition')")
+    kind(pg, "Stem transition")
     pg.wait_for_function("(d=>d&&d.view.lanes)(SHELL.mixtape.picture.data)")
     still(pg)
     a, b = NAMES[0][1], NAMES[1][1]
@@ -2156,11 +2187,10 @@ def test_a_part_of_either_song_is_left_out_from_the_name_of_its_row(make):
     pg.click(".mt-row >> nth=0")
     pg.click(f".sh-menu button:has-text('Only {b}')")
     assert shaped(pg)[0]["mute"] == ["a music", "b music", "a voice"]
-    pg.click("[data-mt=more]")
-    pg.click(".sh-menu button:has-text('Weave')")                      # another way with parts: what is left out stays out
+    kind(pg, "Weave")                      # another way with parts: what is left out stays out
     assert shaped(pg) == [dict(a=1, b=2, blend="weave", mute=["a music", "b music", "a voice"])]
     pg.wait_for_function("SHELL.mixtape.settled")
-    pg.click(".mt-styles button >> nth=0")                             # whole songs have no parts to leave out
+    kind(pg, "Slow blend")                             # whole songs have no parts to leave out
     assert shaped(pg) == []
     pg.click("[data-mt=undo]")
     pg.wait_for_function("SHELL.mixtape.settled")
@@ -2180,11 +2210,11 @@ def test_the_other_ways_are_ready_before_they_are_asked_for_and_swap_at_once(mak
     pg.wait_for_timeout(150)
     n = len(stand.calls)
     pg.evaluate("()=>{window.old=SHELL.mixtape.hearing.a}")
-    pg.click(".mt-styles button:has-text('Filter sweep')")
+    kind(pg, "Filter sweep")
     pg.wait_for_function("SHELL.mixtape.hearing.a!==old&&!SHELL.mixtape.hearing.a.paused&&old.paused")
     assert not [c for c in stand.calls[n:] if c[0] == "preview" and c[1]["b"] == 2 or c[0].startswith("audio/1-2")]
     pg.evaluate("()=>{window.old=SHELL.mixtape.hearing.a}")
-    pg.click(".mt-styles button:has-text('Slow blend')")               # and back
+    kind(pg, "Slow blend")               # and back
     pg.wait_for_function("SHELL.mixtape.hearing.a!==old&&!SHELL.mixtape.hearing.a.paused")
     assert not [c for c in stand.calls[n:] if c[0] == "preview" and c[1]["b"] == 2 or c[0].startswith("audio/1-2")]
 
@@ -2239,9 +2269,14 @@ def test_a_wrong_key_is_corrected_for_the_song_and_taken_back(make):
 
 def test_a_style_that_cannot_be_made_is_there_with_the_reason(make):
     pg = shaping(make)
-    pg.click("[data-mt=more]")
-    b = pg.locator(".sh-menu button:has-text('Stem transition')")
-    assert b.is_disabled() and "Both songs have to be prepared for it" in b.inner_text() and pg.locator(".sh-menu button:has-text('EQ blend')").is_enabled()
+    pg.click("[data-mt=kind]")
+    b = pg.locator(".mt-kinds button:has-text('Stem transition')")
+    b.hover()
+    assert b.get_attribute("aria-disabled") == "true" and pg.inner_text(".mt-say") == "Stem transition: both songs have to be prepared for it" and pg.locator(".mt-kinds button:has-text('EQ blend')").get_attribute("aria-disabled") is None
+    b.click(force=True)                                                # (it says why, and nothing changes)
+    assert "both songs have to be prepared for it" in pg.inner_text("#toast") and shaped(pg) == []
+    pg.keyboard.press("Escape")
+    assert pg.is_hidden(".mt-kinds") and pg.get_attribute("[data-mt=kind]", "aria-expanded") == "false"
 
 
 def test_who_moves_and_how_fast(make):
@@ -2258,9 +2293,9 @@ def test_who_moves_and_how_fast(make):
 
 def test_a_choice_that_is_what_was_suggested_is_no_change(make):
     pg = shaping(make)
-    pg.click(".mt-styles button >> nth=1")
+    kind(pg, "Filter sweep")
     assert "changed by you" in pg.inner_text('.mt-join[data-join="1>2"]')
-    pg.click(".mt-styles button >> nth=0")
+    kind(pg, "Slow blend")
     assert shaped(pg) == [] and "changed by you" not in pg.inner_text('.mt-join[data-join="1>2"]')
 
 
@@ -2273,9 +2308,9 @@ def test_a_join_is_shaped_by_keyboard_too(make):
     pg.keyboard.press("Alt+ArrowLeft")
     assert shaped(pg)[0]["out"] == 103
     pg.keyboard.press("Shift+ArrowRight")
-    assert shaped(pg)[0]["bars"] == 24
+    assert shaped(pg)[0]["bars"] == 20
     assert pg.evaluate("document.activeElement.closest('[data-join]').dataset.join") == "1>2"
-    for z, key, want in (("slide", "ArrowLeft", dict(into=24)), ("swap", "ArrowRight", dict(swap=13)), ("end", "ArrowLeft", dict(bars=16))):
+    for z, key, want in (("slide", "ArrowLeft", dict(into=24)), ("swap", "ArrowRight", dict(swap=9)), ("end", "ArrowLeft", dict(bars=16))):
         pg.wait_for_function("SHELL.mixtape.plan.joins[0].bars===SHELL.mixtape.state.joins[0].bars")
         pg.focus(f"[data-h={z}]")
         pg.keyboard.press(key)
@@ -2294,7 +2329,7 @@ def test_suggest_keeps_the_joins_you_shaped_and_says_how_many(make):
     for k in ("3>1", "1>5"):
         pg.click(f'.mt-join[data-join="{k}"] .mt-line')
         drawn(pg, k)
-        pg.click(".mt-styles button >> nth=2")
+        kind(pg, "Crossfade")
     assert len(shaped(pg)) == 2
     pg.click("[data-mt=suggest]")
     pg.wait_for_function("document.getElementById('toast').textContent.includes('Kept 1 of 2 joins you changed')")
@@ -2358,7 +2393,7 @@ def test_two_songs_are_kept_apart_from_the_next_suggestion_on_and_may_meet_again
     assert "you keep these apart" in pg.inner_text('.mt-join[data-join="1>5"]') and "Easy" in pg.inner_text('.mt-join[data-join="1>5"]')
     pg.click('.mt-join[data-join="1>5"] .mt-play')                  # it still plays, and can still be shaped
     playing(pg, "1>5")
-    pg.click(".mt-styles button >> nth=1")
+    kind(pg, "Filter sweep")
     assert len(shaped(pg)) == 1
     pg.click("[data-mt=undo]")
     pg.click("[data-mt=undo]")
@@ -2555,7 +2590,7 @@ def test_a_song_that_changed_with_its_second_opinion_renews_its_own_joins_only(m
     still(pg)
     assert pg.evaluate("SHELL.mixtape.hearing.a===a0&&!a0.paused&&document.querySelector('.mt-layer canvas')===cv&&SHELL.mixtape.ready.length===2") and len(stand.of("view")) == views
     stand.shift, stand.asking = {9: .5, 1: .5}, 1
-    pg.click(".mt-styles button >> nth=1")                          # (any change has the plan asked for, and the looks go on)
+    kind(pg, "Filter sweep")                          # (any change has the plan asked for, and the looks go on)
     still(pg)
     stand.shift = {9: .5}
     pg.wait_for_function("SHELL.mixtape.ready.length===2")
@@ -2891,7 +2926,7 @@ def test_weave_is_one_step_and_says_what_it_could_not_do(make):
     pg = woven(make)
     assert [j["blend"] for j in shaped(pg)] == ["weave"] * 3 and pg.inner_text("#toast") == "Woven from start to end"
     assert pg.locator(".mt-join .mt-what:has-text('woven')").count() == 3 and "changed by you" not in pg.inner_text(".mt-list")
-    assert pg.locator(".mt-styles .sh-on").inner_text() == "Weave"
+    assert pg.inner_text(".mt-kind") == "Weave"
     pg.click("[data-mt=undo]")
     assert shaped(pg) == []
     pg.wait_for_selector(".mt-tape.mt-woven", state="hidden")
@@ -3235,43 +3270,441 @@ def test_the_ways_are_flipped_by_number_and_each_is_found_again_as_it_was_left(m
     stand = Stand()
     stand.taken = True
     pg = shaping(make, stand=stand)
-    pg.click("[data-mt=more]")
-    pg.click(".sh-menu button:has-text('Stem transition')")
+    kind(pg, "Stem transition")
     pg.wait_for_function("(d=>d&&d.view.lanes)(SHELL.mixtape.picture.data)")
     pg.click(".mt-row >> nth=1")
     pg.click(".sh-menu button:has-text('Neither')")
     mine = shaped(pg)
     assert mine == [dict(a=1, b=2, blend="stems", mute=["a music", "b music"])]
     pg.keyboard.press("1")                                             # the suggested one: nothing is set
-    assert shaped(pg) == [] and pg.locator(".mt-styles button").all_inner_texts()[-1] == "Stem transition"   # (what was tried stays there)
-    pg.keyboard.press("2")
+    assert shaped(pg) == []
+    pg.keyboard.press("3")                                             # (the third of the list, whichever suit the two best)
     assert shaped(pg) == [dict(a=1, b=2, blend="filter")]
-    pg.keyboard.press("4")
+    kind(pg, "Stem transition")
     assert shaped(pg) == mine
     fix(pg, "Start over")
-    pg.keyboard.press("4")
+    kind(pg, "Stem transition")
     assert shaped(pg) == [dict(a=1, b=2, blend="stems")]               # what was given up does not come back
 
 
-def test_the_length_is_dragged_and_goes_by_the_arrow_keys(make):
+def test_either_end_makes_it_longer_and_the_other_stays_where_it_is(make):
     pg = shaping(make)
-    b = pg.locator(".mt-long").bounding_box()
-    x, y = b["x"] + b["width"] / 2, b["y"] + b["height"] / 2
+    pull(pg, "start", -9, drop=False)                                  # 9 bars: the nearest four are 8
+    assert pg.inner_text(".mt-gh") == "24 bars" and shaped(pg) == []
+    pg.mouse.up()
+    assert shaped(pg) == [dict(a=1, b=2, out=88, into=16, bars=24, swap=16)]      # the new song's first bar stays, the end, and the bass where it was
+    pg.wait_for_function("SHELL.mixtape.plan.joins[0].bars===24")
+    assert pg.inner_text(".mt-hmove") == "24 bars"
+    pg.keyboard.press("Meta+z")                                        # one step, and nothing is left of it
+    assert shaped(pg) == []
+    drawn(pg)
+    pg.wait_for_function("SHELL.mixtape.plan.joins[0].bars===16&&SHELL.mixtape.picture.data.key.includes('-16-slow')")
+    pull(pg, "start", -40, drop=False)                                 # it says what is in the way
+    assert pg.inner_text(".mt-gh") == "32 bars: the transition before it is in the way"
+    pg.keyboard.press("Escape")
+    pg.mouse.up()
+    pull(pg, "end", 40, drop=False)
+    title = pg.evaluate("SHELL.mixtape.picture&&document.querySelector('.mt-ca b, .mt-ca').textContent")
+    assert pg.inner_text(".mt-gh").startswith("24 bars: ") and pg.inner_text(".mt-gh").endswith(" ends here") and pg.inner_text(".mt-gh")[9:-10] in title
+    pg.keyboard.press("Escape")
+    pg.mouse.up()
+    assert shaped(pg) == []
+
+
+def test_both_ends_go_by_the_arrow_keys(make):
+    pg = shaping(make)
+    pg.focus("[data-h=start]")
+    pg.keyboard.press("ArrowLeft")
+    assert shaped(pg) == [dict(a=1, b=2, out=92, into=16, bars=20, swap=12)]
+    pg.wait_for_function("SHELL.mixtape.plan.joins[0].bars===20")
+    pg.focus("[data-h=start]")
+    pg.keyboard.press("Alt+ArrowLeft")                                 # with Option by single bars
+    assert shaped(pg)[0]["bars"] == 21 and shaped(pg)[0]["out"] == 91
+    pg.wait_for_function("SHELL.mixtape.plan.joins[0].bars===21")
+    pg.focus("[data-h=start]")
+    pg.keyboard.press("ArrowRight")                                    # and back in step
+    assert shaped(pg) == [] or (shaped(pg)[0]["bars"], shaped(pg)[0]["out"]) == (16, 96)
+    for _ in range(3):
+        pg.wait_for_function("SHELL.mixtape.settled")
+        pg.focus("[data-h=end]")
+        pg.keyboard.press("ArrowRight")
+    pg.wait_for_function("SHELL.mixtape.settled")
+    assert pg.inner_text("#toast").endswith(" ends here") and pg.evaluate("SHELL.mixtape.plan.joins[0].bars") == 24
+
+
+def test_an_end_drawn_out_of_the_picture_has_all_of_it_in_view(make):
+    pg = shaping(make)
+    left = "(p=>[(p.data.over[0]-p.left)*p.scale,p.left])(SHELL.mixtape.picture)"
+    pg.evaluate("SHELL.mixtape.plan.joins[0].room.start=[4,96]")
+    x = pg.evaluate(left)[0]
+    n = int(x / pg.bar) + 6                                            # further than the picture goes
+    pull(pg, "start", -n, drop=False)
+    pg.wait_for_function(f"{left}[1]===0&&{left}[0]>0")
+    b, g = pg.locator(".mt-pic").bounding_box(), pg.locator(".mt-gh").bounding_box()
+    assert g["x"] >= b["x"] and int(pg.inner_text(".mt-gh").split()[0]) > 16 + n - 3 and shaped(pg) == []
+    pg.keyboard.press("Escape")
+    pg.mouse.up()
+    assert shaped(pg) == [] and not pg.evaluate("SHELL.mixtape.picture.held") and not pg.is_visible(".mt-gh")
+
+
+# ------------------------------------------------------------------------------------------------- its takes and its controls
+
+def knob(pg, c, dx=0, dy=0, drop=True):
+    b = pg.locator(f"[data-dk={c}]").bounding_box()
+    x, y = b["x"] + b["width"] / 2, b["y"] + 16
     pg.mouse.move(x, y)
     pg.mouse.down()
-    pg.mouse.move(x + 14, y, steps=4)
-    n = int(pg.inner_text(".mt-long").split()[0])
-    assert n > 16 and shaped(pg) == []                                 # it says what it would be; nothing is set while it is held
+    pg.mouse.move(x + dx, y + dy, steps=5)
+    if drop:
+        pg.mouse.up()
+
+
+def shown(pg, c):
+    return int(pg.get_attribute(f"[data-dk={c}]", "aria-valuenow"))
+
+
+def test_every_kind_has_its_own_controls_and_they_are_always_there(make):
+    stand = Stand()
+    stand.taken = True
+    pg = shaping(make, stand=stand)
+    have = lambda: pg.eval_on_selector_all(".mt-deck [data-dk]", "l=>l.map(e=>e.dataset.dk+' '+e.innerText.trim())")  # noqa: E731
+    assert pg.is_visible(".mt-deck") and have() == ["al Low", "x Crossfader", "bl Low"]
+    for name, want in (("EQ blend", ["al Low", "am Mid", "ah High", "x Crossfader", "bl Low", "bm Mid", "bh High"]),
+                       ("Filter sweep", ["al Low", "ahp High-pass", "alp Low-pass", "x Crossfader", "bl Low", "bhp High-pass", "blp Low-pass"]),
+                       ("Stem transition", ["voice Voice", "music Music", "bass Bass", "drums Drums"]), ("Cut", [])):
+        kind(pg, name)
+        settled(pg)
+        pg.wait_for_function("SHELL.mixtape.settled")
+        assert have() == want
+    assert pg.is_hidden(".mt-deck") and pg.is_hidden(".mt-take")          # (nothing in a cut to turn)
+    kind(pg, "Slow blend")
+    pg.wait_for_function("SHELL.mixtape.settled")
+    pg.click("[data-mt=vline]")                                        # the same ones under the Timeline
+    assert pg.is_visible(".mt-line2 .mt-deck") and have() == ["al Low", "x Crossfader", "bl Low"]
+    pg.click("[data-mt=vlist]")
+    assert pg.is_visible(".mt-pane .mt-deck")
+
+
+def test_the_controls_move_along_as_the_join_plays(make):
+    pg = shaping(make)
+    assert [shown(pg, c) for c in ("al", "x", "bl")] == [50, 50, 50]       # at rest: halfway through it
+    pg.keyboard.press("Space")
+    pg.wait_for_function("SHELL.mixtape.hearing&&SHELL.mixtape.hearing.s==='play'")
+    o = pg.evaluate("SHELL.mixtape.hearing.over")
+    for u in (.2, .8):
+        pg.evaluate("t=>{const a=SHELL.mixtape.hearing.a;a.pause();a.currentTime=t}", o[0] + u * (o[1] - o[0]))
+        pg.wait_for_function("u=>Math.abs(+document.querySelector('[data-dk=x]').getAttribute('aria-valuenow')-100*u)<3&&Math.abs(+document.querySelector('[data-dk=al]').getAttribute('aria-valuenow')-100*(1-u))<3", arg=u)
+
+
+def dots(pg):
+    """{control: lit (its automation is on), grey (it was moved by hand)}; the others have none."""
+    return pg.eval_on_selector_all("[data-dk]", "l=>Object.fromEntries(l.map(e=>[e.dataset.dk,e.classList.contains('mt-auto')?'lit':e.classList.contains('mt-over')?'grey':'']).filter(x=>x[1]))")
+
+
+def test_a_control_moved_by_hand_stays_until_its_automation_is_let_again(make):
+    pg = shaping(make)
+    n, again = len(pg.stand.of("view")), "[data-mt=reauto]"
+    assert dots(pg) == dict(al="lit", x="lit", bl="lit") and pg.is_disabled(again)      # the transition moves all three
+    knob(pg, "bl", dy=-26, drop=False)                                  # a fifth of the way up
+    assert shown(pg, "bl") == 70 and shaped(pg) == [] and dots(pg)["bl"] == "grey" and pg.inner_text(".mt-say") == f"Low, {NAMES[1][1]}: held at 70%"
+    until(pg, lambda: len(pg.stand.of("view")) > n)                     # (its picture follows the hand)
     pg.mouse.up()
-    assert shaped(pg)[0]["bars"] == n and pg.locator(".mt-long input").count() == 0
-    settled(pg)
-    pg.focus(".mt-long")
-    pg.keyboard.press("ArrowDown")
-    assert shaped(pg) == [] or shaped(pg)[0]["bars"] == 16
-    settled(pg)
-    pg.focus(".mt-long")                                               # a digit there is the start of a length, not a style
-    pg.keyboard.press("4")
-    assert pg.input_value(".mt-long input") == "4" and not (shaped(pg) and shaped(pg)[0].get("blend"))
-    pg.keyboard.press("Enter")
-    assert shaped(pg)[0]["bars"] == 4 and not shaped(pg)[0].get("blend")
-    assert pg.evaluate("SHELL.mixtape.current") == "1>2"               # (and does not walk down the list)
+    assert shaped(pg) == [dict(a=1, b=2, blend="slow", deck=dict(bl=dict(at=.7)))] and pg.is_enabled(again)
+    pg.wait_for_function("SHELL.mixtape.settled")
+    assert shown(pg, "bl") == 70 and dots(pg) == dict(al="lit", x="lit", bl="grey")
+    knob(pg, "bl", dy=13)                                               # from where it stands
+    assert shaped(pg)[0]["deck"] == dict(bl=dict(at=.6))
+    pg.wait_for_function("SHELL.mixtape.settled")
+    knob(pg, "x", dx=-40)
+    assert shaped(pg)[0]["deck"]["bl"] == dict(at=.6) and .25 < shaped(pg)[0]["deck"]["x"]["at"] < .35
+    pg.wait_for_function("SHELL.mixtape.settled")
+    pg.dblclick("[data-dk=x] span")
+    assert shaped(pg)[0]["deck"] == dict(bl=dict(at=.6)) and dots(pg)["x"] == "lit"
+    pg.wait_for_function("SHELL.mixtape.settled")
+    knob(pg, "al", dy=13)
+    pg.wait_for_function("SHELL.mixtape.settled")
+    pg.click(again)                                                    # all of them at once, in one step
+    assert shaped(pg) == [] and pg.is_disabled(again)
+    pg.wait_for_function("SHELL.mixtape.settled")
+    assert set(dots(pg).values()) == {"lit"}
+    pg.keyboard.press("Meta+z")
+    assert set(shaped(pg)[0]["deck"]) == {"al", "bl"}
+    pg.keyboard.press("Meta+Shift+z")
+    pg.wait_for_function("SHELL.mixtape.settled")
+    pg.focus("[data-dk=bl]")
+    pg.keyboard.press("ArrowUp")
+    pg.keyboard.press("ArrowUp")
+    assert shaped(pg)[0]["deck"]["bl"] == dict(at=.6) and CURRENT(pg) == "1>2"     # (the keys are the knob's, not the list's)
+    pg.wait_for_function("SHELL.mixtape.settled")
+    pg.keyboard.press("Backspace")
+    assert shaped(pg) == []
+    pg.wait_for_function("SHELL.mixtape.settled")
+    knob(pg, "bl", dy=-26, drop=False)
+    pg.keyboard.press("Escape")
+    pg.mouse.up()
+    assert shaped(pg) == [] and pg.evaluate("SHELL.mixtape.settled!==undefined")
+
+
+def CURRENT(pg):
+    return pg.evaluate("SHELL.mixtape.current")
+
+
+def test_what_was_recorded_waits_while_it_is_held_and_can_be_deleted(make):
+    played = [[0, .1], [.5, .4], [1, .9]]
+    pg = shaping(make, joins=[dict(a=1, b=2, blend="slow", deck=dict(x=played))])
+    assert shown(pg, "x") == 40 and dots(pg)["x"] == "lit" and "mt-mine" in pg.get_attribute("[data-dk=x]", "class")
+    w = pg.locator("[data-dk=x] i").bounding_box()["width"] - 22
+    knob(pg, "x", dx=.2 * w)
+    assert shaped(pg)[0]["deck"]["x"] == dict(at=pytest.approx(.6, abs=.01), auto=played) and dots(pg)["x"] == "grey"
+    pg.wait_for_function("SHELL.mixtape.settled")
+    item = lambda t: f".sh-menu button:has-text('{t}')"  # noqa: E731
+    pg.click("[data-dk=x]", button="right")
+    pg.click(item("Re-enable automation"))
+    assert shaped(pg)[0]["deck"] == dict(x=played)
+    pg.wait_for_function("SHELL.mixtape.settled")
+    pg.click("[data-dk=x]", button="right")
+    assert pg.is_disabled(item("Re-enable automation"))
+    pg.click(item("Delete automation"))
+    assert shaped(pg) == []                                            # the transition moves it again
+    pg.wait_for_function("SHELL.mixtape.settled")
+    assert dots(pg)["x"] == "lit" and "mt-mine" not in pg.get_attribute("[data-dk=x]", "class")
+    pg.click("[data-dk=x]", button="right")
+    assert pg.is_disabled(item("Delete automation"))
+
+
+def test_there_is_always_another_take_and_each_is_found_as_it_was_left(make):
+    stand = Stand()
+    stand.taken = True
+    pg = shaping(make, stand=stand)
+    assert pg.inner_text(".mt-take b") == "Take 1" and pg.is_disabled("[data-mt=takeb]")
+    pg.click("[data-mt=taken]")
+    assert shaped(pg) == [dict(a=1, b=2, blend="slow", take=1)]
+    pg.wait_for_function("SHELL.mixtape.settled")
+    assert pg.inner_text(".mt-take b") == "Take 2" and pg.inner_text(".mt-say") == "take 1 of it"
+    knob(pg, "bl", dy=-26)
+    mine = shaped(pg)
+    assert mine == [dict(a=1, b=2, blend="slow", take=1, deck=dict(bl=dict(at=.7)))]
+    pg.wait_for_function("SHELL.mixtape.settled")
+    pg.click("[data-mt=taken]")                                        # a new one is as it was made
+    assert shaped(pg) == [dict(a=1, b=2, blend="slow", take=2)]
+    pg.wait_for_function("SHELL.mixtape.settled")
+    pg.click("[data-mt=takeb]")
+    assert shaped(pg) == mine
+    pg.wait_for_function("SHELL.mixtape.settled")
+    pull(pg, "end", 4)                                                 # another length keeps the take
+    assert shaped(pg)[0]["take"] == 1 and shaped(pg)[0]["bars"] == 20
+    pg.wait_for_function("SHELL.mixtape.settled")
+    kind(pg, "Stem transition")                                        # another kind starts with its first
+    assert shaped(pg)[0]["blend"] == "stems" and not {"take", "deck"} & set(shaped(pg)[0])
+    pg.wait_for_function("SHELL.mixtape.settled")
+    kind(pg, "Slow blend")
+    assert shaped(pg)[0]["deck"] == dict(bl=dict(at=.7)) and shaped(pg)[0]["take"] == 1
+
+
+def test_the_next_take_is_made_ready_while_this_one_plays(make):
+    stand = Stand()
+    pg = shaping(make, stand=stand)
+    pg.keyboard.press("Space")
+    pg.wait_for_function("SHELL.mixtape.hearing&&SHELL.mixtape.hearing.s==='play'")
+    until(pg, lambda: any((r["state"]["joins"] or [{}])[0].get("take") == 1 for r in stand.of("other")))
+
+
+def sounding(pg):
+    pg.keyboard.press("Space")
+    pg.wait_for_function("SHELL.mixtape.hearing&&SHELL.mixtape.hearing.s==='play'")
+
+
+HEARD = "SHELL.mixtape.live.on===SHELL.mixtape.hearing.a&&SHELL.mixtape.hearing.a.volume===0"     # (the page mixes it; the file goes on without a sound)
+
+
+def test_what_is_moved_while_it_plays_is_heard_at_once(make):
+    stand = Stand()
+    stand.secs = 30.0
+    pg = shaping(make, stand=stand)
+    sounding(pg)
+    pg.evaluate("window.first=SHELL.mixtape.hearing.a")
+    knob(pg, "bl", dy=-26, drop=False)
+    pg.wait_for_function(HEARD)
+    pg.mouse.up()
+    assert shaped(pg) == [dict(a=1, b=2, blend="slow", deck=dict(bl=dict(at=pytest.approx(.2, abs=.02))))]      # (before the join it stands at nothing)
+    pg.wait_for_function("SHELL.mixtape.settled")
+    asked = lambda: sum(x is not None for x in stand.of("live"))  # noqa: E731
+    n = asked()
+    knob(pg, "x", dx=30)                                                # the next one: nothing starts again
+    pg.wait_for_function("SHELL.mixtape.settled")
+    assert pg.evaluate("SHELL.mixtape.hearing.a===first&&!first.paused&&" + HEARD) and asked() == n
+    t = pg.evaluate("[first.currentTime,SHELL.mixtape.live.at]")
+    assert abs(t[0] - t[1]) < .25
+    pg.evaluate("first.currentTime=20")                                # (somewhere else in it)
+    pg.wait_for_function("SHELL.mixtape.live.at>19.9&&" + HEARD)
+    assert shown(pg, "bl") == pytest.approx(20, abs=2) and dots(pg) == dict(al="lit", x="grey", bl="grey")      # held where they are, while the other one moves by itself
+    pg.wait_for_function("+document.querySelector('[data-dk=al]').getAttribute('aria-valuenow')<30")
+    pg.click("[data-mt=reauto]")
+    pg.wait_for_function("+document.querySelector('[data-dk=bl]').getAttribute('aria-valuenow')>70")
+    assert pg.evaluate("SHELL.mixtape.hearing.a===first&&" + HEARD) and set(dots(pg).values()) == {"lit"}
+    pg.wait_for_function("SHELL.mixtape.settled")
+    pg.keyboard.press("Meta+z")                                        # undone, it is held again; and once more, let
+    pg.wait_for_function("Math.abs(SHELL.mixtape.live.where('bl')-.2)<.03")
+    pg.keyboard.press("Meta+Shift+z")
+    pg.wait_for_function("SHELL.mixtape.live.where('bl')>.7")
+    kind(pg, "EQ blend")                                                # another transition is its own file again
+    pg.wait_for_function("SHELL.mixtape.hearing.a!==first&&SHELL.mixtape.hearing.a.volume===1&&!SHELL.mixtape.live.on")
+    knob(pg, "am", dy=20, drop=False)
+    pg.wait_for_function(HEARD)
+    pg.mouse.up()
+    pg.keyboard.press("Space")
+    pg.wait_for_function("!SHELL.mixtape.hearing&&!SHELL.mixtape.live.on")
+
+
+def test_a_server_that_cannot_mix_it_live_says_so_and_the_move_is_kept(make):
+    stand = Stand()
+    stand.secs = 30.0
+    stand.fail["live"] = "a file can't be read"
+    pg = shaping(make, stand=stand)
+    sounding(pg)
+    knob(pg, "bl", dy=-26)
+    assert set(shaped(pg)[0]["deck"]) == {"bl"}
+    pg.wait_for_function("SHELL.mixtape.settled&&SHELL.mixtape.hearing.a.volume===1&&!SHELL.mixtape.live.on")
+
+
+def recording(pg):
+    pg.wait_for_function("SHELL.mixtape.recording")
+
+
+def at(pg, u):
+    """Goes to a share of the join while it records. (Forwards only: backwards ends it)"""
+    pg.evaluate("u=>{const m=SHELL.mixtape,[s,e]=m.live.how.span;m.hearing.a.currentTime=s+u*(e-s)}", u)
+    pg.wait_for_function("u=>{const m=SHELL.mixtape,[s,e]=m.live.how.span;return m.hearing.a.currentTime>=s+u*(e-s)&&m.live.at>=s+u*(e-s)}", arg=u)
+
+
+def test_record_writes_what_is_done_along_it_in_one_step(make):
+    stand = Stand()
+    stand.secs = 60.0
+    pg = shaping(make, stand=stand)
+    assert pg.get_attribute("[data-mt=rec]", "aria-pressed") == "false"
+    pg.click("[data-mt=rec]")
+    recording(pg)
+    s, e = pg.evaluate("SHELL.mixtape.live.how.span")
+    assert s - 4.1 < pg.evaluate("SHELL.mixtape.hearing.a.currentTime") < s - 2       # it starts a little before it
+    assert pg.get_attribute("[data-mt=rec]", "aria-pressed") == "true" and pg.is_disabled("[data-mt=reauto]") and pg.inner_text(".mt-say") == "Recording: move the controls"
+    at(pg, .3)
+    knob(pg, "bl", dy=-26, drop=False)
+    pg.wait_for_function(HEARD)
+    assert shaped(pg) == []                                            # (nothing is changed until it is over)
+    pg.mouse.up()
+    pg.wait_for_function("+document.querySelector('[data-dk=bl]').getAttribute('aria-valuenow')<45")        # let go: it goes on by itself
+    at(pg, .6)
+    assert 55 < shown(pg, "bl") < 70
+    knob(pg, "al", dy=13)
+    pg.keyboard.press("Escape")
+    pg.wait_for_function("!SHELL.mixtape.recording")
+    d = shaped(pg)[0]["deck"]
+    assert set(d) == {"al", "bl"} and dots(pg) == dict(al="lit", x="lit", bl="lit")
+    assert d["bl"][0][0] == pytest.approx(.3, abs=.05) and d["bl"][-1][0] < .5 and d["bl"][-1][1] == pytest.approx(d["bl"][0][1] + .2, abs=.03)
+    assert d["al"][0][0] == pytest.approx(.6, abs=.05)
+    assert all(0 <= u <= 1 and 0 <= v <= 1 for m in d.values() for u, v in m) and all(m == sorted(m, key=lambda p: p[0]) for m in d.values())
+    pg.wait_for_function("SHELL.mixtape.settled&&SHELL.mixtape.hearing.s==='play'&&" + HEARD)         # it goes on, as it was played
+    assert "mt-mine" in pg.get_attribute("[data-dk=bl]", "class") and "Recorded: Low of" in pg.inner_text("#toast")
+    pg.keyboard.press("Meta+z")
+    assert shaped(pg) == []
+
+
+def test_a_second_time_over_it_changes_only_what_is_touched(make):
+    stand = Stand()
+    stand.secs = 60.0
+    first = dict(bl=[[0, 0], [.5, .8], [1, 1]], x=[[0, 0], [1, 1]])
+    pg = shaping(make, stand=stand, joins=[dict(a=1, b=2, blend="slow", deck=first)])
+    pg.keyboard.press("r")
+    recording(pg)
+    at(pg, .4)
+    knob(pg, "bl", dy=40)
+    at(pg, .7)
+    pg.keyboard.press("r")
+    pg.wait_for_function("!SHELL.mixtape.recording")
+    d = shaped(pg)[0]["deck"]
+    assert d["x"] == first["x"] and d["bl"][0] == [0, 0] and d["bl"][-1] == [1, 1]
+    low = min(v for u, v in d["bl"] if .4 <= u <= .55)
+    assert low == pytest.approx(.64 - 40 / 130, abs=.07)               # down where it was played, and back to what it was
+
+
+def test_recording_ends_with_the_join_and_nothing_moved_is_nothing_recorded(make):
+    stand = Stand()
+    stand.secs = 60.0
+    pg = shaping(make, stand=stand)
+    pg.click("[data-mt=rec]")
+    recording(pg)
+    at(pg, .5)
+    knob(pg, "x", dx=30)
+    at(pg, .99)
+    pg.wait_for_function("!SHELL.mixtape.recording")
+    assert .5 <= shaped(pg)[0]["deck"]["x"][-1][0] < .8 and pg.evaluate("SHELL.mixtape.hearing.s") == "play"
+    pg.keyboard.press("Meta+z")
+    pg.wait_for_function("SHELL.mixtape.settled")
+    pg.click("[data-mt=rec]")
+    recording(pg)
+    pg.click("[data-mt=rec]")
+    pg.wait_for_function("!SHELL.mixtape.recording")
+    assert shaped(pg) == [] and "nothing is recorded" in pg.inner_text("#toast")
+    pg.click("[data-mt=rec]")
+    recording(pg)
+    at(pg, .3)
+    knob(pg, "x", dx=30)
+    pg.keyboard.press("Space")                                         # stopped: what was played is kept
+    pg.wait_for_function("!SHELL.mixtape.hearing")
+    assert not pg.evaluate("SHELL.mixtape.recording") and "x" in shaped(pg)[0]["deck"]
+    kind(pg, "Cut")
+    pg.wait_for_function("SHELL.mixtape.settled")
+    assert pg.is_hidden("[data-mt=rec]")
+
+
+def test_a_controller_has_several_in_hand_at_once(make):
+    stand = Stand()
+    stand.secs = 60.0
+    pg = shaping(make, stand=stand)
+    pg.evaluate("SHELL.mixtape.midi('bl',.9)")
+    assert shown(pg, "bl") == 90
+    until(pg, lambda: shaped(pg) and shaped(pg)[0]["deck"] == dict(bl=dict(at=.9)))      # it says nothing more: let go
+    pg.keyboard.press("Meta+z")
+    pg.wait_for_function("SHELL.mixtape.settled")
+    pg.click("[data-mt=rec]")
+    recording(pg)
+    at(pg, .4)
+    pg.evaluate("SHELL.mixtape.midi('bl',.9);SHELL.mixtape.midi('al',.1)")
+    assert shown(pg, "bl") == 90 and shown(pg, "al") == 10
+    at(pg, .6)
+    pg.keyboard.press("Escape")
+    d = shaped(pg)[0]["deck"]
+    assert set(d) == {"al", "bl"} and d["bl"][-1][1] == .9 and d["al"][-1][1] == .1 and d["bl"][-1][0] >= .6      # a knob keeps it until the recording ends
+    assert pg.evaluate("SHELL.mixtape.midi('echo',.5)") is False       # (this kind has none)
+
+
+def test_the_knobs_of_a_controller_are_learnt_in_its_settings(make):
+    pg = shaping(make)
+    pg.evaluate("midiPanel()")
+    assert not pg.is_visible("[data-midilearn='dk:bl']")               # (folded away, for who has one)
+    pg.click("#midipanel summary")
+    pg.click("[data-midilearn='dk:bl']")
+    pg.evaluate("midiMsg({data:[0x90,40,100]})")                       # a key is no knob: it waits on
+    assert "press it now" in pg.inner_text("[data-midilearn='dk:bl']").lower()
+    pg.evaluate("midiMsg({data:[0xB0,21,3]})")                         # any value will do
+    assert pg.is_visible("[data-midilearn='dk:bl']") and pg.inner_text("[data-midilearn='dk:bl']").lower() == "learn"
+    for k, cc in (("voice", 21), ("x", 1)):                            # one knob for two that no kind has both of; and the wheel's own
+        pg.click(f"[data-midilearn='dk:{k}']")
+        pg.evaluate("c=>midiMsg({data:[0xB0,c,3]})", cc)
+    pg.click("[data-midilearn=rec]")
+    pg.evaluate("midiMsg({data:[0x90,50,100]})")
+    m = pg.evaluate("JSON.parse(localStorage.midiMap)")
+    assert (m["dk:bl"], m["dk:voice"], m["dk:x"], m["rec"], m.get("pknob"), m["play"]) == ("cc:21", "cc:21", "cc:1", "n:50", None, "n:36")
+    pg.evaluate("document.getElementById('modal').hidden=true")
+    pg.evaluate("midiMsg({data:[0xB0,21,127]})")
+    assert shown(pg, "bl") == 100
+    until(pg, lambda: shaped(pg) and shaped(pg)[0]["deck"] == dict(bl=dict(at=1)))
+    pg.wait_for_function("SHELL.mixtape.settled")
+    pg.evaluate("midiMsg({data:[0x90,50,100]})")
+    recording(pg)
+    pg.keyboard.press("Escape")
+    pg.click("#shtop .sh-well button >> text=Library")                            # in another place they are not for the Mixtape
+    pg.wait_for_function("document.querySelector('.mt-deck').offsetParent===null")
+    pg.evaluate("midiMsg({data:[0xB0,21,0]});midiMsg({data:[0x90,50,100]})")
+    pg.wait_for_timeout(600)
+    assert shaped(pg)[0]["deck"] == dict(bl=dict(at=1)) and not pg.evaluate("SHELL.mixtape.recording")

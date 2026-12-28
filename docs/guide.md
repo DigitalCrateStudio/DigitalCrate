@@ -1175,9 +1175,10 @@ for making a mix at a desk, not for playing one live.
   shades. What the blend turns down is faint. The glass at the
   picture's corner shows four bars, to compare single hits. A click plays from there.
 - **Changing a transition:** **Edit**, on its line in the list, shows it large with what can be held: the bar over the overlap moves it (4
-  bars at a time, ⌥ for one), the handle at its end is its length, the new song's wave slides it by itself, and the dashed line is where
-  the bass changes hands. The pointer says what a drag would do. Its length is also the number under the picture: drag it sideways, click
-  it to type, or pick one from the arrow beside it. While **Play all** runs, **Change this transition** (or the next) goes to the one you hear. **Suggest an order** keeps what you
+  bars at a time, ⌥ for one) and says how long both songs are heard. Each end of it has a handle: the left one brings the new song in earlier or
+  later, the right one keeps the old song longer or shorter, and the other end stays where it is, as does the bass. It can be as long as both
+  songs go, between the transitions before and after it; at the limit it says what is in the way. The new song's wave slides it by itself, and
+  the dashed line is where the bass changes hands. The pointer says what a drag would do. While **Play all** runs, **Change this transition** (or the next) goes to the one you hear. **Suggest an order** keeps what you
   shaped as long as the two songs stay neighbors.
 - **Styles made of whole songs:** *Slow blend*, *Crossfade*, *Filter sweep*, *EQ blend* (highs, then mids, then lows change hands), *Bass
   swap* (both play in full, the bass goes from one to the other on a line), *Loop* (a few bars of the old song go round under the
@@ -1188,9 +1189,27 @@ for making a mix at a desk, not for playing one live.
   new song that fit go round first, for two songs whose chords clash), *Breakdown* (the old beat stops before the new one starts: the one
   for tempos that don't meet) and *Drop swap* (the old song's build, the new song's drop). The picture has a row for each part; drag
   the dashed line in a row to change where that part goes over. A style that can't be made of two songs is gray and says why.
-- **Trying another style:** the styles stand beside **Play**, the suggested one first, with the rest under **More**. Click one, or press 1 to 4, and the
-  music goes on in it from the same place. While you listen to a join, the others in the row are made ready, so that a swap is heard at once. A style
-  you shaped is found again as you left it. The line under them says why it suits the two songs.
+- **Trying another kind:** the button beside **Play** names the kind of transition. It opens the list of them all beside the picture, always in the
+  same order, with the suggested one marked, and the list stays open while you try them. Click one, or press 1 to 9 for those made of whole songs, and the
+  music goes on in it from the same place. While you listen, the ones that suit the two songs best, and the one the pointer rests on, are made ready, so
+  that a swap is heard at once. A kind you shaped is found again as you left it. The line under the button says why it suits the two songs.
+- **Takes:** **‹ Take 1 ›** beside the kind. **›** gives another take of the same kind that moves differently: other places, another pace, in steps
+  or all at once, cut back and forth. There is always one more, a take is always the same for its number, and the line under it says what it does. A
+  take stretches with the join, and is found again as you left it. *Cut* and *Drop swap* have only one, as everything in them happens on a line.
+- **Its controls**, under the picture, are those a mixer has for this kind: the crossfader and the bass for a blend, high, mid and low for an *EQ
+  blend*, high-pass and low-pass for a *Filter sweep*, a fader each for voice, music, bass and drums where the songs are taken apart. The transition
+  moves them by itself, and you see them move as it plays; at rest they stand as they are halfway through it.
+  - **A violet dot** says a control is automated: by the transition, or by what you recorded (its name is then brighter). One without a dot does
+    nothing in this take.
+  - **Move one** (a knob up or down, a fader sideways; with Shift, finely) and you take over: it stays where you put it, all the way through the
+    join, and its dot turns **grey**: its automation is off. The rest goes on by itself. While the join plays you hear it as you move it.
+  - **Re-enable automation**, the arrow under Record at the left of the controls, lights up while a dot is grey: every control goes on with its
+    automation. For one alone, double-click it, or right-click it: **Re-enable automation**. **Delete automation**, there too (or Backspace on it),
+    takes away what you recorded, and the transition moves it again.
+- **Record**, the round button at the left of the controls (or **R**), makes your moves the automation. It starts four seconds before the join, or
+  goes on from where you are if it plays already. A control goes with your hand while you hold it, and does what it did before as soon as you let go;
+  a knob of a MIDI controller keeps it until the recording ends. It ends with the join, or when you press Record or Esc, and all of it is one step to
+  undo. Record again to change only what you touch this time. Outside the join nothing is touched.
 - **Leaving a part out:** click a row's name (**Voice**, **Music**, **Bass**, **Drums**) at the picture: *Both*, *Only* one of
   the two, or *Neither*. It holds for this join, and stays when you choose another style made of parts.
 - **Fix** is for a join that sounds wrong: say what you hear (the chords clash, it comes in too early or too late, a voice is cut off, too much at
@@ -1221,9 +1240,9 @@ for making a mix at a desk, not for playing one live.
   while you change things, here or in the other view, until you stop it. The marks at the foot are the transitions: click one to select it, and
   **Open in Transitions** to see it large.
 - **Changing things in the Timeline:** a click always plays; only a drag on a handle changes something, and each is one step to undo. The bar under a
-  transition moves it, its end is its length, and the dashed line is where the bass changes hands. When a transition is made of parts, voice, music, bass
+  transition moves it, its two ends make it longer or shorter, and the dashed line is where the bass changes hands. When a transition is made of parts, voice, music, bass
   and drums have a row each, with a line to drag; a row's name says whose part is heard. Drag a song by its name to another place in the order. The
-  selected transition's styles, length and **Fix** are above the picture. While the mix plays, a change is heard within a second or two, at the same place.
+  selected transition's styles and **Fix** are above the picture. While the mix plays, a change is heard within a second or two, at the same place.
 - **Play all** plays the mixtape from start to finish. A click anywhere on the strip plays from there, and a change to a join is heard as soon as it is
   ready. Space stops. It goes on when you go to another place. If a mashup is still playing when you come here, Space stops that first.
 - **Export audio** saves the mixtape as one file (WAV, 24-bit) in `Mixtapes`, in your Ableton samples folder, and shows it in
@@ -1238,7 +1257,7 @@ for making a mix at a desk, not for playing one live.
   shifted a semitone (more, if **Key ±** under **Weave** says so) where that undoes a clash, shown as *+1*.
 - **Keys:** Up and Down walk the joins, Space plays or stops, Left and Right move the join (⇧ changes its length; in the Timeline they move the
   line by a bar, ⇧ by eight, and + − 0 go closer, further and back to the whole mix), ⌘Z and ⇧⌘Z undo
-  and redo, ⌘S saves.
+  and redo, ⌘S saves, R records your moves.
 - **Copy as text** copies the running order. What isn't saved survives a reload, marked *Unsaved*.
 
 What comes next is in the [plan](plans/mixtape.md) and its [transition styles](plans/mixtape-transitions.md).
@@ -1480,6 +1499,8 @@ track.
 - **Esc** closes what is on top, one thing a press: a menu or an explanation, then an open dialog, then a track's editor. An export
   being written keeps its dialog open until it is done.
 - **MIDI controller** (in **Settings**): map play, next, keep, hide and the chop pads (*learn*, then the pad). Chrome, Edge or Firefox.
+  Under **Mixtape** there, each control of a transition learns a knob or fader (turn it a little), and **Record** a pad or button. One knob may
+  have several controls, as a kind has only some of them: the same four faders for *EQ blend* and for the four parts.
 - **Vocal Chopper:** with a Vocal Chopper selected in Mashup, **A W S E D F T G Y H U J K O L P ;** play its chops from
   C3 up (Live's computer keyboard: **Z X** octave, **C V** velocity), MIDI notes from C3 (60) up play them too, and
   pitch bend and the mod wheel turn its wheel. **⌘A** over its waveform selects every chop.

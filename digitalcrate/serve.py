@@ -651,7 +651,8 @@ class Handler(SimpleHTTPRequestHandler):
         if call is None:
             return self._json({"error": "unknown"}, 404)
         try:
-            return self._json(call(req))
+            got = call(req)
+            return self._file(None, "application/octet-stream", {"Cache-Control": "no-store"}, data=got) if isinstance(got, bytes) else self._json(got)
         except web.saved.Changed as e:  # (updated_at: what is there now)
             return self._json({"error": str(e), "changed": True, "updated_at": e.at}, 409)
         except Exception as e:
