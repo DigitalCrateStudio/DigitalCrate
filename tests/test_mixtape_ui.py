@@ -2201,7 +2201,8 @@ def test_the_ways_to_share_out_the_parts_are_stepped_through_or_swapped_one_at_a
     pg.click("[data-mt=part] >> nth=1")                                # then from neither, then from the first
     assert shaped(pg)[0]["who"] == "B-BA"
     pg.wait_for_function("SHELL.mixtape.settled")
-    assert cells(pg) == ("B–BA", "4th of 15") and pg.inner_text(".mt-say").endswith(". No music in the middle")
+    assert cells(pg) == ("B–BA", "4th of 15")
+    pg.wait_for_function("document.querySelector('.mt-say').textContent.endsWith('. No music in the middle')")   # (it plays: until the new sound is there, that is what is said)
     pg.click("[data-mt=part] >> nth=1")
     assert shaped(pg)[0]["who"] == "BABA"
     pg.wait_for_function("SHELL.mixtape.settled")
