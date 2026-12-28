@@ -90,6 +90,17 @@ def test_the_page_mixes_as_the_server_does(page, blend):
 
 
 @pytest.mark.ui
+@pytest.mark.parametrize("take", [1, 7, 8])
+def test_every_echo_rings_on_the_same(page, take):
+    """The long ones too (80%): until the end of what is made, and quieter all the way."""
+    p = whole("echo", a=SONGS[0], b=np.zeros_like(SONGS[1]), take=take)
+    x, y = on_the_page(page, p), P.mix(p)
+    assert off(x[:, 2 * SR:], y[:, 2 * SR:]) < -28
+    late = x[:, 21 * SR:], y[:, 21 * SR:]
+    assert off(*late) < -20 and [np.abs(v[:, -SR:]).max() < 0.2 * np.abs(v[:, :SR]).max() for v in late] == [True, True]
+
+
+@pytest.mark.ui
 def test_it_can_start_anywhere(page):
     p = whole("eq", a=SONGS[0], b=SONGS[1], deck=dict(x=PLAYED, bh=AT(0.4)))
     x, y = on_the_page(page, p, 14.0, 8), P.mix(p)

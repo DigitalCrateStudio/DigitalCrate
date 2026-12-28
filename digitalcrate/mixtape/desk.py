@@ -400,8 +400,9 @@ def live(p):
         return dict(how, ch=16 if more is None else 18), base, np.concatenate([heard[k, part] for k in (0, 1) for part in PARTS] + ([] if more is None else [more]))
     c = curves(q)
     if blend == "echo":
+        from ..mixfx import echo_q
         (start, beat), E = P._echo_start(p), echo(p["join"])
-        how.update(span=[float(start), float(p["over"][0])], echo=dict(E, apart=int(beat * E["beats"] * P.SR)))
+        how.update(span=[float(start), float(p["over"][0])], echo=dict(E, q=echo_q(E["feedback"]), apart=int(beat * E["beats"] * P.SR)))
     return dict(how, ch=4, stages=c["stages"]), dict(c["v"], a=c["old"], b=c["new"]), np.concatenate([p["a"], p["b"]])
 
 

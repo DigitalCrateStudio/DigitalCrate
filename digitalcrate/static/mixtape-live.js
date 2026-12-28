@@ -47,7 +47,7 @@ SH.mixDesk=function(ctx,{how,names,curves,gain}){
     [['hp','highpass',v=>20*Math.pow(1000,v)],['lp','lowpass',v=>20000*Math.pow(1000,-v)]].forEach(([c,kind,hz])=>{if(has(c))for(let i=0;i<h.stages;i++){const off=kind==='highpass'?0:sr/2,f=node(kind,off,QDB);param(f.frequency,side+c,t=>{const v=t<s||t>=e?0:own(side+c,0,t);return v>.001?hz(v):off});chain.push(f)}});
     const g=gainOf(x?'x':'',t=>p(t)[q]),first=ctx.createGain();chain.reduce((a,b)=>(a.connect(b),b),first).connect(g).connect(loud);to[q]=first;
     // (what goes round comes back a block of the browser's later than it is told to)
-    if(h.echo&&!q){const E=h.echo,send=gainOf('echo',t=>t>s&&t<e?2*stand('echo',val('echo',t),t)*E.wet:0),dull=node('lowpass',E.dull),late=ctx.createDelay(4),round=ctx.createDelay(4),again=ctx.createGain();late.delayTime.value=E.apart/sr;round.delayTime.value=(E.apart-128)/sr;again.gain.value=E.feedback;first.connect(send).connect(dull).connect(late).connect(loud);dull.connect(round).connect(again).connect(dull)}})}
+    if(h.echo&&!q){const E=h.echo,send=gainOf('echo',t=>t>s&&t<e?2*stand('echo',val('echo',t),t)*E.wet:0),dull=node('lowpass',E.dull,E.q),late=ctx.createDelay(4),round=ctx.createDelay(4),again=ctx.createGain();late.delayTime.value=E.apart/sr;round.delayTime.value=(E.apart-128)/sr;again.gain.value=E.feedback;first.connect(send).connect(dull).connect(late).connect(loud);dull.connect(round).connect(again).connect(dull)}})}
   return {N,out,to,on:[]}}
  // sets the values from second a of the transition to second b
  function values(a,b,only){if(!G)return;const d=STEP/sr;for(const n of G.N){if(only&&!only.includes(n.c))continue;for(let k=Math.ceil(a/d-1e-6);k*d<=b;k++)n.p.linearRampToValueAtTime(n.f(k*d),at0+k*d-t0)}if(!only)G.till=b}
@@ -65,7 +65,7 @@ SH.mixDesk=function(ctx,{how,names,curves,gain}){
   get running(){return !!G}}};
 
 SH.mixLive=function(call){
- let AC=null,L=null,turn=0;const wait=ms=>new Promise(r=>setTimeout(r,ms)),wake=()=>{if(!AC)AC=new AudioContext({sampleRate:44100,latencyHint:'interactive'});if(AC.state!=='running')AC.resume()};
+ let AC=null,L=null,turn=0,restT=0;const wait=ms=>new Promise(r=>setTimeout(r,ms)),wake=()=>{clearTimeout(restT);if(!AC)AC=new AudioContext({sampleRate:44100,latencyHint:typeof AUDIO_LOW!=='undefined'&&AUDIO_LOW?'interactive':'playback'});if(AC.state!=='running')AC.resume()};
  const get=async q=>{const r=await fetch('api/mixtape/live?'+q);if(!r.ok)throw new Error('The server did not answer.');return r.arrayBuffer()};
  function open(sig,body){wake();if(L&&L.sig===sig&&!L.bad)return L.ready;shut();const me=L={sig,here:new Map(),el:null,how:null};
   me.ready=(async()=>{const r=await call('live',body),curves=new Float32Array(await get(`id=${r.id}&curves=1`));if(L!==me)throw new Error('');me.id=r.id;me.how=r.how;me.desk=SH.mixDesk(AC,{...r,curves});return r.how})();me.ready.catch(()=>{me.bad=true});return me.ready}
@@ -79,8 +79,10 @@ SH.mixLive=function(call){
   if(deck!==undefined)me.desk.deck(deck);if(me.el!==el){letGo(me);me.el=el;me.jump=()=>{if(me.el===el)start(el)};el.addEventListener('seeking',me.jump);me.timer=setInterval(()=>{me.desk.more();feed(me,me.desk.clip())},60)}
   const at=AC.currentTime+.05,was=heard(),t=Math.max(0,el.currentTime+at-was);me.run=(me.run||0)+1;me.desk.run(at,t);feed(me,t);
   [.7,.35,0].forEach((v,i)=>setTimeout(()=>{if(me.el===el)el.volume=v},(at-was)*1000+8*i));return true}
- function letGo(me){if(!me.el)return;clearInterval(me.timer);me.el.removeEventListener('seeking',me.jump);me.el=null}
- function quiet(){turn++;const me=L;if(!me)return;letGo(me);if(me.desk)me.desk.quiet()}
+ function letGo(me){if(!me.el)return;clearInterval(me.timer);me.el.removeEventListener('seeking',me.jump);me.el.volume=1;me.el=null}   // (the file is heard again, if it goes on)
+ function quiet(){turn++;const me=L;if(!me)return;letGo(me);if(me.desk)me.desk.quiet();rest()}
+ // nothing is mixed: its output is closed after a while, and opens again with the next one
+ function rest(){clearTimeout(restT);restT=setTimeout(()=>{if(AC&&!(L&&L.el)&&AC.state==='running')AC.suspend()},5000)}
  function shut(){quiet();L=null}
  const desk=()=>L&&L.desk;
  return {open,start,quiet,shut,deck:d=>{if(desk())desk().deck(d)},hold:(c,v)=>{if(desk())desk().hold(c,v)},own:(c,u)=>desk().own(c,u),where:c=>desk().where(c),get sig(){return L&&!L.bad?L.sig:null},get how(){return L&&L.how},get on(){return L?L.el:null},get at(){return desk()&&desk().running?desk().clip():null}}};

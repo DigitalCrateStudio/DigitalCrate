@@ -1189,13 +1189,14 @@ for making a mix at a desk, not for playing one live.
   new song that fit go round first, for two songs whose chords clash), *Breakdown* (the old beat stops before the new one starts: the one
   for tempos that don't meet) and *Drop swap* (the old song's build, the new song's drop). The picture has a row for each part; drag
   the dashed line in a row to change where that part goes over. A style that can't be made of two songs is gray and says why.
-- **Whose parts are heard, in *Stems*:** the four buttons under the picture say whose voice, music, bass and drums play in the middle of the
+- **Whose parts are heard, in *Stems*:** the four buttons beside the kind say whose voice, music, bass and drums play in the middle of the
   transition, by the colors of the two songs. **‹ ›** beside the kind steps through every way to share them out, the one that fits the two songs
   best first (*Best fit of 14*, *2nd of 14* …), and starts playing just before the middle, or goes on from the same place there. Click one of the four
   to swap that part alone; where the chords of the two clash, the music can also come from neither. The squares on its line in the list show
-  the same. A way whose lines you moved is found again as you left it.
-- **Trying another kind:** the button beside **Play** names the kind of transition. It opens the list of them all beside the picture, always in the
-  same order, with the suggested one marked, and the list stays open while you try them. Click one, or press 1 to 9 for those made of whole songs, and the
+  the same. A way whose lines you moved is found again as you left it. For what was *Vocal swap* (the new voice over the old music), take Voice from the
+  new song and the other three from the old one; for *Acapella* (the old voice over the new music), the other way round. That is there where both songs have a voice.
+- **Trying another kind:** the button beside **Play** names the kind of transition. The list of them all is open beside the picture, always in the
+  same order, with the suggested one marked, until you close it with that button. Click one, or press 1 to 9 for those made of whole songs, and the
   music goes on in it from the same place. While you listen, the ones that suit the two songs best, and the one the pointer rests on, are made ready, so
   that a swap is heard at once. A kind you shaped is found again as you left it. The line under the button says why it suits the two songs.
 - **Takes:** **‹ Take 1 ›** beside the kind. **›** gives another take of the same kind that moves differently: other places, another pace, in steps

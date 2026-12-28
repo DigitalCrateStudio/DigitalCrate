@@ -519,7 +519,7 @@ def _echo_start(p):
 def _echo(p):
     """The old song with its lows sinking over the last bars, and its echoes: so many beats apart, each quieter and duller, coming up
     under it and ringing on past the line -> (song, echoes)"""
-    from ..mixfx import biquad
+    from ..mixfx import DEFAULT_Q_DB, ECHO_MOST, biquad, echo_q
     from scipy.signal import lfilter
     a, E = p["a"], desk.echo(p["join"])
     n, at = a.shape[1], int(p["over"][0] * SR)
@@ -533,8 +533,11 @@ def _echo(p):
     # (the filter starts where it does nothing yet, and the song is gone where it ends)
     dry[:, i:at] = _filter(a[:, i:at], lambda g: biquad("lowshelf", SR, N.CUT_HZ[1], gain=g), np.round(low[i:at][::STEP], 2)) if at > i else dry[:, i:at]
     out, step, x = np.zeros_like(a), int(beat * E["beats"] * SR), (a * send * E["wet"]).astype(np.float32)[:, i:at]
-    c, d = biquad("lowpass", SR, E["dull"])
-    for k in range(int(np.log(0.003) / np.log(1.122 * E["feedback"])) + 1):        # (the filter lifts what is just under its corner by 1 dB each time round)
+    q = echo_q(E["feedback"])                                        # (long echoes die away too: mixfx.echo_q)
+    c, d = biquad("lowpass", SR, E["dull"], q=q)
+    for k in range(int(np.log(0.003) / np.log(1.122 * E["feedback"] if q == DEFAULT_Q_DB else ECHO_MOST)) + 1):      # (the filter lifts what is just under its corner each time round)
+        if i + (k + 1) * step >= n:                                  # (past the end of what is made)
+            break
         x = lfilter(c / d[0], d / d[0], x, axis=1).astype(np.float32) * (E["feedback"] if k else 1)
         lo = i + (k + 1) * step
         hi = min(n, lo + x.shape[1])

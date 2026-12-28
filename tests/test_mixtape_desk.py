@@ -205,7 +205,28 @@ def test_the_echo_has_other_beats():
     assert more > 1.5 * less
 
 
+def test_a_long_echo_dies_away_and_the_others_are_as_they_were(monkeypatch):
+    """At a feedback of 80% the filter's lift gives way (mixfx.echo_q), so that no pitch of it stays; up to 70% every take is what it was, to the bit."""
+    from digitalcrate import mixfx
+    hit = NOISE[0] * (np.abs(np.arange(40 * SR) / SR - 19) < 1)
+    made = lambda take: P.mix(whole("echo", a=hit, b=np.zeros_like(hit), take=take))  # noqa: E731
+    back = {take: D.echo(dict(blend="echo", take=take))["feedback"] for take in (0, 1, 3, 4, 6, 9, 7, 8)}
+    assert back[7] == back[8] == 0.8 and max(back[k] for k in (0, 1, 3, 4, 6, 9)) == 0.7
+    now = {k: made(k) for k in back}
+    for k in (7, 8):                                                     # (a quarter and half a beat apart: 160 and 80 of them until the end)
+        level = [rms(now[k], s, s + 2) for s in range(20, 40, 2)]
+        assert all(b < a for a, b in zip(level, level[1:])) and level[-1] < 0.1 * level[0], (k, level)
+    monkeypatch.setattr(mixfx, "echo_q", lambda v: mixfx.DEFAULT_Q_DB)
+    assert {k: np.array_equal(now[k], made(k)) for k in back} == {k: v < 0.77 for k, v in back.items()}
+
+
 # ------------------------------------------------------------------ what the page is told
+
+def test_the_page_is_told_the_echos_filter():
+    from digitalcrate.mixfx import DEFAULT_Q_DB, echo_q
+    q = {take: D.live(whole("echo", take=take))[0]["echo"]["q"] for take in (0, 1, 7)}
+    assert q[0] == q[1] == DEFAULT_Q_DB and q[7] == echo_q(0.8) < DEFAULT_Q_DB
+
 
 def test_a_join_says_its_take_and_its_controls():
     j = join("eq", take=3, deck=dict(ah=dict(at=0.2), drums=dict(at=0.3)))[1]["joins"][0]

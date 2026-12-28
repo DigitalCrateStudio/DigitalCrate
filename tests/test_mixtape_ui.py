@@ -1911,7 +1911,8 @@ def test_the_list_and_the_join_stand_side_by_side_where_there_is_room(make, widt
     pg.click("[data-mt=why]")                                       # the reasons open under it
     assert pg.get_attribute("[data-mt=why]", "aria-expanded") == "true"
     why = pg.locator(".mt-why").bounding_box()
-    assert pic["height"] >= 270 and pic["width"] > .9 * pane["width"] - 40 and why["height"] > 45 and why["y"] < 860
+    kinds = pg.locator(".mt-kinds").bounding_box()                   # (the list of kinds is open beside it)
+    assert pic["height"] >= 270 and pic["width"] + kinds["width"] > .9 * pane["width"] - 40 and why["height"] > 45 and why["y"] < 860
 
 
 # --------------------------------------------------------------------------------------------- shaping a join
@@ -2048,7 +2049,7 @@ def test_holding_does_not_fight_with_clicking_or_with_panning_close_up(make):
     playing(pg, "1>2")
     pg.wait_for_function("SHELL.mixtape.hearing.a.currentTime>20")
     assert shaped(pg) == []
-    pull(pg, "move", 30 / pg.bar)                                   # moved less than half the way to the next place: nothing
+    pull(pg, "move", 20 / pg.bar)                                   # moved less than half the way to the next place: nothing
     assert shaped(pg) == [] and not pg.evaluate("SHELL.mixtape.picture.held")
     pg.keyboard.press(" ")
     pull(pg, "move", 8, drop=False)
@@ -2072,8 +2073,7 @@ def test_a_style_is_chosen_beside_the_picture_and_goes_on_from_the_same_place(ma
     stand = Stand()
     stand.hold = {"other"}                                             # (none of the other ways is there before it is asked for)
     pg = shaping(make, stand=stand)
-    assert pg.inner_text(".mt-kind") == "Slow blend" and pg.is_hidden(".mt-kinds")
-    pg.click("[data-mt=kind]")
+    assert pg.inner_text(".mt-kind") == "Slow blend" and pg.is_visible(".mt-kinds")      # (the list is open from the start)
     names = pg.eval_on_selector_all(".mt-kinds button", "l=>l.map(b=>[b.firstChild.textContent,b.getAttribute('aria-checked')])")
     assert names[:4] == [["Slow blend", "true"], ["Crossfade", "false"], ["Filter sweep", "false"], ["EQ blend", "false"]] and len(names) == 13 and pg.inner_text(".mt-say") == "Suggested. Both are full there, so they can stay long"
     pg.hover(".mt-kinds button >> nth=2")
@@ -2109,11 +2109,12 @@ def test_a_join_of_the_songs_parts_has_a_row_for_each_and_every_line_can_be_drag
     pg.click("[data-mt=why]")                                       # (what the colors mean is with the reasons)
     assert not pg.is_visible(".mt-row >> nth=0") and pg.is_visible(".mt-kb")
     pg.click("[data-mt=why]")
-    pg.click("[data-mt=kind]")
-    assert not pg.locator(".mt-kinds [aria-disabled]").count()
+    assert pg.is_visible(".mt-kinds") and not pg.locator(".mt-kinds [aria-disabled]").count()
     kind(pg, "Stems")
     pg.click("[data-mt=kind]")                                         # (put away: the picture has its whole width)
     pg.wait_for_function("(d=>d&&d.view.lanes)(SHELL.mixtape.picture.data)")
+    still(pg)
+    pg.bar = pg.evaluate("(p=>(p.data.over[1]-p.data.over[0])/16*p.scale)(SHELL.mixtape.picture)")
     assert [t for t in pg.locator(".mt-row").all_inner_texts()] == ["Voice", "Music", "Bass", "Drums"] and pg.is_visible(".mt-row >> nth=3") and pg.is_hidden(".mt-kb")
 
     def hold(part, bars, drop=True):
@@ -2322,7 +2323,6 @@ def test_a_wrong_key_is_corrected_for_the_song_and_taken_back(make):
 
 def test_a_style_that_cannot_be_made_is_there_with_the_reason(make):
     pg = shaping(make)
-    pg.click("[data-mt=kind]")
     b = pg.locator(".mt-kinds button:has-text('Stems')")
     b.hover()
     assert b.get_attribute("aria-disabled") == "true" and pg.inner_text(".mt-say") == "Stems: both songs have to be prepared for it" and pg.locator(".mt-kinds button:has-text('EQ blend')").get_attribute("aria-disabled") is None
@@ -2330,6 +2330,30 @@ def test_a_style_that_cannot_be_made_is_there_with_the_reason(make):
     assert "both songs have to be prepared for it" in pg.inner_text("#toast") and shaped(pg) == []
     pg.keyboard.press("Escape")
     assert pg.is_hidden(".mt-kinds") and pg.get_attribute("[data-mt=kind]", "aria-expanded") == "false"
+
+
+def test_the_list_of_kinds_is_open_until_it_is_closed_there(make):
+    pg = make(songs=[1, 2, 3, 10], size=(1440, 900))                    # (the last join has no beat to share)
+    settled(pg)
+    shown = lambda: pg.is_visible(".mt-kinds")  # noqa: E731
+    pg.click('.mt-join[data-join="1>2"] .mt-line')
+    assert shown() and pg.get_attribute("[data-mt=kind]", "aria-expanded") == "true"
+    pg.click("[data-mt=vline]")                                        # over the Timeline only when it is asked for
+    assert not shown()
+    pg.click("[data-mt=kind]")
+    assert shown()
+    pg.click("[data-mt=vlist]")
+    assert shown()
+    pg.keyboard.press("Escape")                                        # closed here: it stays closed, elsewhere and the next time
+    pg.click('.mt-join[data-join="2>3"] .mt-line')
+    assert not shown()
+    pg.reload()
+    pg.wait_for_function("window.SHELL&&SHELL.ready&&SHELL.mixtape")
+    pg.click("#shtop [data-sh=mixtape]")
+    settled(pg)
+    assert not shown()
+    pg.click("[data-mt=kind]")
+    assert shown() and pg.evaluate("localStorage.getItem('dcMixKinds')") == "1"
 
 
 def test_who_moves_and_how_fast(make):
@@ -3603,6 +3627,52 @@ def test_what_is_moved_while_it_plays_is_heard_at_once(make):
     pg.wait_for_function("!SHELL.mixtape.hearing&&!SHELL.mixtape.live.on")
 
 
+def test_a_change_elsewhere_never_makes_the_join_that_plays_silent(make):
+    """The page mixes it, and another song is taken out: pointed at or moved again, it is heard all along."""
+    stand = Stand()
+    stand.secs = 30.0
+    pg = make(songs=[1, 2, 3, 4], stand=stand, size=(1440, 900))
+    settled(pg)
+    pg.click('.mt-join[data-join="1>2"] .mt-line')
+    sounding(pg)
+    pg.evaluate("""()=>{window.first=SHELL.mixtape.hearing.a;window.MUTE=0;setInterval(()=>{const m=SHELL.mixtape,h=m.hearing;if(h&&h.s==='play'&&!h.a.paused&&h.a.volume===0&&m.live.at==null)MUTE++},10)}""")
+    knob(pg, "bl", dy=-26, drop=False)
+    pg.wait_for_function(HEARD)
+    pg.mouse.up()
+    pg.hover('.mt-song[data-id="4"]')
+    pg.click('.mt-song[data-id="4"] [data-mt=remove]')
+    pg.wait_for_function("SHELL.mixtape.settled")
+    pg.hover(".mt-deck")
+    pg.wait_for_timeout(600)
+    assert pg.evaluate("SHELL.mixtape.hearing.a===first&&!first.paused&&" + HEARD) and pg.evaluate("MUTE") == 0
+    knob(pg, "x", dx=30, drop=False)                                    # and moved again
+    pg.wait_for_timeout(300)
+    assert pg.evaluate(HEARD) and pg.evaluate("Math.abs(SHELL.mixtape.live.where('x')-.5)>.02")
+    pg.mouse.up()
+    pg.wait_for_function("SHELL.mixtape.settled&&!SHELL.mixtape.hearing.next")
+    pg.wait_for_timeout(300)
+    assert pg.evaluate("MUTE") <= 3 and pg.evaluate("(h=>h.s==='play'&&!h.a.paused)(SHELL.mixtape.hearing)")
+    pg.evaluate("SHELL.mixtape.live.shut()")                            # whatever ends the page's mix, the file is heard again
+    assert pg.evaluate("SHELL.mixtape.hearing.a.volume") == 1
+
+
+def test_the_page_s_mix_has_the_app_s_audio_buffer_and_closes_when_it_is_not_used(make):
+    stand = Stand()
+    stand.secs = 30.0
+    pg = shaping(make, stand=stand)
+    pg.evaluate("(()=>{const A=window.AudioContext;window.MADE=[];window.AudioContext=class extends A{constructor(o){super(o);MADE.push([o.latencyHint,this])}}})()")
+    sounding(pg)
+    knob(pg, "bl", dy=-26)
+    pg.wait_for_function(HEARD)
+    assert pg.evaluate("MADE.map(x=>x[0])") == ["playback"] and pg.evaluate("MADE[0][1].baseLatency>=AC.baseLatency") and not pg.evaluate("AUDIO_LOW")
+    pg.keyboard.press("Space")
+    pg.wait_for_function("MADE[0][1].state==='suspended'", timeout=9000)
+    sounding(pg)                                                        # and again
+    knob(pg, "bl", dy=-10)
+    pg.wait_for_function(HEARD + "&&MADE[0][1].state==='running'&&SHELL.mixtape.live.at>.2")
+    assert pg.evaluate("MADE.length") == 1
+
+
 def test_a_server_that_cannot_mix_it_live_says_so_and_the_move_is_kept(make):
     stand = Stand()
     stand.secs = 30.0
@@ -3647,7 +3717,7 @@ def test_record_writes_what_is_done_along_it_in_one_step(make):
     pg.wait_for_function("!SHELL.mixtape.recording")
     d = shaped(pg)[0]["deck"]
     assert set(d) == {"al", "bl"} and dots(pg) == dict(al="lit", x="lit", bl="lit")
-    assert d["bl"][0][0] == pytest.approx(.3, abs=.05) and d["bl"][-1][0] < .5 and d["bl"][-1][1] == pytest.approx(d["bl"][0][1] + .2, abs=.03)
+    assert d["bl"][0][0] == pytest.approx(.3, abs=.05) and d["bl"][-1][0] < .5 and d["bl"][-1][1] == pytest.approx(.5, abs=.03)      # (from .3, where it stood, up by .2; the first point may already be a move further)
     assert d["al"][0][0] == pytest.approx(.6, abs=.05)
     assert all(0 <= u <= 1 and 0 <= v <= 1 for m in d.values() for u, v in m) and all(m == sorted(m, key=lambda p: p[0]) for m in d.values())
     pg.wait_for_function("SHELL.mixtape.settled&&SHELL.mixtape.hearing.s==='play'&&" + HEARD)         # it goes on, as it was played
