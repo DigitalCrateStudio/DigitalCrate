@@ -739,7 +739,7 @@ def test_a_join_of_two_prepared_songs_is_made_of_their_parts(lib, monkeypatch):
         sf.write(lib.file(n), np.stack([y, y], 1), 44100)            # the song is its parts (in stereo: a mono file is read 3 dB down)
         (d / "meta.json").write_text("{}")
     lib.read(1, 2)
-    one = lambda **x: dict(state=state(1, 2, joins=[dict(a=1, b=2, blend="stems", bars=16, **x)]), a=1, b=2)  # noqa: E731
+    one = lambda **x: dict(state=state(1, 2, joins=[dict(dict(a=1, b=2, blend="stems", bars=16), **x)]), a=1, b=2)  # noqa: E731
     j = W.plan(one())["plan"]["joins"][0]
     assert j["blend"] == "stems" and j["hand"]["voice"] == [j["voice"]] * 4 and not j["cant"]
     r = W.preview(one())
@@ -757,8 +757,8 @@ def test_a_join_of_two_prepared_songs_is_made_of_their_parts(lib, monkeypatch):
     (C.DATA_DIR / "stems" / "t1" / "meta.json").write_text('{"again": 1}')
     lib.read(1)
     assert W.preview(dict(one(), view=True))["key"] not in keys
-    assert W.preview(dict(one(mute=["b music"]), view=True))["key"] not in keys
-    for bad in (dict(voice="x"), dict(moves="c"), dict(glide=99), dict(mute="b music"), dict(mute=["b horns"])):
+    assert W.preview(dict(one(who=j["ways"][1]), view=True))["key"] not in keys and W.plan(one(who=j["ways"][1]))["plan"]["joins"][0]["who"] == j["ways"][1]
+    for bad in (dict(voice="x"), dict(moves="c"), dict(glide=99), dict(who="AAAA"), dict(who=["b voice"]), dict(blend="chords", mute="b music"), dict(blend="chords", mute=["b horns"])):
         with pytest.raises(ValueError):
             W.plan(one(**bad))
 
@@ -797,7 +797,7 @@ def test_a_woven_mixtape_is_played_through_and_saved_as_audio(taken, server):  #
     code, r = post("weave", dict(state=state(1, 2, name="One: two", joins=[dict(a=1, b=2, blend="cut"), dict(a=5, b=6, bars=8)])))
     assert code == 200 and r["woven"] == 1 and not r["left"]
     st, j = r["state"], r["plan"]["joins"][0]
-    assert j["blend"] == "weave" and [(x["a"], x["b"]) for x in st["joins"]] == [(5, 6), (1, 2)]              # (one of songs apart is kept)
+    assert j["blend"] == "stems" and j["who"] == j["ways"][0] and [(x["a"], x["b"]) for x in st["joins"]] == [(5, 6), (1, 2)]              # (one of songs apart is kept)
     code, w = post("whole", dict(state=st))
     P = w["pieces"]
     assert code == 200 and P[0]["at"] == 0 and P[-1]["end"] == pytest.approx(w["length"], abs=0.001) and w["joins"][0]["a"] == 1
@@ -1005,6 +1005,9 @@ def test_saved_mixtapes_through_the_server(lib, server):  # noqa: F811
     code, r = ask("save", dict(name="Late", state=s, expected=None))
     at = r["updated_at"]
     assert code == 200 and ask("open", dict(name="Late")) == (200, dict(state=s, updated_at=at))
+    old = dict(s, joins=[dict(a=1, b=2, blend="weave", bars=16, take=2)])                     # (a kind there is no more: as one of those there are)
+    ask("save", dict(name="Old", state=old))
+    assert ask("open", dict(name="Old"))[1]["state"]["joins"] == [dict(a=1, b=2, blend="stems", bars=16, who="ABAB")] and ask("delete", dict(name="Old"))[0] == 200
     code, r = ask("save", dict(name="Late", state=s, expected=None))
     assert code == 409 and r["changed"] is True and "already" in r["error"] and r["updated_at"] == at
     code, r = ask("save", dict(name="Late", state=dict(s, songs=[2]), expected=at))

@@ -132,7 +132,7 @@ def test_moves_are_checked():
 
 # ------------------------------------------------------------------ songs taken apart, and the echo
 
-@pytest.mark.parametrize("blend", [k for k in N.STEMS if k != "drop"])
+@pytest.mark.parametrize("blend", [k for k in N.STEMS if k not in D.ONE_WAY])
 def test_every_take_in_parts_has_one_voice_and_one_bass_and_leaves_no_part_behind(blend):
     said, places = set(), []
     for take in range(1, 9):
@@ -152,18 +152,17 @@ def test_every_take_in_parts_has_one_voice_and_one_bass_and_leaves_no_part_behin
 
 
 @engine
-def test_the_drums_open_on_the_drop_in_every_take():
-    F, st = join("stems", bars=16)
+def test_the_drums_open_on_the_drop_whoever_has_them():
     rng, seen = np.random.default_rng(1).standard_normal(SR * 300).astype(np.float32) * 0.1, 0
 
     def noise(track, a, b):
         y = np.zeros((8, int(round((b - a) * SR))), np.float32)
         y[6:] = P._cut(rng[None], int(round(a * SR)), int(round(b * SR)))
         return y
-    for take in (1, 2, 3, 4, 5):
-        F, st = join("stems", bars=16, take=take)
+    for who in ("BBBA", "ABAB", "BAAB", "AABB", "BBAB"):
+        F, st = join("stems", bars=16, who=who)
         p = P.sides(st, F, 1, 2, noise)
-        assert p["join"]["take"] == take
+        assert p["join"]["who"] == who
         got = X.squeeze(p)
         if not got:
             continue
@@ -173,9 +172,9 @@ def test_the_drums_open_on_the_drop_in_every_take():
             f = [np.abs(np.fft.rfft(z[int(a * SR):int(b * SR)])) ** 2 for z in (y, p["b"][6])]
             k = np.fft.rfftfreq(2 * (len(f[0]) - 1), 1 / SR)
             return 10 * np.log10(f[0][(k > lo) & (k < hi)].sum() / f[1][(k > lo) & (k < hi)].sum())
-        assert share(last - 0.5, last - 0.02, 5000, 15000) < -8 and share(last - 0.5, last - 0.02, 30, 100) < -20, take
-        assert share(last + 0.05, line - 0.02, 5000, 15000) > -2 and share(last + 0.05, line - 0.02, 30, 100) < -4, take
-        assert abs(share(line + 0.05, line + 1, 30, 100)) < 1.5, take
+        assert share(last - 0.5, last - 0.02, 5000, 15000) < -8 and share(last - 0.5, last - 0.02, 30, 100) < -20, who
+        assert share(last + 0.05, line - 0.02, 5000, 15000) > -2 and share(last + 0.05, line - 0.02, 30, 100) < -4, who
+        assert abs(share(line + 0.05, line + 1, 30, 100)) < 1.5, who
     assert seen >= 2
 
 
@@ -211,13 +210,15 @@ def test_the_echo_has_other_beats():
 def test_a_join_says_its_take_and_its_controls():
     j = join("eq", take=3, deck=dict(ah=dict(at=0.2), drums=dict(at=0.3)))[1]["joins"][0]
     assert (j["take"], j["deck"], j["controls"], j["takes"]) == (3, dict(ah=dict(at=0.2)), ["al", "am", "ah", "x", "bl", "bm", "bh"], True) and j["does"] == D.say("eq", 3) and j["by"] == "you"
-    j = join("stems", take=3, deck=dict(ah=dict(at=0.2), drums=dict(at=0.3)))[1]["joins"][0]
-    assert (j["take"], j["deck"], j["controls"]) == (3, dict(drums=dict(at=0.3)), list(X.PARTS)) and j["does"] == D.say("stems", 3, True)
+    j = join("chords", take=3, deck=dict(ah=dict(at=0.2), drums=dict(at=0.3)))[1]["joins"][0]
+    assert (j["take"], j["deck"], j["controls"]) == (3, dict(drums=dict(at=0.3)), list(X.PARTS)) and j["does"] == D.say("chords", 3, True)
+    j = join("stems", take=3, deck=dict(drums=dict(at=0.3)))[1]["joins"][0]
+    assert (j["take"], j["deck"], j["takes"], j["does"]) == (0, dict(drums=dict(at=0.3)), False, None)       # (it has its ways instead)
     j = join("cut", take=3, deck=dict(x=dict(at=0.2)))[1]["joins"][0]
     assert (j["take"], j["deck"], j["controls"], j["takes"], j["does"]) == (0, None, [], False, None)
     j = join("slow")[1]["joins"][0]
     assert (j["take"], j["deck"], j["does"]) == (0, None, None)
-    assert all(D.controls(k) or k == "cut" for k in D.SHOWN) and set(D.OTHER) | {"drop"} == set(N.STEMS)
+    assert all(D.controls(k) or k == "cut" for k in D.SHOWN) and set(D.OTHER) | {"drop", "stems"} == set(N.STEMS)
     assert all(D.say(k, 1, k in N.STEMS) for k in choose.PLAIN if k not in D.ONE_WAY)
 
 

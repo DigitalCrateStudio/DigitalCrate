@@ -1184,18 +1184,24 @@ for making a mix at a desk, not for playing one live.
   swap* (both play in full, the bass goes from one to the other on a line), *Loop* (a few bars of the old song go round under the
   new one), *Echo out*, *Cut* and *Long fade* (the crossfader alone, bass and all: on the beat where the two tempos can meet, by the clock where they can't).
 - **Styles made of their parts:** for two songs whose stems are kept, voice, music, bass and drums change hands one by one, and never
-  two voices or two basses at once. *Stem transition* (drums, bass, music, voice, with the drums narrowed until the bass lands),
-  *Vocal swap* (the new voice over the old music), *Acapella* (the old voice over the new music), *Chord loop* (a few bars of the
+  two voices or two basses at once. *Stems* (in the middle some parts of the old song play with the other parts of the new one: which,
+  you choose, as below), *Chord loop* (a few bars of the
   new song that fit go round first, for two songs whose chords clash), *Breakdown* (the old beat stops before the new one starts: the one
   for tempos that don't meet) and *Drop swap* (the old song's build, the new song's drop). The picture has a row for each part; drag
   the dashed line in a row to change where that part goes over. A style that can't be made of two songs is gray and says why.
+- **Whose parts are heard, in *Stems*:** the four buttons under the picture say whose voice, music, bass and drums play in the middle of the
+  transition, by the colors of the two songs. **‹ ›** beside the kind steps through every way to share them out, the one that fits the two songs
+  best first (*Best fit of 14*, *2nd of 14* …), and starts playing just before the middle, or goes on from the same place there. Click one of the four
+  to swap that part alone; where the chords of the two clash, the music can also come from neither. The squares on its line in the list show
+  the same. A way whose lines you moved is found again as you left it.
 - **Trying another kind:** the button beside **Play** names the kind of transition. It opens the list of them all beside the picture, always in the
   same order, with the suggested one marked, and the list stays open while you try them. Click one, or press 1 to 9 for those made of whole songs, and the
   music goes on in it from the same place. While you listen, the ones that suit the two songs best, and the one the pointer rests on, are made ready, so
   that a swap is heard at once. A kind you shaped is found again as you left it. The line under the button says why it suits the two songs.
 - **Takes:** **‹ Take 1 ›** beside the kind. **›** gives another take of the same kind that moves differently: other places, another pace, in steps
   or all at once, cut back and forth. There is always one more, a take is always the same for its number, and the line under it says what it does. A
-  take stretches with the join, and is found again as you left it. *Cut* and *Drop swap* have only one, as everything in them happens on a line.
+  take stretches with the join, and is found again as you left it. *Cut* and *Drop swap* have only one, as everything in them happens on a line, and in
+  *Stems* the same two arrows change whose parts are heard.
 - **Its controls**, under the picture, are those a mixer has for this kind: the crossfader and the bass for a blend, high, mid and low for an *EQ
   blend*, high-pass and low-pass for a *Filter sweep*, a fader each for voice, music, bass and drums where the songs are taken apart. The transition
   moves them by itself, and you see them move as it plays; at rest they stand as they are halfway through it.
@@ -1210,8 +1216,6 @@ for making a mix at a desk, not for playing one live.
   goes on from where you are if it plays already. A control goes with your hand while you hold it, and does what it did before as soon as you let go;
   a knob of a MIDI controller keeps it until the recording ends. It ends with the join, or when you press Record or Esc, and all of it is one step to
   undo. Record again to change only what you touch this time. Outside the join nothing is touched.
-- **Leaving a part out:** click a row's name (**Voice**, **Music**, **Bass**, **Drums**) at the picture: *Both*, *Only* one of
-  the two, or *Neither*. It holds for this join, and stays when you choose another style made of parts.
 - **Fix** is for a join that sounds wrong: say what you hear (the chords clash, it comes in too early or too late, a voice is cut off, too much at
   once) and it changes one thing and says which. The same again goes a step further. **Start over**, there too, goes back to what was suggested.
 - **A song's tempo and key**, by its name at the picture, are a button, for when the app has the key wrong: the keys it is most often mistaken for come
@@ -1225,10 +1229,8 @@ for making a mix at a desk, not for playing one live.
   those outside the range don't count. What
   you ticked becomes the list: in the order it had, or, when some of it is new, in the smoothest one. New songs are read first: as soon as three
   are, they are woven and **Play all** plays them, and the rest follow behind them as they are read, with what is there already left as it is. It
-  sets up every join at once so the songs run into each other: the new song's music comes in under the old
-  one, the old music goes, then the drums change (narrowed until the bass lands), then the bass, and the voices last, one after the
-  other. Where the chords of the two clash, the music of both is left out for a while: voice, bass and drums carry the join, and the new song's chords come in once the
-  old voice and bass are gone. The joins are placed to follow close on each other, so there is nearly always something of the next song on its way in. It
+  sets up every join at once so the songs run into each other: each is a *Stems* transition, matched to the beat, that starts as its best fit, and
+  you step through the other ways as in any. The joins are placed to follow close on each other, so there is nearly always something of the next song on its way in. It
   replaces joins you shaped yourself, and all of it, the songs you picked included, is one step to undo. Two songs whose tempos are too far apart, or that have no stems yet, keep the join they had,
   and it says which.
 - **The whole mixtape as a strip**, above three songs or more: a click plays from there; the mark under a
@@ -1240,7 +1242,7 @@ for making a mix at a desk, not for playing one live.
   **Open in Transitions** to see it large.
 - **Changing things in the Timeline:** a click always plays; only a drag on a handle changes something, and each is one step to undo. The bar under a
   transition moves it, its two ends make it longer or shorter, and the dashed line is where the bass changes hands. When a transition is made of parts, voice, music, bass
-  and drums have a row each, with a line to drag; a row's name says whose part is heard. Drag a song by its name to another place in the order. The
+  and drums have a row each, with a line to drag. Stepping through the ways there does not start the music. Drag a song by its name to another place in the order. The
   selected transition's styles and **Fix** are above the picture. While the mix plays, a change is heard within a second or two, at the same place.
 - **Play all** plays the mixtape from start to finish. A click anywhere on the strip plays from there, and a change to a join is heard as soon as it is
   ready. Space stops. It goes on when you go to another place. If a mashup is still playing when you come here, Space stops that first.

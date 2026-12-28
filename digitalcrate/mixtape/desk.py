@@ -6,7 +6,7 @@
     curves(p)                  where each control stands along the join, and how loud that makes the two songs
     mix(p), volumes, lows      the same as sound, and as curves for a picture; tones: its mids and highs too
     faders(p, t, G)            a join in parts: how loud each part is, with your moves on top
-    places, narrow, echo       what a take makes of the recipes in numbers.py
+    places, echo               what a take makes of the recipes in numbers.py
     say(blend, take, taken)    a take in a few words
     live(p)                    what the page needs to make the same sound itself, so that what you move is heard at once (static/mixtape-live.js)
 
@@ -26,7 +26,7 @@ PARTS = ("voice", "music", "bass", "drums")
 SHOWN = dict(slow=("al", "x", "bl"), xfade=("al", "x", "bl"), loop=("al", "x", "bl"), bassline=("al", "x", "bl"), fade=("x",), echo=("al", "echo"), cut=(),
              eq=("al", "am", "ah", "x", "bl", "bm", "bh"), filter=("al", "ahp", "alp", "x", "bl", "bhp", "blp"))
 FADERS = ("x", *PARTS)
-ONE_WAY = ("cut", "drop")      # these come in one take: everything happens on a line
+ONE_WAY = ("cut", "drop", "stems")     # these have no takes: in the first two everything happens on a line, the last has its ways (ways.py)
 MOST = 9999                    # the highest number of a take
 POINTS = 2000                  # what is played by hand has no more points than this, a control
 
@@ -172,16 +172,6 @@ def _drawn(blend, take):
 
 # Other places for the parts to change hands at (numbers.STEMS). One voice and one bass at a time, as there
 OTHER = dict(
-    stems=(("The drums change early and stay narrow for long, the voice goes last", dict(drums=1 / 8, bass=1 / 2, music=(1 / 4, 5 / 8), voice=7 / 8)),
-           ("The new voice leads, its drums and bass follow", dict(voice=1 / 4, drums=3 / 8, bass=5 / 8, music=(3 / 8, 7 / 8))),
-           ("The music crosses first, then the drums, bass and voice", dict(music=(0, 3 / 8), drums=3 / 8, bass=5 / 8, voice=3 / 4)),
-           ("Nothing changes until late, then all of it quickly", dict(drums=1 / 2, bass=3 / 4, music=(5 / 8, 7 / 8), voice=7 / 8))),
-    vocal=(("The new voice is there almost at once, the rest soon after", dict(voice=1 / 8, music=(3 / 8, 5 / 8), bass=5 / 8, drums=5 / 8)),
-           ("After the voice the bass changes, and the drums last", dict(voice=1 / 4, bass=1 / 2, music=(1 / 2, 3 / 4), drums=7 / 8)),
-           ("The new voice sings over the old music for long", dict(voice=1 / 4, music=(3 / 4, 1), bass=7 / 8, drums=7 / 8))),
-    acapella=(("The new music grows in slowly under the old voice", dict(music=(0, 1 / 2), bass=1 / 2, drums=1 / 4)),
-              ("The old voice is alone over the new song almost at once", dict(music=(0, 1 / 8), bass=1 / 8, drums=1 / 8)),
-              ("The new drums come first, its bass and music on a later line", dict(drums=1 / 8, music=(3 / 8, 1 / 2), bass=1 / 2))),
     loop=(("Its beat and its bass are gone together", dict(bass=1 / 2, drums=1 / 2, thin=(1 / 8, 1 / 2))),
           ("It goes round for longer before it thins out", dict(bass=5 / 8, drums=7 / 8, thin=(1 / 2, 3 / 4)))),
     bassline=(("The bass changes early, and the old one plays on over it", dict(voice=1 / 4, bass=1 / 4)),
@@ -191,12 +181,8 @@ OTHER = dict(
             ("The beat waits, and lands with the bass", dict(drums=3 / 4, bass=3 / 4, voice=3 / 4))),
     quiet=(("The old music dies away, a breath, then the new one", dict(music=(0, 3 / 8, 5 / 8, 1))),
            ("Their music crosses all the way through", dict(music=(0, 1, 0, 1))),
-           ("The new music is there at once, the old one fades under it", dict(music=(1 / 4, 1, 0, 1 / 8)))),
-    weave=(("The drums change early and stay narrow for long", dict(drums=1 / 4, bass=2 / 3)),
-           ("The new voice comes in before its beat", dict(voice=1 / 3, drums=1 / 2, bass=3 / 4)),
-           ("The new music waits for the old one to thin out", dict(music=(1 / 6, 1 / 2, 1 / 3, 2 / 3)))))
+           ("The new music is there at once, the old one fades under it", dict(music=(1 / 4, 1, 0, 1 / 8)))))
 SHIFTS = (-1 / 8, ", all a little earlier"), (1 / 8, ", all a little later"), (0, "")
-NARROWED = dict(before=(4, 2, 8), hz=((200.0, 800.0), (120.0, 1200.0), (300.0, 600.0)), then=(0.25, 0.5, 0.1), low=(1800.0, 1200.0, 2600.0))
 ECHOES = (0.5, "Half a beat apart"), (0.75, "Three quarters of a beat apart"), (1.0, "A beat apart"), (0.25, "A quarter of a beat apart")
 
 
@@ -217,14 +203,6 @@ def _other(blend, take):
 def places(blend, take):
     """The recipe of a join in parts (numbers.STEMS) as this take has it."""
     return dict(N.STEMS[blend], **_other(blend, take)[1]) if take else N.STEMS[blend]
-
-
-def narrow(join):
-    """How the drums are narrowed until the bass changes (numbers.SQUEEZE) in this join's take. Whatever it is, they open on the drop."""
-    if not join.get("take"):
-        return N.SQUEEZE
-    r = _rng(join["blend"], join["take"])
-    return dict(N.SQUEEZE, **{k: l[r.randint(len(l))] for k, l in NARROWED.items()})
 
 
 def echo(join):

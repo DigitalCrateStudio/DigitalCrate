@@ -64,27 +64,32 @@ def _four(x):
     return (x,) * 4 if not isinstance(x, tuple) else (*x, *x) if len(x) == 2 else x
 
 
+def moved(v, to, n):
+    """A part's change as you put it: at bar `to` (None: you didn't). Where the old one leaves by itself, only the new one's coming moves."""
+    if to is None:
+        return v
+    by = float(np.clip(to, 0, n)) - at(v)
+    return [float(np.clip(p + by, 0, n)) if not apart(v) or i > 1 else p for i, p in enumerate(v)]
+
+
 def lines(blend, bars, clash=False, voices=None, yours=None, mute=(), take=0):
-    """bars: of the overlap (None: it has none to count, so places are shares of it). clash: their chords do, so the music is
+    """For every kind but stems, whose lines are those of ways.py. blend None: what Weave weighs a place by (numbers.WOVEN). bars: of the overlap (None: it has none to count, so places are shares of it). clash: their chords do, so the music is
     together as briefly as can be, or not at all (bare: the bars there is none in, from and to). voices: (old, new), how much each sings in every bar, or None: not known. yours: {voice, music, bass,
     drums: the bar it changes on}, those you set. mute: which of MUTES are left out while the two overlap. take: desk.places. -> dict(of: bars, and by part [old from, old to, new from, new to])"""
-    R, n, yours = desk.places(blend, take), bars or 1, yours or {}
+    R, n, yours = desk.places(blend, take) if blend else N.WOVEN, bars or 1, yours or {}
     bare, out = R.get("bare") if clash and bars else None, dict(of=n)
     R = dict(R, voice=bare["voice"], music=(*bare["music"], 1, 1)) if bare else R
     for part in PARTS if not bare else ("voice", "bass", "drums", "music"):
         x = R["clash"] if clash and part == "music" and "clash" in R else R[part]
         v = [p * n for p in _four(x)]
         if bars:
-            snap = 1 if blend != "weave" or part == "voice" else 8 if n >= 32 else 4 if n >= 16 else 1       # (it is long enough for them to fall on phrase lines)
+            snap = 1 if blend or part == "voice" else 8 if n >= 32 else 4 if n >= 16 else 1       # (it is long enough for them to fall on phrase lines)
             v = [float(snap * round(p / snap)) for p in v] if part != "music" else [round(p * 4) / 4 for p in v]
         if part == "voice" and bars and not isinstance(x, tuple) and 0 < x and voices:
             v = [float(_between_lines(*voices, v[0], n))] * 4
         if bare and part == "music":
             v[2:] = _back(out, voices, n, bare["back"])
-        if yours.get(part) is not None:
-            by = float(np.clip(yours[part], 0, n)) - at(v)
-            v = [float(np.clip(p + by, 0, n)) if not apart(v) or i > 1 else p for i, p in enumerate(v)]
-        out[part] = v
+        out[part] = moved(v, yours.get(part), n)
     for x in mute or ():
         who, part = x.split()
         over = min(1.0, n / 8) if part == "music" else 0.0     # (the music goes and comes over a bar, the rest on the line)
@@ -196,13 +201,14 @@ def _sweep(p, t, points):
 
 
 def squeeze(p):
-    """Where the drums change before the bass does: the seconds a high-pass climbs over them from, the change, the last beat before the
+    """Where the drums change before the bass does: the seconds a high-pass climbs over them from, the change (or so many bars before the bass), the last beat before the
     bass, the bass; or None: it doesn't, or there is no time for it."""
     H = p["join"]["hand"]
-    d, b, Q = H["drums"], H["bass"], desk.narrow(p["join"])
+    d, b, Q = H["drums"], H["bass"], N.SQUEEZE
     if not recipe(p).get("squeeze") or apart(d) or apart(b) or p.get("bars") is None or b[0] - d[0] < Q["least"]:
         return None
-    return tuple(float(seconds(p, x)) for x in (max(0, d[0] - Q["before"]), d[0], b[0] - 0.25, b[0]))
+    s = max(d[0], b[0] - Q["most"])
+    return tuple(float(seconds(p, x)) for x in (max(0, s - Q["before"]), s, b[0] - 0.25, b[0]))
 
 
 def _drums(p, y, new):
@@ -210,7 +216,7 @@ def _drums(p, y, new):
     from .preview import _pass, _steps, low_cut
     R, H, t, got = recipe(p), p["join"]["hand"], _steps(y.shape[1]), squeeze(p)
     if got:                                                    # (both kits: narrower and narrower, then all of it with the bass)
-        Q, (s0, s1, last, line) = desk.narrow(p["join"]), got
+        Q, (s0, s1, last, line) = N.SQUEEZE, got
         low = s1 + (last - s1) * Q["then"]
         y = _pass(y, "highpass", _sweep(p, t, [(s0 - 1e-3, 15), (s0, 15), (s1, Q["hz"][0]), (last - SHUT_S, Q["hz"][1]), (last, Q["body"]), (line - SHUT_S, Q["body"]), (line, 15)]), 2)
         y = _pass(y, "lowpass", _sweep(p, t, [(low, 21000), (last - SHUT_S, Q["low"]), (last, 21000)]), 2)

@@ -23,7 +23,7 @@ function across(u,v,t){if(!u||!v||u===v)return t;const k=t<(u.b.from+u.a.to)/2?'
 // Two waveforms on one clock, back to back: the old song stands on the center line, the new one hangs from it, so hits that fall
 // together make one column. It is drawn once into tiles; playing only moves them, and the line over them.
 // hand: what can be taken hold of, and who is told. can() -> {move, start, end, slide, swap: true}, to(kind, bars, one: by single
-// bars), drop(keep) -> true if it changed something; turns() -> the tempo may be chosen, pace(button): a click on where they meet; says(part), part(part, button): the name of a part's row, and what a click on it does. While something is held the old song stays where it is under the hand (pin).
+// bars), drop(keep) -> true if it changed something; turns() -> the tempo may be chosen, pace(button): a click on where they meet; says(part): the name of a part's row. While something is held the old song stays where it is under the hand (pin).
 // each: what it is, all of what it does, and in a word at the pointer
 const HOLD={move:['Where the join starts','Drag to start the join earlier or later, four bars at a time (with Option, one). Left and Right do the same','Drag to move'],
  start:['Where the new song comes in','Drag to bring the new song in earlier or later, four bars at a time (with Option, one). The end stays','Drag to start earlier'],
@@ -39,7 +39,7 @@ const TALL=[1,.7,.42];
 function joinPic(box,seek,changed,hand){
  const layer=mk('<div class="mt-layer"></div>'),now=mk('<i class="mt-now" hidden></i>');box.append(layer,now);
  const grips={},ghost=mk('<i class="mt-gh" hidden><b></b></i>');Object.entries(HOLD).forEach(([k,[name,tip,does]])=>{grips[k]=mk(`<span class="mt-h mt-h${k}" role="slider" tabindex="0" data-h="${k}" aria-label="${name}" title="${tip}">${k==='move'||k==='start'||k==='end'?`<em>${does}</em>`:''}</span>`);box.append(grips[k])});const does=mk('<b class="mt-does" hidden></b>');box.append(ghost,does);
- const names=Object.entries(ROWS).map(([p,t])=>{const e=mk(`<button class="mt-row" aria-haspopup="menu" title="Whose ${t.toLowerCase()} ${p==='drums'?'are':'is'} heard while both songs play" hidden>${t}</button>`);e.addEventListener('pointerdown',x=>x.stopPropagation());e.addEventListener('click',x=>{x.stopPropagation();hand.part(p,e)});box.append(e);e.part=p;return e});
+ const names=Object.entries(ROWS).map(([p,t])=>{const e=mk(`<span class="mt-row" hidden>${t}</span>`);box.append(e);e.part=p;return e});
  const meets=mk('<button class="mt-meet" aria-haspopup="menu" title="Which song moves to the other’s tempo, and over how long" hidden></button>'),turns=()=>!!(hand.turns&&hand.turns());meets.addEventListener('pointerdown',x=>x.stopPropagation());meets.addEventListener('click',x=>{x.stopPropagation();hand.pace(meets)});box.append(meets);
  const tiles=new Map();let D=null,W=0,H=0,P=1,T0=0,near=false,held=false,head=null,raf=0,said=new Set(),pin=null;
  const fit=()=>W/D.secs,span=()=>W/P,most=()=>Math.max(fit(),W/1.2),clamp=()=>{P=Math.max(fit(),Math.min(most(),P));T0=Math.max(0,Math.min(D.secs-span(),T0))};

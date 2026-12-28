@@ -98,7 +98,7 @@ def test_it_can_start_anywhere(page):
 
 @pytest.mark.ui
 @engine
-@pytest.mark.parametrize("blend, own", [("stems", dict(take=1)), ("stems", dict(deck=dict(voice=PLAYED, drums=AT(0.3)))), ("chords", dict(deck=dict(bass=PLAYED)))])
+@pytest.mark.parametrize("blend, own", [("stems", dict(who="ABAB")), ("stems", dict(deck=dict(voice=PLAYED, drums=AT(0.3)))), ("chords", dict(deck=dict(bass=PLAYED)))])
 def test_songs_taken_apart_too(page, blend, own):
     F, st = join(blend, bars=8, **own)
     noise = lambda t, a, b: np.repeat(np.random.default_rng(t).normal(size=(4, int(round(b * SR)) - int(round(a * SR)))), 2, 0).astype(np.float32) * 0.03

@@ -15,6 +15,7 @@
     parts      joins made of the songs' voice, music, bass and drums, each changing hands on a line of its own (numbers.STEMS)
     places     where in a song a join can be built: drops, stretches without drums, bars that can go round
     desk       a join as a mixer's faders and knobs: what they do along it, its takes, and what you move by hand; and all of it for the page to mix itself (live)
+    ways       a join of the songs' parts: whose voice, music, bass and drums are heard together, every way there is, best first
     weave      every join of a Mixtape made of the songs' parts, one close on the other
     preview    one join as sound: the two songs apart on one clock, and the blends (numbers.BLENDS: made by recipe)
     whole      the whole Mixtape as sound, in pieces: to play it through, and to save it as a file
@@ -37,6 +38,7 @@ The calls (feats is what features() returns; every answer is ready for JSON; ids
                    bars, bars_b (as heard, rounds included), out_s, into_s, secs, count, short (a or b: whose room it is limited by),
                    swap (the bar of the overlap the bass has changed hands on; null: the old song's leaves with it), style (close,
                    different, far, or null: not known),
+                   who (stems: whose voice, music, bass and drums are heard in its middle: a letter each, A, B or -, ways.py), ways [every who there is, best first]; else null,
                    take (0: the usual one), does (what this take does, or null), takes (are there others),
                    controls [those of this kind, desk.py], deck {control: [[where, value], ...] played, or {at, auto}: held there (desk.py)} or null,
                    loop: {side: a or b, from (bar), bars, times (played in all)} or null: when that song reaches bar from + bars it
@@ -57,7 +59,7 @@ The calls (feats is what features() returns; every answer is ready for JSON; ids
     groups(feats, limits)                    -> groups [{songs, tempo, say}], alone [{track, nearest, say}]
     bridges(feats, a, b, pool, limits)       -> now (the join as it is), bridges [{track, semis, change, word, cost, joins}], say
     swaps(feats, order, place, pool, limits), after(feats, a, pool, limits)  ->  [the same as bridges' bridges]
-        joins you pass in: a, b, and any of out + into, bars, blend, bass, swap, voice, music, drums (the bar each changes on), bpm, moves, glide, loop (false: none), take, deck
+        joins you pass in: a, b, and any of out + into, bars, blend, bass, swap, voice, music, drums (the bar each changes on), bpm, moves, glide, loop (false: none), who, take, deck
     timeline(state, feats)
         -> v, length (s), beats, tempo [[beat, sec, bpm]], tracklist [{at, track, artist, title}], problems [{track, say}]
            songs [{track, semis, count, bar (beats of the line in one of its bars), start, end: {beat, sec, song (s), bar}, most (%), markers [[bar, song s, beat, sec]],

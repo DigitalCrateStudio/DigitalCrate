@@ -340,7 +340,7 @@ def judge(feats, order, limits=None, joins=(), semis=None, apart=()):
     and what the songs have no room for is brought to the nearest that fits. Every join says as well
         by          suggested, or you
         suggested   {out, into, bars, blend, swap}: what it would be without your hand in it
-        mute        which parts are left out (parts.MUTES), or None
+        mute        which parts are left out (parts.MUTES), or None. Not of stems: there it is who
         room        {out: [from, to], into: [from, to]}: what the songs have room for as it stands (None: no bars to count), and how long it may be:
                     bars: [least, most], start: [least, most] where it begins earlier or later and the old song's end of it stays, end: [least, most]
                     where its start stays, stop: {start, end}: what is in the way there: a, b (the song has no more bars), before, after (its other join)

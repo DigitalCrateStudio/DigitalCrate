@@ -104,7 +104,7 @@ LEAST_BARS = 8         # never shorter by itself
 ALL_THROUGH = 0.8, 0.7, 0.5    # both sing in so much of it, or the keys cost so much and the chords rub in so many of its bars: strongly, all the way
 SHAKY = 0.5            # two beat grids, the worse of them trusted less than this: better not to lean on them
 JUMP = 0.25            # a step in energy the transition should make something of
-LENGTH = dict(slow=32, xfade=32, filter=16, eq=32, bassline=32, loop=16, stems=32, vocal=32, acapella=32, chords=32, quiet=8, drop=8, weave=48, fade=32)    # the most bars each blend takes by itself. Without bars: echo, cut, and a fade of songs whose beats can't meet
+LENGTH = dict(slow=32, xfade=32, filter=16, eq=32, bassline=32, loop=16, stems=32, chords=32, quiet=8, drop=8, fade=32)    # the most bars each blend takes by itself. Without bars: echo, cut, and a fade of songs whose beats can't meet
 FITS = (4, 8, 16, 24, 32, 48, 64, 96, 128)     # the lengths Fix goes through. By hand it is any number of bars both songs have, from the first of them on ...
 EVERY = 4              # ... and this many at a time where nothing finer is asked for
 STAY = 4               # bars a song is by itself between its two joins at the least, when you shape them
@@ -131,27 +131,32 @@ BLENDS["loop"] = BLENDS["slow"]        # (a few bars of the old song go round un
 # new one's comes over so many bars (back) once nothing of the old one with a pitch is left. One voice and one bass at a time, always. By ear, on one long mix of four songs: a voice, a bass
 # and a kit each change at once, on a line; only the music crosses.
 STEMS = dict(
-    stems=dict(voice=3 / 4, music=(1 / 4, 3 / 4), clash=(7 / 16, 9 / 16), bass=1 / 2, drums=1 / 4, squeeze=True),
-    vocal=dict(voice=1 / 4, music=(1 / 2, 3 / 4), bass=3 / 4, drums=3 / 4),
-    acapella=dict(voice=1, music=(0, 1 / 4), bass=1 / 4, drums=1 / 4),
+    stems=dict(squeeze=True),              # (its places are ways.py's: whose part is whose is the choice there)
     loop=dict(voice=(0, 0, 1 / 2, 1 / 2), music=(0, 1 / 16, 1 / 8, 1 / 4), bass=1 / 2, drums=3 / 4, thin=(1 / 4, 1 / 2)),
     bassline=dict(voice=1 / 2, music=(3 / 4, 1, 0, 1 / 4), clash=(7 / 16, 9 / 16), bass=1 / 2, drums=(3 / 4, 1, 0, 1 / 4), kick=True),
     chords=dict(voice=3 / 4, music=(1 / 4, 3 / 8, 1, 1), bass=3 / 4, drums=1 / 2, closes=(1 / 16, 3 / 8), opens=(3 / 16, 3 / 8)),
     quiet=dict(voice=(0, 0, 1, 1), music=(1 / 2, 1, 0, 1 / 2), bass=(0, 0, 1, 1), drums=(0, 0, 1, 1)),
-    drop=dict(voice=1, music=1, bass=1, drums=1),
-    weave=dict(voice=11 / 12, music=(1 / 6, 1 / 2, 0, 1 / 3), bare=dict(voice=7 / 8, music=(1 / 4, 1 / 2), back=4), bass=2 / 3, drums=1 / 2, squeeze=True))
+    drop=dict(voice=1, music=1, bass=1, drums=1))
+# What Weave weighs a place by: where the parts change hands there, about, whichever way they do in the end (ways.py)
+WOVEN = dict(voice=11 / 12, music=(1 / 6, 1 / 2, 0, 1 / 3), bare=dict(voice=7 / 8, music=(1 / 4, 1 / 2), back=4), bass=2 / 3, drums=1 / 2)
 # A Mixtape woven from end to end (weave.py): every join is as long as both songs have room for, and each follows close on the one before. What is held
 # against a place for one: each length; so many bars of a song by itself (free: that are not, at the front of the Mixtape: first) and each more;
 # a bar without drums, without bass, without a voice; a new beat that doesn't land with its bass; a voice cut in its line; the new voice kept out; how
 # much of the new song is left out; chords that rub; and where they do, so that the music is out: that by itself, each bar of it, each of those nobody sings in
 WEAVE = dict(lengths={48: 0.0, 32: 0.15, 24: 0.35, 16: 0.7}, free=8, first=16, alone=0.012, drums=0.5, bass=0.4, voice=0.15, land=0.4, cut=0.25, kept_out=0.1,
              skip=0.15, rub=1.0, bare=(0.2, 0.03, 0.04))
+# The ways to share out the parts of two songs (ways.py), and what counts against one, beside what does in WEAVE: a bar without music; chords that rub, by how
+# far they are heard over each other (music over music 1, a voice or a bass over the other's music, a voice over the other's bass); a bar in which only one
+# of the songs is heard; parts that all change on one line; a bass or a kit off a phrase line; a part it is named for that is hardly there. there: less of a part than
+# this, and a song has none; clash: rubs so much on average, they do for long; cross: the bars the music takes; voices: how many of a voice's lines are looked at
+WAYS = dict(music=0.25, rub=1.5, over=0.7, low=0.4, alone=0.12, at_once=0.05, off=0.02, thin=0.3, there=0.08, clash=0.35, cross=8, voices=6)
 WHOLE = ("loop", "bassline")   # those of them that can be made of whole songs too (BLENDS)
 VOICE_NEAR = 4, 0.05   # the voices change within so many bars of their place, where no line is cut; what each bar away from it counts
 # Where the drums change before the bass: a high-pass climbs over both kits from so many bars before that (hz: at the change, and by the end), a
 # low-pass comes down to meet it (then: how far along; low), and they are turned up as they narrow (lift, dB). On the last beat the highs and the
-# body are back, on the bass's line the kick. least: bars there must be between the two. By ear, step by step
-SQUEEZE = dict(before=4, hz=(200.0, 800.0), then=0.25, low=1800.0, body=150.0, lift=8.0, least=4)
+# body are back, on the bass's line the kick. least: bars there must be between the two; most: over no more
+# than so many. By ear, step by step
+SQUEEZE = dict(before=4, most=8, hz=(200.0, 800.0), then=0.25, low=1800.0, body=150.0, lift=8.0, least=4)
 MADE_OF = dict(bass=0.5, drums=0.5), dict(music=0.7, voice=0.3), dict(drums=0.7, music=0.3)      # what makes a song's lows, mids and highs, about
 DROP = dict(bars=4, full=0.7, gone=0.35)       # a drop: drums and bass there in full for so many bars, after as many without one of them
 NO_DRUMS = 0.15        # a bar with less than this of its drums has none

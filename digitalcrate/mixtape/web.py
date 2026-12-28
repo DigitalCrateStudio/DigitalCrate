@@ -33,6 +33,7 @@ from .preview import SR
 from .score import MODES, lp
 from .timeline import Tempo, timeline
 from .weave import weave as weave_of
+from .ways import named, now as as_now
 from .work import CORES, Dropped, Failed, Pool, Reader, Renders
 
 MOST = 200             # songs in a Mixtape
@@ -107,6 +108,7 @@ def _state(req):
             raise ValueError(f"{_name(x)} can't be kept apart from itself")
     if not isinstance(joins, list) or not all(isinstance(j, dict) for j in joins) or not isinstance(semis, dict) or not isinstance(limits, dict):
         raise ValueError("this Mixtape can't be read: its joins, key shifts or limits are not in the form they should be")
+    joins = [as_now(j) for j in joins]
     for j in joins:
         _ids([j.get("a"), j.get("b")], "a join")
         # (a number the songs have no room for is brought to the nearest that fits: plan.judge)
@@ -123,6 +125,8 @@ def _state(req):
             raise ValueError("what moves to the other's tempo should be a, b or both")
         if not isinstance(j.get("mute") or [], list) or any(x not in parts.MUTES for x in j.get("mute") or ()):
             raise ValueError("the parts left out of a join are not in the form they should be")
+        if j.get("who") is not None and not named(j["who"]):
+            raise ValueError("whose parts are heard in a join is not in the form it should be")
         if j.get("loop"):
             _loop(j["loop"])
     _ids(list(semis), "the key shifts")
@@ -788,7 +792,7 @@ def weave(req):
     known = _know(state["songs"] + state["aside"])
     feats, runs, made, left = known[1], [[]], [], []
     head = _kept(req, state, feats)
-    given = {(int(j["a"]), int(j["b"])) for j in state["joins"] if j.get("blend") == "weave"}
+    given = {(int(j["a"]), int(j["b"])) for j in state["joins"] if j.get("blend") == "stems"}
     keep = [ab for ab in zip(head, head[1:]) if ab in given]
     for t in state["songs"]:
         runs = runs[:-1] + [runs[-1] + [t]] if t in feats else runs + [[]]
@@ -1362,7 +1366,7 @@ def open_(req):
     got = saved.load(name)
     if got is None:
         raise ValueError(f"there is no Mixtape called “{name}”")
-    return got
+    return dict(got, state=dict(got["state"], joins=[as_now(j) for j in got["state"].get("joins") or []]))
 
 
 def save(req):

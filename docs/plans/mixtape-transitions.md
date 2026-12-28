@@ -8,7 +8,7 @@ Status: mostly built, in some places differently. It extends [the Mixtape plan](
 | Slow blend | Built, without its mid and high moves: only the bass is changed by EQ |
 | Filter sweep, Echo out, Cut, Long fade | Built. The reverb tail for Echo out isn't |
 | Loop bridge | Built as **Loop**. Bars also go round, at either song, where one is too short |
-| Part by part | Built, as six styles, and Weave for a whole Mixtape. **Loop** and **Bass swap** use the parts too, where both songs have stems |
+| Part by part | Built, as **Stems** (whose voice, music, bass and drums are heard is stepped through, best fit first), three more styles, and Weave for a whole Mixtape. **Loop** and **Bass swap** use the parts too, where both songs have stems |
 | Quiet-part change | Built as **Breakdown**, for songs with stems only |
 | Let it finish | Not built |
 | EQ blend, Bass swap | Added since |

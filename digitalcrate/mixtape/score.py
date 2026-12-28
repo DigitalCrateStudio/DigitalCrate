@@ -18,7 +18,7 @@ import numpy as np
 from ..audio import camelot, key_label
 from . import choose, desk, numbers as N
 from .blends import band_gains, swap_bar, thin_cost, worst_dip
-from . import clutter, parts, places, steady
+from . import clutter, parts, places, steady, ways
 from .features import long_bars, stretch
 
 DS = np.arange(-2 * N.KEY_MOST, 2 * N.KEY_MOST + 1)      # the next song's semitones less this one's
@@ -482,7 +482,7 @@ class Table:
         own = want if want.get("own") else {}
         bass = bool(own.get("bass", on and (blend in N.BLENDS or blend == "xfade" or taken)))
         place["swap"], told = self._swap(a, b, place, k, own) if on and bass and not taken else (None, None)
-        place.update(hand=None, bridge=None, voice=None, music=None, drums=None, mute=None)
+        place.update(hand=None, bridge=None, voice=None, music=None, drums=None, mute=None, who=None, ways=None)
         if taken:
             told = self._take(a, b, ds, place, k, blend, own, ck)
             off_ = 1 - (N.CUT_KEY + (1 - N.CUT_KEY) * (0 if not on else parts.pitched(place["hand"], place["bars"])))
@@ -635,12 +635,10 @@ class Table:
 
     def _chances(self, a, b, first, ds):
         """For choose.styles(): drop (a build in the first, a drop in the second, and that one not slower), quiet (the first's drums are gone for a
-        while), round (its bars can go round), bridge (chords of the second fit where the two songs' don't), sings: (the first, the second)."""
-        A, o, r = self.songs[a], first["o"], first["r"]
-        p, can = first["place"], first["on"]
+        while), round (its bars can go round), bridge (chords of the second fit where the two songs' don't)."""
+        A, p, can = self.songs[a], first["place"], first["on"]
         return dict(drop=bool(can and self._found(a, "out")["drops"] and self._found(b, "in")["drops"] and self.gap[a, b] >= -0.5), quiet=bool(self._found(a, "out")["quiet"]),
-                    round=bool(can and any(places.rounds(A, n, True) is not None for n in N.LOOP_BARS)), bridge=bool(can and p["bars"] and self._bridge(a, b, ds, p, float(self.k[a, b]))),
-                    sings=((o["voice"] or 0) > N.SILENT, (r["voice"] or 0) > N.SILENT))
+                    round=bool(can and any(places.rounds(A, n, True) is not None for n in N.LOOP_BARS)), bridge=bool(can and p["bars"] and self._bridge(a, b, ds, p, float(self.k[a, b]))))
 
     def _spot(self, a, b, ds, blend, want, k, on):
         """The two stretches a blend that needs a place of its own goes over, or None: where the others do."""
@@ -688,29 +686,52 @@ class Table:
             old, new = played(p["out"], n, loop("a")), played(p["into"], p["bars_b"], loop("b"))
             sung = [at(A, i) for i in old] + [0.0], [at(B, new[min(len(new) - 1, int(i / k))]) for i in range(n)] + [0.0]
         yours = {x: own.get("swap" if x == "bass" else x) for x in parts.PARTS}
+        if blend == "stems":
+            return self._share_out(a, b, ds, p, k, own, yours, ck)
         if blend == "chords" and "b music" not in mute:
             p["bridge"] = self._bridge(a, b, ds, p, k, True)
-        p["hand"] = parts.lines(blend, n, blend != "weave" and ck > N.AGAINST, sung, yours, mute, own.get("take") or 0)
-        if blend == "weave" and self.clashes(a, b, ds, dict(p, hand=parts.lines(blend, n, voices=sung, take=own.get("take") or 0)), k, ck)[0]:
-            p["hand"] = parts.lines(blend, n, True, sung, yours, mute, own.get("take") or 0)
-        p.update(swap=parts.at(p["hand"]["bass"]), **{x: parts.at(p["hand"][x]) for x in ("voice", "music", "drums")})
+        p["hand"] = parts.lines(blend, n, ck > N.AGAINST, sung, yours, mute, own.get("take") or 0)
+        self._known_by(p)
         if blend == "drop" and not (self._found(a, "out")["drops"] and self._found(b, "in")["drops"]):
             return "no build and drop were found in both, so it changes on a phrase line: put it where you hear them"
-        if p["hand"].get("bare"):
-            x = int(round(p["hand"]["bare"][1] - p["hand"]["bare"][0]))
-            return f"their chords clash, so the music is out for {x} bar{'' if x == 1 else 's'}: voice, bass and drums carry it over"
         if blend == "loop" and not p["loop"]:
             return "no bars of the first were found that go round well there, so it plays on"
         return None
 
-    def clashes(self, a, b, ds, p, k, ck=None):
-        """Is the music of the two better not heard at once in this join, over many bars? By their keys (ck, or worked out for this place) or by their chords,
-        bar by bar. -> (that, what the chords cost)"""
-        if ck is None:
-            only = lambda x: {i: v[0, 0] for i, v in _regions(1, [[x]], 1).items()}
-            o, r = stretch(self.songs[a], p["out"], p["bars"], "end"), stretch(self.songs[b], p["into"], p["bars_b"], "start")
-            ck = float(self._costs(only(o), only(r), k, self.cuts[a, b], self.bar[a])[2][ds])
-        rubs = self._clutter(a, b, p, k, "weave")
+    @staticmethod
+    def _known_by(p):
+        """The one bar each part's change is known by, into the join's place."""
+        p.update(swap=parts.at(p["hand"]["bass"]), **{x: parts.at(p["hand"][x]) for x in ("voice", "music", "drums")})
+
+    def _share_out(self, a, b, ds, p, k, own, yours, ck):
+        """Whose voice, music, bass and drums are heard in the middle (ways.py): yours, or the best there is, into the join's place. -> what to say of it, or None"""
+        n, went = p["bars"], []
+        for i, at, r, loop in ((a, p["out"], 1.0, "a"), (b, p["into"], k, "b")):
+            R, T, m = self.songs[i]["rows"], self.tunes[i], int(np.ceil(n / r))
+            bars = played(at, m, p["loop"] if p["loop"] and p["loop"]["side"] == loop else None)
+            bars += [bars[-1] + 1 + x for x in range(int(np.ceil(ways.AFTER / r)) + 1)]      # (and on from there: the bass has to land on something)
+            bars = [bars[int(x / r)] for x in range(n + ways.AFTER)]
+            row = lambda key, usual: np.array([R[key][x] if 0 <= x < len(R[key]) else 0.0 for x in bars], float) if R and R.get(key) is not None else np.full(len(bars), usual)
+            tune = clutter.bars_of(T, bars) if T is not None and len(T["chord"]) else None
+            loud = np.ones(len(bars)) if tune is None else np.clip(np.sqrt(tune[1] / max(1e-9, np.percentile(T["mid"], 90))), 0, 1)
+            went.append((dict(voice=row("voice", 0.0), music=loud, bass=row("deep", 1.0), drums=row("drums", 1.0)), tune))
+        (old, x), (new, y) = went
+        rub = clutter.rub(x, y, int(DS[ds])) if x is not None and y is not None else np.zeros(n + ways.AFTER)
+        got = ways.ways((old, new), rub, n, float(rub[:n].mean()) > N.WAYS["clash"] or ck > N.AGAINST, own.get("who"))
+        it = next((w for w in got if w["who"] == own.get("who")), got[0])
+        p.update(who=it["who"], ways=[w["who"] for w in got], hand=ways.lines(it["who"], it["at"], n, yours))
+        self._known_by(p)
+        if p["hand"].get("bare"):
+            x = int(round(p["hand"]["bare"][1] - p["hand"]["bare"][0]))
+            return f"the music of both is out for {x} bar{'' if x == 1 else 's'}: voice, bass and drums carry it over"
+        return None
+
+    def clashes(self, a, b, ds, p, k):
+        """Is the music of the two better not heard at once in this join, over many bars? By their keys or by their chords, bar by bar. -> (that, what the chords cost)"""
+        only = lambda x: {i: v[0, 0] for i, v in _regions(1, [[x]], 1).items()}
+        o, r = stretch(self.songs[a], p["out"], p["bars"], "end"), stretch(self.songs[b], p["into"], p["bars_b"], "start")
+        ck = float(self._costs(only(o), only(r), k, self.cuts[a, b], self.bar[a])[2][ds])
+        rubs = self._clutter(a, b, p, k)
         cost = float(rubs[0][ds]) if rubs else 0.0
         return ck > N.AGAINST or cost >= N.CLUTTER_SAID, cost
 
