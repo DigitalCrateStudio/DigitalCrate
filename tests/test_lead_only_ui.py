@@ -17,7 +17,7 @@ LINE = '.vcclean[data-cn="vocals"]'
 class Lead:
     """The server's side: made, failed or neither; quiet: hardly heard in these bars. Its lead is another render of the same loop (Clean)."""
     def __init__(self, page):
-        self.page, self.made, self.failed, self.quiet, self.left, self.asked = page, False, False, False, [], []
+        self.page, self.made, self.failed, self.quiet, self.left, self.asked, self.slow = page, False, False, False, [], [], 0
         page.route("**/api/stems/*", self.route)
 
     def route(self, r):
@@ -40,6 +40,8 @@ class Lead:
         if self.made:
             body.update({"stem": "other"} if what == "peaks" else {"cond": 2})
         got = r.fetch(post_data=json.dumps(body))
+        if self.slow:
+            self.page.wait_for_timeout(self.slow)
         more = {} if what == "peaks" else {"lead_failed": True} if self.failed else {"lead_pending": True} if not self.made else {"lead_quiet": True} if self.quiet else {}
         r.fulfill(json={**got.json(), **more})
 
@@ -174,24 +176,83 @@ def test_a_shadow_that_plays_takes_the_lead_when_it_is_there(lead):
     assert len(sv.of("shadow")) == 2                                     # then one of the lead, and no more
 
 
-def test_the_play_strip_has_the_lead_the_next_time_it_loads_it(lead):
-    page, sv = lead()
-    page.click(SWITCH)
-    page.wait_for_function(f"{V}._lead==='pending'&&!{V}._loading")
+PLAYS = "[...CRATE.PB.voices.values()].map(v=>v.buf)"
+
+
+def strip(page):
+    """Two snapshots of the voice, the second a tone higher, in the play strip and playing. window.WAS: what each of its voices plays."""
     page.click("#sncap")
     page.evaluate("CRATE.TR.set('vocals','st',2)")
     still(page)
     page.click("#sncap")
     page.wait_for_function("CRATE.MX.snaps.length===2")
     page.click("#snplay")
-    page.wait_for_function("CRATE.PB.playing&&[...CRATE.PB.cache.keys()].filter(k=>k.includes('|lead')).length===2", timeout=20000)
+    page.wait_for_function("CRATE.PB.playing&&CRATE.PB.ready&&CRATE.PB.voices.size===2", timeout=20000)
+    page.evaluate(f"window.WAS={PLAYS}")
+
+
+def renewed(page):
+    """Every voice of the strip plays other audio than it did, the one that is kept for its loop."""
+    page.wait_for_function(f"CRATE.PB.voices.size===2&&{PLAYS}.every(b=>!WAS.includes(b))", timeout=20000)
+    assert page.evaluate(f"Promise.all([...CRATE.PB.cache.values()]).then(b=>{PLAYS}.every(x=>b.includes(x))&&[...CRATE.PB.voices.values()].every(v=>v.src&&v.src.buffer===v.buf))")
+
+
+@pytest.mark.parametrize("slow", [0, 900])
+def test_the_play_strip_goes_over_to_the_lead_when_it_is_there(lead, slow):
+    """As it plays, without a gap; and stopped and played again it is the lead still. slow: the server takes its time."""
+    page, sv = lead()
+    page.click(SWITCH)
+    page.wait_for_function(f"{V}._lead==='pending'&&!{V}._loading")
+    strip(page)
+    page.evaluate("""()=>{const a=AC.createAnalyser(),d=new Float32Array(1024);a.fftSize=1024;CRATE.MX.master.connect(a);window.H=[];window.HT=setInterval(()=>{a.getFloatTimeDomainData(d);let s=0;for(const x of d)s+=x*x;
+        H.push([AC.currentTime,Math.sqrt(s/1024),CRATE.PB.playing])},8)}""")
+    page.wait_for_timeout(700)
+    sv.slow, sv.made = slow, True
+    renewed(page)
+    page.wait_for_timeout(500)
+    level = page.evaluate("(clearInterval(HT),H)")[20:]
+    assert all(on for *_, on in level) and min(v for _, v, _ in level) > .1 * max(v for _, v, _ in level)
+    page.evaluate(f"window.LEAD={PLAYS}")
+    page.click("#pbplay")
+    page.click("#pbplay")
+    page.wait_for_function("CRATE.PB.playing")
+    assert page.evaluate(f"{PLAYS}.every(b=>LEAD.includes(b))")
+
+
+def test_the_lead_comes_while_the_strip_is_still_loading(lead):
+    page, sv = lead()
+    page.click(SWITCH)
+    page.wait_for_function(f"{V}._lead==='pending'&&!{V}._loading")
+    # its measure of each loop takes a while: the lead is there before the strip has its voices
+    page.evaluate("(m=>{BLEND.harmMeasure=async(b,k)=>{const x=await m(b,k);await new Promise(r=>setTimeout(r,1500));return x}})(BLEND.harmMeasure)")
+    page.click("#sncap")
+    page.evaluate("CRATE.TR.set('vocals','st',2)")
+    still(page)
+    page.click("#sncap")
+    page.wait_for_function("CRATE.MX.snaps.length===2")
+    page.click("#snplay")
+    page.wait_for_function("[...CRATE.PB.cache.keys()].filter(k=>k.includes('|lead')).length===2")
+    assert page.evaluate("CRATE.PB.voices.size") == 0
     page.evaluate("Promise.all([...CRATE.PB.cache.values()]).then(b=>{window.WAS=b;return 0})")
     sv.made = True
-    page.wait_for_function("![...CRATE.PB.cache.keys()].some(k=>k.includes('|lead'))||CRATE.PB.cache.size&&Promise.all([...CRATE.PB.cache.values()]).then(b=>b.every(x=>!WAS.includes(x)))")
-    assert page.evaluate("CRATE.PB.playing")                             # what plays goes on
-    page.click("#pbplay")
-    page.click("#pbplay")
-    page.wait_for_function("CRATE.PB.playing&&CRATE.PB.cache.size>1&&Promise.all([...CRATE.PB.cache.values()]).then(b=>b.every(x=>!WAS.includes(x)))", timeout=20000)
+    renewed(page)
+
+
+def test_the_strip_goes_over_to_a_tuned_voice_when_it_is_there(fx):
+    page = fx("vocals", tune={"amt": .5, "spd": 0})
+    page.wait_for_function(f"(p=>!p._tunePoll&&p.buf&&!p._loading)({V})", timeout=60000)
+    sung = []                                                             # (its singing is tracked by now: said to be still to come, for as long as this is empty)
+
+    def route(r):
+        body = r.request.post_data_json
+        if not body.get("tune") or sung:
+            return r.continue_()
+        body.pop("tune")
+        r.fulfill(json={**r.fetch(post_data=json.dumps(body)).json(), "tune_pending": True})
+    page.route("**/api/stems/render", route)
+    strip(page)
+    sung.append(1)
+    renewed(page)
 
 
 def test_the_export_says_which_voice_went_out_as_it_is(lead):

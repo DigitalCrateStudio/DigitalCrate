@@ -3215,13 +3215,15 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
   // a part's audio at the mixer's tempo, rendered by the server once and shared
   const bufferOf = (key, p, semis, tk) => {
     if (!PB.cache.has(key)) {
+      // what it was asked for is there now: rendered again, for the voices that play it too
+      const again2 = () => { PB.cache.delete(key); renew({ key, p, semis, tk }); };
       const pr = (async () => {
         const { what, body } = BL.ask(p, semis, tk), r = await window.CRATE.api('api/stems/' + what, body);
-        if (r.tune_pending) {   // (this loop plays untuned; once its singing is tracked the cache forgets it, and the next build is tuned)
-          const t0 = Date.now(), again = async () => { let x = null; try { x = await window.CRATE.api('api/stems/render', body); } catch (e) { } if (x && !x.tune_pending) PB.cache.delete(key); else if (Date.now() - t0 < 900000) setTimeout(again, 3000); };
+        if (r.tune_pending) {   // (this loop plays untuned until its singing is tracked)
+          const t0 = Date.now(), again = async () => { let x = null; try { x = await window.CRATE.api('api/stems/render', body); } catch (e) { } if (x && !x.tune_pending) { if (PB.cache.get(key) === pr) again2(); } else if (Date.now() - t0 < 900000) setTimeout(again, 3000); };
           setTimeout(again, 3000);
         }
-        if (r.lead_pending) window.CRATE.lead.when(p.track, () => PB.cache.get(key) === pr, () => PB.cache.delete(key));   // (and once its lead singer alone is there)
+        if (r.lead_pending) window.CRATE.lead.when(p.track, () => PB.cache.get(key) === pr, again2);   // (and until its lead singer alone is there)
         const ab = await (await fetch(url(r.url))).arrayBuffer();
         return BL.isRack(p) || BL.isShot(p) || BL.isSkip(p) || BL.isSchop(p) ? await AC.decodeAudioData(ab) : alignBuf(TRACKS.faded(await AC.decodeAudioData(ab), p), p);   // (backwards and faded, as the mixer plays it; a bass part shifted and flipped by its alignment)
       })();
@@ -3257,6 +3259,19 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
     const xf = BL.mkXf(AC), chain = BL.mkChain(AC, MX.master, MX.bus);
     xf.out.connect(chain.in);
     return { id, key, buf, measures, xf, chain, src: null, g: null, t: 0, set: null, part: b.part, semis: b.semis };
+  };
+
+  // the voices of a part play its audio as it is now (it can have been rendered again since they were made, or while they were): each goes over to it at
+  // the same place of the bar, sounding or not
+  const renew = async w => {
+    if (!PB.on) return;
+    try {
+      const buf = await bufferOf(w.key, w.p, w.semis, w.tk), old = () => [...PB.voices.values()].filter(v => v.key === w.key && v.buf !== buf);
+      const kinds = [...new Set(old().flatMap(v => Object.keys(v.measures)))], m = await Promise.all(kinds.map(k => measureOf(w.p, buf, k)));
+      const vs = old();
+      vs.forEach(v => { v.buf = buf; kinds.forEach((k, i) => { if (k in v.measures) v.measures[k] = m[i]; }); if (v.src) { stopVoice(v, AC.currentTime + 0.03); startVoice(v); } });
+      if (vs.length) applyPB();
+    } catch (e) { }   // (what plays goes on)
   };
 
   // make snaps[i] and snaps[i + 1] the pair that plays. true: loaded; false: the server did not answer, and the
@@ -3351,6 +3366,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
     if (window.BREATH) BREATH.kick();   // (a new voice's breath stage in place before it starts)
     if (PB.playing) PB.voices.forEach(startVoice);
     H.draw();
+    want.forEach(w => { if (!PB.missing[(w.s ? 'b:' : 'a:') + w.id]) renew(w); });   // (made again while this loaded)
     PB.prefetch();
     return true;
   };

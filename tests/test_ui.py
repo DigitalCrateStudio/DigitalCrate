@@ -7227,7 +7227,11 @@ def test_a_drum_rack_saves_beats_and_plays_them_again(site, page):
     page.fill(box, "Unit beat A")
     page.once("dialog", lambda d: d.accept())
     page.click(f'[data-rkbsave="{rid}"]')
-    page.wait_for_function("CRATE.api('api/beats/get',{name:'Unit beat A'}).then(b=>b.hits===9)", timeout=10000)
+    for _ in range(50):                                                            # (asked again and again: a wait given a promise takes it for a yes)
+        if page.evaluate("CRATE.api('api/beats/get',{name:'Unit beat A'}).then(b=>b.hits)") == 9:
+            break
+        page.wait_for_timeout(200)
+    assert page.evaluate("CRATE.api('api/beats/get',{name:'Unit beat A'}).then(b=>b.hits)") == 9
     page.once("dialog", lambda d: d.accept("Unit kit"))                            # a kit's own name: the next beat's name starts from it
     page.click(f'[data-rkbeats="{rid}"] .mxrkbk.mine [data-rkbkit]')
     page.wait_for_function(f"document.querySelector('{box}').value==='Unit kit 1'", timeout=10000)
