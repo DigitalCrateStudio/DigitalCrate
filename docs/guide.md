@@ -16,6 +16,7 @@ back. The browser remembers which.
   [one-shots and pads](#one-shots-and-pads) · [drum rack tracks](#drum-rack-tracks) · [Step Slicer tracks](#step-slicer-tracks) ·
   [Vocal Chopper tracks](#vocal-chopper-tracks) · [Sample Chops tracks](#sample-chops-tracks) · [Variations](#variations) · [Explore](#explore) ·
   [shaping and splicing](#shaping-and-splicing) · [snapshots and the play strip](#snapshots-and-the-play-strip) ·
+  [keep the last bars](#keep-the-last-bars) ·
   [layers](#layers) · [export to Ableton](#export-to-ableton) · [how Mashup works](#how-mashup-works)
 - [Search](#search) · [Editing](#editing) · [Taste](#taste) · [Scout](#scout) · [Organizing](#organizing) ·
   [Mining](#mining-and-sources) · [Export](#export) · [Check a mix](#check-a-mix) · [Keyboard and MIDI](#keyboard-and-midi)
@@ -1024,6 +1025,20 @@ two in a row are alike.
   plays in the mixer (steps, hold, trim, warp, fades, pitch areas, level and effects). A one-shot or pad track counts
   as changed between two snapshots when anything on it differs, its level, EQ or reverb included, so it gets a
   transition of its own; when nothing differs it plays on through the move without starting again.
+
+### Keep the last bars
+
+While a mashup or its play strip plays, you can keep what you have just heard, without having recorded it.
+
+- **Keep the last bars**, beside **Stop** in the top bar, can be pressed once two bars have played. Choose the last 2, 4, 8 or 16 bars, press
+  **Hear it** (you hear only those bars, round and round, until you stop them), name them, and press **Keep**.
+- You get exactly what you heard, with Glue and Master in it, cut on the mix's bar lines: a loop in your library with the mix's tempo and key. Delete it
+  like any other sample.
+- **Add it to the mix** puts it on a track of its own, soloed, because the parts it was made of are still in the mix. Press its **S** to hear them again.
+- You can still press the button after you stop. What has gone by stays until you have played two new bars. About 80 seconds are held, so at a slow tempo
+  sixteen bars may not fit.
+- Change the tempo, and you can only keep bars from before it or from after it, not across. Snapshots can follow each other in what you keep.
+- For now this is for mashups, not for the Sketch or Mixtape.
 
 ### Layers
 

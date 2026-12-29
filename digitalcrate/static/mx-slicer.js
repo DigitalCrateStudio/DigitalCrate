@@ -510,7 +510,7 @@
  async function slBounce(id){const p=MX.slots[id];if(!isSk(p)||!p.loops.length||!(p.seq||[]).some(j=>j>=0)){toast('nothing to bounce: the slicer has no steps');return}
   if(MX._slBn)return;MX._slBn=id;toast('bouncing…');
   try{const r=await api('api/stems/skipbounce',{bpm:MX.bpm,key:skKey()||undefined,skip:skipReq(p)});lyIn(r);lyDraw();draw();
-   try{const row=r.row,js=typeof BYTRACK!=='undefined'&&r.layer?BYTRACK.get(r.layer.part.track):null;if(row&&js&&js.length&&!byPath.has(row.path))addRow(js[0],row)}catch(e){}   // (in Samples too, as the sketch's bounce is)
+   try{const row=r.row,js=typeof BYTRACK!=='undefined'&&r.layer?BYTRACK.get(r.layer.part.track):null;if(row&&js&&js.length&&!byPath.has(row.path))window.CRATE.addRow(js[0],row)}catch(e){}   // (in Samples too, as the sketch's bounce is)
    slToast(`Bounced: a loop in your library, and in Layers under ${(LY_GROUPS.find(g=>g[0]===r.layer.role)||[0,r.layer.role])[1]}.`,id,r.layer)}
   catch(e){toast('bounce failed: '+e.message)}finally{MX._slBn=null}}
  function slToast(msg,id,layer){let el=$('slbntoast');if(el)el.remove();el=document.createElement('div');el.id='slbntoast';el.className='lypop';

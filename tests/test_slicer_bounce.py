@@ -194,6 +194,8 @@ def test_a_bounced_layer_can_be_put_in_a_stem_track_and_follows_the_tempo(bpage,
     y, sr = wav(bsite[1], r["url"])
     assert abs(y.shape[1] / sr - n * 4 * 60 / 90) < 0.01
     assert np.abs(y).max() > 0.01
+    # its row draws the layer itself, not the song it came from
+    page.wait_for_function("CRATE.MX.order.some(i=>CRATE.MX.slots[i]?.bounce&&TRACKS.has(i))", timeout=10000)
 
 
 @pytest.mark.ui

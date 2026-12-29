@@ -1766,7 +1766,7 @@ $('expbtn').onclick=()=>{if(!SERVED){toast('needs the local server');return}
 // ================= stop everything =================
 $('stop').onclick=()=>{stopAll();skStop();padsStopLoop()};
 
-window.CRATE={PADS,skWaves,padWaves,api,conformURL,barLen,takeIdx,takeHash,padWave,padAttack,drumFindHTML,laneSolo,setTab,skAdd,skStop,drawSK,openPads,openMidi,PROJ,skBar,drumAdd,sliceLoop,skSnap,LOOPS,laneHold,holdLoop,libLoop,seamLoop,drumTake,perf:PERF,skPlay,skLoad,setProj,wavBytes,wavB64,lruMap,padReverb,drumHit,renderSets,renderCollections,galNow:()=>({at:GH,pts:GP}),setsNow:()=>SETS};  // hooks for tools/screenshots.py and the console
+window.CRATE={addRow,PADS,skWaves,padWaves,api,conformURL,barLen,takeIdx,takeHash,padWave,padAttack,drumFindHTML,laneSolo,setTab,skAdd,skStop,drawSK,openPads,openMidi,PROJ,skBar,drumAdd,sliceLoop,skSnap,LOOPS,laneHold,holdLoop,libLoop,seamLoop,drumTake,perf:PERF,skPlay,skLoad,setProj,wavBytes,wavB64,lruMap,padReverb,drumHit,renderSets,renderCollections,galNow:()=>({at:GH,pts:GP}),setsNow:()=>SETS};  // hooks for tools/screenshots.py and the console
 drawProj();if(PROJ.link)linkPoll();render();
 })();
 
@@ -2069,7 +2069,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
   BL.mxRoute = MX => {
     const { master, mast } = MX;
     if (!master) return;
-    const ctx = master.context, dest = ctx.destination;
+    const ctx = master.context, dest = MX.outlet || ctx.destination;
     if (!mast) { master.connect(dest); return; }
     const target = () => mast.on && mast.chain ? mast.chain.in : dest;
     if (!mast.routed) {
@@ -2145,6 +2145,8 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
   // the mixer's output and the duck bus, made once (MX.master, MX.bus)
   BL.out = (MX, ctx) => {
     if (!MX.master) {
+      // (its very end: outlet, where Keep the last bars listens, and hush, silent while one of its cuts is heard)
+      MX.outlet = ctx.createGain(); MX.hush = ctx.createGain(); MX.outlet.connect(MX.hush).connect(ctx.destination);
       MX.master = ctx.createGain(); MX.master.gain.value = MASTER_LEVEL; BL.mxRoute(MX);
       MX.bus = BL.duckBus(ctx);
       MX.bus.v = BL.vduckBus(ctx);
@@ -3427,6 +3429,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
       PB.playing = false;
       PB.voices.forEach(v => stopVoice(v));
     }
+    BL.mark?.();
   };
 
   PB.setMaster = m => { PB.m = BL.clamp01(m); applyPB(); PB.paint(); };
@@ -4963,7 +4966,21 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
     return pictures.get(key).pending;
   };
   TR.song = (track, stem) => pictures.get(pictureKey(track, stem))?.song || null;
-  const slotSong = id => { const p = H.part(id), r = H.role(id); return r === 'vocals' && (p?._lead === 'on' || p?._lead === 'quiet') && pictures.get(pictureKey(p.track, r, true))?.song || TR.song(p?.track, r); };   // (Lead only: what is heard)
+  // a part that plays a file of the library (a bounced layer, bars kept from the mix): the file's own picture, its bars even
+  const fileSong = path => {
+    const key = 'file:' + path;
+    if (!pictures.has(key)) {
+      const entry = { song: null }; pictures.set(key, entry);
+      entry.pending = H.decode(url(path)).then(b => {
+        const rate = 400, n = Math.ceil(b.duration * rate), step = b.sampleRate / rate, pk = new Uint8Array(n), row = S[byPath.get(path)], count = Math.max(1, row && row[F.bars] || Math.round(b.duration * H.MX.bpm / 240));
+        let top = 1e-6; const m = Float32Array.from({ length: n }, (_, k) => { let v = 0; for (let ch = 0; ch < b.numberOfChannels; ch++) { const x = b.getChannelData(ch); for (let i = Math.floor(k * step), e = Math.min(x.length, Math.floor((k + 1) * step)); i < e; i += 4) v = Math.max(v, Math.abs(x[i])); } top = Math.max(top, v); return v; });
+        for (let k = 0; k < n; k++) pk[k] = Math.round(m[k] / top * 255);
+        entry.song = { pk, rate, dur: b.duration, bars: Array.from({ length: count + 1 }, (_, k) => k * b.duration / count) }; H.draw();
+      }).catch(() => {});
+    }
+    return pictures.get(key).song;
+  };
+  const slotSong = id => { const p = H.part(id), r = H.role(id); if (p?.bounce && !p.loops) return fileSong(p.bounce); return r === 'vocals' && (p?._lead === 'on' || p?._lead === 'quiet') && pictures.get(pictureKey(p.track, r, true))?.song || TR.song(p?.track, r); };   // (Lead only: what is heard)
   TR.has = id => !!slotSong(id);
   TR.PIECE = ['#e0a458', '#7cc4e8', '#c79be0', '#9fd08a', '#ee8f7f', '#d8d06a'];   // a splice's pieces, in play order
   const barT = (bars, x) => { const i = clamp(Math.floor(x), 0, bars.length - 2); return bars[i] + (x - i) * (bars[i + 1] - bars[i]); };
@@ -6330,7 +6347,7 @@ window.MASHUP.main=function(){
     try{osHits(q,k,Math.max(now,MX.t0+k*st+offset),(q.gate||{})[s0]||1,hold,st,cyc,strength,offset,holdSteps)}catch(e){console.error('one-shot',id,e)}}  // one track's failed hit must not stop the others (or be retried forever)
    p._next=k})}
  function play(on){if(on&&!MX.on)window.SHELL?.mixtape?.stop();if(!on&&MX.mdRec)mdRecEnd(false);heard();MX.on=on;stopBtn();clearInterval(osT);osLive.forEach(x=>{try{x.stop()}catch(e){}});osLive.clear();
-  if(on){AC.resume();MX.t0=AC.currentTime+0.05-Math.min(0,voices.grooveShift(MX,0,barLenM()/16));MX.order.forEach(id=>{if(MX.slots[id])MX.slots[id]._next=null});MX.order.forEach(startSrc);osT=setInterval(osTick,50);osTick()}else MX.order.forEach(s=>stopSrc(s));draw()}  // (draw starts the play lines)
+  if(on){AC.resume();MX.t0=AC.currentTime+0.05-Math.min(0,voices.grooveShift(MX,0,barLenM()/16));MX.order.forEach(id=>{if(MX.slots[id])MX.slots[id]._next=null});MX.order.forEach(startSrc);osT=setInterval(osTick,50);osTick()}else MX.order.forEach(s=>stopSrc(s));BLEND.mark?.();draw()}  // (draw starts the play lines; mark: static/mx-keep.js)
  clocks.add(scRun);
  // the audio buffer setting (stable or low); audioNow, what the page's context was made with (AUDIO_LOW)
  const audioNow=()=>{try{return AUDIO_LOW?'low':'stable'}catch(e){return 'low'}};  // (a page from before the setting: made low)
@@ -6997,7 +7014,8 @@ window.MASHUP.main=function(){
    const sp=TR.speedOf(p),dealt=k/sp,rateText=dealt===2||dealt===0.5||sp!==1?` (${[dealt===2?'half-time':dealt===0.5?'double-time':'',sp!==1?TR.speedText(sp):''].filter(Boolean).join(' · ')})`:'';  // (how the song was dealt, then the track's own speed: one phrase)
    const takeText=p.alt?` · take ${p.alt[0]}/${p.alt[1]}`:'';
    const subText=p.sub>=0.85?` · sub-bass${p.harm?' (+harmonics)':': silent on small speakers'}`:'';
-   const songText=i?`from ${i.src_bpm} bpm${rateText}${takeText}${subText} · ${i.key}${shiftText}${BLEND.swingText(i.swing)}${BLEND.alignText(p)}`:'';
+   const own=p.bounce&&S[byPath.get(p.bounce)];   // (it plays a file of the library: the file's facts, not its song's)
+   const songText=own?`${own[F.bpm]} bpm · ${own[F.key]||'no key'}`:i?`from ${i.src_bpm} bpm${rateText}${takeText}${subText} · ${i.key}${shiftText}${BLEND.swingText(i.swing)}${BLEND.alignText(p)}`:'';
    const sub=p.err?'failed: '+esc(p.err):p._loading?(os?'loading…':'rendering…'):os?sampleText:songText;
    const src=`<div class="mxsrc trsrc" title="${esc(p.artist||'')} — ${esc(p.title||'')}${sub?' · '+sub:''}${why(p)}\n\nclick: the samples cut from this song · ⌥-click: the song's file in Finder"><span class="mxsrcgo" data-mxsrcgo="${id}">${p.artist||!inNewFrame()?`<b>${esc(p.artist||'')}</b> — `:''}${esc(p.title||'')}</span> <span class="sub">${sub}</span></div>${os?'':beat1.checkHTML(id,p)}`;
    const cycle=`<select data-mxlen="${id}" title="cycle length">${[1,2,4,8,16].map(l=>`<option value="${l}" ${n===l?'selected':''}>${l} bar${l===1?'':'s'}</option>`).join('')}</select>
@@ -7649,8 +7667,14 @@ window.MASHUP.main=function(){
  resolveSel();
  // Vary across snapshots: static/mx-vary.js (var: as explore)
  var vary=MASHUP.vary({cuts,MX,BL:BLEND,explore,save,sig,markSave,apply,play,draw,liveQueue,label,checkpoint:()=>{UN.t=-1e4}});
+ // Keep the last bars: static/mx-keep.js. What a kept mix is filed as a child of (a bounce needs a library sample): one from a song that sounds in it, a pitched one first
+ const keepFrom=()=>{const solo=MX.order.some(id=>MX.slots[id]?.solo),on=MX.order.filter(id=>{const p=MX.slots[id];return p&&!p.mute&&(!solo||p.solo)}),drums=id=>['drums','tops','rack'].includes(role(id))||isSk(MX.slots[id])&&!['bass','other','vocals'].includes(MX.slots[id].from);
+  const tid=x=>{const i=x&&byPath.get(x);return i==null?null:S[i][F.tid]},of=p=>[p.track,tid(p.sample),...(p.loops||[]).map(l=>l.track),...(p.pads||[]).map(q=>tid(q.sample)),p.song&&p.song.track].filter(t=>t!=null);
+  const tracks=[...new Set([...on.filter(id=>!drums(id)),...on.filter(drums)].flatMap(id=>of(MX.slots[id])))],keyed=on.some(id=>!drums(id)),rows=tracks.flatMap(t=>BYTRACK.get(t)||[]),i=rows.find(i=>S[i][F.key]&&S[i][F.cat]!=='Percussion')??rows[0];
+  return i==null?null:{i,path:S[i][F.path],track:S[i][F.tid],songs:tracks,keyed,category:!keyed?'Percussion':on.every(id=>role(id)==='vocals'||skIsVC(MX.slots[id]))?'Vocals':'Chords & Keys'}};
+ window.CRATE.keep=MASHUP.keep({MX,AC,BL:BLEND,barLenM,api,esc,toast,parentOf:keepFrom,addRow:window.CRATE.addRow,put:lyPut,go:i=>{setTab('S');select(i,'go')}});
  const beat1=MASHUP.beat1({MX,TR,api,role,has,isSk,skIsVC,VC_ALL,hpush,prFit,skChanged,save,markSave,sync,draw,play,checkpoint:()=>{UN.t=-1e4}});
- TR.init({lead,leadMenu:(id,p)=>lead.menu(id,p)+(lead.on(id,p)?cleanNow.menu(id,p):''),hold:holdDrag,live:d=>numLive.drag(d),room:d=>rooms.drag(d),one:t=>beat1.one(t),explore:id=>explore.button(id),canVary:id=>vary.can(id),kind:id=>kindOf(id),kdHas:id=>!!kdMap()[kindOf(id)],MX,AC,role:id=>vcPickPart(id)?'vocals':role(id),isOS,refreshShot,checkpoint:()=>{UN.t=0},openPitch:id=>{const range=TR.pitchRanges.get(id)||[0,prLen(id,MX.slots[id])];prOpen(id,...range,true)},editorHTML:(id,mode)=>mode==='fx'?TR.fxHTML(id):mode==='shape'?trimHTML(id):mode==='vary'?skVaryHTML(id):prHTML(id),part:id=>vcPickPart(id)||MX.slots[id],apply,sync,save,mark:markSave,draw,loop:(id,b,n)=>vcPickPart(id)?vcPickSet(id,b,n):setLoop(id,b,n),selectSection:repeatSection,moveSection:setCut,prOK,
+ TR.init({decode,lead,leadMenu:(id,p)=>lead.menu(id,p)+(lead.on(id,p)?cleanNow.menu(id,p):''),hold:holdDrag,live:d=>numLive.drag(d),room:d=>rooms.drag(d),one:t=>beat1.one(t),explore:id=>explore.button(id),canVary:id=>vary.can(id),kind:id=>kindOf(id),kdHas:id=>!!kdMap()[kindOf(id)],MX,AC,role:id=>vcPickPart(id)?'vocals':role(id),isOS,refreshShot,checkpoint:()=>{UN.t=0},openPitch:id=>{const range=TR.pitchRanges.get(id)||[0,prLen(id,MX.slots[id])];prOpen(id,...range,true)},editorHTML:(id,mode)=>mode==='fx'?TR.fxHTML(id):mode==='shape'?trimHTML(id):mode==='vary'?skVaryHTML(id):prHTML(id),part:id=>vcPickPart(id)||MX.slots[id],apply,sync,save,mark:markSave,draw,loop:(id,b,n)=>vcPickPart(id)?vcPickSet(id,b,n):setLoop(id,b,n),selectSection:repeatSection,moveSection:setCut,prOK,
   fadeLive:id=>{const q=MX.slots[id];if(!q)return;if(isSk(q)){if(!skIsVC(q))skTenvAll(q)}if(MX.on&&q._s)startSrc(id)},   /* (dragged: heard at once; its history step on release) */
   fade:id=>{hpush(id);save();markSave();if(isSk(MX.slots[id])){if(skIsVC(MX.slots[id]))sync();else skTenvAll(MX.slots[id])}   /* (a Vocal Chopper: its waveform made again, shaped on the server) */if(MX.on&&MX.slots[id]?._s)startSrc(id);draw()},  /* a fade changed: the loop again, faded so, from where it is */barTxt,area:prOpen,prLabels:id=>MX.info?.slots?.[id]?.pr,pitch:id=>{
   const p=MX.slots[id];
@@ -8042,7 +8066,7 @@ function skNum(kind,id,label,vals,cur,tip,def,show){vals=vals.map(x=>[String(x[0
 // tab it was on: a redraw while they load stores the tab it shows, which has no Mashup yet).
 {const base=((document.currentScript&&document.currentScript.src)||'').replace(/studio\.js(\?.*)?$/,'')||'studio/',
   parts=['mx-rooms.js','mx-slider.js','mx-live.js','mx-open.js','mx-layers.js','mx-voice.js','mx-rack.js','mx-pattern.js','mx-generate.js','mx-ideas.js','mx-slicer.js','mx-grid.js','mx-words.js','mx-chopper.js','mx-lead.js','mx-cleannow.js','mx-chopvoices.js','mx-choppitch.js','mx-schop.js',
-   'mx-melody.js','mx-variations.js','mx-areas.js','mx-cuts.js','mx-behind.js','mx-explore.js','mx-vary.js','mx-beat1.js'];
+   'mx-melody.js','mx-variations.js','mx-areas.js','mx-cuts.js','mx-behind.js','mx-explore.js','mx-vary.js','mx-keep.js','mx-beat1.js'];
  if(parts.every(f=>window.MASHUP[f.slice(3,-3)]))window.MASHUP.main();
  else{let tab=null;try{tab=localStorage.getItem('dcTab')}catch(e){}
   window.MASHUP.start=()=>{try{if(tab!=null)localStorage.setItem('dcTab',tab)}catch(e){}window.MASHUP.main()};

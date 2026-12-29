@@ -4625,8 +4625,9 @@ def test_master_switch_is_on_by_default_bypasses_and_is_kept(site, page):
             }
         };
         window.masterRoutedTo = target => {
-            const {master, mast} = CRATE.MX;
-            const node = target === 'direct' ? master.context.destination : mast.chain?.in;
+            const {master, mast, outlet, hush} = CRATE.MX;                       // (the outlet: where the last bars are kept; it changes nothing)
+            if (outlet.gain.value !== 1 || hush.gain.value !== 1) return false;
+            const node = target === 'direct' ? outlet : mast.chain?.in;
             return targets.size === 1 && targets.has(node);
         };
     }""")
