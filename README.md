@@ -4,30 +4,29 @@
 
 [![tests](https://github.com/DigitalCrateStudio/DigitalCrate/actions/workflows/tests.yml/badge.svg)](https://github.com/DigitalCrateStudio/DigitalCrate/actions/workflows/tests.yml)
 
-**Turn your record collection into a playable sample library.** DigitalCrate listens to the music you own, cuts out the
-clean moments (exposed vocals, pads, chords, textures, drum hits), tags them by key, tempo, instrument and mood, and
-gives you a studio to find, combine and shape them before they go into Ableton Live.
+**Turn your record collection into a playable sample library.** Find the clean moments in the music you own (exposed
+vocals, pads, chords, textures, drum hits), combine them, and take them into Ableton Live.
 
-https://github.com/user-attachments/assets/6406cee2-f2c2-48e7-9744-504504cb812e
+![A mashup with four snapshots: drums, bass and keys from two songs, a pad, a Step Slicer and a Vocal Chopper](docs/img/mashup.png)
 
-- **Mine** vocals, pads, chords, melodies, textures and drums from your own music.
-- **Find** sounds by category, key or mood, by describing them, or by what fits a track you're making.
-- **Combine** them in a sketchpad that keeps everything in key and on the grid, or build a track from the stems of
-  different songs in Mashup.
-- **Mix** whole songs in Mixtape: an order that fits, and transitions you can hear and shape.
-- **Export** to Ableton: organized folders, stems, MIDI, Drum Racks and Live sets with editable devices.
-- **Learn your taste** from stars, skips and listening, and rank what you haven't heard yet.
+- **Library:** browse samples cut from your own songs, sorted by type, key, tempo and mood.
+- **Sketches:** put a few samples together in one key and tempo, and add drums.
+- **Mashup:** build a track from the parts of different songs.
+- **Mixtape:** mix whole songs, one into the next.
+- **Ableton Live:** export any of it, and keep working on it there.
+
+Your songs are analyzed on your own Mac, and the music files themselves are never changed.
 
 ## Install
 
-Mac with Apple Silicon. Paste into Terminal:
+You need a Mac with Apple Silicon. Paste this into Terminal:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/DigitalCrateStudio/DigitalCrate/main/install.sh | bash
 ```
 
-This installs the latest release of **DigitalCrate** in Applications. Run the command again to update. To follow
-the newest code instead of releases, put `DIGITALCRATE_CHANNEL=main` before `bash`.
+You'll find **DigitalCrate** in the Applications folder of your home folder. To update, run the command again. If you'd
+rather have the newest code than the latest release, put `DIGITALCRATE_CHANNEL=main` before `bash`.
 
 <details>
 <summary>Install by hand / command line</summary>
@@ -49,169 +48,106 @@ digitalcrate build && digitalcrate serve            # → http://localhost:8765
 models.
 </details>
 
-## A first session
+## Your first session
 
-1. **Point it at your music.** The first time you open it, DigitalCrate asks for your music folder and how big a
-   first batch to mine (10, 25 or 60 songs, about 40 minutes to 4 hours). It listens to a few hundred of your songs,
-   mines the most promising, and opens the library.
-2. **Listen.** In **Library**, pick a category such as Vocals or Pads and click a row. **↓** and **↑** preview as you
-   move. **F** keeps a sample, **X** hides it. A dozen of these give the taste model something to rank by.
-3. **Follow a lead.** An open sample lists what **Goes well with** it: click one to hear the pair. **Details**, **Why
-   this** says why it was recommended.
-4. **Sketch.** Press **A** to add samples to the **Sketch** at the foot of the window, or open a ready-made kit from
-   **Sketches**. They play in one key and tempo. **Open in Live** writes the sketch as a Live set.
-5. **Take one to Live.** Drag a row into Live by the grip at its left edge.
-6. **Try Mashup.** The songs you import are ready for it. Open **Mashup**, deal parts with the die, keep a mix with
-   **+ Snapshot**, and write it out with **Ableton…**.
-7. **Make a Mixtape.** Open **Mixtape**, add a few songs, press **Suggest an order**, then **Play all**.
+1. **Choose your music.** When you first open the app, pick your music folder and the size of a first batch: 10, 25 or
+   60 songs, which takes about 40 minutes to 4 hours. The songs most likely to have good samples come first.
+2. **Listen.** In **Library**, pick a type such as Vocals or Pads and click a row. Move with **↓** and **↑**. Press **F**
+   to keep a sample and **X** to hide it. After a dozen or so, the list starts to follow your taste.
+3. **Find a match.** Open a sample and look under **Goes well with**. Click one to hear the two together.
+4. **Make a sketch.** Press **A** to add samples to the **Sketch** at the foot of the window, or start from a kit in
+   **Sketches**.
+5. **Try Mashup.** Open **Mashup** and press the die on a track to try a part. Press **+ Snapshot** to keep a version you
+   like.
+6. **Make a Mixtape.** Open **Mixtape**, add a few songs, press **Suggest an order**, then **Play all**.
+7. **Take it to Live.** Drag a sample into Live by the grip at its left edge, or press **Ableton…** to export a whole mix.
 
-**How it works**, where the app shows it, explains a feature in place.
-
-## Features
-
-### Browse
+## Library
 
 ![A sample open beside the list, with its tools and what goes well with it](docs/img/library.png)
 
-- One window with four places: **Library**, **Sketches**, **Mashup** and **Mixtape**. What plays goes on playing as you
-  move between them, with **Stop** at the top.
-- Categories for vocals, pads, strings, chords, melodies, textures, bass and drums, and three more ways to
-  view the library: **Songs** (artist, album, song), a daily **Crate** and a **Map** of every sample by sound.
-- **Keep** and **Hide** both teach the taste model.
-- **Pads** hold one or two chords and loop seamlessly; **Playable** turns one into a Simpler instrument tuned to
-  its chord, with its chords as MIDI.
-- **Goes well with** lists samples that fit by key, tempo and sound; a click plays the pair together.
-- **Takes** groups a sound that comes round again in its song. **Recent actions** (in **Settings**) undoes a keep, a hide,
-  a move or a delete.
-- Arrow keys preview as you move; drag a row into Live by the grip at its left edge (⌥-drag for Finder).
+- Browse by type, by song and artist, or on a **Map** where similar sounds are close together. Look in the **Crate** for a
+  new selection every day.
+- Search by sound ("dusty piano chords, melancholy, -drums"), by the words sung, or with a song or YouTube link as an
+  example.
+- Drop in a bounce of your own track under **Fits my track**, and get samples ranked by how well they fit it.
+- Trim, stretch, repitch, reverse or loop a sample, with your own AU and VST3 effects if you like.
+- Cut a sample into chops and play them on the keys, or make a playable instrument from a pad.
+- Find chords and basslines that fit a sample, and save them as MIDI.
 
-### Sketchpad
+| Chords for a loop | A vocal, chopped |
+|---|---|
+| ![Chord progressions that fit an organ loop](docs/img/chords.png) | ![A vocal cut into sixteen chops, one on each key](docs/img/chop.png) |
+
+The more samples you keep and hide, the better the list matches your taste. Open **Why this** to see why a sample is near
+the top.
+
+## Sketches
 
 ![A sketch with two loops and a drum lane](docs/img/sketch.png)
 
-- Layer up to 8 samples, all conformed to the project key and tempo.
-- Trim, fade, loop, solo and mix each lane; match a loop's tempo or re-align it to the beat.
-- Lay out sections (`AABA`) and choose which lanes play in each.
-- Export as a bounce, stems, or an Ableton Live set. Full undo; ready-made **kits** to start from.
+- Layer up to 8 samples in one key and tempo. Trim, fade, loop, solo and mix each one.
+- Set up sections, such as AABA, and choose what plays in each.
+- Program drums from your own songs in the 16-step drum lane, with swing, flams and a human touch. Use **Complete the
+  kit** to find hits that sound recorded together.
 
-### Drum lane
+## Mashup
 
-- A 16-step sequencer for mined drum hits: velocity, flams, swing, humanize, choke groups and round-robin takes.
-- **Complete the kit** finds hits from different songs that sound recorded together. **Build a kit around this** starts
-  from any one hit.
-- **Slice into pads** cuts a drum loop into hits you can re-sequence.
-- Export a Drum Rack plus a MIDI clip of the pattern.
+- **Try parts.** Press the die on a track to hear drums, bass, vocals or other parts that fit what's playing. Keep what you
+  like, and the next ones will be closer to your taste.
+- **Add instruments:**
+  - **Step Slicer:** jump between loops from different songs, a step at a time.
+  - **Vocal Chopper:** play whole words from several singers, on notes that fit the chords.
+  - **Sample Chops:** play sixteen bars of a song on sixteen keys, record it, and move chops to other notes.
+  - **One-shots, pads and drum racks:** place samples from your library on a step grid.
+- **Make patterns change.** In **Variations**, give a note a chance, or play it only on some loops. In **Explore**, try other
+  ideas for your pattern before you keep one.
+- **Shape the sound.** Open **Shape**, **Pitch** or **FX** on any track, with an EQ, delay, reverb and Spatial FX. Set a
+  **Master Groove** to give every track the feel of one of them.
+- **Put it in order.** Keep versions as **Snapshots**, and blend from one to the next in the **Play strip**.
 
-### Mashup
-
-![A mashup with four snapshots: drums, bass and keys from two songs, a pad, a Step Slicer and a Vocal Chopper](docs/img/mashup.png)
-
-**Mashup** builds a track out of stems from different songs, all on one tempo and key. The die on each track deals a
-part (drums, tops, bass, vocals or other) that fits what's playing, and learns from what you keep and throw out.
-
-- **One-shot**, **pad** and **drum rack** tracks play library samples on a step grid.
-- **Step Slicer** hops between loops from different songs, step by step. **Vocal Chopper** cuts sung phrases into whole
-  words and plays them on keys, in the mix's key. **Sample Chops** puts sixteen chops of a song on sixteen keys, to play
-  and record.
-- **Variations** changes a pattern from loop to loop: chance, fills, repeats, and a looser, more human feel.
-- **Explore** offers other ideas for a pattern, each with a name. Hear one in the mix before you keep it.
-- **Master Groove** gives every part the feel of one track. **Shape**, **Pitch** and **FX** are one click away on every
-  track; **Spatial FX** moves a part further away, slowly if you like.
-- **Snapshots** keep a mix, and the **Play strip** blends from one to the next. **Layers** holds the parts you liked, for
-  any mashup.
-
-### Mixtape
+## Mixtape
 
 ![A transition in Mixtape, with the two songs lined up bar by bar and the kinds of transition beside them](docs/img/mixtape.png)
 
-**Mixtape** puts whole songs you own in an order where each runs into the next.
-
-- **Suggest an order** finds the smoothest one. **Other orders** lists more, each with how well it fits.
-- **Transitions** come in 13 kinds, from a slow blend to one where voice, music, bass and drums change hands one by one.
-  Move and stretch one on the picture, or step through its **takes**.
-- **Do it by hand:** move the crossfader, filters and faders while it plays, and **Record** keeps your moves.
-- **Timeline** shows the whole mix: click anywhere to play from there.
+- Start with **Suggest an order**, or compare **Other orders** and how well each one fits.
+- Pick from 13 kinds of transition, from a slow blend to one where voice, music, bass and drums change over one by one. Drag
+  it longer, or try another take.
+- Move the crossfader, filters and faders by hand while it plays, and record it.
+- See the whole mix in the **Timeline**, and click anywhere to play from there.
 
 ![The same mix in the Timeline](docs/img/timeline.png)
 
-The guide has the detail on [Mashup](docs/guide.md#mashup) and [Mixtape](docs/guide.md#mixtape).
+## Ableton Live
 
-### Ableton sets
+- Open a **Mashup** in Live with a scene for each snapshot, or as an arrangement that follows the play strip. Most effects
+  are set up with Live's own devices, so you can keep changing them.
+- Open a **Mixtape** in Live with one track per song, and edit its tempo, fades, filters and echoes. For one finished file,
+  use **Export audio**.
+- Export samples as folders, stems, MIDI or Drum Racks.
 
-**Ableton…** writes a mashup as a Live set with a scene for each snapshot, or an arrangement that follows the play strip,
-with Live's own devices set to match your effects. A mixtape gets a track for each song, with its tempo, fades, filters
-and echoes to change in Live; **Export audio** saves it as one file.
+Before you release a track, open **Check a mix** to see its loudness, peaks, low end and stereo image, and what to change
+in Live. Your file is not changed.
 
-### Check a mix
+## Adding music
 
-**Check a mix** measures a finished mix (loudness, peaks, dynamics, low end, stereo) and says in plain words whether it is
-ready to release, and what to change in Live if not. It never changes your file.
+- Under **Import**, paste a link, drop in a file or folder, or cut samples from more of your music folder.
+- Songs that are known to contain samples are skipped, so you don't sample a sample.
+- Use **Scout** to look for new music on YouTube, by raw singing, sustained pads or styles you like.
 
-### Chords
+## How it works
 
-![Chord progressions that fit an organ loop](docs/img/chords.png)
+Each song is analyzed for tempo, beats and key, separated into stems where drums or bass are in the way, and cut into
+phrases, chops, loops and one-shots. Each cut is scored for how clean it is, and only the good ones are kept.
 
-- Progressions that fit any sample's notes, flavored by its mood, with a keyboard display.
-- Basslines (roots, root–fifth, walking…) to go with them.
-- Export as MIDI or render straight into the sketchpad.
-
-### Chop and Drum Racks
-
-![A vocal cut into sixteen chops, one on each key](docs/img/chop.png)
-
-- **Chop** slices a sample onto keys; play it and record a quantized pattern.
-- **Drum Rack**, next to any song, album or artist in **Songs**, opens its drums as a playable rack, exportable to Ableton.
-
-### Search
-
-- **By sound:** "dusty piano chords, melancholy, -drums".
-- **Feels like…** a YouTube link or a song; finds samples with the same feel (nothing is sampled from it).
-- **Fits my track:** drop in a bounce of your own song. Samples come back ranked by how far they'd need to be
-  shifted and stretched and how well they match its sound, each saying why. Your file is analyzed and deleted.
-- **Lyrics:** search through the transcribed words.
-
-### Editing
-
-- An editor for trims, stretch, pitch (clean or tape), fades, reverse and seamless loops, plus your own AU and VST3
-  effects.
-- **Suggested edits:** a dozen are rendered and scored by the taste model. You hear the best few and rate them.
-
-### Taste
-
-- Keep, Hide, replays, skips, listening time and the parts you keep in Mashup train one shared model. It ranks samples,
-  kits and edits, and has a say in the Mashup dice.
-- **Why this** shows what pushed a sample up or down. The **Taste** page (in **Settings**) reports how well the model
-  predicts you and lists the samples that would teach it the most.
-
-### Scout
-
-- **Scout** (in **Import**) searches YouTube for new music to sample and listens to each result. It scores each one for raw
-  singing, sustained pads, or your styles (400 Discogs styles, learned from the songs you like).
-- **More like this** digs through a good find's channel. Dismissing a find and **Add source** both teach the ranking.
-- Once a day it brings you a few new finds by itself.
-
-### Mining and organizing
-
-- **Import** takes a link, a file or a folder, or mines more of your music folder, with a preview: new artists, the most
-  promising songs, or more like the samples you kept.
-- **Clean sources:** songs that MusicBrainz lists as sample-based are skipped, so you're never re-sampling a sample.
-- **Collections**, and **sets** of favorites that fit together.
-- MIDI-controller mapping and nightly backups.
-
-## Pipeline
-
-Each track is analyzed for tempo, beats and key, split into stems when drums or bass are in the way, and cut into
-phrases, chops, loops and one-shots. Each candidate is scored for how clean and exposed it is, and only the good ones
-are kept. CLAP embeddings power search, the taste model and "goes well with"; everything runs locally.
-
-The **[guide](docs/guide.md)** covers every feature, how it works, the command line and configuration.
+Read the **[guide](docs/guide.md)** for every feature, the command line and the settings.
 
 ## Limitations
 
-- **macOS on Apple Silicon only.**
-- Built for **Ableton Live 12** (Drum Racks and Live sets use its own templates).
-- Separation is very good, not perfect: listen before you commit.
-- Local and single-user.
+- **A Mac with Apple Silicon is required.**
+- Live sets and Drum Racks are made for **Ableton Live 12**.
+- Stems are separated very well, not perfectly. Listen before you commit to one.
+- The app is for one person on one Mac.
 
 ## Tests
 

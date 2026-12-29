@@ -5,9 +5,6 @@ Everything the [README](../README.md) skips. **How it works**, where the app sho
 The earlier layout of the library is still there for now: add `?shell=1` to the address to open it, `?shell=2` to come
 back. The browser remembers which.
 
-New to it? The [3-minute video](../README.md) at the top of the README shows the main features with sound. It was made in early
-December 2026, so it shows the earlier layout and has no Mixtape in it.
-
 ## Contents
 
 - [First session](#first-session) · [Importing](#importing)
