@@ -377,7 +377,7 @@ def bounce(req):
     ov = dict(kind=req.get("kind", "loop"), bpm=req.get("bpm"), bars=req.get("bars"), tag=req.get("tag", "bounce"),
               category=req.get("category"),
               ops=dict(bounce=req.get("ops") or {}))
-    row = store(parent, parent["path"], y, p, req.get("name") or None, override=ov, prefix=req.get("prefix", "Bounce"))
+    row = store(parent, parent["path"], y, p, req.get("name") or None, override=ov, prefix=req.get("prefix", "Bounce"), later=req.get("later") is True)
     from .taste import log_event
     log_event(row["path"], "star", 1, row["id"])
     set_fav(row["path"], True, row["id"], f"{req.get('tag', 'bounce')} from {parent['artist']} — {parent['title']}")
@@ -1319,7 +1319,8 @@ class Handler(SimpleHTTPRequestHandler):
                 from .ytscout import set_auto
                 return self._json(set_auto(enabled=bool(req.get("enabled"))))
             elif self.path == "/api/bounce":
-                return self._json({"row": _with_partners(bounce(req))})
+                row = bounce(req)   # (later: the page shows what goes well with its parent, until the next build)
+                return self._json({"row": row if req.get("later") is True else _with_partners(row)})
             elif self.path == "/api/sketch/save":
                 con = _sketch_db()
                 con.execute("""INSERT INTO sketches(name, state, updated_at) VALUES (?,?,CURRENT_TIMESTAMP)
@@ -1561,6 +1562,8 @@ def serve(port=8765, open_browser=True):
         threading.Thread(target=_warm, daemon=True).start()
         from .search import keep_map
         threading.Thread(target=keep_map, daemon=True, name="map").start()
+        from .later import keep_finishing
+        threading.Thread(target=keep_finishing, daemon=True, name="later").start()
         from .backup import keep_up
         threading.Thread(target=keep_up, daemon=True).start()
         if not os.environ.get("DIGITALCRATE_NO_SCOUT"):

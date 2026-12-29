@@ -33,7 +33,7 @@ const short=c=>SHORT[c]||c;
 const fire=(el,...types)=>types.forEach(t=>el.dispatchEvent(new Event(t,{bubbles:true})));
 // what a sample is, in words: its type, and its bars or its note
 const what=i=>{const s=S[i];return `${s[F.sub]}${s[F.kind]==='loop'&&s[F.bars]?` · ${s[F.bars]} bar${s[F.bars]>1?'s':''}`:s[F.kind]==='oneshot'&&s[F.note]?` · ${s[F.note]}`:''}`};
-const named=(a,t)=>[a,t].filter(Boolean).join(' — '),from=i=>named(S[i][F.artist],S[i][F.title]);  // (a file without tags has no artist)
+const named=(a,t)=>[a,t].filter(Boolean).join(' — '),mixed=i=>(/^from a mix · (.+)$/.exec(S[i][F.ops]||'')||[])[1],from=i=>mixed(i)||named(S[i][F.artist],S[i][F.title]);  // (bars kept from a mix go by the name you gave them: static/mx-keep.js; a file without tags has no artist)
 const dot=c=>`<i class="sh-dot" style="background:${col(c)}"></i>`;
 // a waveform that stretches to its box; the played part is lit by paintPlay
 function wv(i,w,h,cls=''){const env=S[i][F.env];if(!env||!env.length)return `<svg class="sh-wv ${cls}"></svg>`;
@@ -302,7 +302,7 @@ function arrange(){const d=$('detail'),i=st.sel;if(i==null||!d.querySelector(':s
   <div class="sh-act"></div></div><section class="sh-gw"></section></article>`);
  const $s=x=>sv.querySelector(x);
  // the name, with its star
- const big=take(q('.big'));if(!s[F.artist]&&/^\s*—/.test(big.textContent))big.textContent=from(i);$s('.sh-h').append(big);const row=q(':scope>div:has(#edopen)');take(row);
+ const big=take(q('.big'));if(!s[F.artist]&&/^\s*—/.test(big.textContent)||mixed(i))big.textContent=from(i);$s('.sh-h').append(big);const row=q(':scope>div:has(#edopen)');take(row);
  const bs=[...row.querySelectorAll('button')],by={};bs.forEach(b=>by[kindOf(b)]=b);
  $s('.sh-h').append(by.fav);by.play&&by.play.remove();
  $s('.sh-facts').textContent=[s[F.cam]?`${s[F.cam]} ${s[F.key]}`:'no key',s[F.note]&&s[F.kind]!=='oneshot'?`root ${s[F.note]}`:'',s[F.bpm]?`${s[F.bpm]} bpm`:'free',s[F.kind]==='loop'&&s[F.bars]?`${s[F.bars]} bar${s[F.bars]>1?'s':''}`:'',secs(s[F.dur]),`from ${at(s[F.start])}`].filter(Boolean).join(' · ');

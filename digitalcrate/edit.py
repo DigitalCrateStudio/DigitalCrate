@@ -210,10 +210,22 @@ def save(rel, params, name=None):
     return row
 
 
-def store(parent, rel, y, p, name=None, override=None, prefix="Edit", folder="Edits"):
-    """Write audio derived from `parent` as a new sample with provenance. `override` can set kind/bpm/bars/tag."""
+def heard(y):
+    """What the sound model hears in a sample (2, N): its embedding and its moods, as a row keeps them."""
+    from scipy.signal import resample_poly
+    from . import models
+    from .process import MOOD_PROMPTS
+    cl = models.clap()
+    e = cl.embed_audio([resample_poly(clap_clip(y.mean(0)), 160, 147).astype(np.float32)])[0]
+    moods = e @ cl.embed_text(tuple(MOOD_PROMPTS.values())).T
+    return e.astype(np.float16).tobytes(), json.dumps(dict(zip(MOOD_PROMPTS, np.round(moods, 4).tolist())))
+
+
+def store(parent, rel, y, p, name=None, override=None, prefix="Edit", folder="Edits", later=False):
+    """Write audio derived from `parent` as a new sample with provenance. `override` can set kind/bpm/bars/tag. later: without the sound
+    model (it stands with its parent's embedding and moods until later.py has made its own, once nothing plays)."""
     from .db import connect
-    from .process import MOOD_PROMPTS, _safe
+    from .process import _safe
     con = connect()
     override = override or {}
     cat = override.get("category") or parent["category"]  # e.g. a chord pad rendered over a vocal is Chords & Keys
@@ -256,14 +268,14 @@ def store(parent, rel, y, p, name=None, override=None, prefix="Edit", folder="Ed
     out.parent.mkdir(parents=True, exist_ok=True)
     sf.write(str(out), y.T, SR, subtype="PCM_24")
     # embedding + mood similarities for related-sample matching and the taste model
-    from scipy.signal import resample_poly
-    from . import models
-    cl = models.clap()
-    e = cl.embed_audio([resample_poly(clap_clip(y.mean(0)), 160, 147).astype(np.float32)])[0]
-    moods = e @ cl.embed_text(tuple(MOOD_PROMPTS.values())).T
+    later = later and parent["clap"] is not None and parent["mood_sims"] is not None
+    if later:
+        clap, moods = parent["clap"], parent["mood_sims"]
+    else:
+        clap, moods = heard(y)
     env = envelope64(y)
     root = parent["root_id"] or parent["id"]
-    ops = dict(p, name=name, parent_path=rel, **override.get("ops", {}))
+    ops = dict(p, name=name, parent_path=rel, **override.get("ops", {}), **({"later": True} if later else {}))
     if override.get("tag"):
         ops["tag"] = override["tag"]
     con.execute(
@@ -275,8 +287,7 @@ def store(parent, rel, y, p, name=None, override=None, prefix="Edit", folder="Ed
          parent["start"] + p["start"], dur, bpm, bars, PITCHES[pc], scale, cam, parent["key_strength"],
          parent["key_from"], note, json.dumps(np.round(chroma, 3).tolist()), parent["centroid"], parent["flatness"],
          parent["pratio"], parent["dominance"], parent["drum_leak"], parent["loudness"], parent["quality"],
-         e.astype(np.float16).tobytes(), parent["type_probs"],
-         json.dumps(dict(zip(MOOD_PROMPTS, np.round(moods, 4).tolist()))), parent["instrument"],
+         clap, parent["type_probs"], moods, parent["instrument"],
          str(out.relative_to(C.LIB_ROOT)), json.dumps(env), parent["tags"], parent["id"], root, json.dumps(ops)))
     con.commit()
     return dict(id=sid, path=str(out.relative_to(C.LIB_ROOT)), category=cat, subtype=subtype,

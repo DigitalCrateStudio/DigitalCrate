@@ -5,7 +5,7 @@
 // The sound is taken at the very end of the mixer (MX.outlet: after Glue and Master, so what is kept is what was heard) by an audio
 // worklet, which only hands on blocks of 0.2 s; the ring they go into is the page's. Nothing is copied in the audio thread but the block
 // itself, and its buffers come back to be used again.
-(window.MASHUP=window.MASHUP||{}).keep=function({MX,AC,BL,barLenM,api,esc,toast,parentOf,addRow,put,go}){
+(window.MASHUP=window.MASHUP||{}).keep=function({MX,AC,BL,barLenM,apply,api,esc,toast,parentOf,addRow,put,go,back,here}){
  const SECS=80,BLOCK=8192,LENS=[2,4,8,16],EDGE=.002;   // (sixteen bars down to 48 bpm)
  const TAP=`registerProcessor('dc-tap',class extends AudioWorkletProcessor{
   constructor(){super();this.on=false;this.b=null;this.n=0;this.free=[];this.port.onmessage=e=>{const d=e.data;if(d.on!=null){this.on=d.on;this.b=null}else if(this.free.length<6)this.free.push(d.b)}}
@@ -56,14 +56,20 @@
  function hush(on){quiet=on;const g=MX.hush.gain,t=AC.currentTime;g.cancelScheduledValues(t);g.setTargetAtTime(on?0:1,t,.008);mark()}
  function hear(h,n){stop(true);AC.resume();hush(true);const src=AC.createBufferSource(),g=AC.createGain(),at=AC.currentTime+.04;src.buffer=cut(h,n);src.loop=true;src.connect(g).connect(AC.destination);src.start(at);P={src,g,at,n}}
  function stop(again){if(!P)return;const p=P,t=AC.currentTime;P=null;p.g.gain.setTargetAtTime(0,t,.008);p.src.stop(t+.06);if(!again)hush(false)}
- // ---- keeping one: a sample in the library, by the way a sketch's bounce goes (api/bounce)
+ // ---- keeping one: a sample in the library, by the way a sketch's bounce goes (api/bounce). later: at once, without loading the sound model
+ // beside a mix that plays, which it could make crackle; what that has to say of it follows in a silence (digitalcrate/later.py)
  async function save(h,n,name){const from=parentOf();if(!from)throw Error('none of the mix’s songs has a sample in your library');
-  const r=await api('api/bounce',{parent:from.path,wav:await window.CRATE.wavB64(cut(h,n)),kind:'loop',bpm:h.bpm,bars:n,key:from.keyed&&h.key||undefined,prefix:'Mix',name,tag:'from a mix',category:from.category,ops:{mix:h.name,songs:from.songs}});
+  const r=await api('api/bounce',{later:true,parent:from.path,wav:await window.CRATE.wavB64(cut(h,n)),kind:'loop',bpm:h.bpm,bars:n,key:from.keyed&&h.key||undefined,prefix:'Mix',name,tag:'from a mix',category:from.category,ops:{mix:h.name,songs:from.songs}});
   return {i:addRow(from.i,r.row),row:r.row,track:from.track,n,name,peak:h.ch.reduce((m,x)=>{for(let i=x.length-Math.round(n*h.bar*sr());i<x.length;i++)m=Math.max(m,Math.abs(x[i]));return m},0)}}
- // back into the mix: a track of its own, as loud as it was heard (a bounce is brought up to the library's level) and soloed, as its parts still play
- const toMix=async k=>{MX.order.forEach(id=>{if(MX.slots[id])MX.slots[id].solo=false});
-  await put({role:'other',name:k.name,part:{stem:'other',track:k.track,bar0:0,n:k.n,k:1,bounce:k.row.path,artist:'From a mix',title:k.name,solo:true,db:Math.round(Math.max(-24,Math.min(6,20*Math.log10(Math.max(k.peak,1e-3)/.891/.9)))*10)/10}},true);
-  toast('Added on a track of its own, and soloed so you hear it alone. Press its S to hear the other tracks again')};
+ // back into the mix: a track of its own, as loud as it was heard (a bounce is brought up to the library's level) and soloed, as its parts still
+ // play. A solo is no part of an undo step, so what was soloed before is remembered here: with the track gone (undone), it is again
+ const ALONE=[];   // {id: the track, was: the soloed ones before it, there: is it in the mix now}
+ const solo=ids=>MX.order.forEach(id=>{if(MX.slots[id])MX.slots[id].solo=ids.includes(id)});
+ const toMix=async k=>{const was=MX.order.filter(id=>MX.slots[id]?.solo),had=new Set(MX.order);solo([]);
+  const done=put({role:'other',name:k.name,part:{stem:'other',track:k.track,bar0:0,n:k.n,k:1,bounce:k.row.path,artist:'From a mix',title:k.name,solo:true,db:Math.round(Math.max(-24,Math.min(6,20*Math.log10(Math.max(k.peak,1e-3)/.891/.9)))*10)/10}},true);
+  const id=MX.order.find(x=>!had.has(x));if(id)ALONE.push({id,was,there:true});else solo(was);   // (none: the mixer is full)
+  await done;if(id)toast('Added on a new track, soloed so you hear it alone. Press its S to hear the other tracks again, or undo to take it out')};
+ function undone(){for(const a of ALONE){const there=MX.order.includes(a.id)&&!!MX.slots[a.id];if(there===a.there)continue;a.there=there;solo(there?[a.id]:a.was);MX.order.forEach(id=>apply(id))}}
 
  // ---- the panel under the button
  let el=null,H=null,N=4,K=null,raf=0;const $=s=>el.querySelector(s);
@@ -85,13 +91,16 @@
   if(P){const u=Math.max(0,AC.currentTime-(AC.outputLatency||0)-P.at)%P.src.buffer.duration/P.src.buffer.duration;g.fillStyle=css.getPropertyValue('--kp-now');g.fillRect(Math.round(x0+u*(w-x0)),0,2,hh);cancelAnimationFrame(raf);raf=requestAnimationFrame(()=>el&&draw())}}
  const act={hear:()=>{if(P)stop();else hear(H,N);paint()},
   keep:async()=>{const b=$('[data-kp=keep]'),s=$('.kps'),name=$('input').value.trim()||called();b.disabled=true;s.textContent='Keeping it…';const me=el;
-   try{K=await save(H,N,name);if(el!==me)return;s.innerHTML='In your library. <button type="button" data-kp="mix" title="on a track of its own, soloed: press its S to hear the other tracks again">Add it to the mix</button> <button type="button" data-kp="open">Open it</button>'}
+   try{K=await save(H,N,name);if(el!==me)return;s.innerHTML=`<span>“${esc(K.name)}” is in your library.</span><span class="kpb"><button type="button" data-kp="open">Show it in the Library</button><button type="button" data-kp="mix">Add it to the mix</button></span><span>Your mix hasn’t changed. If you add it, you get a new track, soloed; undo takes it out again.</span>`}
    catch(e){if(el===me){s.textContent='Not kept: '+e.message}else toast('Not kept: '+e.message)}finally{b.disabled=false}},
-  mix:()=>{const k=K;shut();toMix(k)},open:()=>{const k=K;shut();go(k.i)}};
+  mix:()=>{const k=K;shut();toMix(k)},open:()=>{const k=K;shut();go(k.i);way(k)}};
+ // in the Library, a line with the way back, for as long as you are there
+ function way(k){document.getElementById('shkway')?.remove();const w=document.createElement('div');w.id='shkway';w.className='sh-keep sh-kway';w.setAttribute('role','status');w.innerHTML=`<span>Here is “${esc(k.name)}”. What was playing goes on.</span><button type="button">Back to the mix</button>`;
+  document.body.append(w);const gone=setInterval(()=>{if(here()!=='S'){clearInterval(gone);w.remove()}},300);w.querySelector('button').onclick=()=>{clearInterval(gone);w.remove();back()}}
  document.addEventListener('click',e=>{if(!el||!e.target.closest)return;if(!el.contains(e.target)){if(!e.target.closest('#shkeep'))shut();return}
   const n=e.target.closest('[data-kpn]'),a=e.target.closest('[data-kp]');if(a)act[a.dataset.kp]();
   else if(n){const was=$('input').value===called();N=+n.dataset.kpn;if(was)$('input').value=called();$('.kps').textContent='';if(P)hear(H,N);paint()}});
  document.addEventListener('keydown',e=>{if(!el)return;if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();shut()}else if(e.key==='Enter'&&e.target===$('input')){e.preventDefault();act.keep()}},true);
  BL.mark=mark;
- return {panel,shut,hold,cut,hear,stop,save,toMix,ready:()=>best()?bars(best()).n:0,live:()=>!!clock(),bars:()=>[cur,...past].filter(Boolean).map(bars),R};
+ return {undone,panel,shut,hold,cut,hear,stop,save,toMix,ready:()=>best()?bars(best()).n:0,live:()=>!!clock(),bars:()=>[cur,...past].filter(Boolean).map(bars),R};
 };

@@ -149,31 +149,72 @@ def test_hearing_one_silences_the_mix_and_is_not_held_itself(play):
     assert not page.query_selector(".sh-keep")
 
 
-def test_keeping_one_sends_its_bars_and_puts_it_back_as_a_track(play):
-    import soundfile as sf
-    page = play(mix())
+def kept(page, name="Knock"):
+    """Two bars kept under that name, the server's answer a stand-in: what was sent."""
     asked = []
 
     def bounce(route):
         asked.append(route.request.post_data_json)
-        route.fulfill(json=dict(row=dict(id="kept01", path="kept.wav", category="Percussion", subtype="Loops", kind="loop", bpm=120, bars=2, dur=4, key="", cam="", env="", ops="")))
+        route.fulfill(json=dict(row=dict(id="kept01", path="kept.wav", category="Percussion", subtype="Loops", kind="loop", bpm=120, bars=2, dur=4, key="C", cam="8B", env=[50] * 64, ops=f"from a mix · {name}")))
     page.route("**/api/bounce", bounce)
     # (this library has no samples: one of the song, as a mined one has)
-    page.evaluate("""()=>{const row=[];for(const k in F)row[F[k]]=null;Object.assign(row,{[F.id]:'s1',[F.path]:'hit.wav',[F.cat]:'Chords & Keys',[F.tid]:1,[F.key]:'C',[F.artist]:'Test',[F.title]:'Late one'});
-      const i=S.push(row)-1;P.push([]);byPath.set('hit.wav',i);BYTRACK.set(1,[i])}""")
+    page.evaluate("""()=>{if(S.length)return;const row=[];for(const k in F)row[F[k]]='';Object.assign(row,{[F.id]:'s1',[F.path]:'hit.wav',[F.cat]:'Chords & Keys',[F.sub]:'Loops',[F.kind]:'loop',[F.cam]:'8B',[F.tid]:1,[F.key]:'C',[F.bpm]:120,
+      [F.dur]:4,[F.artist]:'Test',[F.title]:'Late one',[F.tags]:[],[F.env]:Array(64).fill(50),[F.genre]:'',[F.start]:0,[F.parent]:'',[F.root]:'',[F.ops]:'',[F.q]:1});const i=S.push(row)-1;P.push([]);byPath.set('hit.wav',i);BYID.set('s1',i);BYTRACK.set(1,[i])}""")
     bars(page, 2)
     page.click("#shkeep")
     page.click('[data-kpn="2"]')
-    page.fill(".sh-keep input", "Knock")
+    page.fill(".sh-keep input", name)
     page.keyboard.press("Enter")
     page.wait_for_selector('[data-kp="mix"]')
-    q = asked[0]
-    assert (q["name"], q["bars"], q["bpm"], q["kind"], q["parent"], q["prefix"]) == ("Knock", 2, 120, "loop", "hit.wav", "Mix")
+    return asked
+
+
+# the mix as it is stored, its steps to undo, its name with the unsaved mark, what is soloed
+MIX = "[localStorage.getItem('dcStems'),document.getElementById('mxundo').disabled,document.getElementById('mxfile').textContent,CRATE.MX.order.map(id=>[id,!!CRATE.MX.slots[id].solo])]"
+
+
+def test_keeping_one_sends_its_bars_and_changes_nothing_of_the_mix(play):
+    import soundfile as sf
+    page = play(mix())
+    was = page.evaluate(MIX)
+    q = kept(page)[0]
+    assert (q["name"], q["bars"], q["bpm"], q["kind"], q["parent"], q["prefix"]) == ("Knock", 2, 120, "loop", "hit.wav", "Mix") and q["later"] is True
     assert q["category"] == "Percussion" and "key" not in q      # only drums played: no key
     y, sr = sf.read(io.BytesIO(base64.b64decode(q["wav"])))
     assert len(y) == 4 * sr and abs(y[:200]).max() > .1          # two bars at 120, to the sample, from the drum on
+    page.click('[data-kp="hear"]')
+    page.wait_for_timeout(300)
+    page.click('[data-kp="hear"]')
+    assert page.evaluate(MIX) == was
+
+
+def test_show_it_opens_it_in_the_library_and_there_is_a_way_back(play):
+    page = play(mix())
+    was = page.evaluate(MIX)
+    kept(page)
+    page.click('[data-kp="open"]')
+    page.wait_for_selector("#shkway")
+    assert page.evaluate("[st.tab,S[st.sel][F.path]]") == ["S", "kept.wav"] and page.is_visible("#detail")
+    assert "Knock" in page.text_content(".sh-sv .big, #detail .big")                   # by the name it was given, not its song's
+    assert page.evaluate("CRATE.MX.on") and page.evaluate("localStorage.getItem('dcStems')") == was[0]
+    page.click("#shkway button")
+    page.wait_for_function("st.tab==='M'")
+    page.wait_for_selector("#shkway", state="detached")
+    assert page.evaluate("CRATE.MX.on") and page.evaluate(MIX) == was
+
+
+def test_added_to_the_mix_it_is_one_step_to_undo_with_the_solos_of_before(play):
+    two = dict(mix(), order=["a", "b"], roles={"a": "rack", "b": "rack"}, slots={"a": RACK(0), "b": RACK(8)})
+    page = play(two)
+    page.click('[data-mxsolo="b"]')
+    kept(page)
     page.click('[data-kp="mix"]')
-    page.wait_for_function("CRATE.MX.order.length===2")
-    p = page.evaluate("(p=>[p.bounce,p.n,p.solo,p.title])(CRATE.MX.slots[CRATE.MX.order[1]])")
-    assert p == ["kept.wav", 2, True, "Knock"]
-    assert not page.query_selector(".sh-keep")
+    page.wait_for_function("CRATE.MX.order.length===3")
+    assert page.evaluate("(p=>[p.bounce,p.n,p.solo,p.title])(CRATE.MX.slots[CRATE.MX.order[2]])") == ["kept.wav", 2, True, "Knock"]
+    assert page.evaluate("CRATE.MX.slots.b.solo") is False and not page.query_selector(".sh-keep")
+    page.wait_for_selector("#mxundo:enabled")
+    page.click("#mxundo")
+    page.wait_for_function("CRATE.MX.order.length===2&&CRATE.MX.slots.b.solo===true")
+    assert not page.evaluate("CRATE.MX.slots.a.solo") and page.is_disabled("#mxundo")
+    page.click("#mxredo")
+    page.wait_for_function("CRATE.MX.order.length===3&&CRATE.MX.slots[CRATE.MX.order[2]].solo===true&&!CRATE.MX.slots.b.solo")

@@ -83,7 +83,7 @@ function linkNextBar(){// AudioContext time of Live's next bar line
  let t=AC.currentTime+(next-beatNow)*60/LINK.tempo-(AC.outputLatency||AC.baseLatency||0);if(t<AC.currentTime+0.03)t+=240/LINK.tempo;return t}
 
 // ================= sound search & reference search =================
-let SOUND=null;
+let SOUND=null;window.soundOn=()=>!!SOUND;   // (is the list the answer to a search by sound? what is heard is noted with it)
 document.getElementById('search').insertAdjacentHTML('afterend',`<button id="sndbtn" class="tbtn" title="search by what it sounds like (CLAP): e.g. “lonely female voice, distant” · add -word to push away">≈ by sound</button><button id="refbtn" class="tbtn" title="find samples that feel like a reference track (never sampled)">🎧 feels like…</button><button id="mybtn" class="tbtn" title="drop in a bounce of your own track: samples that would fit into it (key, tempo, sound)">🎚 fits my track</button>${hq('sound')}`);
 let soundMode=false;
 $('sndbtn').onclick=()=>{soundMode=!soundMode;$('sndbtn').classList.toggle('on',soundMode);$('search').placeholder=soundMode?'describe a sound, press Enter — e.g. “lonely female voice, distant, rainy night”':'search artist, title, mood, instrument, id…';
@@ -1766,7 +1766,7 @@ $('expbtn').onclick=()=>{if(!SERVED){toast('needs the local server');return}
 // ================= stop everything =================
 $('stop').onclick=()=>{stopAll();skStop();padsStopLoop()};
 
-window.CRATE={addRow,PADS,skWaves,padWaves,api,conformURL,barLen,takeIdx,takeHash,padWave,padAttack,drumFindHTML,laneSolo,setTab,skAdd,skStop,drawSK,openPads,openMidi,PROJ,skBar,drumAdd,sliceLoop,skSnap,LOOPS,laneHold,holdLoop,libLoop,seamLoop,drumTake,perf:PERF,skPlay,skLoad,setProj,wavBytes,wavB64,lruMap,padReverb,drumHit,renderSets,renderCollections,galNow:()=>({at:GH,pts:GP}),setsNow:()=>SETS};  // hooks for tools/screenshots.py and the console
+window.CRATE={addRow,PADS,padHit,skWaves,padWaves,api,conformURL,barLen,takeIdx,takeHash,padWave,padAttack,drumFindHTML,laneSolo,setTab,skAdd,skStop,drawSK,openPads,openMidi,PROJ,skBar,drumAdd,sliceLoop,skSnap,LOOPS,laneHold,holdLoop,libLoop,seamLoop,drumTake,perf:PERF,skPlay,skLoad,setProj,wavBytes,wavB64,lruMap,padReverb,drumHit,renderSets,renderCollections,galNow:()=>({at:GH,pts:GP}),setsNow:()=>SETS};  // hooks for tools/screenshots.py and the console
 drawProj();if(PROJ.link)linkPoll();render();
 })();
 
@@ -1794,7 +1794,7 @@ function midiDo(a,k){const i=st.sel;
  if(i==null)return;const s=S[i];
  if(a==='star'){const on=!FAV.has(s[F.path]);toggleFav(s[F.path],s[F.id],lbl(i));toast(on?'★ favorite':'☆ removed');return}
  if(a==='nope'){toggleDislike(s[F.path],s[F.id]);midiStep(1);return}
- if(a==='pad'&&typeof padHit==='function'&&PADS.i!=null&&!$('pads').hidden)padHit(k)}
+ const C=window.CRATE;if(a==='pad'&&C.PADS.i!=null&&!$('pads').hidden)C.padHit(k)}
 function midiMsg(e){const [st0,d1,d2]=e.data,type=st0&0xf0;let id=null;
  // the Vocal Chopper's wheel: a continuous control, every value it sends (learnt from the first CC that comes; the mod
  // wheel, CC 1, until another is learnt); pitch bend turns it too, and notes from chop pad 1's up play its chops
@@ -1870,7 +1870,7 @@ midiBtn();if(navigator.requestMIDIAccess&&navigator.permissions)navigator.permis
  const here=el=>{if(el&&el.closest('#detail'))return 'sample panel (goes well with, edits)';
   if(st.tab==='C'){const k=el&&el.closest('.kit');if(k){const ks=[...document.querySelectorAll('#list .kit')];return ks.indexOf(k)===0?'crate · for you':'crate · wildcards'}return 'crate'}
   if(st.tab==='G')return 'galaxy';if(st.tab==='K')return 'kits';if(st.tab==='F')return 'favourites';if(st.tab==='A')return 'artists';if(st.tab==='Y')return 'scout';
-  if(st.tab==='S'){const snd=$('sndbtn')&&$('sndbtn').classList.contains('on');if(snd||(typeof SOUND!=='undefined'&&SOUND))return 'sound search';
+  if(st.tab==='S'){const snd=$('sndbtn')&&$('sndbtn').classList.contains('on');if(snd||window.soundOn())return 'sound search';
    if($('search').value.trim())return 'search';const v=$('sort').value;return SORTS[v]||('list · '+v)}
   return 'tab '+st.tab};
  document.addEventListener('click',e=>{const b=e.target.closest('[data-play]');if(!b)return;const i=+b.dataset.play;if(S[i])SRC.set(S[i][F.path],here(b))},true);
@@ -7672,7 +7672,7 @@ window.MASHUP.main=function(){
   const tid=x=>{const i=x&&byPath.get(x);return i==null?null:S[i][F.tid]},of=p=>[p.track,tid(p.sample),...(p.loops||[]).map(l=>l.track),...(p.pads||[]).map(q=>tid(q.sample)),p.song&&p.song.track].filter(t=>t!=null);
   const tracks=[...new Set([...on.filter(id=>!drums(id)),...on.filter(drums)].flatMap(id=>of(MX.slots[id])))],keyed=on.some(id=>!drums(id)),rows=tracks.flatMap(t=>BYTRACK.get(t)||[]),i=rows.find(i=>S[i][F.key]&&S[i][F.cat]!=='Percussion')??rows[0];
   return i==null?null:{i,path:S[i][F.path],track:S[i][F.tid],songs:tracks,keyed,category:!keyed?'Percussion':on.every(id=>role(id)==='vocals'||skIsVC(MX.slots[id]))?'Vocals':'Chords & Keys'}};
- window.CRATE.keep=MASHUP.keep({MX,AC,BL:BLEND,barLenM,api,esc,toast,parentOf:keepFrom,addRow:window.CRATE.addRow,put:lyPut,go:i=>{setTab('S');select(i,'go')}});
+ window.CRATE.keep=MASHUP.keep({MX,AC,BL:BLEND,barLenM,apply,api,esc,toast,parentOf:keepFrom,addRow:window.CRATE.addRow,put:lyPut,go:i=>{window.CRATE.setTab('S');select(i,'go')},back:()=>window.CRATE.setTab('M'),here:()=>st.tab});
  const beat1=MASHUP.beat1({MX,TR,api,role,has,isSk,skIsVC,VC_ALL,hpush,prFit,skChanged,save,markSave,sync,draw,play,checkpoint:()=>{UN.t=-1e4}});
  TR.init({decode,lead,leadMenu:(id,p)=>lead.menu(id,p)+(lead.on(id,p)?cleanNow.menu(id,p):''),hold:holdDrag,live:d=>numLive.drag(d),room:d=>rooms.drag(d),one:t=>beat1.one(t),explore:id=>explore.button(id),canVary:id=>vary.can(id),kind:id=>kindOf(id),kdHas:id=>!!kdMap()[kindOf(id)],MX,AC,role:id=>vcPickPart(id)?'vocals':role(id),isOS,refreshShot,checkpoint:()=>{UN.t=0},openPitch:id=>{const range=TR.pitchRanges.get(id)||[0,prLen(id,MX.slots[id])];prOpen(id,...range,true)},editorHTML:(id,mode)=>mode==='fx'?TR.fxHTML(id):mode==='shape'?trimHTML(id):mode==='vary'?skVaryHTML(id):prHTML(id),part:id=>vcPickPart(id)||MX.slots[id],apply,sync,save,mark:markSave,draw,loop:(id,b,n)=>vcPickPart(id)?vcPickSet(id,b,n):setLoop(id,b,n),selectSection:repeatSection,moveSection:setCut,prOK,
   fadeLive:id=>{const q=MX.slots[id];if(!q)return;if(isSk(q)){if(!skIsVC(q))skTenvAll(q)}if(MX.on&&q._s)startSrc(id)},   /* (dragged: heard at once; its history step on release) */
@@ -7734,7 +7734,7 @@ window.MASHUP.main=function(){
    restore(sv,true);Object.entries(keep).forEach(([id,o])=>{const q=MX.slots[id];if(q){const shape=x=>TR.fades(x).join()+TR.back(x)+BLEND.tenvOf(x),f=shape(o),voices=skIsVC(o)&&JSON.stringify(o.loops);MX.slots[id]=Object.assign(o,q);if(voices&&o.loops.length&&JSON.stringify(o.loops)!==voices)o._loading=waits=true;if(!q.pr)delete o.pr;delete o._gen;delete o._find;delete o._roll1;delete o._whole;delete o._hand;UNDO_OPT.forEach(k=>{if(q[k]==null)delete o[k]});if(shape(o)!==f)refade.add(id)}});MX.order.forEach(id=>{if(!keep[id])out('restored',id,{by})});
    // stored at once (not after the renders below, which can take a while: a reload meanwhile keeps the step)
    // (a snapshot taken or picked during those renders is the one you are on: the step's own is not put over it)
-   const sel=MX.snapSel,many=MX.snaps.length;save();MX.info=null;if(waits)draw();await sync();MX.order.forEach(apply);refade.forEach(id=>{if(MX.on&&MX.slots[id]?._s)startSrc(id)});if(MX.snapSel===sel&&MX.snaps.length===many)resolveSel();else MX._selWant=null}catch(e){toast('undo: '+e.message)}finally{UN.busy=false}
+   const sel=MX.snapSel,many=MX.snaps.length;save();MX.info=null;if(waits)draw();await sync();MX.order.forEach(apply);refade.forEach(id=>{if(MX.on&&MX.slots[id]?._s)startSrc(id)});if(MX.snapSel===sel&&MX.snaps.length===many)resolveSel();else MX._selWant=null;window.CRATE.keep.undone()}catch(e){toast('undo: '+e.message)}finally{UN.busy=false}
   save();markSave();draw();toast(d<0?'undone · ⌘⇧Z to redo':'redone')}
  // ⌘Z / ⌘⇧Z on this tab undo and redo in the mashup (not the sketch); while typing, they stay the text field's own
  window.addEventListener('keydown',e=>{if(st.tab!=='M'||!(e.metaKey||e.ctrlKey)||e.key.toLowerCase()!=='z')return;const t=e.target,tag=t.tagName;
