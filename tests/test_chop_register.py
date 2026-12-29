@@ -1,10 +1,12 @@
 """One register a chop (Colin: "with any track you just need to pick a register"): a chop's contour with stretches the
 tracker heard an octave off is folded whole into one register, on the page (SLICETUNE.chopReg) and the server alike."""
 import json
+import shutil
 import subprocess
 from pathlib import Path
 
 import numpy as np
+import pytest
 
 from digitalcrate.mix.slicetune import chop_register
 
@@ -26,6 +28,7 @@ def test_a_chop_keeps_one_register_on_the_server():
     assert np.all(np.abs(np.diff(v)) < 2)
 
 
+@pytest.mark.skipif(not shutil.which("node"), reason="runs the page's code in Node, which isn't installed")
 def test_the_page_folds_the_same():
     m = _contour()
     src = JS.read_text() + "\nconsole.log(JSON.stringify(Array.from(self.SLICETUNE.chopReg(Float64Array.from(%s))).map(x=>Number.isNaN(x)?null:x)))" % json.dumps([None if np.isnan(x) else x for x in m]).replace("null", "NaN")

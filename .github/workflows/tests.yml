@@ -13,21 +13,41 @@ concurrency:
 
 jobs:
   test:
-    # Mac runners are billed on private repos and free on public ones: run once the repo is public
+    # everything that needs no browser. On Linux too, since a Mac often can't be had; what only a Mac can run skips itself.
+    # The same tests on a Mac: mac.yml. (New on Linux: until it has passed there, a failure is shown but doesn't fail the run)
     if: ${{ !github.event.repository.private }}
-    runs-on: macos-latest  # Apple Silicon, like the app needs (named versions get retired)
-    timeout-minutes: 40
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        timeout-minutes: 10
       - name: System tools
-        run: brew install ffmpeg rubberband
+        timeout-minutes: 10
+        run: |
+          # (a mirror that hangs is given up on after three minutes, and asked twice more)
+          tools() { sudo timeout -k 10 170 sh -c 'apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 update && apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 install -y ffmpeg rubberband-cli libsndfile1 clang'; }
+          tools || { sudo dpkg --configure -a; tools; } || { sudo dpkg --configure -a; tools; }
+      - name: What a Mac has and Linux does not
+        timeout-minutes: 10
+        run: |
+          # "open" shows a file in the Finder: nothing to show here
+          printf '#!/bin/sh\nexit 0\n' | sudo tee /usr/local/bin/open > /dev/null
+          sudo chmod +x /usr/local/bin/open
+          # the app takes a clang++ in /usr/bin for Apple's and asks xcode-select about it: this one it takes as it is
+          sudo ln -sf /usr/bin/clang++ /usr/local/bin/clang++
       - uses: astral-sh/setup-uv@v5
-      - name: Install (the exact tested set, as in the README)
+        timeout-minutes: 10
+      - name: Install
+        timeout-minutes: 10
         run: |
           uv venv --python 3.11 .venv
-          uv pip install --python .venv/bin/python --no-deps -r requirements.lock
+          # the tested set, less what is made for Apple's chips; torch in its processor-only build
+          grep -vE '^(mlx|coremltools|torch|torchaudio|torchvision)([-=]|$)' requirements.lock > lock.txt
+          grep -E '^(torch|torchaudio|torchvision)==' requirements.lock > torch.txt
+          uv pip install --python .venv/bin/python --no-deps -r torch.txt --index-url https://download.pytorch.org/whl/cpu
+          uv pip install --python .venv/bin/python --no-deps -r lock.txt
           uv pip install --python .venv/bin/python --no-deps -e .
-          # the chord recognizer (pads, the stem mixer): built from git against the numpy above, as install.sh does
           uv pip install --python .venv/bin/python --no-deps --no-build-isolation "madmom @ git+https://github.com/CPJKU/madmom@27f032e8947204902c675e5e341a3faf5dc86dae"
           uv pip install --python .venv/bin/python pytest
       - name: Tests
@@ -59,9 +79,9 @@ jobs:
       - name: System tools
         timeout-minutes: 10
         run: |
-          # (a mirror that hangs is given up on after four minutes, and asked once more)
-          tools() { sudo timeout -k 10 240 sh -c 'apt-get update && apt-get install -y ffmpeg rubberband-cli libsndfile1 clang'; }
-          tools || { sudo dpkg --configure -a; tools; }
+          # (a mirror that hangs is given up on after three minutes, and asked twice more)
+          tools() { sudo timeout -k 10 170 sh -c 'apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 update && apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=15 install -y ffmpeg rubberband-cli libsndfile1 clang'; }
+          tools || { sudo dpkg --configure -a; tools; } || { sudo dpkg --configure -a; tools; }
       - name: What a Mac has and Linux does not
         timeout-minutes: 10
         run: |
