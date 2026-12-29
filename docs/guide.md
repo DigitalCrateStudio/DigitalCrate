@@ -5,7 +5,8 @@ Everything the [README](../README.md) skips. **How it works**, where the app sho
 The earlier layout of the library is still there for now: add `?shell=1` to the address to open it, `?shell=2` to come
 back. The browser remembers which.
 
-New to it? The [3-minute video](../README.md) at the top of the README shows the main features with sound.
+New to it? The [3-minute video](../README.md) at the top of the README shows the main features with sound. It was made in early
+December 2026, so it shows the earlier layout and has no Mixtape in it.
 
 ## Contents
 
@@ -27,9 +28,9 @@ New to it? The [3-minute video](../README.md) at the top of the README shows the
 ## First session
 
 1. **Setup.** The first time you open the app, it asks for your music folder (only read, never changed) and where the
-   library goes. Choose a first batch of 10, 25 or 60 songs (about 10 minutes to an hour). It listens to a few
+   library goes. Choose a first batch of 10, 25 or 60 songs (about 40 minutes to 4 hours). It listens to a few
    hundred songs, mines the most promising, and opens the library. The first run also downloads its listening models
-   (about 2 GB).
+   (about 5 GB, half of it once the library is open).
 2. **Listen.** In **Library**, pick a category and click a row: it plays, and opens. ↓ / ↑ (J / K) move and preview.
    **F** keeps a sample, **X** hides it. Each one teaches the [taste model](#taste); sort by **For you** once you have
    a few.
@@ -169,18 +170,18 @@ Drum one-shots you add become pads in a step sequencer (16 steps a bar, 1 or 2 b
 - **Starter pattern** writes a pattern from the pad types.
 - **Complete the kit** suggests hits for the kinds you're missing that sound recorded alike (it compares the
   recording's character, not the drum type; AUC 0.83 at picking a song's own drums). more of a kind, skip one, or
-  **More like it** to steer toward one hit. **Build a kit around this** (Make, on any drum hit) starts one.
+  **More like it** to steer toward one hit. **Build a kit around this** (under any drum hit's waveform) starts one.
 - **Pads start on the hit** (most mined hits open with 20–40 ms of lead-in). Click a pad's name to trim, tune, shorten
   its decay, or open the full editor. Each pad has a volume fader; every change is heard immediately.
-- **Slice into pads** (Make, on a drum loop) cuts a drum loop at its hits, each on its step, ready to re-sequence.
+- **Slice into pads** (under a drum loop's waveform) cuts a drum loop at its hits, each on its step, ready to re-sequence.
 - **MIDI and rack** writes a Drum Rack of the pads and a MIDI clip of the pattern for Live: each pad at its level
   here, each step's strength as the velocity that plays it at that level in Live's Drum Sampler. A rack holds 92
   pads, takes included; past that the rest are left out and the message says so.
 
 ## Mashup
 
-**🎛 Mashup** recombines drums, tops, bass, vocals and "other" (keys, guitars, pads) from different songs on one
-tempo and key. It's a prototype. See the [Mashup plan](plans/stems.md).
+**Mashup** recombines drums, tops, bass, vocals and "other" (keys, guitars, pads) from different songs on one
+tempo and key. See the [Mashup plan](plans/stems.md).
 
 ### Getting started
 
@@ -266,7 +267,7 @@ the track's name in the Live set. A mix saved before numbers is numbered when it
     snapshots…** puts the track into other snapshots (see [snapshots](#snapshots-and-the-play-strip)). **Empty this
     track** takes out its part. **Plays** changes the role, and **Remove the track** removes it.
 - **＋** (the round button under the tracks) adds another track, up to 48. It opens the kinds of track, each with what it plays: a stem role, a
-  **one-shot**, a **vocal one-shot**, a **pad**, a **drum rack**, a **Vocal Chopper**, a **Step Slicer** or **Sample Chops**. Double-click one to add it (or
+  **one-shot**, a **vocal one-shot**, a **pad**, a **drum rack**, a **Vocal Chopper**, a **Step Slicer** or **Sample Chops**. Click one to add it (or
   move to it with the arrows and press Enter); Esc closes it. A vocal one-shot track is a one-shot track that is dealt voices only (Vocals and Vocal
   Atmospheres); you can still put any sample on it yourself. Drag a track by its name to move it up or down.
 - **Move the loop.** The waveform shows the whole stem, with the loop lit and the rest gray. Drag the right edge to
@@ -314,7 +315,7 @@ the track's name in the Live set. A mix saved before numbers is numbered when it
   saying how it is set (*Glue −1.8 dB · Master −0.9 dB · Reverb plate 1.8 s · Modulate off*), and **FX**, a dock of
   cards made as a track's: **Glue**, **Master**, **Reverb** (the return every track's send feeds: type and decay) and
   **Spatial FX** (**Modulate** and its controls).
-- **🛡 stable / ⚡ low latency** (**Audio buffer** in **Settings**, *MIDI controller and audio*) sets the audio buffer,
+- **Stable** or **Low latency** (**Audio buffer** in **Settings**, *MIDI controller and audio*) sets the audio buffer,
   from the next reload. Stable, the default, gives a heavy mix time to render (on a Mac a buffer that comes late plays
   as silence); low latency makes pads and keys answer quicker. If a mix is too heavy to play in real time, a message
   says so, and on low latency it has a button to use the stable buffer from the next reload.
@@ -432,7 +433,7 @@ dry and where you set them, never past them, a few tracks at a time:
 - **The die** picks each track's next part and renders it ahead of time, and the mixer tries to avoid songs it is
   already using. It moves through the library: each track remembers the songs it dealt lately (also after a
   reload) and leaves them out, and draws from the best-fitting quarter of the rest.
-- **♥ favorites** (next to **🎲 all**) makes every die deal from your favorites alone; click it again to deal from
+- **Favorites** (the heart, next to **All**) makes every die deal from your favorites alone; click it again to deal from
   the whole library. A stem track, a Step Slicer and a drum rack get parts from the songs of your favorites; a
   one-shot, vocal one-shot or pad track gets your favorite samples themselves. Favorites are the samples you hearted
   in the library and the track parts you kept in [Layers](#layers). When none of them fits a track (its tempo, key,
@@ -727,7 +728,7 @@ playing from the next bar if the mix is playing. A vocals Step Slicer saved befo
   down and stops when it is let go; a chop played again stops its last.
 - **The wheel** beside the roll is a pitch bend: drag it up or down or scroll it, up to 7 semitones either way; let go
   and it springs back to 0. It bends everything the chopper plays, at once, played or sequenced. A MIDI controller's
-  pitch bend turns it, and so does its mod wheel (or any knob set in **🎹 → Vocal Chopper wheel**).
+  pitch bend turns it, and so does its mod wheel (or any knob set under **Settings**, **MIDI controller**, as *Vocal Chopper wheel*).
 - **Pitch moves live.** Every pitch control (the wheel, a chop's own line, a song's **st**, **Transpose**, **Chop
   notes**, **Tune** and its **Strength** and **Glide**, the mixer's key) moves the chops sounding now as you move
   it, not only the next one.
@@ -991,17 +992,17 @@ two in a row are alike.
 
 - **+ Snapshot** keeps the mixer as it is, in a strip above the slots (A, B, C… up to 16, A to P). Click one to
   bring it back; while playing, what plays carries on and the snapshot comes in on the next bar line, from its top.
-  **↻** replaces it, **🗑** deletes it (the blend out of the one before it then leads to the one after). Moving,
+  **Replace** writes the mixer over it, **Delete** takes it out (the blend out of the one before it then leads to the one after). Moving,
   duplicating or deleting a snapshot takes its Spatial FX clear point with it. Tempo and key belong to the strip,
-  and 💾 saves the strip too.
-- Double-click a snapshot, or select it and click **✎ rename**, to name it (*Intro*, *Drop*): Enter keeps the name,
+  and **Save** saves the strip too.
+- Double-click a snapshot, or select it and click **Rename**, to name it (*Intro*, *Drop*): Enter keeps the name,
   Esc leaves it as it was, and an empty name goes back to the letter alone. The chip then shows its letter and name
   (what changed stays in its tooltip), the play strip calls it by name, and so do the Live set's scenes and locators.
   The name is saved with the mix, and renaming counts as a change to save.
 - Each snapshot after A names the kinds of track that differ from the one before it, each kind once with a count
   (*rack · vox 2 · one-shot 14 · pad*), or *same*. Hover over it for what came in, went out and changed.
 - The snapshot you are on keeps your work: what you change is written into it when you move on (to another snapshot,
-  the play strip, a save or an export), or at once with **↻**. **+ Snapshot** makes the changes a new snapshot instead and
+  the play strip, a save or an export), or at once with **Replace**. **+ Snapshot** makes the changes a new snapshot instead and
   leaves the one you were on as it was. Clicking the snapshot you are on again drops the changes (with an undo).
 - **Copy a track to other snapshots.** A track you add while on a snapshot is in that snapshot only: the others don't
   have it, so it is silent there and the play strip brings it in or takes it out. To put it in others too, choose
@@ -1565,7 +1566,7 @@ flowchart LR
 - **Mining:** Essentia (tempo, key) and Beat This! (beats, downbeats). Stems (Demucs, MelBand RoFormer) only when drums
   or bass are present. Candidates are scored 0–1 for cleanliness; ≥ 0.40 is kept.
 - **Drums:** Demucs drums → MDX23C DrumSep → one-shots, combinations and 1/2/4-bar loops.
-- **Source policy:** sample-based producers (Burial, Gas, Madlib…) are reference only, never sampled; hip-hop is
+- **Source policy:** producers known for building on samples are reference only, never sampled; hip-hop is
   vocals only. Extend it in `digitalcrate.toml`.
 - **Compatibility:** harmony (Camelot + chroma) × tempo × role and sound.
 - **Taste:** a hierarchical Bayesian logistic regression (Laplace posterior) on CLAP principal directions, a
@@ -1681,8 +1682,8 @@ then the artist's other tags, then the styles heard in its audio (tagged as song
 *Other*. Mashup's render cache (`_data/stems/cache`) is kept under 6 GB, least
 recently used files deleted first and made again when needed: `render_cache_gb` in the config file or
 `DIGITALCRATE_RENDER_CACHE_GB` changes it (`DIGITALCRATE_RENDER_CACHE_GB=0`: no cap). Thresholds: `digitalcrate/config.py`. Models:
-[`models/README.md`](../models/README.md). `tools/gifs.py` regenerates the GIFs (`DIGITALCRATE_HIDE="Artist"` leaves an
-artist out). `tools/perf.py` times page load, every tab and opening a saved mashup; run it against a mirror of your
+[`models/README.md`](../models/README.md). `tools/pictures.py` takes the README's pictures, from a copy
+of a library of freely licensed songs. `tools/perf.py` times page load, every tab and opening a saved mashup; run it against a mirror of your
 library (`perf.py mirror`, then `perf.py serve`), which reads your audio but can't write to the library.
 
 Jobs the app starts run below it: library passes at the lowest CPU and disk priority, ingest and scouting a step

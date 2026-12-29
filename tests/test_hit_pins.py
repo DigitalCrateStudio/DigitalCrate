@@ -8,6 +8,7 @@ A hash of the samples where the render is numpy alone; length and a level per 16
 it. A literal below is a pin of current behavior: change it only on purpose (HIT_RECORD=1 with pytest -s prints what
 each case gets)."""
 import os
+import sys
 
 import numpy as np
 import pytest
@@ -15,6 +16,8 @@ import pytest
 from conftest import SR
 from test_kind_pins import BPM, _write_wav, fp, levels, lib  # noqa: F401  (its fixture: two songs, a scratch library)
 from test_vocal_chopper_server import BPM as VC_BPM, vc  # noqa: F401  (its fixture: two sung loops)
+
+only_a_mac = pytest.mark.skipif(sys.platform != "darwin", reason="recorded on a Mac, to the last bit: other processors round the last ones another way")
 
 
 def check(name, got, want=None, tol=2e-3):
@@ -135,6 +138,7 @@ SLICERS = {
 }
 
 
+@only_a_mac
 @pytest.mark.parametrize("case", list(SLICERS))
 @pytest.mark.parametrize("bpm", [BPM, 97.3])
 def test_a_slicer_renders_as_before(lib, tmp_path, case, bpm):
@@ -146,6 +150,7 @@ def test_a_slicer_renders_as_before(lib, tmp_path, case, bpm):
     check(f"slicer {case} {bpm}", (beats, fp(out)))
 
 
+@only_a_mac
 @pytest.mark.parametrize("case", ["base", "low", "transients", "effects", "passes"])
 def test_a_slicers_layers_for_live_are_as_before(lib, tmp_path, case):
     """slicer_live._layer_audio: each layer's loop as the audio render plays it, written for Live's Simplers."""
@@ -254,6 +259,7 @@ def _shot_part(q):
     return _pad(**{k: v for k, v in q.items() if k != "_pad"}) if q.pop("_pad", False) else _shot(**q)
 
 
+@only_a_mac
 @pytest.mark.parametrize("case", list(SHOTS))
 @pytest.mark.parametrize("bpm", [BPM, 131.3])
 def test_a_one_shot_renders_as_before(lib, tmp_path, case, bpm):

@@ -183,7 +183,29 @@ def write_page(data):
         _write(C.LIB_ROOT / "Browser-partners.js", js)
         data["partners_v"] = hashlib.md5(js.encode()).hexdigest()[:10]
     html = TEMPLATE.replace("__DATA__", json.dumps(data, separators=(",", ":")).replace("</", "<\\/"))
-    _write(C.LIB_ROOT / "Browser.html", studio_scripts(html))
+    _write(C.LIB_ROOT / "Browser.html", studio_scripts(html) + _made_by())
+
+
+def _made_by():
+    """The page's last line: which TEMPLATE it was made from."""
+    import hashlib
+    return f"\n<!-- page {hashlib.md5(TEMPLATE.encode()).hexdigest()[:12]} -->\n"
+
+
+def renew_page():
+    """The page as this version makes it, from the samples the one on disk lists: after an update the old one would keep the old
+    app in the window until the next import. -> whether it was made anew"""
+    f = C.LIB_ROOT / "Browser.html"
+    if not f.is_file():
+        return False
+    html = f.read_text(encoding="utf-8")
+    if html.endswith(_made_by()):
+        return False
+    a, z = '<script id="data" type="application/json">', "</script>"
+    if a not in html:
+        return False
+    write_page(json.loads(html.split(a, 1)[1].split(z, 1)[0]))
+    return True
 
 
 def _write(f, text):

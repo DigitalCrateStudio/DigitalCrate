@@ -32,7 +32,7 @@ def _template():
             x = gzip.open(t).read().decode("utf-8")
             if "<DrumBranchPreset" in x and "<DrumCell " in x:
                 return x
-    raise FileNotFoundError("no Ableton Live Drum Rack found to use as a template")
+    raise FileNotFoundError("Ableton Live isn't installed in /Applications (a Drum Rack of its own is the starting point)")
 
 
 def _set(block, tag, value):
@@ -164,7 +164,7 @@ def _simpler_templates():
             m = re.search(r"<MultiSamplePart Id=.*?</MultiSamplePart>", x, re.S)
             if m:
                 return gzip.open(d).read().decode("utf-8"), m.group(0)
-    raise FileNotFoundError("no Ableton Live Simpler preset found to use as a template")
+    raise FileNotFoundError("Ableton Live isn't installed in /Applications (a Simpler preset of its own is the starting point)")
 
 
 def simpler(path, name, out, loop=None, root=None):

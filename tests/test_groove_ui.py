@@ -176,6 +176,20 @@ def test_the_groove_is_saved_and_restored_with_the_mix(ctx):
     assert page.evaluate("document.querySelector('#mxgroove').value") == "straight"
 
 
+def test_a_mix_from_before_the_groove_keeps_its_own_feel(ctx):
+    """One saved before there was a Master Groove says nothing of it: it isn't warped to one, even once its songs' grooves are read."""
+    page, _, _ = ctx
+    fill(page)
+    page.wait_for_function("'groove' in JSON.parse(localStorage.getItem('dcStems')||'{}')", timeout=10000)
+    page.evaluate("()=>{const o=JSON.parse(localStorage.dcStems);delete o.groove;window.addEventListener('beforeunload',e=>e.stopImmediatePropagation(),true);localStorage.oldMix=JSON.stringify(o)}")
+    page.add_init_script("if(localStorage.oldMix){localStorage.dcStems=localStorage.oldMix;localStorage.removeItem('oldMix')}")
+    page.reload()
+    page.click("#tabM")
+    page.wait_for_selector("#mxgroove")
+    page.wait_for_function("CRATE.MX.info&&CRATE.MX.info.groove")
+    assert page.evaluate("[CRATE.MX.groove,CRATE.MX.info.groove.prof,document.querySelector('#mxgroove').value]") == ["none", None, "none"]
+
+
 def test_the_facts_line_shows_the_songs_own_swing(ctx):
     page, _, swing = ctx
     fill(page)

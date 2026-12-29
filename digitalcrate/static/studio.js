@@ -5913,7 +5913,8 @@ window.MASHUP.main=function(){
  // playing it (a reverb set rebuilds the room), not a page opening
  function restore(sv,live){
   explore?.drop();vary?.drop();
-  MX.bpm=sv.bpm||MX.bpm;MX.key=sv.key||'';MX.groove=sv.groove||'';MX.grooveHits=sv.grooveHits===true;MX.fx=sv.fx!==false;
+  MX.bpm=sv.bpm||MX.bpm;MX.key=sv.key||'';MX.groove=sv.groove??(sv.slots?'none':'');   // (a mix from before the Master Groove says nothing of one: its parts keep the feel they were saved with)
+  MX.grooveHits=sv.grooveHits===true;MX.fx=sv.fx!==false;
   if(sv.reverb){if(live)BLEND.setReverb(MX,sv.reverb.type,sv.reverb.decay);else MX.reverb=sv.reverb}
   const {order,roles,slots,snaps,trans,duck}=sv;
   MX.names=Object.fromEntries(Object.entries(sv.names&&typeof sv.names==='object'?sv.names:{}).filter(([id,n])=>typeof n==='string'&&n.trim()).map(([id,n])=>[id,n.trim().slice(0,32)]));MX.rename=null;

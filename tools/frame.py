@@ -43,7 +43,8 @@ def group(page, name):
 
 def tool(page, button):
     """a tool of the open sample: #edopen, #padsopen, #chordsopen, #midiopen, #kitaround"""
-    group(page, "make")
+    if not page.is_visible(button):
+        group(page, "make")
     page.click(button)
 
 

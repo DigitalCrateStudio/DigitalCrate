@@ -8,12 +8,15 @@ tolerance, where Signalsmith Stretch shapes it), the cache file it is kept under
 A literal below is a pin of current behavior: change it only on purpose, with the change it follows from."""
 import hashlib
 import os
+import sys
 
 import numpy as np
 import pytest
 
 from conftest import SR
 from test_vocal_chopper_server import BPM as VC_BPM, vc  # noqa: F401  (its fixture: two sung loops for vocals renders)
+
+only_a_mac = pytest.mark.skipif(sys.platform != "darwin", reason="recorded on a Mac, to the last bit: other processors round the last ones another way")
 
 T0 = 1_700_000_000   # (a fixed file time: the keys that hold a sample's mtime come out the same on every run)
 BPM = 100
@@ -351,6 +354,7 @@ def _pad(**kw):
                 **kw)
 
 
+@only_a_mac
 def test_a_one_shot_renders_and_is_kept_as_before(lib):
     stems, _ = lib
     f = stems.shot_render(_shot(), BPM, None)
@@ -419,6 +423,7 @@ def _chopper(part, **kw):
     return dict(dict(part, seq=seq, key="C", autotune=False, chops=CHOPS, handChops=True, db=-1), **kw)
 
 
+@only_a_mac
 def test_a_chopper_renders_and_is_kept_as_before(vc):
     """Tune off and the chops by hand: the render is the material cut and placed (numpy alone), so bit-stable; the
     proposed chops and sung notes (pYIN) do not reach it."""

@@ -14,10 +14,9 @@ concurrency:
 jobs:
   test:
     # everything that needs no browser. On Linux too, since a Mac often can't be had; what only a Mac can run skips itself.
-    # The same tests on a Mac: mac.yml. (New on Linux: until it has passed there, a failure is shown but doesn't fail the run)
+    # All of them on a Mac: mac.yml
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-24.04
-    continue-on-error: true
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4

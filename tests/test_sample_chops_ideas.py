@@ -129,3 +129,16 @@ def test_every_idea_gets_its_turn_on_one_lane(tmp_path):
     info = dict(lens=[16] * 16, gap=[16] * 15 + [None], coff=[0] * 16, base=[0] * 16, stays=[STAYS[0]] * 16, key="A minor")
     names = js(tmp_path, f"const c={{}};for(let s=1;s<=40;s++)IDEAS.ideas({json.dumps(calm)},{{seed:s,bpm:100,chops:{json.dumps(info)}}}).ideas.forEach(i=>c[i.name]=(c[i.name]||0)+1);print(JSON.stringify(c));")
     assert set(names) == {"An answer", "Longer pieces", "Let it run", "A second half", "Up and back"} and min(names.values()) >= 3, names   # (a pickup and more room would hardly be heard on it)
+
+
+def test_let_it_run_is_among_the_first_three_where_it_fits_and_the_others_take_turns(tmp_path, made):
+    first = [r for _, _, r in made if any(i["move"] == "run" for i in r["ideas"]) or "run" in r["short"]]
+    assert all(any(i["move"] == "run" for i in r["ideas"]) or r["short"]["run"] in (
+        "the song has a tempo of its own", "there are too few cuts to come back to", "none of its chops runs on into the next", "there is nowhere free for it", "you would hardly hear it", "its song is still loading") for r in first)
+    assert len(first) == len(made)                                      # (on every lane: offered, or it doesn't fit)
+    at = {[i["move"] for i in r["ideas"]].index("run") for _, _, r in made if any(i["move"] == "run" for i in r["ideas"])}
+    assert at == {0, 1, 2}                                              # (its place among them is drawn)
+    p, k = lanes(1, seed=8)[0]
+    p, k = dict(p, n=2, taps=[dict(s=0, j=0, len=6), dict(s=6, j=4, len=4), dict(s=10, j=2, len=4), dict(s=16, j=0, len=6), dict(s=22, j=9, len=4), dict(s=26, j=2, len=6)]), dict(k, gap=[16] * 15 + [None], coff=[0] * 16, lens=[16] * 16)
+    pages = js(tmp_path, f"const p={json.dumps(p)},k={json.dumps(k)},out=[];let avoid=[];for(let s=1;s<=5;s++){{const r=IDEAS.ideas(p,{{seed:s,bpm:100,chops:k,avoid}});out.push(r.ideas.map(i=>i.move));avoid=avoid.concat(r.ideas.map(i=>i.part))}}print(JSON.stringify(out));")
+    assert "run" in pages[0] and len({m for x in pages for m in x}) >= 4 and sum("run" in x for x in pages[1:]) < 4   # (More ideas: the others too)

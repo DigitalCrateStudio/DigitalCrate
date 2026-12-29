@@ -440,9 +440,12 @@
       }
       if (best) got.push(best); else short[id] = !made ? 'there is nowhere free for it' : near < far ? 'you would hardly hear it' : 'you have heard it';
     });
-    // the first by order and seed, then each next one far from those before it (Sample Chops: no idea is known to be the better one yet, so all seven get their turn)
-    const turn = window.STEPGEN.rng((seed ^ 0x51ED270B) >>> 0), w = got.map(x => [x, kind === 'schop' ? 7 * turn() - 0.4 * x.at : 2.5 * turn() - x.at]).sort((a, b) => b[1] - a[1]).map(x => x[0]), out = [];
-    w.forEach(x => { if (out.length < 3 && out.every(y => apart(x.ear, y.ear) >= far)) out.push(x); else if (out.length < 3) short[x.move] = 'it sounds too much like another idea here'; });
+    // the first by order and seed, then each next one far from those before it (Sample Chops: heard blind, none of
+    // the seven was bad, so all get their turn; Let it run stood out in both loops it was in, so where it fits it is one of the first three)
+    const turn = window.STEPGEN.rng((seed ^ 0x51ED270B) >>> 0), w = got.map(x => [x, kind === 'schop' ? 7 * turn() - 0.4 * x.at : 2.5 * turn() - x.at]).sort((a, b) => b[1] - a[1]).map(x => x[0]), out = [], sure = (o.avoid || []).length ? null : w.find(x => x.id.startsWith('schop-run-'));
+    if (sure) out.push(sure);
+    w.forEach(x => { if (x === sure) return; if (out.length < 3 && out.every(y => apart(x.ear, y.ear) >= far)) out.push(x); else if (out.length < 3) short[x.move] = 'it sounds too much like another idea here'; });
+    out.sort((a, b) => w.indexOf(a) - w.indexOf(b));
     const free = P.hits.some(h => !P.stay(h));
     const why = out.length >= 3 ? null : !out.length ? (free ? 'Nothing here can change enough to hear while its pulse stays.' : 'Every hit is pinned, or set by hand, or in a pitch area, so nothing is free to change.') : (o.avoid || []).length ? 'That is all that sounds different enough here.' : `Only ${out.length === 1 ? 'one idea' : 'two ideas'} would sound different enough here.`;
     return { ideas: out.map(({ ear, at, ...x }) => kind === 'rack' ? { ...x, hand: 'played softer and a little loose' } : kind === 'schop' && x.part.shotTime !== part.shotTime ? { ...x, hand: 'played a little loose' } : x), why, short };

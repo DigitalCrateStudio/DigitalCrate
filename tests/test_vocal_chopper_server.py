@@ -4,6 +4,7 @@ chopNote, run here under JavaScriptCore's jsc against their numpy twins), its cy
 a bounce) and as chops for Live."""
 import json
 import random
+import sys
 
 import numpy as np
 import pytest
@@ -12,6 +13,8 @@ from conftest import SR
 from digitalcrate.mix import slicetune as T
 from digitalcrate.mix import vchop as V
 from test_slicer_variations import needs_jsc, run_js
+
+only_a_mac = pytest.mark.skipif(sys.platform != "darwin", reason="needs a part of macOS")
 
 BPM = 120
 N = int(round(4 * 60 / BPM * SR))   # (a bar at 120: 2 s)
@@ -302,6 +305,7 @@ def test_a_chopper_goes_to_live_as_chops_and_its_notes(vc, tmp_path):
     assert list(parts.glob("Chopper - *.wav"))
 
 
+@only_a_mac
 def test_the_page_and_the_server_bend_a_hit_alike(tmp_path):
     """The wheel's bend on a hit, page (slicetune.js chopBend) and server (chop_bend), for any note, wheel, key and Tune."""
     rnd = random.Random(9)

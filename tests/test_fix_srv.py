@@ -11,6 +11,8 @@ from http.server import ThreadingHTTPServer
 import numpy as np
 import pytest
 
+only_a_mac = pytest.mark.skipif(sys.platform != "darwin", reason="needs a part of macOS")
+
 
 @pytest.fixture
 def server(tmp_path):
@@ -40,6 +42,7 @@ def server(tmp_path):
     httpd.server_close()
 
 
+@only_a_mac
 def test_a_saved_job_is_alive_only_while_its_pid_is_still_that_process():
     """A pid in jobs.json used again (after a reboot) by another process is not the job: not running, never signalled."""
     from digitalcrate import serve
@@ -310,3 +313,21 @@ def test_the_page_is_written_whole(tmp_path):
     f.write_text("old")
     browser._write(f, "new")
     assert f.read_text() == "new" and not list(tmp_path.glob("*.tmp"))
+
+
+def test_a_page_from_before_an_update_is_made_anew_from_what_it_lists(tmp_path, monkeypatch):
+    """Browser.html is written by a build and stays as it was through an update, with the old app in it: the server makes it
+    again from the samples the page lists, once."""
+    from digitalcrate import browser
+    monkeypatch.setattr(browser.C, "LIB_ROOT", tmp_path)
+    assert browser.renew_page() is False                                      # (no library yet)
+    row = ["id"] + [None] * 8 + ["An artist", "A </title>"] + [None] * 10 + [1] + [None] * 8
+    browser.write_page(dict(tracks={1: [0, "An artist", "A </title>", "", ""]}, samples=[row], partners={"0": []}))
+    page = tmp_path / "Browser.html"
+    new = page.read_text()
+    assert browser.renew_page() is False and page.read_text() == new
+    data = new.split('type="application/json">', 1)[1].split("</script>", 1)[0]
+    page.write_text(f'<html><body>the old app<script id="data" type="application/json">{data}</script>{browser.STUDIO_TAG}</body></html>')
+    assert browser.renew_page() is True and page.read_text() == new
+    page.write_text("<html>something else</html>")
+    assert browser.renew_page() is False and page.read_text() == "<html>something else</html>"

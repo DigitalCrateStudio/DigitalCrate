@@ -2,9 +2,12 @@
 rendered to it. Synthetic songs only: clicks on 16ths, the odd ones as late as the swing says."""
 import hashlib
 import json
+import sys
 
 import numpy as np
 import pytest
+
+only_a_mac = pytest.mark.skipif(sys.platform != "darwin", reason="recorded on a Mac, to the last bit: other processors round the last ones another way")
 
 SR = 44100
 
@@ -246,6 +249,7 @@ def test_a_loud_pickup_before_the_downbeat_leaves_the_downbeat_its_slot(stems_sc
     assert len(early) == 2 and (early < 0).all(), signed   # (the two pickups still 0.4 of a 16th before their bars)
 
 
+@only_a_mac
 def test_a_render_without_a_groove_is_as_before(stems_scratch):
     """The same file, byte for byte, as before groove sync: without a groove, for a song without one, for a splice,
     and when the groove moves nothing."""

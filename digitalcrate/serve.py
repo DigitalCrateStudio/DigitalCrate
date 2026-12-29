@@ -1553,6 +1553,11 @@ def serve(port=8765, open_browser=True):
         _db()
         from .edit import clear_previews
         clear_previews()
+        try:
+            from .browser import renew_page
+            renew_page()                                                # (an update: the page in the library is the version's before)
+        except Exception as e:
+            print("the page could not be made anew:", e)
         threading.Thread(target=_warm, daemon=True).start()
         from .search import keep_map
         threading.Thread(target=keep_map, daemon=True, name="map").start()

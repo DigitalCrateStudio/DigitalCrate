@@ -1,4 +1,4 @@
-"""Record the README's GIFs from the running app (digitalcrate serve on :8765), with ffmpeg for the conversion.
+"""Record GIFs from the running app (the README's pictures are stills now: tools/pictures.py) (digitalcrate serve on :8765), with ffmpeg for the conversion.
 
     uv run --no-project --with playwright==1.55.0 python tools/gifs.py [out_dir] [only ...]
 

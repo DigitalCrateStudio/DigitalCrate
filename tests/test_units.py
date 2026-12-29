@@ -3,11 +3,14 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+import sys
 
 from conftest import SR, tables, tone
 from digitalcrate import genre
 from digitalcrate.conform import parse_key
 from digitalcrate.stretch import repitch, shift
+
+only_a_mac = pytest.mark.skipif(sys.platform != "darwin", reason="needs a part of macOS")
 
 
 @pytest.mark.parametrize("tag, fam", [
@@ -3854,6 +3857,7 @@ def test_the_drag_window_only_takes_library_files(tmp_path, monkeypatch):
     assert dragpad.show("a.wav", start=False) == {"alive": False}
 
 
+@only_a_mac
 def test_the_drag_window_carries_a_real_file(tmp_path):
     """The helper builds, and what it puts on a drag is the file itself (what Live takes), not a promise."""
     import shutil
@@ -3870,6 +3874,7 @@ def test_the_drag_window_carries_a_real_file(tmp_path):
     assert r.stdout.strip().splitlines()[-1].endswith("a sample.wav")
 
 
+@only_a_mac
 def test_the_grip_helper_answers_each_place_and_hide(tmp_path):
     """The helper's stdin protocol: laying the grip and taking it away are each answered once done (what the page's
     hover waits for), a line it can't read doesn't end it, and it ends when the server goes (stdin closes). The grip is
@@ -3900,6 +3905,7 @@ def test_the_grip_helper_answers_each_place_and_hide(tmp_path):
             p.kill()
 
 
+@only_a_mac
 def test_the_grip_reaches_the_helper_and_its_news_the_page(tmp_path, monkeypatch):
     """dragpad.grip starts the helper on first use and returns once the grip is in place (with the time it took);
     hide does the same; the helper's clicks, drags and leaving come back as events for the page, its save dialog's
@@ -4254,6 +4260,7 @@ def test_saved_mashups_list_names_and_open_one_with_its_state(monkeypatch, tmp_p
     assert [m["state"]["bpm"] for m in stems.mixes(full=True)] == [120, 90]
 
 
+@only_a_mac
 def test_jobs_run_below_the_app(monkeypatch, tmp_path):
     """Jobs the app starts ask for a lower CPU and disk priority (the job sets them itself, as it starts): library
     passes lowest, a mining run just below the app, the rest in between."""
