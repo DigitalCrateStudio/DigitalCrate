@@ -644,10 +644,10 @@ class Handler(SimpleHTTPRequestHandler):
         return self._json({"error": "unknown"}, 404)
 
     def _mixtape(self, req):
-        """The Mixtape page's calls (mixtape/web.py), and those about one song (beat1.py, songbeat.py)."""
-        from . import beat1, songbeat
+        """The Mixtape page's calls (mixtape/web.py), and those about one song (beat1.py, songbeat.py, asbars.py)."""
+        from . import asbars, beat1, songbeat
         from .mixtape import web
-        call = ({**beat1.CALLS, **songbeat.CALLS} if self.path.startswith("/api/song/") else web.CALLS).get((self.command, self.path.partition("?")[0].rsplit("/", 1)[1]))
+        call = ({**beat1.CALLS, **songbeat.CALLS, **asbars.CALLS} if self.path.startswith("/api/song/") else web.CALLS).get((self.command, self.path.partition("?")[0].rsplit("/", 1)[1]))
         if call is None:
             return self._json({"error": "unknown"}, 404)
         try:

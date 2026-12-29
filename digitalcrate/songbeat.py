@@ -234,7 +234,7 @@ def _name(r):
 
 
 def _song(t, r):
-    """(its name on disk, its length, its attacks, where it can be heard): read once (a few seconds), and once for all who wait."""
+    """(its name on disk, its length, its attacks, where it can be heard, how loud each second is, its waveform): read once (a few seconds), and once for all who wait."""
     from . import keycheck
     f = keycheck.song_file(r["path"])
     try:
@@ -254,7 +254,7 @@ def _song(t, r):
             n = max(1, len(mono) // SR)
             db_ = 20 * np.log10(np.sqrt((mono[:n * SR].reshape(n, -1) ** 2).mean(1)) + 1e-9) if len(mono) >= SR else np.zeros(1)
             live = np.flatnonzero(db_ > db_.max() - 30)
-            got = _HEARD[key] = (key, len(mono) / SR, attacks(mono), (float(live[0]), float(live[-1] + 1)), db_)
+            got = _HEARD[key] = (key, len(mono) / SR, attacks(mono), (float(live[0]), float(live[-1] + 1)), db_, _shape(mono))
             _write(key, y, got)
             while len(_HEARD) > 4:
                 _HEARD.popitem(last=False)
@@ -267,6 +267,13 @@ def _song(t, r):
 
 def _file(key, what):
     return C.DATA_DIR / "beat1" / f"{key}-{what}.wav"
+
+
+def _shape(mono, n=900):
+    """Its waveform for a picture: n heights of 0 to 100."""
+    k = max(1, len(mono) // n)
+    x = np.abs(mono[:len(mono) // k * k].reshape(-1, k)).max(1)[:n]
+    return (100 * x / (x.max() + 1e-9)).round().astype(int).tolist()
 
 
 def stretches(secs, live, loud):
@@ -316,12 +323,13 @@ def _where(t, r):
 
 def about(req):
     """-> {title, secs, yours: {bpm, first, voice} or null, key: as you said it is or null, found: its key on file or null, at: its
-    stretches, where: _where(), used: the saved mixes with loops of it, by name (its beat stays while there are any), tapes: the saved Mixtapes, seems: seems()}"""
+    stretches, where: _where(), used: the saved mixes with loops of it, by name (its beat stays while there are any), tapes: the saved Mixtapes, seems: seems(),
+    wave: its waveform}"""
     t, r = _row(req)
     where, fix = _where(t, r), _fix(t)
-    _, secs, e, live, loud = _song(t, r)
+    _, secs, e, live, loud, wave = _song(t, r)
     return dict(id=t, title=_name(r), artist=r["artist"] or "", secs=round(secs, 2), yours=_of(fix), key=fix.get("key") if isinstance(fix.get("key"), str) else None,
-                found=f"{r['key']}{'m' if r['scale'] == 'minor' else ''}" if r["key"] else None, at=stretches(secs, live, loud), used=_used(t) if where == "all" else [], tapes=_tapes(t), where=where, seems=[] if fix.get("bpm") else seems(e))
+                found=f"{r['key']}{'m' if r['scale'] == 'minor' else ''}" if r["key"] else None, at=stretches(secs, live, loud), used=_used(t) if where == "all" else [], tapes=_tapes(t), where=where, wave=wave, seems=[] if fix.get("bpm") else seems(e))
 
 
 def _has(x, t):
@@ -388,7 +396,7 @@ def stretch(req):
     what = req.get("at")
     if what not in SECS:
         raise ValueError("a stretch is tap, start, middle or end")
-    key, secs, _, live, loud = _song(t, r)
+    key, secs, _, live, loud, _ = _song(t, r)
     a, b = stretches(secs, live, loud)[what]
     return dict(url=_file(key, what).relative_to(C.LIB_ROOT).as_posix(), secs=round(b - a, 3), **{"from": a})
 

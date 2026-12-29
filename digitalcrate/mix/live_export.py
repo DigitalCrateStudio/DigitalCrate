@@ -647,7 +647,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
             elif kd == SCHOP:
                 if not chops_play(p):
                     continue
-            elif p.get("track") is None or int(p["track"]) not in lib:
+            elif p.get("track") is None or kd != BOUNCE and int(p["track"]) not in lib:
                 continue
             span = plan["spans"][si, sid] if plan else None
             length = span["end"] - span["start"] if span else bars * 4 if layout != "session" else None
@@ -811,8 +811,9 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                 ar = []
                 label = f"{song.get('artist', '')} — {song.get('title', '')} ({NAMES[kd].lower()})"
             else:
-                m = lib[int(p["track"])]
                 k, n = float(p.get("k") or 1), int(p.get("n") or 4)
+                # (a stretch of a song without a beat plays its own file: its song needn't be a prepared one)
+                m = lib.get(int(p["track"])) or dict(artist=p.get("artist") or "", title=p.get("title") or "", bars=list(range(n + 1)))
                 semis = (inf.get(sid) or {}).get("semis", 0) + float(p.get("ct") or 0) / 100
                 legacy = bool(p.get("legacyLoop"))
                 cond = int(p.get("cond") or 0) if role == "bass" or role in CLEANABLE else 0

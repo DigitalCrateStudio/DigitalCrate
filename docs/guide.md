@@ -259,8 +259,17 @@ the Mixtape.
 
 - To take it back, open the panel again and press **Back to what was found**.
 - Once a saved mix, a kept layer or a saved Mixtape has the song in it, its beat stays as it is, so nothing you saved sounds different.
-- It has to be one tempo from start to end, in 4/4. Songs that speed up and slow down can't be done this way.
+- It has to be one tempo from start to end, in 4/4. Songs that speed up and slow down can't be done this way. Use a stretch of them instead:
 - If only the Mixtape finds a song unsteady, the beat you set is for the Mixtape. Studio keeps the one it found.
+
+**A song that has no beat** (a drone, a free piano, a voice alone): press **It has none**, which is there when you open the panel in Studio.
+
+- Drag over 1 to 60 seconds of the song, or type where it starts and how long it is, and choose how many bars that is. The number that needs the least stretching at your
+  mix's tempo is chosen for you. It is fitted as a whole and stays free inside. From 0.7 to 1.4 times its length is possible.
+- **Hear it** as it will be. Its key is read from the stretch itself, and it is moved to the key of your mix. If the key shown is wrong, choose the right one, or
+  **it has none** to leave it at its pitch.
+- **Add it to the mix** puts it on a track of its own (⌘Z takes it out again). It is also kept in your Library, as a loop with its bars and key. The dice never deal it by
+  themselves.
 
 ### Tracks and parts
 

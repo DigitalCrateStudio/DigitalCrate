@@ -105,6 +105,7 @@ def test_tapped_heard_and_kept(panel):
     page.keyboard.press(" ")                                      # (Space is the panel's, not Studio's)
     page.wait_for_function("SETBEAT.playing&&!SETBEAT.playing.clicks")
     page.evaluate(TAPS, [96, 0.4, 16])
+    page.wait_for_timeout(1500)                                   # (every fourth tap asks, and the last: until the last answer is there)
     page.wait_for_function("SETBEAT.now.by==='song'")
     got = page.evaluate(NOW)
     assert got["bpm"] == 96 and abs((got["first"] - 0.4 + 1.25) % 2.5 - 1.25) < 0.08          # (its first tap is a one)
@@ -146,6 +147,24 @@ def test_the_tempo_a_song_seems_to_run_at_is_one_press_away(panel):
     assert page.is_hidden(".took") and page.inner_text("#sbs").startswith("Press play")
 
 
+def test_an_answer_that_comes_late_does_not_undo_a_move_by_hand(panel):
+    page = panel(seems=[])
+    page.fill(".sb .bpm", "96")
+    page.keyboard.press("Enter")
+    held = []
+    page.route("**/api/song/tapped", lambda r: held.append(r))
+    page.click("[data-sb=hear]")
+    page.wait_for_function("SETBEAT.playing")
+    page.evaluate(TAPS, [96, 0.4, 5])
+    page.wait_for_timeout(700)
+    assert held
+    page.keyboard.press("ArrowRight")
+    was = page.evaluate(NOW)
+    held[-1].fulfill(json=dict(bpm=96, first=50, by="typed", taps=5))
+    page.wait_for_timeout(300)
+    assert page.evaluate(NOW) == was and was["first"] != 50
+
+
 def test_a_typed_tempo_stays_whatever_is_tapped(panel):
     page = panel()
     page.fill(".sb .bpm", "95,5")
@@ -175,3 +194,58 @@ def test_a_song_saved_mixes_rest_on_can_be_heard_but_not_changed(panel):
     assert page.evaluate(NOW) == dict(bpm=96, first=0.4, by="you")
     page.click("[data-at=middle]")
     page.wait_for_function("SETBEAT.playing&&SETBEAT.playing.clicks")
+
+
+# ---------- it has none: a stretch of it as so many bars (digitalcrate/asbars.py)
+
+def test_a_stretch_is_fitted_heard_and_added_as_a_track(panel):
+    page = panel()
+    page.click("[data-kind=none]")
+    F = "(()=>{const F=SETBEAT.now.F;return [+F.from.toFixed(1),+F.len.toFixed(1),F.n]})()"
+    bpm = page.evaluate("CRATE.MX.bpm")
+    assert page.evaluate(F)[1:] == [round(960 / bpm, 1), 4] and "keeps its length" in page.inner_text(".fs") and page.is_hidden("[data-sb=keep]")
+    page.fill(".sb .fa", "1:40")                                              # (away from there: a drag that starts on it moves it)
+    page.keyboard.press("Enter")
+    # drag over 30 to 45 of its 120 seconds
+    b = page.locator(".sb .wave").bounding_box()
+    x = lambda s: b["x"] + b["width"] * s / 120
+    page.mouse.move(x(30), b["y"] + 30)
+    page.mouse.down()
+    page.mouse.move(x(40), b["y"] + 30, steps=4)
+    page.mouse.move(x(45), b["y"] + 30, steps=4)
+    page.mouse.up()
+    a, n_secs, n = page.evaluate(F)
+    assert abs(a - 30) < 0.4 and abs(n_secs - 15) < 0.6 and n == min((1, 2, 3, 4, 6, 8, 12, 16), key=lambda k: abs(k * 240 / bpm / n_secs - 1) if k * 240 / bpm > n_secs else abs(n_secs / (k * 240 / bpm) - 1))
+    page.select_option(".sb .fn", "1")
+    assert "too far" in page.inner_text(".fs") and page.is_disabled("[data-sb=fadd]") and page.is_disabled("[data-sb=fhear]")
+    page.fill(".sb .fa", "0:20")
+    page.fill(".sb .fl", str(round(960 / bpm, 2)))
+    page.keyboard.press("Enter")
+    page.select_option(".sb .fn", "4")
+    assert page.evaluate(F) == [20, round(960 / bpm, 1), 4]
+    page.click("[data-kind=beat]")
+    page.click("[data-kind=none]")
+    assert page.evaluate(F) == [20, round(960 / bpm, 1), 4]                   # (as it was left)
+    page.keyboard.press(" ")
+    page.wait_for_function("SETBEAT.playing&&SETBEAT.playing.at==='free'")
+    assert abs(page.evaluate("SETBEAT.playing.secs") - 960 / bpm) < 0.01 and page.inner_text(".sb .fk")
+    page.select_option(".sb .fkey", "")                                      # (you say it has no key: heard again, unmoved)
+    page.wait_for_function("SETBEAT.now.F.r&&SETBEAT.now.F.r.key===null")
+    page.evaluate("CRATE.asBars.add=async r=>{window.added=r}")
+    page.click("[data-sb=fadd]")
+    page.wait_for_function("window.added&&!SETBEAT.now", timeout=60000)
+    r = page.evaluate("added")
+    assert r["bars"] == 4 and r["track"] == 1 and r["title"] == "Night Bus, 0:20" and r["row"]["path"].endswith(".wav")
+
+
+def test_escape_closes_the_panel_and_nothing_behind_it(panel):
+    page = panel()
+    page.evaluate("window.addEventListener('keydown',e=>{if(e.key==='Escape')window.through=true})")
+    page.keyboard.press("Escape")
+    page.wait_for_function("!SETBEAT.now")
+    assert not page.evaluate("window.through||document.querySelector('.sb').open")
+
+
+def test_a_stretch_needs_a_mix_to_fit_it_to(panel):
+    page = panel(yours=dict(bpm=96, first=0.4, voice=False))
+    assert page.is_hidden(".sb .kind") and page.is_visible("[data-sb=back]")          # (nor one whose beat you set)

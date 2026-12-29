@@ -6489,7 +6489,7 @@ window.MASHUP.main=function(){
    }
   }else{
    const {track}=p;
-   TR.load(track,kind).then(song=>{
+   if(!p.bounce)TR.load(track,kind).then(song=>{
     if(song&&MX.slots[id]===p&&p.track===track&&role(id)===kind)TR.paintWave(id);
    });
    p.semis=info.slots?.[id]?.semis||0;
@@ -7678,6 +7678,9 @@ window.MASHUP.main=function(){
   const tracks=[...new Set([...on.filter(id=>!drums(id)),...on.filter(drums)].flatMap(id=>of(MX.slots[id])))],keyed=on.some(id=>!drums(id)),rows=tracks.flatMap(t=>BYTRACK.get(t)||[]),i=rows.find(i=>S[i][F.key]&&S[i][F.cat]!=='Percussion')??rows[0];
   return i==null?null:{i,path:S[i][F.path],track:S[i][F.tid],songs:tracks,keyed,category:!keyed?'Percussion':on.every(id=>role(id)==='vocals'||skIsVC(MX.slots[id]))?'Vocals':'Chords & Keys'}};
  window.CRATE.keep=MASHUP.keep({MX,AC,BL:BLEND,barLenM,apply,api,esc,toast,parentOf:keepFrom,addRow:window.CRATE.addRow,put:lyPut,go:i=>{window.CRATE.setTab('S');select(i,'go')},back:()=>window.CRATE.setTab('M'),here:()=>st.tab});
+ // a stretch of a song without a beat, as so many bars (setbeat.js): a track of its own, one undo step. bpm null: not here, or the mixer isn't open
+ window.CRATE.asBars={mix:()=>st.tab==='M'?{bpm:MX.bpm,key:MX.key||(MX.info&&MX.info.key)||''}:null,
+  add:r=>{const i=(BYTRACK.get(r.track)||[])[0];if(i!=null)window.CRATE.addRow(i,r.row);return lyPut({role:'other',name:r.title,part:{stem:'other',track:r.track,bar0:0,n:r.bars,k:1,bounce:r.row.path,artist:r.artist,title:r.title}},true)}};
  const beat1=MASHUP.beat1({MX,TR,api,role,has,isSk,skIsVC,VC_ALL,hpush,prFit,skChanged,save,markSave,sync,draw,play,checkpoint:()=>{UN.t=-1e4}});
  TR.init({decode,lead,leadMenu:(id,p)=>lead.menu(id,p)+(lead.on(id,p)?cleanNow.menu(id,p):''),hold:holdDrag,live:d=>numLive.drag(d),room:d=>rooms.drag(d),one:t=>beat1.one(t),explore:id=>explore.button(id),canVary:id=>vary.can(id),kind:id=>kindOf(id),kdHas:id=>!!kdMap()[kindOf(id)],MX,AC,role:id=>vcPickPart(id)?'vocals':role(id),isOS,refreshShot,checkpoint:()=>{UN.t=0},openPitch:id=>{const range=TR.pitchRanges.get(id)||[0,prLen(id,MX.slots[id])];prOpen(id,...range,true)},editorHTML:(id,mode)=>mode==='fx'?TR.fxHTML(id):mode==='shape'?trimHTML(id):mode==='vary'?skVaryHTML(id):prHTML(id),part:id=>vcPickPart(id)||MX.slots[id],apply,sync,save,mark:markSave,draw,loop:(id,b,n)=>vcPickPart(id)?vcPickSet(id,b,n):setLoop(id,b,n),selectSection:repeatSection,moveSection:setCut,prOK,
   fadeLive:id=>{const q=MX.slots[id];if(!q)return;if(isSk(q)){if(!skIsVC(q))skTenvAll(q)}if(MX.on&&q._s)startSrc(id)},   /* (dragged: heard at once; its history step on release) */
