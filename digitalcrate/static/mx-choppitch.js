@@ -33,8 +33,8 @@
  function pieceOf(p,j,d=0,bpm=p._sm&&p._sm.bpm){if(!p.song||!bpm||!own(p,j,d)||tapes(p,j,d))return null;const h=[...halfBars(p,S.times(p,bpm)[j],bpm),total(p,j,d)];return {h,key:pieceKey(p,h,bpm),bpm}}
  function trim(){let s=0;for(const x of PIECES.values())s+=x.buf?x.buf.duration:0;for(const [k,x] of PIECES){if(s<=MOST)break;if(x.buf){s-=x.buf.duration;PIECES.delete(k)}}}
  // the pieces its moved chops and notes need, the chosen chop's first; a moment later, so that a drag asks only for where it rests
- function ask(id,wait=70){clearTimeout(due.get(id));const p=MX.slots[id];if(none||!p||!p.song||!p._sm||!p.coff&&!S.notes(id,p)&&!S.taps(p).some(n=>n.d))return;due.set(id,setTimeout(()=>fetch_(id,p),wait))}
- async function fetch_(id,p){if(MX.slots[id]!==p||!p._sm)return;const sel=S.sel(id,p),bpm=p._sm.bpm,js=[...Array.from({length:16},(_,j)=>[j,0]),...S.taps(p).map(n=>[n.j,noteOf(n.d)]),...(S.notes(id,p)?keysFor(p,sel).map(d=>[sel,d]):[])].sort((a,b)=>(b[0]===sel)-(a[0]===sel)),want=js.map(([j,d])=>pieceOf(p,j,d)).filter((x,i,a)=>x&&!PIECES.has(x.key)&&a.findIndex(y=>y&&y.key===x.key)===i).slice(0,64);if(!want.length)return;
+ function ask(id,wait=70,also=[]){clearTimeout(due.get(id));const p=MX.slots[id];if(none||!p||!p.song||!p._sm||!p.coff&&!S.notes(id,p)&&![...S.taps(p),...also].some(n=>n.d))return;due.set(id,setTimeout(()=>fetch_(id,p,also),wait))}   // (also: notes that are only being heard, an idea's)
+ async function fetch_(id,p,also=[]){if(MX.slots[id]!==p||!p._sm)return;const sel=S.sel(id,p),bpm=p._sm.bpm,js=[...Array.from({length:16},(_,j)=>[j,0]),...[...also,...S.taps(p)].map(n=>[n.j,noteOf(n.d)]),...(S.notes(id,p)?keysFor(p,sel).map(d=>[sel,d]):[])].sort((a,b)=>(b[0]===sel)-(a[0]===sel)),want=js.map(([j,d])=>pieceOf(p,j,d)).filter((x,i,a)=>x&&!PIECES.has(x.key)&&a.findIndex(y=>y&&y.key===x.key)===i).slice(0,64);if(!want.length)return;
   want.forEach(x=>PIECES.set(x.key,{}));
   try{const s=p.song,r=await api('api/stems/schop',{song:{track:s.track,bar0:s.bar0,k:s.k||1,semis:songAt(p)},bpm,lay:S.lay(p),pieces:want.map(x=>x.h)});
    if(r&&!r.error&&!Array.isArray(r.pieces)){none=true;want.forEach(x=>PIECES.delete(x.key));return}
@@ -87,6 +87,9 @@
  // where the chord is unsure; every semitone where the mix has no key)
  function keysFor(p,j){const sc=scaleOf(keyNow()),T=heard(p,j),K=sc&&SLICETUNE.keyOf(keyNow()),root=T?((T.root+coff(p,j))%12+12)%12:K?K.root:0,all=[];for(let d=-NOTE;d<=NOTE;d++)if(!d||!sc||sc.has(((root+d)%12+12)%12))all.push(d);
   const i=cl(0,all.indexOf(0)-7,all.length-16);return all.slice(i,i+16)}
+ // the semitones from the record at which all the notes of chop j are in the key (-28 to 28), or null when that is unsure
+ const keepsAt=(p,j)=>{const T=heard(p,j),sc=scaleOf(keyNow());if(!T||!sc)return null;const now=Math.round(songAt(p)),o=[];for(let x=-28;x<=28;x++)if(stays(T,sc,x))o.push(now+x);return o};
+ const keyName=()=>keyNow()?said(keyNow()):null;
  // whether that note leaves all of the chop's notes in the key: true, false, or null when it is unsure
  const keyStays=(p,j,d)=>{const T=heard(p,j),sc=scaleOf(keyNow());return T&&sc?stays(T,sc,own(p,j,d)):null};
  // all sixteen, each on a shift that keeps it in the key, no two neighbors alike where there is a choice; one that is unsure stays as recorded
@@ -101,6 +104,8 @@
  // ---------- the Pitch editor
  const sg=v=>(v>0?'+':v<0?'−':'')+Math.abs(v),st=v=>`${sg(v)} semitone${Math.abs(v)===1?'':'s'}`;
  const tag=(p,j)=>{const v=coff(p,j);return v?`<em>${sg(v)}</em>`:''},noteTag=d=>noteOf(d)?`<em>${sg(noteOf(d))}</em>`:'';
+ // a chop's own pitch on the waveform, as the Vocal Chopper has it: a line across the chop, there while it is moved, chosen or under the pointer
+ const lineHTML=(p,j,on)=>{const v=coff(p,j);return `<i class="scpl${v||on?' on':''}" data-scpl="${j}" style="--o:${v}" title="this chop's own pitch: drag the line up or down (−${CHOP} to +${CHOP} semitones) · double-click: 0 · ⌥↑ ⌥↓ step the chosen chop's"><b>${v?sg(v):'0'}</b></i>`};
  // the sixteen pads: a chop each, or the chosen chop's sixteen notes
  function padsHTML(id,p){const sel=S.sel(id,p);if(!S.notes(id,p))return KEYS.map((k,j)=>`<button type="button" class="scpad${j===sel?' sel':''}" data-scpad="${j}" aria-label="Chop ${j+1}, key ${k}">${k}${tag(p,j)}</button>`).join('');
   return keysFor(p,sel).map((d,i)=>{const ok=keyStays(p,sel,d);return `<button type="button" class="scpad scnk${d?'':' sel'}${ok===false?' dim':''}" data-scnkey="${i}" aria-label="Chop ${KEYS[sel]}, ${d?st(d):'as it is'}, key ${KEYS[i]}" title="${d?st(d):'as it is'}${ok===null?'':ok?', in the key':', leaves the key'}">${KEYS[i]}<em>${sg(d)}</em></button>`}).join('')}
@@ -125,7 +130,11 @@
  function move(id,p,j,v){if(coff(p,j)===v)return false;put(p,j,v);S.bend(id);S.paint(id);ask(id,90);return true}
  L.addEventListener('pointerdown',e=>{const el=e.target.closest('[data-scpst]');if(!el||e.button)return;const id=el.dataset.scpst,p=MX.slots[id];if(!p)return;e.preventDefault();const j=S.sel(id,p),was=coff(p,j),twice=last.id===id+j&&performance.now()-last.t<400&&Math.abs(e.clientX-last.x)<6;last={id:id+j,t:twice?0:performance.now(),x:e.clientX};
   drag={id,p,j,was,ptr:e.pointerId,el:()=>L.querySelector(`[data-scpst="${CSS.escape(id)}"]`)};move(id,p,j,twice?0:at(el,e.clientX));drag.el()?.focus({preventScroll:true});if(twice)drag.back=true;S.sound(id,j)});
- window.addEventListener('pointermove',e=>{const d=drag;if(!d||e.pointerId!==d.ptr||d.back)return;const el=d.el();if(!el||MX.slots[d.id]!==d.p){drag=null;S.quiet();return}if(move(d.id,d.p,d.j,at(el,e.clientX)))S.sound(d.id,d.j,true)});
+ // the line on the waveform: the same, up and down, a semitone every 6 px
+ L.addEventListener('pointerdown',e=>{const el=e.target.closest('[data-scpl]');if(!el||e.button)return;const id=el.closest('[data-scbox]').dataset.scbox,p=MX.slots[id],j=+el.dataset.scpl;if(!p)return;e.preventDefault();const twice=last.id===id+j&&performance.now()-last.t<400;last={id:id+j,t:twice?0:performance.now(),x:e.clientX};
+  S.pick(id,p,j);drag={id,p,j,was:coff(p,j),ptr:e.pointerId,y:e.clientY,el:()=>null};if(twice){drag.back=true;move(id,p,j,0)}S.paint(id);S.sound(id,j)});
+ window.addEventListener('keydown',e=>{if(!e.altKey||e.metaKey||e.ctrlKey||e.key!=='ArrowUp'&&e.key!=='ArrowDown'||/^(INPUT|SELECT|TEXTAREA)$/.test(e.target.tagName||''))return;const id=S.chosen(),p=id&&MX.slots[id];if(!p)return;e.preventDefault();e.stopImmediatePropagation();const j=S.sel(id,p);if(move(id,p,j,cl(-CHOP,coff(p,j)+(e.key==='ArrowUp'?1:-1),CHOP))){S.sound(id,j);S.quiet();S.changed(id)}},true);
+ window.addEventListener('pointermove',e=>{const d=drag;if(!d||e.pointerId!==d.ptr||d.back)return;if(d.y!=null){if(MX.slots[d.id]===d.p&&move(d.id,d.p,d.j,cl(-CHOP,d.was+Math.round((d.y-e.clientY)/6),CHOP)))S.sound(d.id,d.j,true);return}const el=d.el();if(!el||MX.slots[d.id]!==d.p){drag=null;S.quiet();return}if(move(d.id,d.p,d.j,at(el,e.clientX)))S.sound(d.id,d.j,true)});
  const end=(kept,e)=>{const d=drag;if(!d||e&&e.pointerId!==d.ptr)return;drag=null;S.quiet();if(MX.slots[d.id]!==d.p)return;if(!kept)move(d.id,d.p,d.j,d.was);else if(coff(d.p,d.j)!==d.was)S.changed(d.id)};
  window.addEventListener('pointerup',e=>end(true,e));window.addEventListener('pointercancel',e=>end(false,e));
  window.addEventListener('keydown',e=>{if(e.key==='Escape'&&drag){end(false);e.preventDefault();e.stopImmediatePropagation()}},true);
@@ -136,5 +145,5 @@
   if(m){if(m.dataset.scpm.endsWith(':tape'))p.pm='tape';else delete p.pm}
   else{const o={...p.coff};if(s)o[by(p)]=spread(p);else delete o[by(p)];p.coff=setOut(o);if(!p.coff)delete p.coff}
   S.bend(id);S.changed(id);S.paint(id)});
- return {ask,coff,halfBars,html,inKey,keysFor,keyStays,noteOf,notesIn,noteTag,padsHTML,out,paint,PIECES,rateTo,songAt,spread,tag,tapes,voice,get none(){return none}};
+ return {ask,coff,halfBars,html,inKey,lineHTML,keepsAt,keyName,keysFor,keyStays,noteOf,notesIn,noteTag,padsHTML,out,paint,PIECES,rateTo,songAt,spread,tag,tapes,voice,get none(){return none}};
 }};

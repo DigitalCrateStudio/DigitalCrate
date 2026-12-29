@@ -529,7 +529,7 @@ input[type=range]{touch-action:pan-y;cursor:ew-resize}
 .vcloop .skx{flex:none;width:14px;height:14px;min-width:0;padding:0;border:0;background:none;color:var(--mute);font-size:12px;line-height:14px;cursor:pointer}.vcloop .skx:disabled{opacity:.25;cursor:default}
 .vcmain{display:flex;gap:8px;align-items:stretch}
 .vcleft{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
-.vcwrow{display:flex;align-items:stretch}.vcgut{width:113px;flex:none;display:flex;align-items:center;justify-content:center}.vcgut .sknum{flex-direction:column;gap:1px;font-size:10px}
+.vcwrow{display:flex;align-items:stretch}.vcgut{width:113px;flex:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}.vcnums{display:grid;gap:2px;min-height:34px}.vcnum.vcnum{height:16px;padding:0 5px;gap:4px;font-size:9.5px;justify-content:space-between}.vcnum output{font-size:9.5px}.vcnum[hidden]{display:inline-flex;visibility:hidden}.vcnum .trtype{width:52px}.vcgut .sknum{flex-direction:column;gap:1px;font-size:10px}
 .vcwrow .vcwave{flex:1;min-width:0;margin-left:0}
 .vcwave{position:relative;height:64px;margin-left:113px;border-radius:3px;background:#11141a;overflow:hidden;outline:none;cursor:crosshair}
 .vcwave:focus-visible{outline:1px solid var(--acc);outline-offset:-1px}
@@ -616,7 +616,7 @@ input[type=range]{touch-action:pan-y;cursor:ew-resize}
 .trdock .skvfix{font-size:12px;min-height:24px;color:var(--mute)}.trdock .skvfix.idle{color:var(--ink)}.trdock .skvfix.need{color:var(--ink);border-color:var(--acc)}   /* Fill, with nothing playing by it: what to do about it */
 .osfeel{display:grid;grid-template-columns:58px 92px 38px;align-items:center;gap:5px;min-height:24px;font-size:13px}
 .osfeel input[type=range]{width:100%;margin:0}
-.osfeel output{text-align:right;font-variant-numeric:tabular-nums}
+.osfeel output{text-align:right;font-variant-numeric:tabular-nums}.ostouch{display:flex;align-items:center;gap:10px;margin-top:3px}.ostouch label{display:flex;align-items:center;gap:5px;font-size:12px;white-space:nowrap}
 
 /* Explore (static/mx-explore.js): yours and the ideas by name, what to listen for, and the steps with what changed marked. The grid
    above it is always yours. The three classes on a button outweigh the frame's own rule for buttons (shell-look.css) */
@@ -708,6 +708,7 @@ input[type=range]{touch-action:pan-y;cursor:ew-resize}
 .sccp.odd{background:color-mix(in srgb,var(--tc) 13%,transparent)}
 .sccp.sel{background:color-mix(in srgb,var(--tc) 30%,transparent)}.sccp.on{background:color-mix(in srgb,var(--tc) 55%,transparent)}
 .sccp>b{position:absolute;z-index:3;left:0;top:0;padding:3px 5px;border-radius:0 0 3px 0;background:var(--tc);color:#10140f;font:700 10px/1 ui-monospace,"SF Mono",Menlo,monospace;cursor:ew-resize}
+.sccp.sel{cursor:grab}.scpl{position:absolute;left:0;right:0;height:9px;margin-top:-4px;top:calc(68% - var(--o,0)*3px);cursor:ns-resize;opacity:0;z-index:3}.scpl::before{content:"";position:absolute;left:3px;right:3px;top:4px;height:1.5px;background:#fff;box-shadow:0 0 2px #000}.scpl>b{position:absolute;right:4px;top:-8px;font:600 9px/1 ui-monospace,"SF Mono",Menlo,monospace;color:#fff;text-shadow:0 1px 2px #000}.sccp:hover .scpl,.scpl.on{opacity:1}
 .sccp .scst{position:absolute;left:-5px;top:0;bottom:0;width:9px;cursor:ew-resize}
 .sccp.sel>b{z-index:4;box-shadow:0 0 0 1.5px #fff}.sccp.sel.cur{border-left-color:#fff}.sccp.sel.cur>b{background:#fff}
 .scwave .scbr{position:absolute;top:0;bottom:12px;width:2px;margin-left:-1px;background:var(--tc);cursor:ew-resize}
@@ -729,7 +730,7 @@ input[type=range]{touch-action:pan-y;cursor:ew-resize}
 .scpst i{width:30px;height:28px;box-sizing:border-box;display:grid;place-items:center;border-radius:6px;background:var(--bg);color:var(--mute);font:600 11.5px/1 ui-monospace,"SF Mono",Menlo,monospace;font-style:normal}
 .scpst i.in{color:var(--ink);box-shadow:inset 0 0 0 1.5px var(--trcol,var(--KEYS))}.scpst i.on{background:var(--trcol,var(--KEYS));color:#10140f}.scpst i.on.in{box-shadow:inset 0 0 0 1.5px var(--trcol,var(--KEYS)),inset 0 0 0 3px #10140fb0}.scpst:focus-visible{outline:2px solid var(--lit,var(--acc));outline-offset:3px}
 .scpsay{min-height:15px;font-size:12px;line-height:15px;color:var(--mute)}.scpsay u{display:inline-block;width:9px;height:9px;margin-right:6px;border-radius:3px;box-shadow:inset 0 0 0 1.5px var(--trcol,var(--KEYS));text-decoration:none}
-.scprow{display:flex;gap:5px}.trdock .scpi .trdev[data-scpkey]{flex:1 1 300px;max-width:400px}.scpad.dim{opacity:.5}.scnt{overflow:hidden}.scnt em{position:absolute;left:6px;top:0;font:600 9.5px/15px ui-monospace,"SF Mono",Menlo,monospace;font-style:normal;color:var(--ink)}.scpi .scprow button{font-size:12.5px;min-height:28px;padding:0 10px}
+.scprow{display:flex;gap:5px}.trdock .scpi .trdev[data-scpkey]{flex:1 1 300px;max-width:400px}.scpad.dim{opacity:.5}.scnt{overflow:hidden}.scnt s{position:absolute;right:4px;top:0;font:600 9px/15px ui-monospace,"SF Mono",Menlo,monospace;text-decoration:none;color:var(--ink);opacity:.75;white-space:nowrap}.scnt em{position:absolute;left:6px;top:0;font:600 9.5px/15px ui-monospace,"SF Mono",Menlo,monospace;font-style:normal;color:var(--ink)}.scpi .scprow button{font-size:12.5px;min-height:28px;padding:0 10px}
 .scpad{position:relative}.scpad:has(em){grid-template-columns:auto auto;justify-content:center;gap:2px}:is(.scpad,.scll,.sccp>b) em{font:600 9px/1 ui-monospace,"SF Mono",Menlo,monospace;font-style:normal;opacity:.8}.sccp>b em{margin-left:3px}.scll em{margin-left:6px}
 .sclane{position:relative;--lx:132px;--lp:0px}
 .sclr{display:flex;height:15px}.sclr+.sclr{margin-top:1px}

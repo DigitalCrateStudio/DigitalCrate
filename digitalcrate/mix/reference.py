@@ -11,7 +11,7 @@ from . import align, loops
 from .common import load_audio
 from .core import DRUM_ROLES, rvb_res
 from .kinds import RACK, SCHOP, SLICERS, role_kind
-from .schop import schop_loop
+from .schop import lane_passes, schop_loop
 
 
 def _channel(y, part, bpm, reverb, export_fx, make_ir):
@@ -72,7 +72,7 @@ def write_references(parts, sections, sources, bpm, key, profiles, bars, mode, r
                     elif kind in SLICERS:
                         loops.skip_loop(part, bpm, path, key=key, **opts)
                     elif kind == SCHOP:
-                        schop_loop(part, bpm, path)
+                        schop_loop(part, bpm, path, **({} if lane_passes(part) == 1 else dict(passes=audio_passes, pass_offset=audio_start - 1)))
                     else:
                         raise ValueError(f"Missing reference audio for {sid}")
                 y, _ = load_audio(path, C.SR)

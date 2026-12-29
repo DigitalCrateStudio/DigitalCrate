@@ -179,7 +179,7 @@ CHOPPER = MIX + """;(p)=>{const C=p.chops.length,cyc=(p.n||1)*(p.res||16);Object
 
 SCHOP = MIX + """;(p)=>{Object.assign(p,{lay:['other','bass'],cutby:'eighths',bar8:3,way:'pong',xfade:45,sbpm:104.5,brbpm:120,adsr:{a:5,d:200,s:70,r:120},
   braces:{chords:[{a:12.5,b:-40,ls:null,le:null},{a:0,b:null,ls:300,le:480}],eighths:[{a:-3,b:null,ls:null,le:null}]},
-  n:4,taps:[{s:0,j:0,len:2},{s:6,j:5,len:3,d:7},{s:20,j:12,len:1,v:64},{s:70,j:3,len:2}],trans:-3,ct:20,pm:'tape',
+  n:4,taps:[{s:0,j:0,len:2},{s:6,j:5,len:3,d:7},{s:20,j:12,len:1,v:64,c:{ab:[2,4],w:0.5}},{s:70,j:3,len:2}],fill:4,vary:-20,drift:10,pseed:33,shotSwing:0.1,shotTime:0.35,shotDynamics:0.6,feelSeed:9,gh:1,trans:-3,ct:20,pm:'tape',
   coff:{chords:[0,5,0,-5,0,0,0,0,0,0,0,0,0,0,0,0],eighths:[2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-7]}})}"""
 
 BUS = """(p)=>{const M=CRATE.MX;M.fx=false;window.BLEND.setReverb(M,'hall',3.2);M.mast.on=false;M.glue.on=false;M.groove='';M.autoHold=4;
@@ -332,7 +332,7 @@ SET = {
     "step_slicer": ["cond", "acond", "pitch", "pseed", "formant", "plen", "fill", "vary", "drift", "acc", "accAmt", "run", "density"],
     "vocal_chopper": ["chops", "vsig", "vbars", "ctgt", "trans", "tune", "formant", "vnew", "coff", "ccond", "acond", "nst", "wauto",
                       "clean", "handChops", "pitch", "acc", "accAmt"],
-    "sample_chops": ["song", "lines", "lay", "cutby", "bar8", "way", "xfade", "adsr", "braces", "taps", "sbpm", "brbpm", "trans", "ct", "coff", "pm", "n"],
+    "sample_chops": ["song", "lines", "lay", "cutby", "bar8", "way", "xfade", "adsr", "braces", "taps", "sbpm", "brbpm", "trans", "ct", "coff", "pm", "n", "fill", "vary", "drift", "pseed", "shotSwing", "shotTime", "shotDynamics", "feelSeed", "gh"],
     "mix_bus": ["fx", "reverb", "master", "glue", "duck", "names", "breath", "autoHold"],
 }
 

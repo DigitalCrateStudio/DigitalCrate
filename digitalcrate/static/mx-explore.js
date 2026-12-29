@@ -15,20 +15,20 @@
 // A Vocal Chopper's ideas are for whole words (mx-words.js) and against what the other tracks hold: asked for as its panel opens.
 //
 // KINDS: the kinds with an Explore button.
-(window.MASHUP=window.MASHUP||{}).explore=function({cuts,behind,words,shotAudio,refreshShot,MX,AC,role,isRk,isSk,has,barLen,slotNow,ideas,hpush,save,markSave,draw,refits,play,apply,rkChanged,skChanged,skSel,skOrder,skEmpty,perPass,checkpoint,shut,label}){
+(window.MASHUP=window.MASHUP||{}).explore=function({cuts,behind,words,chops,shotAudio,refreshShot,MX,AC,role,isRk,isSk,has,barLen,slotNow,ideas,hpush,save,markSave,draw,refits,play,apply,rkChanged,skChanged,skSel,skOrder,skEmpty,perPass,checkpoint,shut,label}){
  const skRes=b=>isSk(b)?b.res||16:16;  // (steps a bar)
- const KINDS=new Set(['shot','rack','slice','chop']),LOUD=5;  // LOUD: dB that Turn it up adds
+ const KINDS=new Set(['shot','rack','slice','chop','schop']),LOUD=5;  // LOUD: dB that Turn it up adds
  const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b),copy=x=>x===undefined?x:JSON.parse(JSON.stringify(x)),turned=(x,n)=>(x%n+n)%n;
- const kindOf=p=>!has(p)?null:isRk(p)?'rack':isSk(p)?(p.from==='vocals'?'chop':'slice'):p.sample?'shot':null;
+ const kindOf=p=>!has(p)?null:isRk(p)?'rack':isSk(p)?(p.from==='vocals'?'chop':'slice'):Array.isArray(p.lines)?'schop':p.sample?'shot':null;
  const saved=id=>copy(slotNow(id,MX.slots[id]));  // the track as a save has it: what an idea is made from
  // what an idea is made from and may change: when any of it changes under an open panel, the ideas are of another pattern
- const PART=['sample','track','trim','warp','off','hold','lock','n','every','loopA','steps','vel','handVel','gate','shotCond','pr','from','seq','res','acc','cond','nst','pitch','chops','words','wnote','wvel','cmode','tune','lead'],PAD=['sample','kind','mute','steps','vel','flam','pins','cond'];
+ const PART=['sample','track','trim','warp','off','hold','lock','n','every','loopA','steps','vel','handVel','gate','shotCond','pr','from','seq','res','acc','cond','nst','pitch','chops','words','wnote','wvel','cmode','tune','lead','taps','lines','song','braces','cutby','bar8','lay','way','sbpm','trans','ct','coff','pm','fill','vary','drift','shotSwing','shotTime','shotDynamics'],PAD=['sample','kind','mute','steps','vel','flam','pins','cond'];
  const only=(o,l)=>Object.fromEntries(l.filter(k=>o[k]!==undefined).map(k=>[k,o[k]]));
  const partOf=s=>[only(s,PART),s.pads&&s.pads.map(x=>only(x,PAD)),s.loops&&s.loops.map(l=>[l.track,l.bar0,l.bounce,l.order])];
  const keyOf=(id,s=saved(id))=>JSON.stringify([MX.bpm,MX.key,MX.snapSel,role(id),partOf(s)]);
 
  // ---------- an idea laid over the track
- const CACHE=new Set(['_vv','_rv','_fr','_vp','_vml']);  // (what a pattern's passes are worked out into: its own, not the track's)
+ const CACHE=new Set(['_vv','_rv','_fr','_vp','_vml','_lp']);  // (what a pattern's passes are worked out into: its own, not the track's)
  const over=(o,put)=>new Proxy(o,{get:(t,k)=>k in put?put[k]:t[k],has:(t,k)=>k in put?put[k]!==undefined:k in t,set:(t,k,v)=>{(k in put||CACHE.has(k)?put:t)[k]=v;return true}});
  const diff=(a,b,skip)=>[...new Set([...Object.keys(a),...Object.keys(b)])].filter(k=>k!==skip&&!same(a[k],b[k]));
  // what of the saved track a becomes b: {top: {field: value}, pads: [{field: value}, ...]}, the pads that change nothing null
@@ -38,7 +38,7 @@
  function write(p,c){const set=(o,l)=>Object.entries(l).forEach(([k,v])=>{if(v===undefined)delete o[k];else o[k]=copy(v)});set(p,c.top);if(c.pads)c.pads.forEach((y,j)=>{if(y)set(p.pads[j],y)})}
 
  // the track with nothing to play: its sound rings out, its settings stay
- const silent=b=>b.pads?{top:{},pads:b.pads.map(()=>({steps:[]}))}:{top:b.loops?{seq:(b.seq||[]).map(()=>-1)}:{steps:[]},pads:null};
+ const silent=b=>Array.isArray(b.lines)?{top:{taps:[]},pads:null}:b.pads?{top:{},pads:b.pads.map(()=>({steps:[]}))}:{top:b.loops?{seq:(b.seq||[]).map(()=>-1)}:{steps:[]},pads:null};
 
  // ---------- the clock: RUN {id: {p: the track, t0, cues: [{bar, view}]}}, from which bar on what is heard. view null: yours
  const RUN=new Map();
@@ -83,7 +83,7 @@
    else if(p.buf){const n=Math.max(1,Math.round(p.buf.duration/barLen()*16)),l=levels(p.buf,n);out.forEach((x,k)=>out[k]=Math.max(x,l[k%n]))}});return out}
  function sounds(p){return !isSk(p)?undefined:p.loops.map(l=>{const e=skEmpty(p,l),o=skOrder(p,l);return e&&e.map((_,s)=>!e[o?o[s]:s])})}
  // the ideas for a track saved as b. o: the panel's own limits (range, pins)
- function find(id,b,seed,avoid,o){try{return {seed,...ideas(b,{seed,bpm:MX.bpm,avoid,busy:busy(id),sounds:sounds(MX.slots[id]),muted:false,...voices(id,b),...(kindOf(b)==='chop'&&words?words.ideas(id,MX.slots[id]):{}),...o})}}catch(e){console.error('Explore',e);return {seed,ideas:[],why:'Something went wrong while looking for ideas.'}}}
+ function find(id,b,seed,avoid,o){try{return {seed,...ideas(b,{seed,bpm:MX.bpm,avoid,busy:busy(id),sounds:sounds(MX.slots[id]),muted:false,...voices(id,b),...(kindOf(b)==='chop'&&words?words.ideas(id,MX.slots[id]):{}),...(kindOf(b)==='schop'&&chops?{chops:chops.known(MX.slots[id])}:{}),...o})}}catch(e){console.error('Explore',e);return {seed,ideas:[],why:'Something went wrong while looking for ideas.'}}}
  // a one-shot's: the voices it could answer, as far as they have been listened to
  const answers=(id,b)=>kindOf(b)==='shot'&&!b.hold&&['oneshot','vox'].includes(role(id)),voices=(id,b)=>answers(id,b)?{voices:behind.now(id),...behind.sound(MX.slots[id])}:{};
  // whether a track has words to cut: a vocal of the library's on a one-shot
@@ -103,6 +103,7 @@
   const t=T,s=T.base.sample;if(T.side==='cuts'&&!cuts.known(s))cuts.words(s).then(()=>{if(T===t&&T.side==='cuts'){T.pages=[look(1,[])];draw();lit()}},e=>{if(T===t&&T.side==='cuts'){T.pages=[{seed:1,ideas:[],why:`Its words could not be looked for: ${e.message}`}];draw()}})}
  // what is chosen is heard, from the next bar on; a cut that needs a render of its own when that has come
  function sound(){const t=T,x=idea();if(x&&x.move==='cut'&&x.extra===undefined){if(!x.wait)x.wait=prepare(x.part,t.p).then(e=>{x.extra=e||null},e=>{toast(`This cut could not be made ready: ${e.message}`);if(T===t&&idea()===x)T.sel=0}).then(()=>{x.wait=null;if(T===t&&(!T.sel||idea()===x))sound()});if(!plain(x.part)){draw();lit();return}x.extra=null}
+  if(x&&T.kind==='schop')chops.ready(T.id,x.part.taps);
   cue(T.id,T.p,viewOf(x));draw();lit()}
  const plain=b=>!b.warp&&!(b.pr||[]).length,prepare=(b,p)=>plain(b)?Promise.resolve(null):shotAudio(b,p.buf);
  // the pattern under the panel changed (an edit, undo, another snapshot, tempo or key, the track gone): its ideas are of another one
@@ -123,14 +124,15 @@
   checkpoint();settle(id,c);checkpoint();if(loud)apply(id)}
  // a change written into the track in the mixer, as an edit of its kind is
  function settle(id,c){const p=MX.slots[id],kind=kindOf(p);if(kind==='shot')hpush(id);write(p,c);if(MX.skSel&&MX.skSel.id===id)MX.skSel=null;if(MX.pr&&MX.pr.id===id)MX.pr=null;
-  if(kind==='rack')rkChanged(id);else if(kind==='shot'){hpush(id);save();markSave();draw();if('trim' in c.top)refreshShot(id);refits()}else skChanged(id)}
+  if(kind==='rack')rkChanged(id);else if(kind==='shot'){hpush(id);save();markSave();draw();if('trim' in c.top)refreshShot(id);refits()}else if(kind==='schop'){chops.done(id);draw()}else skChanged(id)}
 
  // ---------- drawn in the track's row, under its own pattern (which is always yours); its button is beside the track's editors
  const button=id=>can(id)?`<button type="button" class="tbtn${T&&T.id===id?' on':''}" data-xopen="${id}" aria-expanded="${!!T&&T.id===id}" title="hear other ideas for this pattern beside yours; nothing changes until you keep one">Explore</button>`:'';
  // one part's lit steps by lane: Map 'lane:s' -> how it plays, as text
  function cells(k,b){const m=new Map(),v=(o,s)=>String((o.vel||{})[s]??1);if(k==='shot')(b.steps||[]).forEach(s=>m.set('0:'+s,v(b,s)+'/'+((b.gate||{})[s]||1)));else if(k==='rack')b.pads.forEach((x,j)=>(x.steps||[]).forEach(s=>m.set(j+':'+s,v(x,s))));
+  else if(k==='schop'){const end=16*(b.n||2),T=(b.taps||[]).filter(t=>t.s<end).sort((x,y)=>x.s-y.s);T.forEach((t,i)=>{for(let s=t.s;s<Math.min(t.s+t.len,i+1<T.length?T[i+1].s:end);s++)m.set(t.j+':'+s,s===t.s?['n',t.d||'',t.v||''].join():'')})}
   else (b.seq||[]).forEach((j,s)=>{if(j>=0)m.set(j+':'+s,k==='chop'&&(s===0||b.seq[s-1]!==j||(b.nst||[])[s])?['n',(b.wnote||[])[s]??'',(b.wvel||[])[s]??''].join():'')});return m}
- function lanes(k,b){return k==='shot'?['']:k==='rack'?b.pads.map((x,j)=>x.label||x.kind||'Pad '+(j+1)):k==='chop'?(b.chops||[]).map((_,j)=>'Chop '+(j+1)):b.loops.map(l=>l.title||'Layer')}
+ function lanes(k,b){return k==='shot'?['']:k==='rack'?b.pads.map((x,j)=>x.label||x.kind||'Pad '+(j+1)):k==='chop'?(b.chops||[]).map((_,j)=>'Chop '+(j+1)):k==='schop'?[...'1234QWERASDFZXCV'].map(x=>'Chop '+x):b.loops.map(l=>l.title||'Layer')}
  // the sample's words along it, the piece that is heard lit
  function wordsHTML(){const W=cuts.known(T.base.sample);if(!W||!W.words.length)return'';const x=idea(),[a,b]=T.base.trim||[0,1],[c,d]=x?x.part.trim:[a,b],pc=v=>(100*v).toFixed(2)+'%';
   return `<div class="mxx-words"><u style="left:${pc(c)};width:${pc(d-c)}"></u>${W.words.map((w,i)=>{const m=(w.a+w.b)/2,to=Math.min(w.tail,(W.words[i+1]||{a:1}).a);return `<i class="${m>=c&&m<=d?'on':''}${w.held>=cuts.HELD?' held':''}" style="left:${pc(w.a)};width:${pc(Math.max(.004,to-w.a))}">${esc(w.text||'')}</i>`}).join('')}</div>`}

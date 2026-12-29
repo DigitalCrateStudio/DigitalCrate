@@ -3,7 +3,7 @@
 // MASHUP.variations(hooks) where this code stood, with what it needs of the Mashup by name, and gets back what it calls.
 (window.MASHUP=window.MASHUP||{}).variations=function({TR,isSk,isRk,MX,UN,save,markSave,refits,draw,L,osPassOn,osStepOn,osPeriod,
   rkCondOf,rkChanged,rkVar,rkPassOf,rkPasses,skCond,skTrack,skSel,skSetSel,skVarNow,skPassOf,skOrder,vcConds,vcPassOf,
-  skIsVC,vcChops,vcKeyName,mdHTML,skChanged,skPutCond,skCondTidy,skPaintSel}){
+  skIsVC,vcChops,vcKeyName,lane,isSc,PAT,mdHTML,skChanged,skPutCond,skCondTidy,skPaintSel}){
  // ---------- the Variations editor (TR mode 'vary', the tab after FX): how a pattern changes from loop to loop. One editor
  // for every pattern kind, its cards in one order: the hits it edits (the grid's selection, else all of them) with their
  // rule (Plays on, Chance) and their effects; Movement (what the whole track does, Fill, the die: a new draw); Feel; and
@@ -30,7 +30,7 @@
  const vyGcd=(a,b)=>b?vyGcd(b,a%b):a,vyPart=w=>w>0&&w<1;
  const vyRandom=(p,C)=>{const t=skTrack(p);return !!(t.vary||t.drift)||C.some(c=>c&&(vyPart(c.w)||vyPart(c.sw)||(window.SLICETUNE?SLICETUNE.fxList(c):[]).some(e=>vyPart(e.fw))))};
  const vyConds=p=>{const C=vcConds(p)||[];return vyLit(p).map(s=>C[s]).filter(Boolean)};   // (the lit steps': a rule waiting for its note is not heard)
- function vyLoopsOf(p){const T=window.SLICETUNE,C=vyConds(p),F=skTrack(p).fill||1,more=vyRandom(p,C);let n=more?8:1;
+ function vyLoopsOf(p,C=vyConds(p)){const T=window.SLICETUNE,F=skTrack(p).fill||1,more=vyRandom(p,C);let n=more?8:1;
   const with_=ab=>{const b=Array.isArray(ab)?ab[1]:ab?F:1;n=n*b/vyGcd(n,b)};C.forEach(c=>{with_(c.ab);if(c.sw)with_(c.sab);(T?T.fxList(c):[]).forEach(e=>{if(e.fw!==0)with_(e.ab)})});return {n:Math.min(24,n),more:more||n>24}}
  // whether step s of a pass (r: {seq, fx}, its repeats laid out; seq0: as placed) has an effect: one of its own, or its repeat
  // on the rest after it (held: a chopper's note, after its run)
@@ -52,13 +52,20 @@
   chop:{word:'step',lit:vyLit,picks:null,   // (its chops, by its keys: skVaryHTML)
    plays:null,levels:1,fx:['repeat','reverse','glideup','glidedown','pitch'],move:[['skvary','Change chops'],['skdrift','Density drift']],fill:'fill',feel:1,draw:id=>skSetTrackVar(id,'pseed','new'),alt:'another chop',loops:vyLoopsOf,
    pass:(p,k)=>{vcPassOf(p,0);const r=vyMemo(p._vp,k,()=>vcPassOf(p,k));return s=>{const j=r.seq[s];return j<0?VY_OFF:{on:j===p.seq[s]?'on':'alt',fx:vyFxAt(r,p.seq,s,true)}}}}};
- const vkOf=p=>!p?null:isRk(p)?VK.rack:isSk(p)?skIsVC(p)?VK.chop:VK.slice:p.sample?VK.shot:null;
+ // Sample Chops: a place is a note, by the step it starts on (cells: all its steps, as the lane's selection has them); its rule is on the note
+ const scNotes=p=>PAT.of(p).hits,SC_KEY='1234QWERASDFZXCV';
+ VK.schop={word:'note',lit:p=>scNotes(p).map(h=>h.s),cells:(p,s)=>{const h=scNotes(p).find(h=>h.s===s);return h?Array.from({length:h.len},(_,i)=>s+i):[s]},
+  picks:p=>[...SC_KEY].map((k,j)=>({v:'r:'+j,label:'Chop '+k,at:scNotes(p).filter(h=>h.lane===j).map(h=>h.s)})).filter(x=>x.at.length),
+  plays:null,fx:[],move:[['skvary','Change chops'],['skdrift','Density drift']],fill:'fill',feel:1,groove:1,draw:id=>skSetTrackVar(id,'pseed','new'),alt:'another chop',
+  random:p=>vyRandom(p,scNotes(p).map(h=>h.cond)),loops:p=>vyLoopsOf(p,scNotes(p).map(h=>h.cond).filter(Boolean)),
+  pass:(p,k)=>{const m=new Map(lane.pass(p,k).map(n=>[n.t.s,n]));return s=>{const n=m.get(s);return !n?VY_OFF:n.j===n.t.j&&(n.d||0)===(n.t.d||0)?VY_ON:VY_ALT}}};
+ const vkOf=p=>!p?null:isSc(p)?VK.schop:isRk(p)?VK.rack:isSk(p)?skIsVC(p)?VK.chop:VK.slice:p.sample?VK.shot:null;
  // the places the card edits: the grid's selected lit ones, else (a chopper) every hit of the selected chop, else every lit one
- function skScope(id){const p=MX.slots[id],o=vkOf(p);if(!o)return [];const lit=o.lit(p),S=skSel(id),sel=S.size?lit.filter(x=>S.has(o.place?o.place(x):x)):[];if(sel.length)return sel;
+ function skScope(id){const p=MX.slots[id],o=vkOf(p);if(!o)return [];const lit=o.lit(p),S=skSel(id),sel=S.size?lit.filter(x=>o.cells?o.cells(p,x).some(s=>S.has(s)):S.has(o.place?o.place(x):x)):[];if(sel.length)return sel;
   const s=MX.vcSel;if(o===VK.chop&&s&&s.id===id&&!s.all&&vcChops(p)[s.j]){const a=lit.filter(k=>p.seq[k]===s.j);a.chop=s.j;return a}   // (a chop selected: its condition, every hit of it)
   lit.all=true;return lit}   // (nothing selected: the track's own, every hit of it)
  // a field of the Steps card's steps: the first's (the card shows one value; an edit sets them all)
- function skCondAt(p,key){return isRk(p)?((p.pads[key>>10]||{}).cond||[])[key&1023]||null:((p&&(isSk(p)?p.cond:p.shotCond))||[])[key]||null}
+ function skCondAt(p,key){if(isSc(p)){const h=scNotes(p).find(h=>h.s===key);return h&&h.cond||null}return isRk(p)?((p.pads[key>>10]||{}).cond||[])[key&1023]||null:((p&&(isSk(p)?p.cond:p.shotCond))||[])[key]||null}
  function skScopeCond(id){const p=MX.slots[id],at=skScope(id),lv=vkOf(p)?.levels;if(at.all&&lv)return {at,c:p.acond||{}};if(at.chop!=null)return {at,c:(p.ccond||[])[at.chop]||{}};return {at,c:at.map(s=>skCondAt(p,s)).find(Boolean)||{}}}
  // the rule each lit place plays by (a slicer's and a chopper's: the track's, a chop's and its own, merged as they play)
  const vyRuleOf=p=>{const C=vkOf(p)?.levels?vcConds(p)||[]:null;return x=>(C?C[x]:skCondAt(p,x))||{}};
@@ -149,7 +156,7 @@
  // (here, or ⌘Z / ⌘⇧Z of such an edit) changes, zeroes or clears a Variations value: the track's (p.acond), a chop's
  // (p.ccond, kept on its key), a step's (p.cond, kept while its note comes and goes) or Movement's. Not a deal, Generate,
  // density, Find or Clear chops, a chop's own edit, a waveform made again, a saved default, a migration or a reload.
- function skSetCond(id,steps,patch){const p=MX.slots[id];if(isRk(p))return rkSetCond(id,steps,patch);if(vkOf(p)===VK.shot)return osSetCond(id,steps,patch);if(!isSk(p))return false;const cyc=(p.n||1)*(p.res||16);
+ function skSetCond(id,steps,patch){const p=MX.slots[id];if(isRk(p))return rkSetCond(id,steps,patch);if(vkOf(p)===VK.shot)return osSetCond(id,steps,patch);if(isSc(p))return scSetCond(id,steps,patch);if(!isSk(p))return false;const cyc=(p.n||1)*(p.res||16);
   if(steps&&steps.all){const was=JSON.stringify(p.acond||null),c=skCondPatch(p.acond,patch);if(c)p.acond=c;else delete p.acond;if(JSON.stringify(p.acond||null)===was)return false;skChanged(id);return true}   // (the track's own)
   if(steps&&steps.chop!=null&&skIsVC(p)){const j=steps.chop,n=vcChops(p).length;if(!(j>=0&&j<n))return false;const was=JSON.stringify(p.ccond||null),cc=Array.from({length:Math.max(n,(p.ccond||[]).length)},(_,i)=>(p.ccond||[])[i]||null);   // (a chop's condition: every hit of it)
    cc[j]=skCondPatch(cc[j],patch);while(cc.length&&!cc[cc.length-1])cc.pop();if(cc.length)p.ccond=cc;else delete p.ccond;   // (on its key, no empties after the last)
@@ -158,6 +165,9 @@
   const was=JSON.stringify(skCond(p)||null);
   at.forEach(s=>skPutCond(p,s,skCondPatch((p.cond||[])[s],patch)));
   skCondTidy(p);if(JSON.stringify(skCond(p)||null)===was)return false;skChanged(id);return true}
+ // Sample Chops': each of the notes that start on steps its rule patched so ({ab, w}: no effects)
+ function scSetCond(id,steps,patch){const p=MX.slots[id],at=new Set([...steps].map(Number)),was=JSON.stringify(p.taps);PAT.tapsIn(p).forEach(n=>{if(!at.has(n.s))return;const c=skCondPatch(n.c,patch),k=c&&lane.rule({c});if(k)n.c=k;else delete n.c});
+  if(JSON.stringify(p.taps)===was)return false;lane.done(id);return true}
  // a rack's: each of keys (pad * 1024 + step, a lit hit) its pad's condition there patched as skSetCond does
  function rkSetCond(id,keys,patch){const p=MX.slots[id];if(!isRk(p))return false;const cyc=16*(p.n||1),T=window.SLICETUNE,was=JSON.stringify(p.pads.map(x=>rkCondOf(x,cyc)||null));
   [...keys].map(Number).forEach(key=>{const x=p.pads[key>>10],st=key&1023;if(!x||!(x.steps||[]).includes(st)||st>=cyc)return;let c=null;
@@ -165,13 +175,13 @@
    if(!c&&!Array.isArray(x.cond))return;if(!Array.isArray(x.cond))x.cond=new Array(cyc).fill(null);while(x.cond.length<cyc)x.cond.push(null);x.cond[st]=c;
    const k2=rkCondOf(x,cyc);if(k2)x.cond=k2;else delete x.cond});
   if(JSON.stringify(p.pads.map(x=>rkCondOf(x,cyc)||null))===was)return false;MX._pgKeep=id;rkChanged(id);return true}   // (no hit moved: the grid's selection stays)
- function skSetTrackVar(id,key,value){const p=MX.slots[id];if(!isSk(p)&&!isRk(p))return false;const was=JSON.stringify(skTrack(p));
+ function skSetTrackVar(id,key,value){const p=MX.slots[id];if(!isSk(p)&&!isRk(p)&&!isSc(p))return false;const was=JSON.stringify(skTrack(p));
   if(key==='fill'){const v=+value;if([2,4,8].includes(v))p.fill=v;else delete p.fill}
   else if(key==='vary'){const v=Math.max(-100,Math.min(100,Math.round(+value)||0));if(v)p.vary=v;else delete p.vary}
   else if(key==='drift'){const v=Math.max(0,Math.min(50,Math.round(+value)||0));if(v)p.drift=v;else delete p.drift}
   else if(key==='pseed'){const v=value==='new'?1+Math.floor(Math.random()*2147483646):Math.round(+value);if(v>1)p.pseed=v;else delete p.pseed}
   else return false;
-  if(JSON.stringify(skTrack(p))===was)return false;if(isRk(p)){MX._pgKeep=id;rkChanged(id)}else skChanged(id);return true}
+  if(JSON.stringify(skTrack(p))===was)return false;if(isSc(p))lane.done(id);else if(isRk(p)){MX._pgKeep=id;rkChanged(id)}else skChanged(id);return true}
  // a one-shot's: each of steps (lit ones) its rule in p.shotCond ({ab, w}) patched so
  const osDone=()=>{save();markSave();draw();refits()};
  function osSetCond(id,steps,patch){const p=MX.slots[id],was=JSON.stringify(p.shotCond||null),C=Array.from({length:16*(p.n||1)},(_,s)=>p.shotCond?.[s]||null);
@@ -194,10 +204,12 @@
  // with nothing selected and more than one hit, what the button under Fill takes: the end of the pattern, as the grid's
  // selection (a rack's: every pad there; a chopper's: the whole note); null: what the card edits
  function vyEnd(id){const p=MX.slots[id],o=vkOf(p),at=skScope(id);if(!at.all||at.length<2)return null;const st=x=>o===VK.rack?x&1023:x;let s=Math.max(...at.map(st)),a=at.filter(x=>st(x)===s);
-  if(o===VK.chop)while(s>0&&p.seq[s-1]===p.seq[s]&&!(p.nst||[])[s])a.push(--s);return new Set(a.map(x=>o.place?o.place(x):x))}
+  if(o===VK.chop)while(s>0&&p.seq[s-1]===p.seq[s]&&!(p.nst||[])[s])a.push(--s);if(o.cells)return new Set(a.flatMap(x=>o.cells(p,x)));return new Set(a.map(x=>o.place?o.place(x):x))}
  // Fill every n loops (0: off). While nothing plays by it, the button under it (vyEnd) says what it is for and does it (a
  // one-shot keeps no Fill until a hit plays by it)
  function vyFill(id,n){const p=MX.slots[id];if(vkOf(p)!==VK.shot)return skSetTrackVar(id,'fill',n);if(n)p.shotFill=n;else delete p.shotFill;osDone();return true}
+ // the Human touch button's amounts (Timing, Velocity): the one place that has them
+ const TOUCH={shotTime:.35,shotDynamics:.6};
  // ---- Feel: swing, and timing and velocity varied by a seed of their own (p.shotSwing, shotTime, shotDynamics, feelSeed)
  function vyFeelHTML(id,p){
   const feel=BLEND.shotFeel(p);
@@ -210,10 +222,12 @@
   return TR.card('feel',`<b class="trfxlabel">Feel <button class="tbtn trdie" type="button" data-osnewfeel="${id}" aria-label="New feel" title="Change timing and velocity variation. Hit chances stay the same." ${feel.shotTime||feel.shotDynamics?'':'disabled'}>${TR.DIE}</button></b>
    ${slider('shotSwing','Swing',40,'Delay every second grid step by this fraction of a step.')}
    ${slider('shotTime','Timing',100,'Vary timing by up to 12 ms. Each hit keeps its offset each time around.')}
-   ${slider('shotDynamics','Velocity',100,'Vary levels by up to 15% around the strengths in the grid.')}`,!!Object.keys(feel).length);
+   ${slider('shotDynamics','Velocity',100,'Vary levels by up to 15% around the strengths in the grid.')}
+   <div class="ostouch"><button type="button" class="tbtn" data-ostouch="${id}" ${Object.keys(TOUCH).every(k=>feel[k]===TOUCH[k])?'disabled':''} title="As a hand plays it: Timing ${Math.round(TOUCH.shotTime*100)}% and Velocity ${Math.round(TOUCH.shotDynamics*100)}%, drawn anew. The swing stays.">Human touch</button>${vkOf(p)?.groove?`<label title="Its notes follow the Master Groove, where the mix has one-shots, pads and notes follow it (beside Master Groove)."><input type="checkbox" data-scgh="${id}" ${p.gh?'checked':''}> Master Groove</label>`:''}</div>`,!!Object.keys(feel).length);
  }
  function vyFeelSave(id){
   const p=MX.slots[id],entry=MX.hist[id]?.[MX.hpos[id]];
+  if(isSc(p)){lane.keep(id);markSave();return}
   if(entry&&(isSk(entry)||entry.sample)){
    const feel=BLEND.shotFeel(p);
    for(const k of ['shotSwing','shotTime','shotDynamics','feelSeed']){
@@ -230,12 +244,14 @@
   t.closest('.trdev').querySelector('[data-osnewfeel]').disabled=!(p.shotTime||p.shotDynamics);
  }
  {L.addEventListener('change',e=>{if(st.tab!=='M')return;const t=e.target,ds=t.dataset||{};
-   if(ds.skvtgt){const id=ds.skvtgt,v=t.value;if(v==='all'){MX.vcSel=null;MX.skSel=null}else if(v.startsWith('c:')){MX.skSel=null;MX.vcSel={id,j:+v.slice(2)}}else{const o=vkOf(MX.slots[id]),x=o?.picks&&o.picks(MX.slots[id]).find(x=>x.v===v);if(x)skSetSel(id,new Set(x.at.map(s=>o.place?o.place(s):s)))}skPaintSel(id);skDockPaint(id);draw();return}   // (the card's target, from its title)
+   if(ds.skvtgt){const id=ds.skvtgt,v=t.value;if(v==='all'){MX.vcSel=null;MX.skSel=null}else if(v.startsWith('c:')){MX.skSel=null;MX.vcSel={id,j:+v.slice(2)}}else{const o=vkOf(MX.slots[id]),x=o?.picks&&o.picks(MX.slots[id]).find(x=>x.v===v);if(x)skSetSel(id,new Set(x.at.flatMap(s=>o.cells?o.cells(MX.slots[id],s):[o.place?o.place(s):s])))}skPaintSel(id);skDockPaint(id);draw();return}   // (the card's target, from its title)
    if(ds.skvab){const v=t.value;if(v)vyOnce(()=>vyPlays(ds.skvab,v==='every'?null:v==='fill'||v==='nofill'?v:v.split(':').map(Number)));return}
+   if(ds.scgh){const p=MX.slots[ds.scgh];if(t.checked)p.gh=1;else delete p.gh;vyOnce(()=>vyFeelSave(ds.scgh));return}
    if(ds.osfeel){vyFeelSet(t);const p=MX.slots[ds.osfeel];if(!p.shotTime&&!p.shotDynamics)delete p.feelSeed;vyFeelSave(ds.osfeel)}});
   L.addEventListener('input',e=>{if(st.tab==='M'&&e.target.dataset?.osfeel)vyFeelSet(e.target)});
-  L.addEventListener('click',e=>{if(st.tab!=='M'||!e.target.closest)return;const b=e.target.closest('[data-skvdie],[data-skvfix],[data-osnewfeel]');if(!b)return;const ds=b.dataset;
+  L.addEventListener('click',e=>{if(st.tab!=='M'||!e.target.closest)return;const b=e.target.closest('[data-skvdie],[data-skvfix],[data-osnewfeel],[data-ostouch]');if(!b)return;const ds=b.dataset;
    if(ds.skvdie)vyOnce(()=>vkOf(MX.slots[ds.skvdie]).draw(ds.skvdie));
+   else if(ds.ostouch){const p=MX.slots[ds.ostouch];Object.assign(p,TOUCH,{feelSeed:2+Math.floor(Math.random()*2147483645)});vyOnce(()=>vyFeelSave(ds.ostouch));skDockPaint(ds.ostouch)}
    else if(ds.osnewfeel){const p=MX.slots[ds.osnewfeel];p.feelSeed=(p.feelSeed||1)%2147483647+1;vyOnce(()=>vyFeelSave(ds.osnewfeel));skDockPaint(ds.osnewfeel)}
    else{const [id,what]=ds.skvfix.split(':');vyOnce(()=>{if(what==='on')return vyFill(id,4);const at=vyEnd(id);if(at)skSetSel(id,at);vyPlays(id,'fill')})}});
   // scroll over a lit step (or over the selection): its chance (the selection's) 10% up or down; the cell's dimming shows it

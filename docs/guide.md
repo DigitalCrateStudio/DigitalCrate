@@ -684,7 +684,9 @@ playing from the next bar if the mix is playing. A vocals Step Slicer saved befo
   It opens fitted to its whole length: **⌘-scroll** (or ctrl-scroll, or a pinch) zooms it about the pointer, and a
   sideways scroll or the strip under it moves along it. Its chops are proposed over all of it, the best syllables of
   each stretch, up to 24. Its **chops** are the highlighted sections on it, each in its own color and named by the note it sings. Click a
-  section to hear it; drag it to move it, or drag an edge to start or end it elsewhere, and it plays as it moves.
+  section to hear it; drag it to move it, or drag an edge to start or end it elsewhere, and it plays as it moves. The selected
+  chop's **Start** and **End** stand beside the waveform in seconds: drag one sideways, a millisecond a pixel, click it to type, or step it with ↑ and ↓. Shift is ten
+  times finer everywhere here, and **Esc** gives a drag up.
   **Click the waveform where there is no chop** to add one there (on the nearest onset), as long as **New chop** in
   the space at the waveform's left says (1/32 to 1 bar, at the mix's tempo; 1/8 to start), up to the next chop. A
   new chop goes on the next free key. **Backspace** takes the selected chop out (its notes go, the chops after it move
@@ -767,7 +769,8 @@ deals a song, shows **loading its song…** while the server fits its sixteen ba
   selected chop's **End**; in the two looping ways the **Loop start** and **Loop end** show too. Drag one on the
   waveform, or drag its number under the waveform sideways: a millisecond a pixel, a tenth of that with Shift. Click a
   number to type its seconds; ↑ and ↓ step it by a millisecond. A Start moves freely, not by 8th notes. Until its End is moved a chop runs to the next chop's Start; until the loop's
-  braces are moved it is the last 200 ms before the End. A double-click on a number puts it back. **Fade** is the
+  braces are moved it is the last 200 ms before the End. A double-click on a number puts it back. Drag the chosen chop itself to move it whole, its End and
+  its loop with it; dragging anywhere else moves along the song. **Fade** is the
   crossfade where a loop turns (30 ms to start).
 - **The song's tempo.** **BPM** in the header is the tempo the song is stretched to: the mixer's to start with. Drag it
   sideways while you play, or click it to type one (to a tenth of a BPM), and all sixteen bars speed up or slow down with their pitch kept.
@@ -777,7 +780,8 @@ deals a song, shows **loading its song…** while the server fits its sixteen ba
 - **Pitch.** The **Pitch** button opens three cards. **The song** moves all of it by semitones and cents, on top of what the mix's key asks. **Chop**
   moves the selected chop up to seven semitones either way: press a step or drag along them, and you hear the chop there. The steps with a ring
   leave all the notes that sound in it in the mix's key; there are none where its notes aren't clear. Chords have few: often only five or seven
-  semitones up or down. **Spread over the
+  semitones up or down. The same pitch is a line on the chop in the
+  waveform: drag it up or down, or press ⌥↑ and ⌥↓; a double-click puts it back. **Spread over the
   key** gives each of the sixteen one of its ringed steps, at most five away, and neighbors different ones where it can; **Put all back** undoes
   that. **Length kept** makes a moved chop anew at its own length, so it stays on the beat; **Tape** plays it faster when it is higher and slower
   when it is lower. Some songs sound better one way and some the other: try both. A moved chop carries its number on its pad. Each way of cutting has its own pitches.
@@ -793,6 +797,13 @@ deals a song, shows **loading its song…** while the server fits its sixteen ba
   pick several: then ⌘C, ⌘V and ⌘D copy, paste and duplicate them, the arrows move them (⇧ by a bar), Delete takes them out and Esc lets them go.
 - **How hard a note plays:** **Strength**, beside the lane's length, is that of the picked notes, or of all of them when none is picked. Scrolling
   over a note sets it a tenth at a time, as on a drum rack. A softer note is drawn fainter.
+- **Variations** beside **FX** has the cards the other instruments have ([Variations](#variations)): on which loops a note plays, its chance, Fill, and **Change chops**, which has
+  notes take each other's chops. A note that does not play on a loop rests; nothing is put in its place. **Density drift** lets some notes rest each loop, the
+  softest first. ⌥-scrolling over a note sets its chance. The marks are the other grids'.
+- **Feel**, in the same place: swing, timing and velocity, and whether its notes follow the Master Groove.
+- **Explore** has up to three other ideas for the lane, heard in the mix beside yours ([Explore](#explore)): *An answer* (another chop replies in the last bar), *Longer pieces*, *Let it run*
+  (the song runs on for a bar as it was recorded), *A second half* (the same with another ending), *More room*, *A pickup* (a chop comes in before the bar line) and *Up and back*
+  (the second time higher or lower, only where every chop is sure to stay in the key). Notes with a rule stay as they are.
 - **Record.** With **Record** on the mix plays and what you play on the keys is written in, each
   note as long as the key was down: on the nearest 16th, allowing for the time the sound takes to reach your ears,
   and a hit that is a little late goes to the line before it rather than the next. Stopping the mix turns Record off.
@@ -800,11 +811,11 @@ deals a song, shows **loading its song…** while the server fits its sixteen ba
   and the pitch start again. The track's ↶ ↷ go back through its songs.
 - **Out.** The play strip renders the lane as an audio loop, and so does the Live set, unless you choose playable
   chops there: then it has a Drum Rack with a pad for each chop you use, and the lane as notes. It is not bounced to a
-  layer, and the Master Groove does not move its notes.
+  layer.
 
 ### Variations
 
-One-shots, vocal one-shots, pads, drum racks, Step Slicers and Vocal Choppers share one **Variations** tab (after
+One-shots, vocal one-shots, pads, drum racks, Step Slicers, Vocal Choppers and Sample Chops share one **Variations** tab (after
 **FX**). It makes a pattern change from loop to loop. A loop is one time through the track's pattern, and silent ones
 count too. The cards come in the same order on every kind:
 
@@ -834,7 +845,7 @@ count too. The cards come in the same order on every kind:
     is placed stays. One-shots and pads have only Fill and the die here.
 - **Feel** (not on a drum rack, which has swing and humanize in Edit): **Swing** delays every second step, **Timing** and
   **Velocity** loosen each hit a little, the same way each time round. Its die draws another feel and leaves the
-  chances alone.
+  chances alone. **Human touch** sets a little Timing and Velocity at once, drawn anew; it changes nothing until you press it.
 - **Loops** shows where those hits play, loop by loop, as the mixer plays them. A filled number: they play (paler when
   only some do). An outline: another layer, chop or pad plays in their place. A line under a number: an effect comes on.
   It names hits that never play. **…** at the end means chances go on being drawn after the loops shown.
@@ -846,7 +857,7 @@ play the same loops.
 
 ### Explore
 
-**Explore**, beside **Variations** on an open one-shot, vocal one-shot, pad, drum rack, Step Slicer or Vocal Chopper, offers up to three other
+**Explore**, beside **Variations** on an open one-shot, vocal one-shot, pad, drum rack, Step Slicer, Vocal Chopper or Sample Chops, offers up to three other
 ideas for its pattern next to **Yours**. Each is one move with a name, such as *An answer*, *Every second time*, *The kick answers* or
 *Longer pieces*, and a sentence on what to listen for.
 

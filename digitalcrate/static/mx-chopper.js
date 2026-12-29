@@ -150,7 +150,7 @@
  // the bit of loop i (null: any) nearest to t; at 5: by its place in the waveform, 3: in its song
  function vcBitNear(vm,t,i,at=5){let best=null,d=Infinity;for(const b of vm.bits||[]){if(i!=null&&b[0]!==i)continue;const x=Math.max(b[at]-t,t-b[at+1],0);if(x<d){d=x;best=b}}return best}
  // a found chop as it is kept: to five places, and begun inside its own loop (a hair before, it would be read as the loop's before it)
- function vcInside(m,c){const b=vcBitNear(m,(+c[0]+ +c[1])/2*m.dur);let a=+(+c[0]).toFixed(5);if(b&&a*m.dur<b[5]&&(m.bits||[]).some(x=>x[0]!==b[0]&&x[6]<=b[5]+1e-4&&x[6]>=b[5]-1e-4))a=Math.ceil(b[5]/m.dur*1e5)/1e5;return [a,+(+c[1]).toFixed(5)]}
+ function vcInside(m,c){const b=vcBitNear(m,(+c[0]+ +c[1])/2*m.dur);let a=+(+c[0]).toFixed(7);if(b&&a*m.dur<b[5]&&(m.bits||[]).some(x=>x[0]!==b[0]&&x[6]<=b[5]+1e-4&&x[6]>=b[5]-1e-4))a=Math.ceil(b[5]/m.dur*1e5)/1e5;return [a,+(+c[1]).toFixed(5)]}
  // the chops of the loops that stayed, moved onto the new waveform where their sound now is (each on its own key, set by
  // hand or not); a loop dealt anew in a loop's place takes the keys that loop's chops had, as many chops, proposed on its
  // vocal (vcSpreadPick), so every note of the roll plays on (its line and per-chop settings stay with the key); one with fewer sings them on more
@@ -369,7 +369,8 @@
  // (each chop keeps its key as it moves; a new one takes the next free key, C3 up)
  function vcCommit(id,list,sel){const p=MX.slots[id];if(!skIsVC(p))return;const L=list.filter(x=>x.c[1]-x.c[0]>1e-4).map(x=>({c:[Math.max(0,Math.min(1,x.c[0])),Math.max(0,Math.min(1,x.c[1]))],from:x.from}))
    .slice(0,VC_MAX),map=new Map();L.forEach((x,i)=>{if(x.from>=0)map.set(x.from,i)});
-  p.seq=(p.seq||[]).map(j=>j>=0&&map.has(j)?map.get(j):-1);p.chops=L.map(x=>[+x.c[0].toFixed(5),+x.c[1].toFixed(5)]);
+  p.seq=(p.seq||[]).map(j=>j>=0&&map.has(j)?map.get(j):-1);p.chops=L.map(x=>[+x.c[0].toFixed(7),+x.c[1].toFixed(7)]);   // (a whole song's material: 5 decimals of it are 2 ms and more)
+ 
   if(Array.isArray(p.coff)){const o=p.coff;p.coff=L.map(x=>x.from>=0&&Number.isFinite(o[x.from])?o[x.from]:0);if(!p.coff.some(Boolean))delete p.coff}   // (notes set by hand go with their chops)
   if(Array.isArray(p.ccond)&&L.length){const o=p.ccond,c=L.map(x=>x.from>=0?o[x.from]||null:null);while(c.length&&!c[c.length-1])c.pop();if(c.length)p.ccond=c;else delete p.ccond}   // (a chop's rule goes with it; Clear chops leaves them on their keys)
   const sj=sel==null?null:sel<0?L.findIndex(x=>x.from<0):map.get(sel);MX.vcSel=sj!=null&&sj>=0?{id,j:sj}:null;MX.skSel=null;skChanged(id)}
@@ -411,6 +412,11 @@
  function vcWheelHTML(id,p){const w=vcWheel(p),R=MX.mdRec&&MX.mdRec.id===id;
   return `<div class="vcwbox"><div class="vcwh" data-vcwheel="${id}" tabindex="0" role="slider" aria-label="Pitch wheel" aria-valuemin="-7" aria-valuemax="7" aria-valuenow="${w}" aria-valuetext="${w>0?'+':''}${w} semitones" title="the pitch bend: drag it up or down or scroll it, up to 7 semitones either way; let go, it springs back to 0 · it bends everything the chopper plays, kept in the key while Tune is on · MIDI: pitch bend, or the mod wheel"><div class="vcwslot"><div class="vcwdrum" style="--w:${w}"></div><i class="vcwdet"></i></div><output>${w>0?'+':''}${w} st</output></div>
    <button type="button" class="trtoggle mdrec vcrec" data-mdrec="${id}"${VC_RECORD?'':' hidden'} aria-pressed="${!!R}" title="record while it plays: the chops you play go on the nearest step, the wheel's moves into its own line over the loops (past the cycle it grows, up to 16 bars); one take, one step to undo">Record</button></div>`}
+ // the selected chop's Start and End, in seconds from the top of the joined waveform, beside it: dragged a millisecond a pixel (Shift: a tenth), typed, stepped with ↑ ↓
+ const vcNumsHTML=(id,p)=>{const s=MX.vcSel,c=p._vm&&s&&s.id===id&&!s.all?vcChops(p)[s.j]:null;return ['l','r'].map((k,i)=>{const l=i?'End':'Start',t=c?(c[i]*p._vm.dur).toFixed(4):'';return `<span class="scnum vcnum" data-vcnum="${id}:${k}"${c?` tabindex="0" role="spinbutton" aria-label="${l} of ${vcKeyName(s.j)}" aria-valuenow="${t}" aria-valuetext="${t} s" title="${l} of ${vcKeyName(s.j)}, in seconds from the top of the waveform: drag sideways, a millisecond a pixel (hold ⇧ for a tenth of that) · click to type a value · ↑ ↓ step"`:' hidden'}>${l} <output>${t}</output></span>`}).join('')};
+ function vcNumsPaint(id){const p=MX.slots[id],el=document.querySelector(`[data-vcnums="${CSS.escape(id)}"]`);if(!el||!skIsVC(p)||el.querySelector('input'))return;const h=vcNumsHTML(id,p);if(el._h===h)return;const at=el.contains(document.activeElement)&&document.activeElement.dataset.vcnum;el.innerHTML=h;el._h=h;if(at)el.querySelector(`[data-vcnum="${CSS.escape(at)}"]`)?.focus({preventScroll:true})}
+ // (a chop is selected in several places, by the pointer or a key: the numbers follow after each)
+ ['pointerup','keyup'].forEach(t=>window.addEventListener(t,()=>{if(st.tab==='M')requestAnimationFrame(()=>document.querySelectorAll('[data-vcnums]').forEach(el=>vcNumsPaint(el.dataset.vcnums)))}));
  function vcRow(id,p,{open,name,die,more,shut}){const n=p.n||1,res=p.res||16,cyc=n*res,L_=p.loops||[],seq=p.seq||[],C=vcChops(p),run=skRun(p.run),dens=skDens(p.density),sel=skSel(id),m=p._vm,dur=m?m.dur:0,vs=MX.vcSel&&MX.vcSel.id===id?MX.vcSel.j:null,vall=!!(MX.vcSel&&MX.vcSel.id===id&&MX.vcSel.all),held=vcHeldJ(id);
   const sm=trSM(id,p);
   const history=trHist(id,'loops','');
@@ -438,7 +444,7 @@
      :`<i class="mxskc rep${on?' on':''}${k%res===0?' b':k%(res/4)===0?' q':''}" data-skrep="${id}:${j}:${k}" title="${skTip(res,k)} · the cycle again, under the melody's own step (click: select it for the Pitch tab)"></i>`}).join('')}</div></div>`).join('');
   const roll=`<div class="mxsklane vcroll" data-sklane="${id}" tabindex="0" aria-label="Vocal Chopper piano roll" title="a row a chop, its hits on the steps · click a step: that chop plays there · drag a hit: it moves (to another row: that chop) · ⌥-drag or ⌘D: a copy · double-click, Backspace: take it out · ⇧-click, a drag across empty steps: more of them">${C.length?rows:`<span class="sub vcempty">${p._vload?'finding chops…':'click the waveform to add a chop'}</span>`}${C.length?`<i class="mxrkph" data-rkph="${id}" style="--o:113px"></i>`:''}</div>`;
   return `${open}<div class="trh">${name}${sm}<span class="trgroup trpick">${die}${history}</span>${src}${rateHTML(id,p)}<div class="trbars">${settings}</div><span class="trgroup">${dsl+gen}</span><span class="trgroup">${mix}</span>${more}${shut}</div>
-   <div class="vcbox" data-vcbox="${id}">${chopVoices.html(id,p)}<div class="vcmain"><div class="vcleft"><div class="vcwrow"><div class="vcgut">${skNum('vcnew',id,'New chop',VC_NEW,vcNewOf(p),'how long a chop a click on the waveform makes, at the mix\'s tempo (to the next chop at most)','1/8',true)}</div>${wave}</div><div class="vcsb" data-vcsb="${id}"${vv.z>1?'':' hidden'}><i style="left:${(vv.s*100).toFixed(3)}%;width:${(100/vv.z).toFixed(3)}%"></i></div>${roll}</div>${vcWheelHTML(id,p)}</div></div>${exploreHTML(id)}${TR.actions(id)}${TR.dock(id)}</div>${BLEND.cpHTML(id)}`}
+   <div class="vcbox" data-vcbox="${id}">${chopVoices.html(id,p)}<div class="vcmain"><div class="vcleft"><div class="vcwrow"><div class="vcgut">${skNum('vcnew',id,'New chop',VC_NEW,vcNewOf(p),'how long a chop a click on the waveform makes, at the mix\'s tempo (to the next chop at most)','1/8',true)}<div class="vcnums" data-vcnums="${id}">${vcNumsHTML(id,p)}</div></div>${wave}</div><div class="vcsb" data-vcsb="${id}"${vv.z>1?'':' hidden'}><i style="left:${(vv.s*100).toFixed(3)}%;width:${(100/vv.z).toFixed(3)}%"></i></div>${roll}</div>${vcWheelHTML(id,p)}</div></div>${exploreHTML(id)}${TR.actions(id)}${TR.dock(id)}</div>${BLEND.cpHTML(id)}`}
  // the chopper's numbers in its header (TR.num: drag numbers): Gate, how long the steps' hits sound (Generate's short,
  // medium and long, as a share of a step; 100 %: as drawn), and Accent, how far the accented hits stand out
  TR.P.vctrans={min:-12,max:12,step:1,def:0,unit:'st',after:'skip',tip:'every chop up or down by this many semitones (with Tune on, then on the nearest note of the key)',get:p=>vcTrans(p),put:(p,id,v)=>{if(v)p.trans=v;else delete p.trans;vcRetune(id);skChanged(id)}};
@@ -450,20 +456,30 @@
  {let d=null;
   const secEl=(id,j)=>document.querySelector(`[data-vcsec="${CSS.escape(id)}:${j}"]`);
   L.addEventListener('pointerdown',e=>{if(st.tab!=='M'||e.button!==0||!e.target.closest)return;const el=e.target.closest('[data-vcsec]');if(!el)return;const [id,j]=el.dataset.vcsec.split(':'),p=MX.slots[id],c=vcChops(p)[+j],box=el.parentElement;if(!c||!box)return;
-   e.preventDefault();const ed=e.target.closest('[data-vced]');d={id,j:+j,mode:ed?ed.dataset.vced:'move',x:e.clientX,w:box.getBoundingClientRect().width,c0:c.slice(),c:c.slice(),moved:false,ptr:e.pointerId};try{el.setPointerCapture(e.pointerId)}catch(x){}});
-  L.addEventListener('pointermove',e=>{if(!d||e.pointerId!==d.ptr)return;const dx=(e.clientX-d.x)/Math.max(1,d.w);if(!d.moved&&Math.abs(e.clientX-d.x)<3)return;d.moved=true;
+   e.preventDefault();const ed=e.target.closest('[data-vced]');d={id,j:+j,mode:ed?ed.dataset.vced:'move',x:e.clientX,x0:e.clientX,by:0,w:box.getBoundingClientRect().width,c0:c.slice(),c:c.slice(),moved:false,ptr:e.pointerId};try{el.setPointerCapture(e.pointerId)}catch(x){}});
+  // its Start or End as a number: the edge's drag, a pixel a millisecond
+  L.addEventListener('pointerdown',e=>{if(st.tab!=='M'||e.button!==0||!e.target.closest||e.target.closest('input'))return;const el=e.target.closest('[data-vcnum]');if(!el)return;const [id,k]=el.dataset.vcnum.split(':'),p=MX.slots[id],s=MX.vcSel,c=s&&s.id===id&&vcChops(p)[s.j];if(!c||!p._vm)return;e.preventDefault();el.focus({preventScroll:true});
+   d={id,j:s.j,mode:k,num:k,x:e.clientX,x0:e.clientX,by:0,w:p._vm.dur*1000,c0:c.slice(),c:c.slice(),moved:false,ptr:e.pointerId};try{el.closest('[data-vcnums]').setPointerCapture(e.pointerId)}catch(x){}});
+  // an edge put at a time (typed, stepped): one edit
+  function vcEdge(id,j,k,t){const p=MX.slots[id],c=vcChops(p)[j];if(!c||!p._vm||!Number.isFinite(t))return;const f=t/p._vm.dur,min=0.03/p._vm.dur,n=k==='l'?[Math.max(0,Math.min(c[1]-min,f)),c[1]]:[c[0],Math.min(1,Math.max(c[0]+min,f))];if(Math.abs(n[0]-c[0])+Math.abs(n[1]-c[1])<1e-8)return;vcCommit(id,vcChops(p).map((x,i)=>({c:i===j?n:x,from:i})),j);vcNumsPaint(id);const back=()=>document.querySelector(`[data-vcnum="${CSS.escape(id)}:${k}"]`)?.focus({preventScroll:true});back();requestAnimationFrame(back);if(!MX.on)vcKey(id,j)}   // (drawn again: the next press is still the number's)
+  function vcNumType(id,j,k){const el=document.querySelector(`[data-vcnum="${CSS.escape(id)}:${k}"]`),p=MX.slots[id],c=vcChops(p)[j];if(!el||!c||el.querySelector('input'))return;TR.typeBox(el,(c[k==='l'?0:1]*p._vm.dur).toFixed(4),'decimal',(text,ok)=>{const t=parseFloat(text.replace(',','.'));if(ok&&MX.slots[id]===p)vcEdge(id,j,k,t)})}
+  L.addEventListener('keydown',e=>{const el=e.target.closest&&e.target.closest('[data-vcnum]'),by={ArrowUp:1,ArrowRight:1,ArrowDown:-1,ArrowLeft:-1}[e.key];if(!el||!by||e.metaKey||e.ctrlKey||e.altKey||e.target.closest('input'))return;e.preventDefault();e.stopPropagation();const [id,k]=el.dataset.vcnum.split(':'),p=MX.slots[id],s=MX.vcSel,c=s&&s.id===id&&vcChops(p)[s.j];if(c)vcEdge(id,s.j,k,c[k==='l'?0:1]*p._vm.dur+by*(e.shiftKey?0.0001:0.001))});
+  L.addEventListener('pointermove',e=>{if(!d||e.pointerId!==d.ptr)return;if(!d.moved&&Math.abs(e.clientX-d.x0)<3)return;d.moved=true;d.by+=(e.clientX-d.x)*(e.shiftKey?0.1:1);d.x=e.clientX;const dx=d.by/Math.max(1,d.w);   // (Shift: a tenth of the movement)
+  
    const p=MX.slots[d.id],min=p&&p._vm?0.03/p._vm.dur:0.005,[a,b]=d.c0;
    if(d.mode==='move'){const s=Math.max(-a,Math.min(1-b,dx));d.c=[a+s,b+s]}else if(d.mode==='l')d.c=[Math.max(0,Math.min(b-min,a+dx)),b];else d.c=[a,Math.min(1,Math.max(a+min,b+dx))];
    const el=secEl(d.id,d.j);if(el){el.style.left=(100*d.c[0]).toFixed(3)+'%';el.style.width=(100*(d.c[1]-d.c[0])).toFixed(3)+'%'}
-   if(!d.raf)d.raf=requestAnimationFrame(()=>{const x=d;x.raf=0;const p=MX.slots[x.id];if(!skIsVC(p)||!p.chops[x.j])return;p.chops[x.j]=[x.c[0],x.c[1]];p._vdrag=true;
+   if(!d.raf)d.raf=requestAnimationFrame(()=>{const x=d;x.raf=0;const p=MX.slots[x.id];if(!skIsVC(p)||!p.chops[x.j])return;p.chops[x.j]=[x.c[0],x.c[1]];p._vdrag=true;vcNumsPaint(x.id);
     const now=AC.currentTime,on=(p._sk||[]).find(e=>e.j===x.j&&e.t<=now&&e.end>now);
     if(on){const left=on.end-now;vcChoke(p,x.j,now+0.005);const e=vcHit(x.id,p,x.j,now+0.005,left,{});if(e)p._sk.push(e)}
     else if(!MX.on&&performance.now()-(x.au||0)>100){x.au=performance.now();vcKey(x.id,x.j)}})});   // (live: the chop moves as it is dragged)
   const end=e=>{if(!d||e.pointerId!==d.ptr)return;const x=d;d=null;cancelAnimationFrame(x.raf||0);const p=MX.slots[x.id];if(!skIsVC(p))return;delete p._vdrag;if(x.moved&&e.type!=='pointerup')p.chops[x.j]=x.c0.slice();
+   if(x.num&&!x.moved){if(e.type==='pointerup')vcNumType(x.id,x.j,x.num);return}
    if(!x.moved||e.type!=='pointerup'){if(e.type==='pointerup'){const again=MX.vcSel&&MX.vcSel.id===x.id&&MX.vcSel.j===x.j&&!MX.vcSel.all&&performance.now()-(MX.vcSelAt||0)>500;MX.vcSel=again?null:{id:x.id,j:x.j};MX.vcSelAt=performance.now();vcKey(x.id,x.j);skDockPaint(x.id);if(again){document.querySelectorAll(`[data-vcsec^="${CSS.escape(x.id)}:"],[data-vcrow^="${CSS.escape(x.id)}:"]`).forEach(el=>el.classList.remove('sel'));return}   // (the selected chop clicked again: let go, the card on every hit)
    document.querySelectorAll(`[data-vcsec^="${CSS.escape(x.id)}:"],[data-vcrow^="${CSS.escape(x.id)}:"]`).forEach(el=>el.classList.toggle('sel',+(el.dataset.vcsec||el.dataset.vcrow).split(':')[1]===x.j))}else draw();return}
    vcCommit(x.id,vcChops(p).map((c,i)=>({c:i===x.j?x.c:c,from:i})),x.j)};
   L.addEventListener('pointerup',end);L.addEventListener('pointercancel',end);
+  window.addEventListener('keydown',e=>{if(e.key!=='Escape'||!d||!d.moved)return;end({pointerId:d.ptr,type:'pointercancel'});e.preventDefault();e.stopImmediatePropagation()},true);   // (Esc: as it was)
   L.addEventListener('click',e=>{if(st.tab!=='M'||e.button!==0||!e.target.closest)return;const w=e.target.closest('[data-vcwave]');if(!w||e.target.closest('[data-vcsec]'))return;const id=w.dataset.vcwave,p=MX.slots[id];if(!skIsVC(p)||!p._vm||p._vload)return;
    const r=(w.querySelector('.vctop')||w).getBoundingClientRect();vcAddAt(id,(e.clientX-r.left)/Math.max(1,r.width))});
   L.addEventListener('dblclick',e=>{if(st.tab!=='M'||!e.target.closest)return;const w=e.target.closest('[data-vcwave]');if(!w||e.target.closest('[data-vcsec]'))return;const id=w.dataset.vcwave,p=MX.slots[id];if(!skIsVC(p)||!p._vm)return;e.preventDefault();if(performance.now()-(vcAddAt.at||0)<700)return;   // (its first click made the chop)
@@ -536,7 +552,7 @@
   L.addEventListener('pointerup',end,true);L.addEventListener('pointercancel',end,true);
   L.addEventListener('dblclick',e=>{if(st.tab!=='M'||!e.target.closest)return;const el=e.target.closest('[data-vcoff]');if(!el)return;e.preventDefault();e.stopPropagation();const [id,j]=el.dataset.vcoff.split(':');vcCoffSet(id,+j,0,true)},true);
   window.addEventListener('keydown',e=>{if(st.tab!=='M'||!e.altKey||e.metaKey||e.ctrlKey||(e.key!=='ArrowUp'&&e.key!=='ArrowDown'))return;const t=e.target;if(t&&(['INPUT','SELECT','TEXTAREA'].includes(t.tagName)||t.isContentEditable))return;
-   const S=MX.vcSel,p=S&&MX.slots[S.id];if(!skIsVC(p)||!vcChops(p)[S.j])return;e.preventDefault();e.stopImmediatePropagation();vcCoffSet(S.id,S.j,vcCoff(p,S.j)+(e.key==='ArrowUp'?1:-1),true);vcKey(S.id,S.j)},true);
+   const S=MX.vcSel,p=S&&MX.slots[S.id];if(!skIsVC(p)||!vcChops(p)[S.j]||role(TR.selected)==='schop')return;e.preventDefault();e.stopImmediatePropagation();vcCoffSet(S.id,S.j,vcCoff(p,S.j)+(e.key==='ArrowUp'?1:-1),true);vcKey(S.id,S.j)},true);
  }
  // ⌘A selects every lit step of the selected chopper or Step Slicer wherever focus is (a click does not keep the roll's
  // focus), or every hit of a rack's or a one-shot's grid that has the focus, not the page's text; not while typing

@@ -12,6 +12,7 @@
 //   sounds: a slicer's: per layer, true at a step where it sounds (its chop there isn't empty)
 //   lens, sung, under, key: a Vocal Chopper's (one with whole words): each word's length in steps, the note it was sung on (MIDI or null), what the other tracks
 //     hold in each beat ([[12 weights]]), the mixer's key
+//   chops: Sample Chops' (what is known of its chops: see SCHOP)
 //   changed: [{s, lane, what: 'in' | 'out' | 'level' | 'length' | 'note'}], counted on the idea's own steps ({what: 'every'}: the part's every)
 //   hand: a kit's: how it is played, in words. differs: how far from the original, by ear
 //   why: in plain words, when there are fewer than three; short: {move: why it was left out}
@@ -27,14 +28,14 @@
 // another slicer layer for half a bar (off kilter), a stutter before a hit (stiff), a hit said again right after it (not noticed), half-time (stilted). A Vocal Chopper has ideas once its chops are whole words (p.words).
 (window.MASHUP=window.MASHUP||{}).ideas=function(){
   'use strict';
-  const FAR = { shot: 0.4, slice: 0.4, chop: 0.4, rack: 0.3 }, LONGEST = { shot: 16, rack: 4, slice: 0, chop: 8 }, BACK = ['snare', 'clap'], HATS = ['hat', 'shaker'], SOFT = 0.5, UNDER = 3;   // (UNDER: dB an answer is under the voice)
+  const FAR = { shot: 0.4, slice: 0.4, chop: 0.4, schop: 0.3, rack: 0.3 }, LONGEST = { shot: 16, rack: 4, slice: 0, chop: 8, schop: 8 }, BACK = ['snare', 'clap'], HATS = ['hat', 'shaker'], SOFT = 0.5, UNDER = 3;   // (UNDER: dB an answer is under the voice)
   const clone = x => JSON.parse(JSON.stringify(x)), range = n => Array.from({ length: n }, (_, i) => i);
   const has = o => o && Object.keys(o).length > 0;
 
   // ------------------------------------------------------------------ a part as hits, and back
   // a hit: {s, lane, v, len (a slicer's piece), gate, set (its strength is yours)}; fixed(lane, s): not to be touched
   function read(p, o) {
-    const kind = kindOf(p), n = Math.max(1, p.n | 0 || 1), R = kind === 'slice' || kind === 'chop' ? p.res || 16 : 16, cyc = n * R, held = new Set((o.pins || []).map(String));
+    const kind = kindOf(p), n = kind === 'schop' ? laneBars(p) : Math.max(1, p.n | 0 || 1), R = kind === 'slice' || kind === 'chop' ? p.res || 16 : 16, cyc = n * R, held = new Set((o.pins || []).map(String));
     const P = { kind, n, R, cyc, part: p, lanes: 1, hits: [], held };
     if (kind === 'shot') {
       P.ring = ring(p, o.bpm); P.hold = !!p.hold; P.long = P.hold || P.ring >= 24;
@@ -47,6 +48,8 @@
       P.lanes = p.pads.length; P.kinds = p.pads.map(x => x.kind);
       p.pads.forEach((x, j) => (x.steps || []).forEach(s => { P.hits.push({ s, lane: j, v: (x.vel || {})[s] ?? 1, set: (x.vel || {})[s] != null }); if (x.mute || (x.pins || {})[s] || (x.cond || [])[s] || (x.flam || []).includes(s)) held.add(j + ':' + s); }));
       P.off = p.pads.map(x => !!x.mute || x.sample == null);
+    } else if (kind === 'schop') {
+      P.lanes = 16; P.chops = o.chops; laneNotes(p).forEach(h => { P.hits.push(h); if (h.cond) held.add(String(h.s)); });
     } else {
       P.lanes = kind === 'chop' ? (p.chops || []).length : p.loops.length; P.lens = o.lens || []; P.sung = o.sung || []; P.under = o.under || []; P.key = o.key;
       notes(p).forEach(h => { P.hits.push({ ...h, v: 1, ...(kind === 'chop' ? { note: (p.wnote || [])[h.s] ?? null, vel: (p.wvel || [])[h.s] ?? null } : {}) }); range(h.len).forEach(i => { if ((p.cond || [])[h.s + i]) held.add(String(h.s + i)); }); });
@@ -85,6 +88,8 @@
         if (x.pins) { x.pins = keep(x.pins, on, {}); if (!has(x.pins)) delete x.pins; }
         if (x.cond && k > 1) x.cond = many(x.cond);
       });
+    } else if (P.kind === 'schop') {
+      p.taps = [...hits.slice().sort((a, b) => a.s - b.s).map(h => ({ s: h.s, j: h.lane, len: h.len, ...(h.note ? { d: h.note } : {}), ...(h.v < 1 ? { v: Math.max(1, Math.round(h.v * 127)) } : {}), ...(h.cond ? { c: clone(h.cond) } : {}) })), ...(p.taps || []).filter(t => t && t.s >= n * 16)];
     } else {
       const N = n * P.R, seq = new Array(N).fill(-1); hits.forEach(h => range(h.len).forEach(i => { if (h.s + i < N) seq[h.s + i] = h.lane; }));
       p.seq = seq; if (Array.isArray(p.acc)) p.acc = p.acc.map((a, s) => seq[s] === P.part.seq[s] ? a : 0);
@@ -314,9 +319,90 @@
         return 'The second half keeps the rhythm and sings other words to it.';
       } } };
 
-  const MOVES = { shot: SHOT, rack: RACK, slice: SLICE, chop: CHOP };
+  // ---- Sample Chops: chops of whole music, each with its own chords. What the page knows of them comes with the call (o.chops): lens: how long each lasts (steps); gap: how
+  // far on the next one begins in the song, where a chop runs right into it (else null); stays: the semitones from the record at which all its notes are in the key (null: its
+  // chord isn't clear); base: where it is now; key: the key by name (null: the mix has none). An idea says which chops it plays by their keys
+  const KEYS = '1234QWERASDFZXCV', QUIET = { shotTime: 0.15, shotDynamics: 0.3 };   // (QUIET: how loosely an idea is played where the lane has no feel of its own)
+  const chop = j => 'chop ' + KEYS[j], chopsOf = l => { const a = [...new Set(l)].map(j => KEYS[j]); return a.length === 1 ? 'chop ' + a[0] : 'chops ' + a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; };
+  const infoOf = P => P.chops || {}, moved = h => h.note || 0, own = (S, h) => S.P.fixed(h.lane, h.s) || S.P.stay(h);
+  // the notes from step a up to b, cut off at a and gone from there on (a note you set stays whole)
+  const clear = (S, a, b) => { S.hits = S.hits.filter(h => h.s < a || h.s >= b || own(S, h)); S.hits.forEach(h => { if (h.s < a && h.s + h.len > a && !own(S, h)) h.len = a - h.s; }); };
+  const kept = (S, a, b) => S.hits.some(h => own(S, h) && h.s < b && h.s + h.len > a);   // (whether a note you set sounds there)
+  const free = (S, a, b) => range(b - a).every(i => !S.at(a + i) && S.free(0, a + i));
+  // a chop other than those: one whose notes stay in the key where it is, and that begins where the last of them ends in the song, or near; none: null
+  function reply(S, used) {
+    const { stays, base } = infoOf(S.P), last = used[used.length - 1], ok = j => !stays || !stays[j] || stays[j].includes(Math.round((base || [])[j] || 0));
+    return pick(S.rnd, range(S.P.lanes).filter(j => !used.includes(j) && ok(j) && (!stays || !stays[last] || stays[j])), j => { const d = (j - last + S.P.lanes) % S.P.lanes; return (stays && stays[j] ? 1.4 : 1) * (d === 1 ? 1.6 : 1 / (1 + Math.min(d, S.P.lanes - d) * 0.35)); });
+  }
+  const twice = P => Math.min(8, Math.max(2, P.n * 2)), full = 'the lane is as long as it can be';
+  const SCHOP = {
+    answer: {
+      name: 'An answer', bars: twice, can: P => P.most <= P.n ? full : P.hits.length < 2 ? 'one note is no phrase to answer' : null,
+      make(S) {
+        const { R } = S, from = S.end - R, says = S.bar(S.n - 1).filter(h => !own(S, h)); if (says.length < 2) return null;
+        const mine = [...new Set(S.hits.map(h => h.lane))], as = h => h.lane + ':' + moved(h), to = new Map(); for (const j of new Set(says.map(as))) { const r = reply(S, [...mine, ...to.values()]); if (r == null) return null; to.set(j, r); }   // (each chop, and each pitch of one, its own reply: the line keeps its shape)
+        says.forEach(h => { h.lane = to.get(as(h)); h.note = null; }); const l = says[says.length - 1], next = Math.min(S.end, ...S.hits.filter(h => h.s > l.s).map(h => h.s)); l.len = Math.max(l.len, Math.min(next - l.s, 4));
+        return `The last bar keeps the rhythm and answers with ${chopsOf([...to.values()])}, which the lane didn't play before.`;
+      } },
+    longer: {
+      name: 'Longer pieces', bars: P => P.n, can: P => P.hits.reduce((s, h) => s + h.len, 0) / P.hits.length >= 7 ? 'its pieces are long already' : P.hits.length <= P.n * 2 ? 'there are few pieces as it is' : null,
+      make(S) {
+        const { lens } = infoOf(S.P), a = S.hits.slice().sort((x, y) => x.s - y.s), w = spread(S.P) > 6 ? one(S.rnd, [4, 8]) : 8, out = a.filter(h => own(S, h)), used = [];
+        for (let s = 0; s < S.end; s += w) {
+          if (range(w).some(i => out.some(h => over(h, s + i)) || !S.free(0, s + i))) continue;
+          const here = a.filter(h => h.s < s + w && h.s + h.len > s), h = here.sort((x, y) => (Math.min(w, (lens || [])[y.lane] ?? w) - Math.min(w, (lens || [])[x.lane] ?? w)) || Math.abs(x.s - s) - Math.abs(y.s - s))[0]; if (!h) continue;
+          const p = out[out.length - 1]; if (p && !own(S, p) && p.lane === h.lane && moved(p) === moved(h) && p.s + p.len === s && ((lens || [])[h.lane] ?? 99) >= p.len + w) p.len += w; else out.push({ ...h, s, len: w }); used.push(h.lane);
+        }
+        if (out.length > a.length * 0.7 || !used.length) return null; S.hits = out;
+        return `Each piece holds for ${w === 4 ? 'a beat' : 'half a bar'}, so you hear the music in ${chopsOf(used)} rather than the cuts.`;
+      } },
+    run: {
+      name: 'Let it run', bars: () => 2, can: P => { const g = infoOf(P).gap; return g === undefined ? 'its song is still loading' : !g ? 'the song has a tempo of its own' : P.hits.length < 3 ? 'there are too few cuts to come back to' : !P.hits.some(h => g[h.lane]) ? 'none of its chops runs on into the next' : null; },
+      make(S) {
+        const { gap, coff } = infoOf(S.P), { R } = S, b = S.n > 2 && S.rnd() < 0.4 ? S.n / 2 - 1 : S.n - 1, from = b * R;
+        const lead = pick(S.rnd, [...new Set(S.hits.map(h => h.lane))], j => { let at = 0, q = j; while (at < R && gap[q] && (!coff || coff[q] === coff[j])) at += gap[q++]; return at >= R ? 1 + 1 / (1 + j) : at >= R / 2 && q >= 15 ? 0.2 : 0; }); if (lead == null) return null;
+        const d = (S.hits.find(h => h.lane === lead) || {}).note ?? null; if (kept(S, from, from + R) || range(R).some(i => !S.free(0, from + i))) return null; clear(S, from, from + R);
+        for (let s = from, j = lead; s < from + R && j < 16; j++) { const L = Math.min(gap[j] || from + R - s, from + R - s); S.hits.push({ s, lane: j, len: L, v: 1, note: d }); s += L; if (!gap[j]) break; }
+        return `In bar ${b + 1} the song runs on from ${chop(lead)} as it was recorded, then the cuts come back.`;
+      } },
+    room: {
+      name: 'More room', bars: () => 2, can: P => spread(P) < 2 ? 'there is a lot of room in it already' : null,
+      make(S) {
+        const { R } = S, was = S.hits.length; let k = 0;
+        range(S.n).filter(b => b % 2).forEach(b => { const a = b * R + one(S.rnd, [8, 10]); if (S.hits.some(h => h.s < b * R + R && h.s + h.len > a && !own(S, h))) { clear(S, a, b * R + R); k++; } });
+        const shut = S.hits.filter(h => !own(S, h) && h.s !== S.first && h.s % R !== 0 && S.room(h.s, h.len) < 0.35).slice(0, Math.floor(was / 5)); S.hits = S.hits.filter(h => !shut.includes(h));
+        return k ? `Every second bar stops before its end and leaves it empty${shut.length ? ', and a note gives way where the others are busy' : ''}.` : null;
+      } },
+    half: {
+      name: 'A second half', bars: twice, can: P => P.most <= P.n ? full : P.hits.length < 3 ? 'there are too few notes for another ending' : null,
+      make(S) {
+        const { lens } = infoOf(S.P), last = a => S.hits.filter(h => h.s >= S.end - a), back = [8, 10, 12, 6].find(a => last(a).length > 1 && !last(a).some(h => own(S, h))); if (!back) return null; const at = S.end - back, end = last(back);
+        const before = S.hits.filter(h => h.s < at).sort((x, y) => y.s - x.s)[0], cand = [...new Set(S.hits.map(h => h.lane))].filter(j => ((lens || [])[j] ?? 8) >= 6 && !(before && before.lane === j)), first = S.hits.find(h => h.s === S.first).lane, j = pick(S.rnd, cand, j => (j === first ? 0.5 : 1) * (end.some(h => h.lane === j) ? 1.5 : 1)); if (j == null) return null;
+        const d = S.hits.find(h => h.lane === j).note ?? null; clear(S, at, S.end); if (!free(S, at, S.end)) return null; S.hits.push({ s: at, lane: j, len: back, v: 1, note: d });
+        return `The same twice, but the second time it ends on ${chop(j)}, held in place of the last ${end.length} notes.`;
+      } },
+    pickup: {
+      name: 'A pickup', bars: () => 2, can: P => P.hits.filter(h => h.s % P.R === 0).length < (P.n > 1 ? 2 : 1) ? 'no chop but the first starts on a bar line' : null,
+      make(S) {
+        const { R } = S, q = one(S.rnd, [2, 4, 4]), says = [];
+        range(S.n).slice(1).forEach(b => { const h = S.hits.find(h => h.s === b * R); if (!h || own(S, h) || range(q).some(i => !S.free(0, b * R - 1 - i))) return; if (kept(S, b * R - q, b * R)) return; clear(S, b * R - q, b * R); h.s -= q; h.len += q; says.push([h.lane, b + 1]); });
+        if (!says.length) return null;
+        return `${chop(says[0][0]).replace('c', 'C')} comes in ${q === 2 ? 'an 8th' : 'a quarter'} before bar ${says[0][1]} and holds over the line${says.length > 1 ? `, and so at bar${says.length > 2 ? 's' : ''} ${says.slice(1).map(x => x[1]).join(', ').replace(/, (\d+)$/, ' and $1')}` : ''}.`;
+      } },
+    up: {
+      name: 'Up and back', bars: twice,
+      can: P => { const { key, stays } = infoOf(P), odd = [...new Set(P.hits.map(h => h.lane))].filter(j => !stays || !stays[j]); return P.most <= P.n ? full : !key ? 'the mix has no key to stay in' : odd.length ? `it isn't clear which notes ${chopsOf(odd)} ${odd.length === 1 ? 'plays' : 'play'}, so a move could leave the key` : !shifts(P).length ? `no move keeps all its chops in ${key}` : null; },
+      make(S) {
+        const x = pick(S.rnd, shifts(S.P), x => ({ 5: 1.5, 2: 1.2, 7: 1 }[Math.abs(x)] || 0.8) * (x > 0 ? 1.1 : 1)), half = S.end / 2, l = S.hits.filter(h => h.s >= half); if (x == null || l.some(h => own(S, h))) return null;
+        l.forEach(h => { h.note = moved(h) + x || null; });
+        return `The second time it is ${Math.abs(x)} semitones ${x > 0 ? 'higher' : 'lower'}, where ${chopsOf(l.map(h => h.lane))} ${new Set(l.map(h => h.lane)).size > 1 ? 'stay' : 'stays'} in ${infoOf(S.P).key}, then it is back.`;
+      } } };
+  // the moves that leave every chop of the lane in the key, from where each note of it is
+  function shifts(P) { const { stays, base } = infoOf(P); return range(15).map(i => i - 7).filter(x => x && P.hits.every(h => { const at = Math.round(base[h.lane] || 0) + moved(h); return Math.abs(moved(h) + x) <= 14 && (stays[h.lane] || []).includes(at + x); })); }
+
+  const MOVES = { shot: SHOT, rack: RACK, slice: SLICE, chop: CHOP, schop: SCHOP };
   // what comes first, by what the part is: the move that changes most about it for the better
-  const ORDER = { shot: ['answer', 'room', 'half', 'cut', 'breathe', 'rest', 'behind'], rack: ['kick', 'out'], slice: ['longer', 'halves', 'air'], chop: ['line', 'order'] };
+  const ORDER = { shot: ['answer', 'room', 'half', 'cut', 'breathe', 'rest', 'behind'], rack: ['kick', 'out'], slice: ['longer', 'halves', 'air'], chop: ['line', 'order'], schop: ['answer', 'longer', 'run', 'half', 'room', 'pickup', 'up'] };
 
   function changes(P, a, b, n) {   // hit by hit, on the idea's steps
     const key = h => h.lane + ':' + h.s, was = new Map(), now = new Map(b.map(h => [key(h), h])), out = [];
@@ -347,18 +433,19 @@
         if (kind === 'rack') played(S);
         const out = write(P, S.hits, S.n), all = !o.range || o.range[0] <= 0 && o.range[1] >= P.cyc; if (S.every) out.every = S.every;
         if (kind === 'rack' && all && !(out.human > 0)) { out.human = LOOSE; if (!out.seed) out.seed = 1 + Math.floor(rnd() * 99999); }
+        if (kind === 'schop' && all && !out.shotTime && !out.shotDynamics) Object.assign(out, QUIET, { feelSeed: 2 + Math.floor(rnd() * 99999) });
         const ear = hear(out, o), d = apart(was, ear); near = Math.max(near, d);
         if (d < far || heard.some(x => apart(x, ear) < far / 2)) continue;
         best = { id: `${kind}-${id}-${seed}-${t}`, move: id, name: M.name, say: say + (S.n > P.n ? ` It is ${S.n} bars now.` : ''), part: out, changed: [...(S.every ? [{ what: 'every' }] : []), ...changes(P, P.hits, S.hits, S.n)], differs: +d.toFixed(3), ear, at: id === 'behind' ? 0 : i }; break;
       }
       if (best) got.push(best); else short[id] = !made ? 'there is nowhere free for it' : near < far ? 'you would hardly hear it' : 'you have heard it';
     });
-    // the first by order and seed, then each next one far from those before it
-    const turn = window.STEPGEN.rng((seed ^ 0x51ED270B) >>> 0), w = got.map(x => [x, -x.at + 2.5 * turn()]).sort((a, b) => b[1] - a[1]).map(x => x[0]), out = [];
+    // the first by order and seed, then each next one far from those before it (Sample Chops: no idea is known to be the better one yet, so all seven get their turn)
+    const turn = window.STEPGEN.rng((seed ^ 0x51ED270B) >>> 0), w = got.map(x => [x, kind === 'schop' ? 7 * turn() - 0.4 * x.at : 2.5 * turn() - x.at]).sort((a, b) => b[1] - a[1]).map(x => x[0]), out = [];
     w.forEach(x => { if (out.length < 3 && out.every(y => apart(x.ear, y.ear) >= far)) out.push(x); else if (out.length < 3) short[x.move] = 'it sounds too much like another idea here'; });
     const free = P.hits.some(h => !P.stay(h));
     const why = out.length >= 3 ? null : !out.length ? (free ? 'Nothing here can change enough to hear while its pulse stays.' : 'Every hit is pinned, or set by hand, or in a pitch area, so nothing is free to change.') : (o.avoid || []).length ? 'That is all that sounds different enough here.' : `Only ${out.length === 1 ? 'one idea' : 'two ideas'} would sound different enough here.`;
-    return { ideas: out.map(({ ear, at, ...x }) => kind === 'rack' ? { ...x, hand: 'played softer and a little loose' } : x), why, short };
+    return { ideas: out.map(({ ear, at, ...x }) => kind === 'rack' ? { ...x, hand: 'played softer and a little loose' } : kind === 'schop' && x.part.shotTime !== part.shotTime ? { ...x, hand: 'played a little loose' } : x), why, short };
   }
 
   // ------------------------------------------------------------------ the ear
@@ -366,14 +453,21 @@
   //   how long it rings (bars), w how much of the ear it takes (a kick more than a hat)
   // apart() -> 0: the same, 1: nothing in common. Hits are paired, each at most once: on the same place a pair counts in full, a 16th off a
   //   third, an 8th off a tenth; less for another level (4 dB: a sixth less) and another length (half as long: a tenth less for a hit, four
-  //   tenths for a sound of a bar or more, or a slicer's piece, which is cut off and leaves silence); a word on another note counts for six tenths; another sound on the same place counts
+  //   tenths for a sound of a bar or more, or a slicer's piece, which is cut off and leaves silence); a word on another note counts for six tenths, a chop of whole music for three; another sound on the same place counts
   //   for a quarter, since the rhythm is still there. What is left unpaired is what changed. Taken bar by bar, over the bars where either
   //   plays, and averaged by cubes: a bar that is all new is heard, a few hits spread over four bars are not. A kit is heard whole and by its
   //   parts (the kick, the backbeat, the hats, the rest): half the one, half the part that changed most, a hat's counting a third of a kick's.
   const NEAR = [1, 0.35, 0.1], OTHER = 0.25, PART = { kick: 0, snare: 1, clap: 1, hat: 2, shaker: 2 };
   const EAR = { kick: 1, snare: 1, clap: 0.9, tom: 0.7, cymbal: 0.7, perc: 0.5, shaker: 0.35, hat: 0.35 };
   const gates = p => p.gate || {}, num = (x, d) => Number.isFinite(+x) && x !== null && x !== '' ? +x : d;
-  const kindOf = p => !p ? null : Array.isArray(p.pads) ? 'rack' : Array.isArray(p.loops) ? (p.from === 'vocals' ? 'chop' : 'slice') : p.sample != null ? 'shot' : null;
+  const kindOf = p => !p ? null : Array.isArray(p.pads) ? 'rack' : Array.isArray(p.loops) ? (p.from === 'vocals' ? 'chop' : 'slice') : Array.isArray(p.lines) ? 'schop' : p.sample != null ? 'shot' : null;
+  // Sample Chops' lane: its bars, and its notes that play, each up to the next (one voice): {s, len, lane, v, note: its semitones from its chop, or null, cond}
+  const laneBars = p => [1, 2, 4, 8].includes(p.n) ? p.n : 2;
+  function laneNotes(p) {
+    const end = 16 * laneBars(p), m = new Map(); (p.taps || []).forEach(t => { if (t && Number.isInteger(t.s) && t.s >= 0 && t.s < end && t.j >= 0 && t.j < 16) m.set(t.s, t); });
+    const a = [...m.values()].sort((x, y) => x.s - y.s);
+    return a.map((t, i) => ({ s: t.s, lane: t.j, len: Math.min(Math.max(1, t.len | 0), (i + 1 < a.length ? a[i + 1].s : end) - t.s), v: t.v > 0 && t.v < 127 ? t.v / 127 : 1, note: t.d || null, ...(t.c ? { cond: t.c } : {}) }));
+  }
   // how long a one-shot's piece rings, in steps
   function ring(p, bpm) {
     const t = Array.isArray(p.trim) && p.trim[1] - p.trim[0] > 0.005 ? p.trim[1] - p.trim[0] : 1;
@@ -397,6 +491,11 @@
       p.pads.forEach((x, j) => { if (!x || x.mute || x.sample == null) return; (x.steps || []).forEach(s => hits.push({ t: s / 16, lane: j, part: PART[x.kind] ?? 3, v: num((x.vel || {})[s], 1), len: 1 / 16, w: EAR[x.kind] || 0.5 })); });
       return { n, R: 16, hits, kit: true };
     }
+    if (kind === 'schop') {   // (a chop shorter than its note leaves silence, but in the ways that go round)
+      const lens = (o.chops || {}).lens, round = p.way === 'loop' || p.way === 'pong', b = laneBars(p), a = laneNotes(p);
+      a.forEach((h, i) => { const to = (i + 1 < a.length ? a[i + 1].s : a[0].s + 16 * b) - h.s, L = p.way === 'shot' ? to : h.len; hits.push({ t: h.s / 16, lane: h.lane, note: h.note || 0, v: h.v, len: Math.min(L, round || !lens ? 99 : lens[h.lane] ?? 99) / 16, w: 1, on: true, whole: true }); });
+      return { n: b, R: 16, hits };
+    }
     if (kind) {
       const R = p.res || 16, ac = num(p.accAmt, 50) / 100;
       const w = kind === 'chop' && p.words, vel = w && p.wvel, own = w && p.wnote;
@@ -406,9 +505,9 @@
     return { n, R: 16, hits };
   }
   const db = v => 20 * Math.log10(Math.max(0.03, v));
-  const sure = (a, b) => {   // what a pair counts for (0..1), but for its time and sound
+  const sure = (a, b) => {   // what a pair counts for (0..1), but for its time and sound (whole: a chop of whole music, which is plainly another once it is moved)
     const l = Math.min(1, Math.abs(db(a.v) - db(b.v)) / 24), hi = Math.max(a.len, b.len), lo = Math.min(a.len, b.len);
-    return (a.note != null && b.note != null && a.note !== b.note ? 0.6 : 1) * (1 - l) * (1 - (a.on ? 0.7 : 0.2 + 0.6 * Math.min(1, Math.max(0, hi - 0.25) / 0.75)) * (1 - lo / hi));
+    return (a.note != null && b.note != null && a.note !== b.note ? a.whole ? 0.3 : 0.6 : 1) * (1 - l) * (1 - (a.on ? 0.7 : 0.2 + 0.6 * Math.min(1, Math.max(0, hi - 0.25) / 0.75)) * (1 - lo / hi));
   };
   const gcd = (a, b) => b ? gcd(b, a % b) : a;
   function apart(A, B) {

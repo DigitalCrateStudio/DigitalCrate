@@ -278,14 +278,17 @@ def _chop_simpler(path, dest, start, end, name, env, semis=0):
     return dev
 
 
-def build_schop(p, bpm, parts, reg, dest):
+def build_schop(p, bpm, parts, reg, dest, *, passes=None, pass_offset=0):
     """Sample Chops' pads and notes: a pad for each chop the lane plays, one for every pitch it plays it at. The first is on
     the chop's own key (C3 + its place among the sixteen; its own pitch before a note's), the others, and a chop cut
     another way in a later section, on the keys after those. A pad's Simpler plays the song's sixteen bars with the part's
     envelope; a moved chop plays its own piece of the song or, as tape, the same file with the Simpler's Transpose set
     (21 semitones at most, of the 48 it has); one that loops plays a file with its rounds written out, long enough for the
     longest note. A note's strength is in its velocity (chop_velocity). A note lasts until its chop is let go (schop.lane_notes:
-    the next note at the latest), so its release rings on under the next chop as in the mixer.
+    the next note at the latest), so its release rings on under the next chop as in the mixer. The clip holds as many times
+    round the lane as its rules take (schop.lane_passes, or as said), each note where Feel puts it; one that comes before
+    the clip begins starts with it. Uneven strengths can go over full: such a part's pads are that much louder, its
+    velocities lower.
     -> (notes [(beat, pad note, beats, velocity, probability)], beats)"""
     import soundfile as sf
     from ..export import _safe
@@ -293,8 +296,9 @@ def build_schop(p, bpm, parts, reg, dest):
     song = p.get("song") or {}
     base = _safe("Sample Chops - " + " - ".join(x for x in (song.get("artist"), song.get("title")) if x))[:56]
     way, fade, env = SC.chop_ways(p)
-    coff, lane = SC.chop_shifts(p)[2], SC.lane_notes(p, bpm)
-    mix, times, moved, beats = SC.chops_mix(p, bpm), SC.chop_times(p, SC.sample_bpm(p, bpm)), SC.moved_chops(p, bpm), SC.lane_bars(p) * 4.0
+    coff, lane = SC.chop_shifts(p)[2], SC.lane_hits(p, bpm, passes, pass_offset)
+    beats, over = SC.lane_bars(p) * 4.0 * (passes or SC.lane_passes(p)), 1 + 0.15 * shot_feel(p).get("shotDynamics", 0)
+    mix, times, moved = SC.chops_mix(p, bpm), SC.chop_times(p, SC.sample_bpm(p, bpm)), SC.moved_chops(p, bpm, lane)
 
     def keep(y):
         f = parts / f"{base} {hashlib.sha1(np.ascontiguousarray(y).tobytes()).hexdigest()[:8]}.wav"
@@ -302,9 +306,9 @@ def build_schop(p, bpm, parts, reg, dest):
             sf.write(str(f), y.T, C.SR, subtype="FLOAT")
         return f
 
-    longest = max([SC.SC_LANE * 240.0 / bpm] + [off for *_, off, _ in lane])
+    longest = max([SC.SC_LANE * 240.0 / bpm] + [h[3] for h in lane])
     pads = {}
-    for j, move in sorted({(j, move) for _, j, move, _, _ in lane}, key=lambda x: (x[1] != coff[x[0]], x)):   # (first the chops at their own pitch: their own keys)
+    for j, move in sorted({(j, move) for _, j, move, *_ in lane}, key=lambda x: (x[1] != coff[x[0]], x)):   # (first the chops at their own pitch: their own keys)
         rate, src, c = SC.chop_rate(p, move), mix, times[j]
         if (j, move) in moved:
             src, at = moved[j, move]
@@ -316,7 +320,7 @@ def build_schop(p, bpm, parts, reg, dest):
             f, a = keep(src), int(round(c["a"] * C.SR))
             b = min(src.shape[1], int(round((c["b"] + env["r"] * rate) * C.SR)) + 1) - 1
         semis = move if SC.as_tape(p, move) else 0
-        k = (str(f), a, b, semis, tuple(sorted(env.items())))
+        k = (str(f), a, b, semis, tuple(sorted(env.items())), over)
         if k not in reg["keys"]:
             own = (j, "own") not in reg["keys"]
             note = 60 + j if own else max([60 + SC.SC_KEYS - 1] + [x["note"] for x in reg["pads"]]) + 1
@@ -324,11 +328,15 @@ def build_schop(p, bpm, parts, reg, dest):
                 reg["keys"][j, "own"] = note
             if note <= 127:
                 nm = f"chop {j + 1}" + (f" {move:+d} st" if move else "")
-                reg["pads"].append(dict(name=nm, file=f, note=note, gain=1.0, mute=False,
+                reg["pads"].append(dict(name=nm, file=f, note=note, gain=over, mute=False,
                                         device=lambda f=f, a=a, b=b, nm=nm, semis=semis: _chop_simpler(f, dest, a, b, nm, env, semis)))
             reg["keys"][k] = note if note <= 127 else None
         pads[j, move] = reg["keys"][k]
-    notes = [(s / 4, pads[j, move], min(off * bpm / 60, beats - s / 4), chop_velocity(vel), 1.0) for s, j, move, off, vel in lane if pads[j, move] is not None]
+    notes = []
+    for s, j, move, off, vel, late, gain in lane:
+        t0, t1 = s / 4 + late * bpm / 60, s / 4 + (late + off) * bpm / 60
+        if pads[j, move] is not None:
+            notes.append((max(0.0, t0), pads[j, move], min(t1, beats) - max(0.0, t0) if late else min(off * bpm / 60, beats - s / 4), chop_velocity(vel * gain / over), 1.0))
     return notes, beats
 
 

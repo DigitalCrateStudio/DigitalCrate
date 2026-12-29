@@ -621,6 +621,26 @@
     });
     return { seq: out, orders, fx };
   }
+  // pass k of Sample Chops' lane, note by note (mix/schop.py lane_pass). L {notes: [{s, j, d, v, c}] in order, fill, vary, drift, seed}. Vary: a note takes the
+  // chop, and its semitones d, of another note of the lane (above 0 for this pass alone, below 0 for good); Drift: the weakest rest; then each note's rule c: off
+  // its passes, or a missed chance, it rests. Nothing is added. -> the notes that play: [{i: its place in notes, j, d}]
+  function lanePass(L, k) {
+    const N = L.notes || [], n = N.length, seed = L.seed || 1, vary = L.vary || 0, pr = (vary / 100) * (vary / 100), out = N.map((x, i) => ({ i, j: x.j, d: x.d || 0 })), gone = new Set();
+    const take = (o, x) => { o.j = N[x].j; o.d = N[x].d || 0; };
+    if (vary > 0) {
+      const w = N.map((_, x) => draw(seed, k, x, LN.perm)), perm = N.map((_, x) => x).sort((a, b) => w[a] - w[b] || a - b);
+      let q = 0;
+      out.forEach(o => { if (pr >= 1 || draw(seed, k, N[o.i].s, LN.vary) < pr) take(o, perm[q++ % n]); });
+    } else if (vary < 0) out.forEach(o => {
+      const s = N[o.i].s;
+      for (let m = k; m >= 1 && m > k - SCAN; m--) if (draw(seed, m, s, LN.vary) < pr) { take(o, Math.floor(draw(seed, m, s, LN.pick) * n)); break; }
+    });
+    if (L.drift > 0) {
+      const weak = N.map(x => 1 - (x.v || 127) / 127 + 0.3 * draw(seed, 0, x.s, LN.rank)), r = Math.round(draw(seed, k, 0, LN.drift) * L.drift / 100 * n);
+      N.map((_, x) => x).sort((a, b) => weak[b] - weak[a] || b - a).slice(0, r).forEach(x => gone.add(x));
+    }
+    return out.filter(o => !gone.has(o.i) && stepPass(N[o.i].c, seed, k, N[o.i].s, L.fill || 0).plays);
+  }
   // pass k of a drum rack (its pads the voices: several can hit one step). R {cyc, pads: [{steps, cond (by step, or
   // null), ok (it has a sample and plays)}], fill, vary, drift, seed}. Vary and drift are the slicer's own (vary above,
   // unchanged): the rack seen as one layer whose chop at each step is the pad that leads it (the lowest hitting it; a
@@ -955,7 +975,7 @@
   }
 
   const API = { WORD_CUT, WORD_END, WORD_LEAD, heldSteps, wordFeel, wordGain, wordVel, wordHits, wordNotes, wordEvents, wordChord, wordRub, wordRing, wordHeld, heldUnder, SCALE, F, MAXC, XR, GMAX, slopes, rng, passSeed, cleanNote, cleanStep, clean, resize, restep, pick, resolve, resolveAt, win, sig, anchor, rootOf, prep, detAt, reorder, fxAt, ratios, plan, marks, bake, midiOf,
-    fold, chopReg, LN, draw, PLAYS, cleanCond, conds, trackOf, altOf, stepPass, rackPass, vary, fxSig, cut, passes, chopPass, chopRuns, repeats, fxList, cleanFx, fxKey, cleanLoopAb, fxOf, fxWithout, fxWith, keyOf, chopSnap, chopNote, chopSpread, feelOn, feelRuns, chopBend, chopGlide };
+    fold, chopReg, LN, draw, PLAYS, cleanCond, conds, trackOf, altOf, stepPass, lanePass, rackPass, vary, fxSig, cut, passes, chopPass, chopRuns, repeats, fxList, cleanFx, fxKey, cleanLoopAb, fxOf, fxWithout, fxWith, keyOf, chopSnap, chopNote, chopSpread, feelOn, feelRuns, chopBend, chopGlide };
   G.SLICETUNE = API;
 
   // ---- as a Worker: {type:'buf', key, chs, sr, m, hop} keeps a layer's audio (its chops cut in) and contour;

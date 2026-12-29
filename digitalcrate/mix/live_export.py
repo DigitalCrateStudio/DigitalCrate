@@ -15,7 +15,7 @@ from .align import apply as align_apply
 from .render import clean_cut, clean_fades, clean_pr, clean_tenv, CLEANABLE, cut_bars, half_bar, render, src_bars, clean_tune, lead_file, TUNABLE
 from .fits import info
 from .strip import _skip_plays, section_label, section_name
-from .schop import chops_play, schop_loop
+from .schop import chops_play, lane_bars, lane_passes, schop_loop
 from .loops import bounce_render, oneshot_loop, pattern_passes, _rack_file, rack_groove, rack_loop, rack_notes, rack_pad_cell, skip_loop
 
 
@@ -527,7 +527,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
         profiles.append(gv)
         if groove_hits and gv and any(gv):
             sections[si] = dict(sec, slots={
-                sid: dict(p, hitGroove=gv) if kind_of(p) in (SHOT, PAD, CHOPPER) else p
+                sid: dict(p, hitGroove=gv) if kind_of(p) in (SHOT, PAD, CHOPPER) or kind_of(p) == SCHOP and p.get("gh") == 1 else p
                 for sid, p in slots.items()})
     plan = lanes = None
     if layout == "strip":
@@ -665,20 +665,23 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
                     else:
                         slicer_form = "audio"
                         printed_slicers.add(tk)
-            fixed = fixed_midi and editable and sid not in selected and kd != SCHOP   # (its lane is the same every time)
+            same = kd == SCHOP and lane_passes(p) == 1   # (Sample Chops whose lane is the same every time: no passes to choose)
+            fixed = fixed_midi and editable and sid not in selected and not same
             if fixed:
                 issues = ["Chosen passes become editable MIDI with timing in the notes."]
                 if kd in SLICERS:
                     issues.append("Sampler envelopes, bends and repeated chops may sound different. Choose audio to preserve them.")
             else:
                 issues = _clip_limits(p, kd, rack_form, slicer_form, gv, length, rk_note, sk_note)
-            rendered = (kd == RACK and rack_form == "audio") or (kd in SLICERS and slicer_form == "audio")
-            if rendered or fixed or (reference and editable and kd != SCHOP):
+            rendered = (kd == RACK and rack_form == "audio") or (kd in (*SLICERS, SCHOP) and slicer_form == "audio" and not same)
+            if rendered or fixed or (reference and editable and not same):
                 target_form = "audio" if rendered else "midi" if fixed else "reference"
                 bars_per_pass = max(1, int(p.get("n") or 1))
                 if kd == RACK:
                     bars_per_pass *= max(1, int(p.get("every") or 1))
-                cycle = pattern_passes(p, kd)
+                if kd == SCHOP:
+                    bars_per_pass = lane_bars(p)
+                cycle = lane_passes(p) if kd == SCHOP else pattern_passes(p, kd)
                 count = audio_passes or cycle
                 loop_bars = bars_per_pass * count if count else None
                 patterns.append(dict(id=tk, section=si, form=target_form, barsPerPass=bars_per_pass, loopBars=loop_bars, autoPasses=cycle))
@@ -792,13 +795,14 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
             elif kd == SCHOP and slicer_form == "chops":   # Sample Chops: a Drum Rack with a Simpler per chop, its lane as notes
                 from . import slicer_live
                 song, reg = p.get("song") or {}, skc_reg.setdefault(tk, dict(pads=[], keys={}))
-                notes, beats = slicer_live.build_schop(p, bpm, parts, reg, dest)
+                notes, beats = slicer_live.build_schop(p, bpm, parts, reg, dest, passes=audio_passes if fixed else None,
+                                                       pass_offset=audio_start - 1 if fixed else 0)
                 f, ar = None, []
                 label = f"{song.get('artist', '')} — {song.get('title', '')} ({NAMES[kd].lower()})"
             elif kd == SCHOP:   # Sample Chops: its lane as one loop, as the play strip has it
                 song = p.get("song") or {}
                 f = parts / (_safe(f"{NAMES[kd]} - {song.get('artist', '')} - {song.get('title', '')}")[:70] + f" {sid[-4:]}{si}.wav")
-                beats = schop_loop(p, bpm, f)
+                beats = schop_loop(p, bpm, f) if same else schop_loop(p, bpm, f, passes=audio_passes, pass_offset=audio_start - 1)
                 if mode == "rendered":
                     g = baked(f, p, sid)
                     if g != f:

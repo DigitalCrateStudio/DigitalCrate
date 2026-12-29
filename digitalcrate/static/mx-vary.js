@@ -33,7 +33,7 @@
  const bare=x=>Array.isArray(x)?x.map(bare):x&&typeof x==='object'?Object.fromEntries(Object.entries(x).filter(([k,v])=>v&&v!==PLAIN[k]&&!(typeof v==='object'&&!Object.keys(v).length)).map(([k,v])=>[k,bare(v)])):x;
  const keyOf=s=>{const {lock,...x}=s;return JSON.stringify(bare(explore.partOf(x)))},rows=()=>V.rows.filter(r=>r.how==='do'),of=x=>V.of.find(o=>o.id===x);
  const hasPart=s=>BL.hasPart((s.slots||{})[V.id]),letter=k=>BL.LETTERS[k];
- function can(id){const p=MX.slots[id];return MX.snaps?.length>1&&!!explore.kindOf(p)&&MX.snaps.some((s,k)=>k!==MX.snapSel&&BL.hasPart((s.slots||{})[id]))}
+ function can(id){const p=MX.slots[id];return MX.snaps?.length>1&&!!explore.kindOf(p)&&explore.kindOf(p)!=='schop'&&MX.snaps.some((s,k)=>k!==MX.snapSel&&BL.hasPart((s.slots||{})[id]))}
  // which snapshots have the part as it is in the mixer now. The one you are on: what is in the mixer
  function sort(){const was=V.rows;V.list=MX.snaps.slice();V.rows=MX.snaps.map((s,k)=>{const q=k===MX.snapSel?V.base:(s.slots||{})[V.id];
    return {k,pick:was[k]?was[k].pick:'same',how:!BL.hasPart(q)?'none':keyOf(q)!==V.key?'mine':q.mute?'muted':'do'}})}
