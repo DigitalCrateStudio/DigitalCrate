@@ -176,6 +176,36 @@ def test_all_the_shifts_together_stay_inside_what_a_piece_can_be(song, monkeypat
     assert asked == [40, 48] and SC.SC_MOST == 48
 
 
+# ---------------------------------------------------------------- the lane's length and a note's strength
+def test_a_lane_has_one_two_four_or_eight_bars_and_keeps_what_lies_past_its_end(song):
+    p = dict(P, taps=[dict(s=0, j=1, len=4), dict(s=20, j=2, len=4), dict(s=70, j=3, len=8)])
+    assert [SC.lane_bars(dict(P, n=n)) for n in (1, 2, 4, 8, 3, 0, None, "4", 4.0, True)] == [1, 2, 4, 8, 2, 2, 2, 2, 2, 2]
+    for n, heard in ((1, 1), (2, 2), (4, 2), (8, 3)):
+        q = dict(p, n=n)
+        y = lane(q)
+        assert y.shape[1] == round(n * BAR * SR) and len(SC.lane_notes(q, BPM)) == heard and len(q["taps"]) == 3
+        assert rms(y[:, :int(3 * STEP * SR)]) > 0.02
+    assert rms(lane(dict(p, n=8))[:, int(71 * STEP * SR):int(76 * STEP * SR)]) > 0.02
+    assert np.array_equal(lane(dict(p, n=4))[:, :int(1.9 * BAR * SR)], lane(p)[:, :int(1.9 * BAR * SR)])
+    none = {k: v for k, v in p.items() if k != "n"}
+    assert SC.chops_fields(none) == SC.chops_fields(p) == SC.chops_fields(dict(p, n=3)) == SC.chops_fields(dict(p, taps=p["taps"][:2]))
+    assert len({S.part_sig(dict(p, n=n)) for n in (1, 2, 4, 8)}) == 4
+    late = dict(P, taps=[dict(s=20, j=2, len=4)])
+    assert SC.chops_play(late) and not SC.chops_play(dict(late, n=1))
+
+
+def test_a_notes_strength_is_its_level_release_and_all(song):
+    n = dict(s=0, j=1, len=4)
+    assert SC.clean_taps([dict(n, v=64), dict(n, s=4, v=127), dict(n, s=8, d=2, v=1), dict(n, s=12, v=0), dict(n, s=16, v=300), dict(n, s=20, v="x")]) == \
+        [(0, 1, 4, 0, 64), (4, 1, 4), (8, 1, 4, 2, 1), (12, 1, 4, 0, 1), (16, 1, 4), (20, 1, 4)]
+    p = dict(P, taps=[n, dict(n, s=16)], adsr=dict(a=5, d=100, s=60, r=200))
+    full, soft = lane(p), lane(dict(p, taps=[dict(n, v=64), dict(n, s=16)]))
+    half = int(15 * STEP * SR)
+    assert np.allclose(soft[:, :half], full[:, :half] * 64 / 127, atol=1e-6) and np.array_equal(soft[:, half:], full[:, half:])
+    fields = SC.chops_fields(dict(p, taps=[dict(n, v=64)], pm="tape"))
+    assert len(fields) == len(SC.chops_fields(p)) and fields[7] == [(0, 1, 4, 0, 64)]
+
+
 # ---------------------------------------------------------------- what the other tracks fit to
 def test_the_songs_own_semitones_are_told_apart_from_its_shift(monkeypatch):
     from digitalcrate.mix import fits as F
@@ -248,6 +278,31 @@ def test_in_live_every_pitch_of_a_chop_has_a_pad(song, tmp_path, monkeypatch, st
     _, (t,), _ = _live(tmp_path / "2", monkeypatch, stems_scratch, [dict(p, pm="tape")])
     pads = _pads(t)
     assert {n: x[4] for n, x in pads.items()} == {61: 5, 62: -3, 76: 7} and len({x[1] for x in pads.values()}) == 1
+
+
+def test_a_velocity_plays_a_strength_as_a_simpler_was_measured_to():
+    """The bounce from Live 12: dB over the same Simpler at Vel > Vol 0%, by Vel > Vol and velocity."""
+    from digitalcrate.mix import slicer_live as V
+    vels = (127, 112, 96, 80, 64, 48, 32, 12)
+    for scale, measured in ((1, (22.8, 16.8, 10.4, 4.0, -2.4, -8.8, -15.2, -23.2)), (0.5, (11.4, 8.4, 5.2, 2.0, -1.2, -4.4, -7.6, -11.6)), (0.25, (5.7, 4.2, 2.6, 1.0, -0.6, -2.2, -3.8, -5.8))):
+        assert np.allclose([scale * V.VEL_DB * (v - V.VEL_MID) for v in vels], measured, atol=0.051)
+    level = lambda v: V.CHOP_VOL + V.CHOP_VEL * V.VEL_DB * (V.chop_velocity(v) - V.VEL_MID)  # noqa: E731
+    assert V.CHOP_VOL == pytest.approx(-11.4) and level(127) == pytest.approx(0)          # (the loudest as it is; a Simpler's Volume goes from -36 to 36)
+    assert [V.chop_velocity(v) for v in vels] == [127, 122, 115, 107, 97, 85, 67, 25]
+    assert max(abs(level(v) - 20 * np.log10(v / 127)) for v in range(7, 128)) <= 0.101
+    assert [V.chop_velocity(v) for v in (6, 3, 1)] == [1, 1, 1] and level(1) == pytest.approx(-25.2)
+
+
+def test_in_live_a_strength_is_the_velocity_on_the_chops_one_pad(song, tmp_path, monkeypatch, stems_scratch):
+    p = dict(P, n=4, taps=[dict(s=0, j=1, len=4), dict(s=4, j=1, len=4, v=64), dict(s=8, j=1, len=4, v=32), dict(s=12, j=2, len=4, v=12), dict(s=60, j=1, len=4, v=3)])
+    _, (t,), _ = _live(tmp_path, monkeypatch, stems_scratch, [p])
+    assert {n: x[0] for n, x in _pads(t).items()} == {61: "chop 2", 62: "chop 3"}
+    of = lambda at: {round(float(s.find(f"VolumeAndPan/{at}/Manual").get("Value")), 3) for s in t.iter("OriginalSimpler")}  # noqa: E731
+    assert of("VolumeVelScale") == {0.5} and of("Volume") == {-11.4}
+    (clip,) = t.iter("MidiClip")
+    got = sorted((float(n.get("Time")), int(k.find("MidiKey").get("Value")), int(float(n.get("Velocity")))) for k in clip.iter("KeyTrack") for n in k.iter("MidiNoteEvent"))
+    assert got == [(0.0, 61, 127), (1.0, 61, 97), (2.0, 61, 67), (3.0, 62, 25), (15.0, 61, 1)]
+    assert float(clip.find("Loop/LoopEnd").get("Value")) == 16
 
 
 def test_in_live_a_looping_chop_has_its_rounds_written_out(song, tmp_path, monkeypatch, stems_scratch):

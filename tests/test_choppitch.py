@@ -17,7 +17,7 @@ NOTE = dict(C=0, D=2, E=4, F=5, G=7, A=9, B=11)
 def js(tmp_path, body, **data):
     (tmp_path / "d.json").write_text(json.dumps(data))
     f = tmp_path / "t.js"
-    f.write_text(STUBS + "".join(f"load({str(STATIC / n)!r});" for n in ("slicetune.js", "mx-choppitch.js", "mx-schop.js"))
+    f.write_text(STUBS + "".join(f"load({str(STATIC / n)!r});" for n in ("slicetune.js", "mx-pattern.js", "mx-choppitch.js", "mx-schop.js"))
                  + f"var DATA={str(tmp_path / 'd.json')!r};" + MOUNT + "var P=X.PITCH;" + body)
     r = subprocess.run([str(JSC), str(f)], capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stdout + r.stderr
@@ -113,5 +113,5 @@ def test_the_page_and_the_server_read_a_moved_note_alike(tmp_path):
     parts = [base, dict(base, coff=dict(chords=[3, 5, 0, -7] + [0] * 12)), dict(base, pm="tape"), dict(base, pm="tape", coff=dict(chords=[3, 5, 99, "x"]))]
     got = js(tmp_path, """print(JSON.stringify(D.p.map(function(p){return X.scOut(p).taps.map(function(n){var d=P.noteOf(n.d),m=P.coff(p,n.j)+d;return [n.s,n.j,m,P.tapes(p,n.j,d)?Math.pow(2,m/12):1]})})));""", p=parts)
     for p, g in zip(parts, got):
-        want = [[s, j, move, SC.chop_rate(p, move)] for s, j, move, _ in SC.lane_notes(p, 120)]
+        want = [[s, j, move, SC.chop_rate(p, move)] for s, j, move, _, _ in SC.lane_notes(p, 120)]
         assert [x[:3] for x in g] == [x[:3] for x in want] and np.allclose([x[3] for x in g], [x[3] for x in want]), p

@@ -787,13 +787,18 @@ deals a song, shows **loading its song…** while the server fits its sixteen ba
   sideways to move along the song. **Zoom to chop** fits the selected chop; **Show all** goes back to the sixteen bars.
 - **Attack, Decay, Sustain, Release** (sliders: press or drag one, or click its number to type) shape every note. **Instruments**, **Bass** and **Vocals**
   turn the song's layers on and off (one always stays on; its drums are never there).
-- **The lane** under the waveform is two bars of 16th notes, a row per chop. A click writes a note and plays it; a
-  click on a note takes it out. With **Record** on the mix plays and what you play on the keys is written in, each
+- **The lane** under the waveform is 16th notes, a row per chop, two bars to start with: **Lane** sets one, two, four or eight. A longer lane says
+  its notes over; a shorter one keeps what is past its end for when it is longer again. A click writes a note and plays it; a
+  click on a note takes it out. Drag a note to move it, with **⌥** a copy of it, or its right edge for its length. Drag over empty steps, or click with **⇧**, to
+  pick several: then ⌘C, ⌘V and ⌘D copy, paste and duplicate them, the arrows move them (⇧ by a bar), Delete takes them out and Esc lets them go.
+- **How hard a note plays:** **Strength**, beside the lane's length, is that of the picked notes, or of all of them when none is picked. Scrolling
+  over a note sets it a tenth at a time, as on a drum rack. A softer note is drawn fainter.
+- **Record.** With **Record** on the mix plays and what you play on the keys is written in, each
   note as long as the key was down: on the nearest 16th, allowing for the time the sound takes to reach your ears,
   and a hit that is a little late goes to the line before it rather than the next. Stopping the mix turns Record off.
 - **The die** deals another song and keeps the lane, the way of playing, the envelope and the layers; the braces
   and the pitch start again. The track's ↶ ↷ go back through its songs.
-- **Out.** The play strip renders the lane as a two-bar audio loop, and so does the Live set, unless you choose playable
+- **Out.** The play strip renders the lane as an audio loop, and so does the Live set, unless you choose playable
   chops there: then it has a Drum Rack with a pad for each chop you use, and the lane as notes. It is not bounced to a
   layer, and the Master Groove does not move its notes.
 

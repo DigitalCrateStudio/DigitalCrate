@@ -1,5 +1,5 @@
 """Sample Chops on the server: sixteen bars of one song without its drums, cut into sixteen chops (one a key of
-1 2 3 4, Q W E R, A S D F, Z X C V, in the song's order), and a two-bar lane of notes that play them. This module
+1 2 3 4, Q W E R, A S D F, Z X C V, in the song's order), and a lane of notes, two bars to begin with, that play them. This module
 makes the sixteen bars' layers, finds where the chops begin, works out each chop's braces as the page does
 (static/mx-schop.js scLines, scTimes, scLoopBuf and the voice in scHit, line for line) and renders the lane as audio
 for the play strip and the Live set.
@@ -14,10 +14,11 @@ while it sits on the next chop's Start. ls, le: the loop's two, from the chop's 
 and is 200 ms long), way ("hold": from Start while the note lasts and no further than End; "shot": Start to End;
 "loop": Start to the loop's end, then round from the loop's start; "pong": the same, going backward to the loop's
 start and forward again), xfade (ms: the crossfade where a loop turns or jumps), adsr ({a, d, s, r}: attack, decay and
-release in ms, sustain in percent), taps ([{s, j, len, d}]: a note on step s of the lane's 32 sixteenths plays key j for
-len steps, d semitones from where its chop is, -14 to 14, left out at 0), sbpm (the song's own tempo here, 40 to 240: the sixteen bars are stretched to it, their pitch kept, and the
+release in ms, sustain in percent), taps ([{s, j, len, d, v}]: a note on step s of the lane's sixteenths plays key j for
+len steps, d semitones from where its chop is, -14 to 14, left out at 0, at strength v, 1 to 126, left out when full;
+those past the lane's end are kept and don't play), sbpm (the song's own tempo here, 40 to 240: the sixteen bars are stretched to it, their pitch kept, and the
 lane stays at the mixer's; none: the mixer's tempo), brbpm (the tempo the braces' ms were set at: at another they move
-with the audio, so a chop stays where it is in the bars), n (the lane's bars: 2)}, and, each only when set: trans and
+with the audio, so a chop stays where it is in the bars), n (the lane's bars: 1, 2, 4 or 8; none: 2)}, and, each only when set: trans and
 ct (the song up or down by semitones, -12 to 12, and cents, -100 to 100, on top of song.semis, its shift to the mix's
 key), coff ({"chords": [...], "eighths": [...]}: sixteen chops' own semitones a way of cutting, -7 to 7), pm ("tape":
 a moved chop is played faster or slower; none: its length is kept, by a piece of the song made at that pitch).
@@ -45,7 +46,8 @@ SC_V = 1           # bump when a Sample Chops render sounds different (its cache
 SC_KEYS = 16       # chops, one a key
 SC_BARS = 16       # bars of the song
 SC_LINES = SC_BARS * 8   # 8th-note lines across them
-SC_LANE = 2        # bars of the lane
+SC_LANE = 2        # bars of the lane, until it is made longer or shorter ...
+SC_LANES = (1, 2, 4, 8)                  # ... to one of these
 SC_GAP = 0.03      # s: Start at least this far from the next chop's Start and from End
 SC_LOOP = 0.2      # s: the loop to begin with, the last of the chop
 SC_STEMS = ("other", "bass", "vocals")   # (a song's layers that can sound; its drums and tops never do)
@@ -384,9 +386,16 @@ def clean_adsr(v):
     return dict(a=max(0.001, ms("a") / 1000), dc=max(0.001, ms("d") / 1000), s=_cl(0, SC_ADSR["s"] if s is None else s, 100) / 100, r=max(0.004, ms("r") / 1000))
 
 
+def lane_bars(p):
+    """How many bars a part's lane has."""
+    n = p.get("n")
+    return n if type(n) is int and n in SC_LANES else SC_LANE
+
+
 def clean_taps(v, bars=SC_LANE):
-    """A lane's notes in order, one a step (the later of two on one step, as the page's scWrite keeps it):
-    [(step, key, steps long)], and a fourth, its semitones from its chop's, where a note has some."""
+    """A lane's notes in order, one a step (the later of two on one step, as the page's scWrite keeps it), without those
+    past its end: [(step, key, steps long)], with a fourth, its semitones from its chop's, where a note has some, and a
+    fifth, its strength (1 to 126 of 127), where it isn't full."""
     steps, at = 16 * bars, {}
     for n in v if isinstance(v, list) else []:
         if not isinstance(n, dict):
@@ -394,7 +403,9 @@ def clean_taps(v, bars=SC_LANE):
         s, j, ln = n.get("s"), n.get("j"), n.get("len")
         if type(s) is int and type(j) is int and 0 <= s < steps and 0 <= j < SC_KEYS:
             d = _cl(-SC_NOTE, _rnd(_num(n.get("d")) or 0), SC_NOTE)
-            at[s] = (s, j, max(1, min(int(ln) if type(ln) in (int, float) and isfinite(ln) else 1, steps - s)), *([d] if d else []))
+            vel = _num(n.get("v"))
+            vel = 127 if vel is None else _cl(1, _rnd(vel), 127)
+            at[s] = (s, j, max(1, min(int(ln) if type(ln) in (int, float) and isfinite(ln) else 1, steps - s)), *([d, vel] if vel < 127 else [d] if d else []))
     return [at[s] for s in sorted(at)]
 
 
@@ -462,20 +473,21 @@ def chop_rate(p, move):
 
 def lane_notes(p, bpm):
     """The lane's notes as they sound: [(step, key, semitones from the song: the chop's own and the note's, seconds until it is
-    let go)], at the first of the note's end, the chop's End (hold; shot stops only there) and the next note, which sends it
+    let go, strength 1 to 127)]; it is let go at the first of the note's end, the chop's End (hold; shot stops only there) and the next note, which sends it
     into its release. bpm: the mixer's."""
-    steps, sl = 16 * SC_LANE, 240.0 / bpm / 16
-    taps, chops, way = clean_taps(p.get("taps")), chop_times(p, sample_bpm(p, bpm)), chop_ways(p)[0]
+    steps, sl = 16 * lane_bars(p), 240.0 / bpm / 16
+    taps, chops, way = clean_taps(p.get("taps"), lane_bars(p)), chop_times(p, sample_bpm(p, bpm)), chop_ways(p)[0]
     out, coff = [], chop_shifts(p)[2]
-    for i, (s, j, ln, *d) in enumerate(taps):
-        move = coff[j] + sum(d)
+    for i, (s, j, ln, *more) in enumerate(taps):
+        d, vel = (*more, *(0, 127)[len(more):])
+        move = coff[j] + d
         c, r = chops[j], chop_rate(p, move)
         offs = [((taps[i + 1][0] if i + 1 < len(taps) else taps[0][0] + steps) - s) * sl]
         if way in ("hold", "shot"):
             offs.append((c["b"] - c["a"]) / r)
         if way != "shot":
             offs.append(ln * sl)
-        out.append((s, j, move, min(offs)))
+        out.append((s, j, move, min(offs), vel))
     return out
 
 
@@ -483,7 +495,7 @@ def moved_chops(p, bpm):
     """The chops of a part's lane that are moved with their length kept, each from a piece of the song at its own pitch:
     {(key, semitones from the song): ((2, n) float32, the sample of the sixteen bars it begins on)}. bpm: the mixer's."""
     import soundfile as sf
-    keys = sorted({(j, move) for _, j, move, _ in lane_notes(p, bpm) if move and not as_tape(p, move)})
+    keys = sorted({(j, move) for _, j, move, _, _ in lane_notes(p, bpm) if move and not as_tape(p, move)})
     if not keys:
         return {}
     at, song, (_, fade, env) = sample_bpm(p, bpm), moved_song(p), chop_ways(p)
@@ -504,17 +516,18 @@ def lane_audio(mix, sr, bpm, p, moved=None):
     """The lane's cycle as audio: each note a voice from its step (lane_notes). What sounds past the end of the cycle
     comes round to its start. bpm: the mixer's; mix: the sixteen bars at the song's (chops_mix), (ch, N); moved: the
     chops that play a piece of their own (moved_chops). -> (ch, the lane's samples) float32"""
-    bars = SC_LANE
-    steps, sl = 16 * bars, 240.0 / bpm / 16
+    steps, sl = 16 * lane_bars(p), 240.0 / bpm / 16
     total = _rnd(steps * sl * sr)
     out = np.zeros((mix.shape[0], total), np.float64)
     (way, fade, env), chops, loops = chop_ways(p), chop_times(p, sample_bpm(p, bpm)), {}
-    for s, j, move, off in lane_notes(p, bpm):
+    for s, j, move, off, vel in lane_notes(p, bpm):
         src, c, kept = mix, chops[j], loops.setdefault(None, {})
         if moved and (j, move) in moved:
             src, at = moved[j, move]
             c, kept = moved_times(c, at, sr), loops.setdefault((j, move), {})
         y = voice_audio(src, sr, c, way, fade, env, off, kept, chop_rate(p, move))
+        if vel < 127:
+            y = y * (vel / 127)
         at = _rnd(s * sl * sr) % total
         while y.shape[1]:
             k = min(y.shape[1], total - at)
@@ -526,16 +539,17 @@ def lane_audio(mix, sr, bpm, p, moved=None):
 # ---- the lane as a loop
 def chops_play(p):
     """Whether a part has something to play: a song and a note in its lane (the page's scPlays)."""
-    return is_schop(p) and clean_song(p.get("song")) is not None and bool(clean_taps(p.get("taps")))
+    return is_schop(p) and clean_song(p.get("song")) is not None and bool(clean_taps(p.get("taps"), lane_bars(p)))
 
 
 def chops_fields(p):
     """What a part plays, as its render's cache key and the play strip's "same audio" read it: its song, the layers
     it names, the way it is cut with that way's braces, how a chop plays, the lane's notes and the song's own
-    tempo; then its pitch, only when it has one (a part from before is known as it was)."""
+    tempo; then its pitch and its lane's bars, only when it has one and they aren't two (a part from before is known as
+    it was)."""
     trans, ct, coff, tape = chop_shifts(p)
-    taps = clean_taps(p.get("taps"))
-    tape = tape and (any(coff) or any(len(n) > 3 for n in taps))
+    taps, bars = clean_taps(p.get("taps"), lane_bars(p)), lane_bars(p)
+    tape = tape and (any(coff) or any(any(n[3:4]) for n in taps))
     pitch = [["pitch", trans, ct, coff, tape]] if trans or ct or any(coff) or tape else []
     eighths = p.get("cutby") == "eighths"
     br = (p.get("braces") or {}).get("eighths" if eighths else "chords")
@@ -545,14 +559,14 @@ def chops_fields(p):
     return [clean_song(p.get("song")), clean_lay(p.get("lay")),
             ["eighths", _cl(0, int(_num(p.get("bar8")) or 0), SC_BARS - 2)] if eighths else ["chords", clean_lines(p.get("lines"))],
             br, p.get("way") if p.get("way") in SC_WAYS else "hold", _cl(0, _num(p.get("xfade")) if _num(p.get("xfade")) is not None else SC_XFADE, 200),
-            clean_adsr(p.get("adsr")), taps, sample_bpm(p, 0), _num(p.get("brbpm")), *pitch]
+            clean_adsr(p.get("adsr")), taps, sample_bpm(p, 0), _num(p.get("brbpm")), *pitch, *([["bars", bars]] if bars != SC_LANE else [])]
 
 
 def schop_loop(p, bpm, out):
     """A Sample Chops lane as one loop at bpm (the play strip plays it; the Live set gets it as a clip): written to
     out as a WAV. -> its length in beats"""
     write_loop(out, lane_audio(chops_mix(p, bpm), C.SR, float(bpm), p, moved_chops(p, bpm)), "FLOAT")
-    return SC_LANE * 4
+    return lane_bars(p) * 4
 
 
 def schop_render(p, bpm):

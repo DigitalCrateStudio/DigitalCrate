@@ -30,6 +30,11 @@ from . import slicetune
 from .kinds import CHOPPER, feel_offset_gain, shot_feel, slicer_kind
 
 STUTTER_N = 4
+# How loud a Simpler plays by velocity: a straight line in dB, 0.4 dB a step at Vel > Vol 100% and in proportion under it, turning about
+# velocity 70 (a bounce from Live 12: a tone at eight velocities and 100, 50 and 25%, none more than 0.01 dB off the line).
+VEL_DB, VEL_MID = 0.4, 70
+CHOP_VEL = 0.5     # Sample Chops' Vel > Vol: 0.2 dB a step, down to 25 dB under full
+CHOP_VOL = -CHOP_VEL * VEL_DB * (127 - VEL_MID)   # dB: the Simpler's Volume with it (-11.4), so that velocity 127 is the chop as it is
 NOTE_VEL = 100
 
 
@@ -250,9 +255,15 @@ def simpler(path, dest, start, end, name, reverse=False, release=4):
     return dev
 
 
+def chop_velocity(v):
+    """The velocity that plays a note of Sample Chops at its strength v (its sound times v / 127), to 0.1 dB; under 7 it is as quiet
+    as velocity goes, 25 dB down."""
+    return max(1, min(127, int(round(127 + 20 * np.log10(v / 127) / (CHOP_VEL * VEL_DB)))))
+
+
 def _chop_simpler(path, dest, start, end, name, env, semis=0):
     """simpler(), with Sample Chops' envelope ({a, dc, s, r}, seconds and 0..1: schop.clean_adsr, straight lines as the
-    mixer's) and its Transpose at semis (played faster or slower, as tape)."""
+    mixer's), its Transpose at semis (played faster or slower, as tape) and the velocity setting how loud it is."""
     from .. import als
     dev = simpler(path, dest, start, end, name, release=round(env["r"] * 1000, 3))
     at = "VolumeAndPan/Envelope/"
@@ -262,6 +273,8 @@ def _chop_simpler(path, dest, start, end, name, env, semis=0):
     for k in ("AttackSlope", "DecaySlope", "ReleaseSlope"):
         als._set(dev, f"{at}{k}/Manual", 0)
     als._set(dev, "Pitch/TransposeKey/Manual", int(semis))
+    als._set(dev, "VolumeAndPan/VolumeVelScale/Manual", CHOP_VEL)
+    als._set(dev, "VolumeAndPan/Volume/Manual", round(CHOP_VOL, 3))
     return dev
 
 
@@ -271,8 +284,9 @@ def build_schop(p, bpm, parts, reg, dest):
     another way in a later section, on the keys after those. A pad's Simpler plays the song's sixteen bars with the part's
     envelope; a moved chop plays its own piece of the song or, as tape, the same file with the Simpler's Transpose set
     (21 semitones at most, of the 48 it has); one that loops plays a file with its rounds written out, long enough for the
-    longest note. A note lasts until its chop is let go (schop.lane_notes: the next note at the latest), so its release
-    rings on under the next chop as in the mixer. -> (notes [(beat, pad note, beats, velocity, probability)], beats)"""
+    longest note. A note's strength is in its velocity (chop_velocity). A note lasts until its chop is let go (schop.lane_notes:
+    the next note at the latest), so its release rings on under the next chop as in the mixer.
+    -> (notes [(beat, pad note, beats, velocity, probability)], beats)"""
     import soundfile as sf
     from ..export import _safe
     from . import schop as SC
@@ -280,7 +294,7 @@ def build_schop(p, bpm, parts, reg, dest):
     base = _safe("Sample Chops - " + " - ".join(x for x in (song.get("artist"), song.get("title")) if x))[:56]
     way, fade, env = SC.chop_ways(p)
     coff, lane = SC.chop_shifts(p)[2], SC.lane_notes(p, bpm)
-    mix, times, moved, beats = SC.chops_mix(p, bpm), SC.chop_times(p, SC.sample_bpm(p, bpm)), SC.moved_chops(p, bpm), SC.SC_LANE * 4.0
+    mix, times, moved, beats = SC.chops_mix(p, bpm), SC.chop_times(p, SC.sample_bpm(p, bpm)), SC.moved_chops(p, bpm), SC.lane_bars(p) * 4.0
 
     def keep(y):
         f = parts / f"{base} {hashlib.sha1(np.ascontiguousarray(y).tobytes()).hexdigest()[:8]}.wav"
@@ -288,14 +302,15 @@ def build_schop(p, bpm, parts, reg, dest):
             sf.write(str(f), y.T, C.SR, subtype="FLOAT")
         return f
 
+    longest = max([SC.SC_LANE * 240.0 / bpm] + [off for *_, off, _ in lane])
     pads = {}
-    for j, move in sorted({(j, move) for _, j, move, _ in lane}, key=lambda x: (x[1] != coff[x[0]], x)):   # (first the chops at their own pitch: their own keys)
+    for j, move in sorted({(j, move) for _, j, move, _, _ in lane}, key=lambda x: (x[1] != coff[x[0]], x)):   # (first the chops at their own pitch: their own keys)
         rate, src, c = SC.chop_rate(p, move), mix, times[j]
         if (j, move) in moved:
             src, at = moved[j, move]
             c = SC.moved_times(c, at, C.SR)
         if way in ("loop", "pong"):
-            n = int(np.ceil((beats * 60 / bpm + env["r"]) * rate * C.SR))
+            n = int(np.ceil((longest + env["r"]) * rate * C.SR))
             f, a, b = keep(SC.chop_audio(src, C.SR, c, way, fade, n).astype(np.float32)), 0, n - 1
         else:
             f, a = keep(src), int(round(c["a"] * C.SR))
@@ -313,7 +328,7 @@ def build_schop(p, bpm, parts, reg, dest):
                                         device=lambda f=f, a=a, b=b, nm=nm, semis=semis: _chop_simpler(f, dest, a, b, nm, env, semis)))
             reg["keys"][k] = note if note <= 127 else None
         pads[j, move] = reg["keys"][k]
-    notes = [(s / 4, pads[j, move], min(off * bpm / 60, beats - s / 4), NOTE_VEL, 1.0) for s, j, move, off in lane if pads[j, move] is not None]
+    notes = [(s / 4, pads[j, move], min(off * bpm / 60, beats - s / 4), chop_velocity(vel), 1.0) for s, j, move, off, vel in lane if pads[j, move] is not None]
     return notes, beats
 
 

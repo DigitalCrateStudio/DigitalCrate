@@ -2727,9 +2727,9 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
   BL.isSkip = p => !!p && p.track == null && Array.isArray(p.loops);
   // Sample Chops (static/mx-schop.js): told by its lines; what it plays, as a request carries it and as one text
   BL.isSchop = p => !!p && p.track == null && Array.isArray(p.lines);
-  BL.schopOut = p => ({ song: p.song, lines: p.lines, lay: p.lay, cutby: p.cutby, bar8: p.bar8, braces: p.braces, way: p.way, xfade: p.xfade, adsr: p.adsr, sbpm: p.sbpm, brbpm: p.brbpm, trans: p.trans || undefined, ct: p.ct || undefined, coff: p.coff, pm: p.pm, taps: (p.taps || []).map(n => ({ s: n.s, j: n.j, len: n.len, d: n.d || undefined })) });
+  BL.schopOut = p => ({ song: p.song, lines: p.lines, lay: p.lay, cutby: p.cutby, bar8: p.bar8, braces: p.braces, way: p.way, xfade: p.xfade, adsr: p.adsr, sbpm: p.sbpm, brbpm: p.brbpm, trans: p.trans || undefined, ct: p.ct || undefined, coff: p.coff, pm: p.pm, n: p.n && p.n !== 2 ? p.n : undefined, taps: (p.taps || []).map(n => ({ s: n.s, j: n.j, len: n.len, d: n.d || undefined, v: n.v || undefined })) });
   BL.schopSig = p => JSON.stringify(BL.schopOut(p));
-  BL.schopPlays = p => BL.isSchop(p) && !!p.song && (p.taps || []).length > 0;
+  BL.schopPlays = p => BL.isSchop(p) && !!p.song && (p.taps || []).some(n => n.s < 16 * (p.n || 2));
   BL.skipPlays = p => BL.isSkip(p) && (p.from === 'vocals' ? p.loops.length > 0 && (p.seq || []).some(j => j >= 0 && j < (p.chops || []).length) : (p.seq || []).some(j => j >= 0 && j < p.loops.length && !!p.loops[j]));   // (a Vocal Chopper's steps are its chops)
   BL.skipSig = p => JSON.stringify([p.from || 'drums', p.n || 1, p.res || 16, (p.loops || []).map(l => [l.track, l.bar0, l.k || 1, l.semis || 0, ...(l.order ? [l.order] : []), ...(l.bounce ? ['bounce', l.bounce, (window.CRATE && window.CRATE.MX && window.CRATE.MX.key) || ''] : [])]), p.seq || [], ...(p.from === 'vocals' && p.pitch ? [['pitch', p.pitch, p.pseed || 1, p.formant || 'keep']] : []), ...((v => v ? [['vary', v]] : [])(window.CRATE && window.CRATE.skVarSig ? window.CRATE.skVarSig(p) : null))]);
   BL.rackPlays = p => BL.isRack(p) && p.pads.some(x => x && x.sample && (x.steps || []).length && !x.mute);
@@ -6044,7 +6044,7 @@ window.MASHUP.main=function(){
   vcOwnStep:(...a)=>vcOwnStep(...a),vcPickPaint:(...a)=>vcPickPaint(...a),vcRetune:(...a)=>vcRetune(...a),
   vcRow:(...a)=>vcRow(...a),vcSync:(...a)=>vcSync(...a),vcTick:(...a)=>vcTick(...a),vcView:(...a)=>vcView(...a),words:chopWords});
  const {PG_CELL,pgGrid,pgListen,skAddAt,skDuplicate,skEdited,skGrid,skMove,skPaintSel,skPaste,skRemove,skSel,skSetSel,
-  skToggleAt,vcResize}=MASHUP.grid({barLenM:(...a)=>barLenM(...a),draw,isSk,L,markSave,MX,PAT,refits,
+  skToggleAt,vcResize}=MASHUP.grid({lane:{click:(...a)=>scLane.click(...a),picked:id=>scLane.picked(id),done:id=>scLane.done(id)},barLenM:(...a)=>barLenM(...a),draw,isSk,L,markSave,MX,PAT,refits,
   rkChanged:(...a)=>rkChanged(...a),save,skChanged,skDockPaint:(...a)=>skDockPaint(...a),TR,UN});
  const {vcWas,vcByStep,vcHush,skFeelOut,skIsVC,VC_ALL,VC_NEW,VC_RECORD,vcAccAmt,vcAddAt,vcAll,vcBake,vcBars,vcChopBuf,vcChops,vcClear,
   vcCommit,vcConds,vcDealN,vcDebug,vcFeel,vcFind,vcHarm,vcHit,vcKey,vcKeyName,vcLoopCol,vcLoopName,vcMidi,vcNote,vcOut,vcOwnStep,vcPassOf,
@@ -6061,7 +6061,7 @@ window.MASHUP.main=function(){
  const chopVoices=MASHUP.chopVoices({clean:cleanNow.html,MX,AC,api,phrase:v=>phrase(v),state:(...a)=>state(...a),barLenM:(...a)=>barLenM(...a),chain,apply,skIsVC,vcBars,vcDealN,vcHush,vcWas,vcLoopName,vcLoopCol,vcPickHTML,skNum,hpush,skChanged,sync,draw,UN,TR,role,L,lyS,lyLoad,lyMark,lySvg,F_});
  // Sample Chops: static/mx-schop.js; its pitch: static/mx-choppitch.js
  const chopPitchFor=MASHUP.chopPitch({MX,api,decode:decodeNow,TR,L});
- const {PITCH:chopPitch,scChanged,scChops,scDealing,scOut,scReady,scRoll,scRow,scRun,scSongKey,scStop,scSync,scView}=MASHUP.schop({api,apply,barLenM:(...a)=>barLenM(...a),chain,decode:decodeNow,draw,hpush,inSight:el=>inSight(el),L,MX,pitch:chopPitchFor,
+ const {lane:scLane,PITCH:chopPitch,scChanged,scChops,scDealing,scOut,scReady,scRoll,scRow,scRun,scSongKey,scStop,scSync,scView}=MASHUP.schop({api,apply,barLenM:(...a)=>barLenM(...a),chain,decode:decodeNow,draw,hpush,inSight:el=>inSight(el),L,laneSel:id=>skSel(id),MX,PAT,pitch:chopPitchFor,
   play:(...a)=>play(...a),role,save,state:(...a)=>state(...a),stopSrc:(...a)=>stopSrc(...a),sync,tkKept,TR,trHist,trSM,trVol});
  // a vocals slicer's melody and its Pitch editor: static/mx-melody.js
  const {mdKey,mdName,mdCount,mdOK,mdEdited,mdKnobOf,mdHTML,mdAuto,mdSetPlen,mdRecTick,mdRecEnd}=MASHUP.melody({TR,

@@ -3,7 +3,8 @@
 // MASHUP.pattern(hooks) beside the slicer's grid and gets back PAT. It needs no page: a part in, a part's fields out.
 //
 // A pattern, as PAT.of(p) reads it from a part's own fields (reading never writes them):
-//   {kind: 'shot' (a one-shot, vox or pad) | 'rack' | 'slice' (a Step Slicer) | 'chop' (a Vocal Chopper),
+//   {kind: 'shot' (a one-shot, vox or pad) | 'rack' | 'slice' (a Step Slicer) | 'chop' (a Vocal Chopper) |
+//    'schop' (Sample Chops' lane: its taps),
 //    cyc: steps a cycle, steps: the steps the grid edits (a slicer's sequence as stored, else the cycle), res: steps a
 //    bar, rows: lanes, mono: one hit a step at most (a hit put on a step takes it from any other lane),
 //    hits: [hit…], keep: {place: {field: value}}}
@@ -20,19 +21,24 @@
 // The edits (remove, move, duplicate, copy, paste, add, resize) take a pattern and the places they act on (a mono grid's
 // steps, or 'lane:s') and give back {pat, sel} (the pattern to set, the steps or places to select), or null for none.
 (window.MASHUP=window.MASHUP||{}).pattern=function({isSk,isRk,skIsVC,vcChops,vcStartsOf,vcNst,skIsOrder,skFixOrder,skPutCond,skPutChop}){
- const KIND=p=>!p||typeof p!=='object'?null:isRk(p)?'rack':isSk(p)?(skIsVC(p)?'chop':'slice'):p.sample!=null?'shot':null;
+ const KIND=p=>!p||typeof p!=='object'?null:isRk(p)?'rack':isSk(p)?(skIsVC(p)?'chop':'slice'):Array.isArray(p.lines)?'schop':p.sample!=null?'shot':null;
  const clone=x=>x==null?x:JSON.parse(JSON.stringify(x)),same=(a,b)=>a===b||JSON.stringify(a??null)===JSON.stringify(b??null);
  // a cell is one lit step of one lane: {s, lane, start (a note begins there: a chopper's), and the kind's fields}
  // step fields: one a step on a mono grid (a slicer's or chopper's rule, a one-shot's gate and strength: p.vel, as a rack
  // pad's, only under 1); place fields: one a lane a step
- const STEP={shot:['gate','v','cond','manual'],rack:[],slice:['cond'],chop:['cond','wnote','wvel']},PLACE={shot:[],rack:['v','flam','pin','cond'],slice:['chop'],chop:[]};
+ const STEP={shot:['gate','v','cond','manual'],rack:[],slice:['cond'],chop:['cond','wnote','wvel'],schop:['d','vel']},PLACE={shot:[],rack:['v','flam','pin','cond'],slice:['chop'],chop:[],schop:[]};
  // what the kind's own removal of a hit leaves at its place (the rest it takes out with it)
- const WAIT={shot:[],rack:['cond'],slice:['cond','chop'],chop:['cond']};
+ const WAIT={shot:[],rack:['cond'],slice:['cond','chop'],chop:['cond'],schop:[]};
  const WORD=['wnote','wvel'];   // (what a chopper of whole words keeps where a word starts: its note, how hard it is sung)
- const DEF={wnote:null,wvel:null,v:1,flam:0,pin:0,cond:null,gate:null,manual:null};
+ // the kinds whose hits are notes of several steps, and what those keep where they start (Sample Chops': its semitones from its chop, its strength, 1 to 126)
+ const HEAD={chop:WORD,schop:['d','vel']},RUNS=k=>!!HEAD[k];
+ const DEF={wnote:null,wvel:null,d:null,vel:null,v:1,flam:0,pin:0,cond:null,gate:null,manual:null};
  const MONO=k=>k!=='rack',key=(P,lane,s)=>P.mono?String(s):lane+':'+s;
  // a slicer layer's order as it plays (skOrder's repair, made here without writing it back): null when it has none
  const orderOf=(l,cyc)=>!l||!Array.isArray(l.order)?null:skIsOrder(l.order,cyc)?l.order:skFixOrder(l.order,cyc);
+ // Sample Chops' lane: its bars, and its notes that play, in order (the later of two on a step, as it is played)
+ const laneBars=p=>[1,2,4,8].includes(p.n)?p.n:2;
+ const tapsIn=(p,cyc=16*laneBars(p))=>{const m=new Map();(Array.isArray(p.taps)?p.taps:[]).forEach(t=>{if(t&&Number.isInteger(t.s)&&t.s>=0&&t.s<cyc&&t.j>=0&&t.j<16)m.set(t.s,t)});return [...m.values()].sort((a,b)=>a.s-b.s)};
  // the part's pattern as cells (lit steps) and keep (what waits elsewhere), from its own fields
  function read(p){const kind=KIND(p);if(!kind)return null;const mono=MONO(kind),cells=new Map(),keep={},put=(k,f,v)=>{(keep[k]||(keep[k]={}))[f]=clone(v)};let P;
   if(kind==='shot'){const cyc=16*(p.n||1),steps=Array.isArray(p.steps)?p.steps:[],g=p.gate&&typeof p.gate==='object'?p.gate:{},vel=p.vel&&typeof p.vel==='object'?p.vel:{};P={kind,cyc,steps:cyc,res:16,rows:1,mono};
@@ -43,6 +49,8 @@
     ((x&&x.steps)||[]).forEach(s=>{const k=j+':'+s;lit.add(+s);if(!cells.has(k))cells.set(k,{s:+s,lane:j,start:true,v:vel[s]??1,flam:fl.has(s)?1:0,pin:pins[s]||0,cond:clone(cond[s]||null)})});
     Object.keys(vel).forEach(s=>{if(!lit.has(+s))put(j+':'+s,'v',vel[s])});fl.forEach(s=>{if(!lit.has(+s))put(j+':'+s,'flam',1)});
     Object.keys(pins).forEach(s=>{if(!lit.has(+s)&&pins[s])put(j+':'+s,'pin',pins[s])});cond.forEach((c,s)=>{if(c&&!lit.has(s))put(j+':'+s,'cond',c)})})}
+  else if(kind==='schop'){const cyc=16*laneBars(p);P={kind,cyc,steps:cyc,res:16,rows:16,mono};
+   const T=tapsIn(p,cyc);T.forEach((t,i)=>{const to=Math.min(t.s+Math.max(1,t.len|0),i+1<T.length?T[i+1].s:cyc);for(let s=t.s;s<to;s++)cells.set(String(s),{s,lane:t.j,start:s===t.s,...(s===t.s?{d:t.d||null,vel:t.v||null}:{})})})}
   else{const cyc=(p.n||1)*(p.res||16),seq=Array.isArray(p.seq)?p.seq:[],cond=Array.isArray(p.cond)?p.cond:[],L=p.loops||[];
    P={kind,cyc,steps:seq.length,res:p.res||16,rows:kind==='chop'?vcChops(p).length:L.length,mono};
    const st=kind==='chop'?vcStartsOf(p):null,O=kind==='slice'?L.map(l=>orderOf(l,cyc)):[];
@@ -52,14 +60,14 @@
   return {P,cells,keep}}
  // the cells as hits (a chopper's notes joined: a cell that begins none goes on with the one before)
  function hitsOf(P,cells){const out=[],fields=[...STEP[P.kind],...PLACE[P.kind]];
-  if(P.kind==='chop'){const cs=[...cells.values()].sort((a,b)=>a.s-b.s);let h=null;
-   cs.forEach(c=>{if(h&&!c.start&&h.lane===c.lane&&h.s+h.len===c.s){h.len++;h.conds.push(c.cond||null);return}h={s:c.s,len:1,lane:c.lane,v:1,conds:[c.cond||null]};WORD.forEach(f=>{if(c[f]!=null)h[f]=c[f]});out.push(h)});
+  if(RUNS(P.kind)){const cs=[...cells.values()].sort((a,b)=>a.s-b.s);let h=null;
+   cs.forEach(c=>{if(h&&!c.start&&h.lane===c.lane&&h.s+h.len===c.s){h.len++;h.conds.push(c.cond||null);return}h={s:c.s,len:1,lane:c.lane,v:1,conds:[c.cond||null]};HEAD[P.kind].forEach(f=>{if(c[f]!=null)h[f]=c[f]});out.push(h)});
    out.forEach(h=>{if(h.conds.some(Boolean))h.conds=clone(h.conds);else delete h.conds});return out}
   cells.forEach(c=>{const h={s:c.s,len:1,lane:c.lane,v:c.v??1};fields.forEach(f=>{const v=c[f];if(f==='v')return;if(f==='chop'){if(v!==undefined)h.chop=v}else if(v!=null&&v!==0)h[f]=clone(v)});out.push(h)});return out}
  // a pattern's hits as cells (each hit's steps; a later hit on a mono step takes it)
  function cellsOf(pat){const P=pat,cells=new Map(),fields=[...STEP[P.kind],...PLACE[P.kind]];
   (pat.hits||[]).forEach(h=>{for(let i=0;i<(h.len||1);i++){const s=h.s+i,c={s,lane:h.lane,start:i===0&&!h.tie};
-   if(P.kind==='chop'){c.cond=clone((h.conds||[])[i]||(i===0&&h.cond)||null);if(!i)WORD.forEach(f=>{if(h[f]!=null)c[f]=h[f]})}
+   if(RUNS(P.kind)){c.cond=clone((h.conds||[])[i]||(i===0&&h.cond)||null);if(!i)HEAD[P.kind].forEach(f=>{if(h[f]!=null)c[f]=h[f]})}
    else fields.forEach(f=>{c[f]=f==='v'?h.v??1:f==='chop'?h.chop:clone(h[f]??DEF[f])});
    if(P.mono)cells.delete(String(s));cells.set(key(P,h.lane,s),c)}});return cells}
  const meta=P=>({kind:P.kind,cyc:P.cyc,steps:P.steps,res:P.res,rows:P.rows,mono:P.mono});
@@ -71,6 +79,10 @@
  const startsOf=(cells,n)=>Array.from({length:n},(_,s)=>{const c=cells.get(String(s));if(!c)return false;const b=cells.get(String(s-1));return c.start||!b||b.lane!==c.lane});
  // ---- writing back, the kind's own way
  function set(p,pat){const r=read(p);if(!r||!pat||pat.kind!==r.P.kind)return false;const P=r.P,K=P.kind,A=r.cells,B=cellsOf({...pat,mono:P.mono,kind:K}),KA=r.keep,KB=pat.keep||{};let n=0;
+  // (Sample Chops: a note that is as it was stays the tap it was; those past the lane's end wait there)
+  if(K==='schop'){const was=tapsIn(p,P.cyc),at=new Map(was.map(t=>[t.s,t])),eff=new Map(hitsOf(P,A).map(h=>[h.s,h])),alike=(a,b)=>!!a&&a.lane===b.lane&&a.len===b.len&&(a.d||0)===(b.d||0)&&(a.vel||0)===(b.vel||0);let kept=0;
+   const now=hitsOf(P,B).map(h=>{if(alike(eff.get(h.s),h)){kept++;return at.get(h.s)}return {s:h.s,j:h.lane,len:h.len,...(h.d?{d:h.d}:{}),...(h.vel?{v:h.vel}:{})}});
+   if(kept===was.length&&now.length===kept)return false;p.taps=[...now,...(p.taps||[]).filter(t=>t&&t.s>=P.cyc)];return true}
   const cyc=P.cyc,ln=new Set(),steps=new Set();[A,B].forEach(M=>M.forEach(c=>{steps.add(c.s);ln.add(c.lane)}));[KA,KB].forEach(k=>Object.keys(k).forEach(x=>{const [a,b]=x.split(':');if(b==null)steps.add(+a);else{ln.add(+a);steps.add(+b)}}));
   if(P.mono){const S=[...steps].sort((a,b)=>a-b),on=s=>{const c=A.get(String(s));return c?c.lane:-1},to=s=>{const c=B.get(String(s));return c?c.lane:-1};
    const moved=S.filter(s=>on(s)!==to(s));
@@ -140,12 +152,12 @@
  // a hit put on lane at step s (a click on an empty cell): it takes what waits there; a note of its lane right after stays its own
  function add(pat,lane,s){const w=work(pat),nx=cellAt(w,lane,s+1);if(nx&&nx.lane===lane)nx.start=true;put(w,{...waiting(w,lane,s),s,lane,start:true});return done(w,[w.P.mono?s:lane+':'+s])}
  // the note at step k of a chopper: [first step, last step, chop] (from its start to the next start)
- function run(pat,k){const P=pat.cells?pat.P:pat,cells=pat.cells||cellsOf(pat),c=cells.get(String(k));if(!c||P.kind!=='chop')return null;
+ function run(pat,k){const P=pat.cells?pat.P:pat,cells=pat.cells||cellsOf(pat),c=cells.get(String(k));if(!c||!RUNS(P.kind))return null;
   const st=startsOf(cells,Math.max(P.steps,k+2)),at=s=>{const x=cells.get(String(s));return x?x.lane:-1};let a=k,b=k;
   while(a>0&&at(a-1)===c.lane&&!st[a])a--;while(b<P.steps-1&&at(b+1)===c.lane&&!st[b+1])b++;return [a,b,c.lane]}
  // a note's length dragged by d steps (every selected note's; else the note at k0): a tail never runs into the next note,
  // it stops at its start; the steps it gives up are empty
- function resize(pat,places,k0,d){if(pat.kind!=='chop'||!d)return null;const w=work(pat),cyc=w.P.steps,runs=[],seen=new Set(),R=k=>run(w,k);
+ function resize(pat,places,k0,d){if(!RUNS(pat.kind)||!d)return null;const w=work(pat),cyc=w.P.steps,runs=[],seen=new Set(),R=k=>run(w,k);
   [...places].forEach(x=>{const r=R(+String(x).split(':').pop());if(r&&!seen.has(r[0])){seen.add(r[0]);runs.push(r)}});if(!runs.length){const r=R(k0);if(r)runs.push(r)}
   const sel=[];runs.sort((x,y)=>y[0]-x[0]).forEach(([a,b,j])=>{let e=Math.max(a,Math.min(cyc-1,b+d));if(e>b){let t=b+1;while(t<=e&&!w.cells.has(String(t)))t++;e=t-1}
    for(let s=a+1;s<=Math.max(b,e);s++){if(s<=e){const o=w.cells.get(String(s));w.cells.set(String(s),{s,lane:j,start:false,cond:o&&o.lane===j?o.cond:null})}else{w.cells.delete(String(s));w.keep[String(s)]=Object.assign(w.keep[String(s)]||{},{cond:null})}}
@@ -154,6 +166,6 @@
  // the lane each step of a mono grid has (-1: none); how far the steps at places can move and stay in the lane
  const lanes=pat=>{const a=new Array(pat.steps).fill(-1);(pat.hits||[]).forEach(h=>{for(let i=0;i<(h.len||1);i++)a[h.s+i]=h.lane});return a};
  const shift=(pat,places,dRow,dStep)=>{const w=work(pat);return delta(w.P,pick(w,places),dRow,dStep)};
- const PAT={kind:KIND,of,set,remove,move,duplicate,copy,paste,add,resize,run,lanes,shift,cells:cellsOf};
+ const PAT={laneBars,tapsIn,kind:KIND,of,set,remove,move,duplicate,copy,paste,add,resize,run,lanes,shift,cells:cellsOf};
  return {PAT};
 };
