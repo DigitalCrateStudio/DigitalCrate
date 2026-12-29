@@ -203,7 +203,7 @@ tempo and key: a mashup, or a whole track. Until December 2026 this place was ca
   15 to 20 MB per song. Use `digitalcrate stems --tops-only` to prepare just those songs. Until then, Drums plays
   the whole kit. Old Drums parts get their Tops on a track directly below as soon as the song has them.
 - **The bar** is one row: **Layers**; then what the parts are fitted to, play (the round button), **Tempo**, **Key** and
-  **Groove**; then dealing and judging, **All** (with the die), **♥ Favorites**, the two thumbs and the harmony fit (*Fits 91%*);
+  **Groove**; then dealing and judging, **All** (with the die), **♥ Favorites**, the two thumbs and, only when it is likely, a short *May clash*;
   then the mix's **name**, a menu; and **⇩ Ableton…**. The mix's own effects are the **Mix bus** row at the foot of
   the tracks (see Mixing and effects), and **Whole song / Loops** sit on the line above the first track.
 - **The name menu** (click the mix's name; a ● on it while there are unsaved changes) holds what is done to the mix as
@@ -459,6 +459,11 @@ dry and where you set them, never past them, a few tracks at a time:
 
 ### The dice and fits
 
+- **May clash:** you see this at the top only when the notes of the tracks you hear are likely to rub. Point at it for the
+  two tracks that rub most, or press it for what you can do. It goes by the score the dice use, over the chords and notes of
+  the songs, and only by what you hear: muted tracks and silent bars don't count. Tracks made from songs are judged,
+  against each other and against your samples. If you don't see it, listen all the same; and if you do and like how it
+  sounds, leave it: your ear decides. Your mix stays as it is either way.
 - **The die** picks each track's next part and renders it ahead of time, and the mixer tries to avoid songs it is
   already using. It moves through the library: each track remembers the songs it dealt lately (also after a
   reload) and leaves them out, and draws from the best-fitting quarter of the rest.

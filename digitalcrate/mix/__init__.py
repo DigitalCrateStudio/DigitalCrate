@@ -17,7 +17,7 @@ Each module imports only from the ones above it in MODULES:
     dice          learning what you like: scoring, features, pick(), alts(), log()
     pitch         pitch areas of one-shots and pads: chord labels, shift fits, deal_off
     samples       one-shot and pad tracks: the sample pools, oneshot(), pad(), sample_fits()
-    fits          info(), pitch_options(), area fits, top_fits()
+    fits          info(), clash(), pitch_options(), area fits, top_fits()
     loops         one-shot loops and drum racks to audio
     vclean        a Vocal Chopper's vocals cleaned (lead only, reverb off), made in the background once a song; a Vocals track's Lead only
     voice         when a voice sings, phrase by phrase: where another track can answer it

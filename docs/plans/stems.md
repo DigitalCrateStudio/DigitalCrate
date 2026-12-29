@@ -50,7 +50,7 @@ mute, solo, a 3-band EQ, and a tempo-synced delay.
 - *Key:* every pitched slot is shifted by the smallest interval that brings its song's key to the mixer's key
   (relative major and minor count as the same), plus your own offset.
 - *Fit:* two parts are compared bar by bar: the cosine of their chromas after transposition, looped to a common
-  length. 1.0 means the same notes in every bar. The mixer shows the fit of what's playing.
+  length. 1.0 means the same notes in every bar. The mixer showed this number until December 2026 (*May clash*, below, took its place).
 - *Picking:* a new part for a pitched slot is chosen to fit the pitched parts already playing.
 - *Rotation:* a candidate is also tried starting 1-3 bars later, and the start whose chords line up best wins.
 - *Still harmony:* bass and other parts that sit on one or two chords score higher (they clash less).
@@ -165,6 +165,16 @@ parts, against the chords alone) the saved song's rank by fit went from the 73rd
 +17]), by whole score from the 79th to the 82nd (+3.4 [+1.4, +5.5]). On one saved mix's list the two parts heard
 as off fell from 2nd and 12th to 60th and 34th, and the two other chaotic ones in the top 12 dropped out of it; the
 new top 12's bars have clarity 0.37-0.69.
+
+**May clash** (`fits.clash`). Until December 2026 the mixer showed the mean cosine of the songs' chromas as a percentage.
+It counted muted parts, and it said little: 68 different states of 19 saved mixes, all of two songs or more, had 71% to 92%,
+and the same with every part at a random pitch still had a median of 64%. Now the mixer shows a note, or nothing: `part_fit` of each stem part that is heard against all else that is, and the lowest of
+them under 0.30. It always uses the new score, whatever `stemfit` says. Counted over 108 different states of 26 saved mixes
+(each mix and its snapshots, as they open): the note shows in 1. With one part moved to a wrong pitch, in 71% [57, 84] of those with
+two songs or more. The mean of the parts under 0.50 was worse at both (10 of 108, and 46% [30, 65]): it hides one part among
+several that fit. The limit was chosen on these same mixes (halves of them: 0 of 48 and 1 of 60, 77% and 66%).
+Per-stem chromas were tried as well and are no better: a part from a saved mix ranked above a random one 77% of the time
+[70, 83], against 82% [74, 88] by the whole song's.
 
 ## Limits
 

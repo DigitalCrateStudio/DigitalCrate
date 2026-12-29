@@ -1174,6 +1174,8 @@ class Handler(SimpleHTTPRequestHandler):
                                            **({"favs": len(SM.fav_samples())} if fav and not part else {})))
                 if what == "info":
                     return self._json(SM.info(state))
+                if what == "clash":  # whether what you hear is likely to clash, and which two tracks (no deal)
+                    return self._json(SM.clash(state))
                 if what == "fits":  # the one-shot and pad tracks' fit and shift as things are now (no deal)
                     fits = SM.sample_fits(state)
                     self._notes()

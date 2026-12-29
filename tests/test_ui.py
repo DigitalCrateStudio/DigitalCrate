@@ -2170,6 +2170,9 @@ def test_auto_walks_the_strip_and_hands_back_control(site, page):
     page.select_option("#pbbars", "2")
     page.evaluate("CRATE.PB.setHold(1)")                     # the menu offers 4, 8 and 16 bars: one keeps the test short
     page.click("#pbauto")
+    light = page.evaluate("""(()=>{const s=getComputedStyle(document.querySelector('#pbauto')),l=c=>{const [r,g,b]=c.match(/[\\d.]+/g).map(v=>(v/255)**2.2);return .2126*r+.7152*g+.0722*b},
+        [a,b]=[l(s.color),l(s.backgroundColor)].sort((x,y)=>y-x);return (a+.05)/(b+.05)})()""")
+    assert light >= 4.5, light                                                              # switched on, it can be read
     assert page.evaluate("CRATE.PB.auto") is True
     page.wait_for_function("CRATE.PB.i===0&&CRATE.PB.m>0.2&&CRATE.PB.m<1", timeout=15000)   # moving, after the hold
     assert "bar" in page.inner_text("#pbstat")
@@ -5254,19 +5257,18 @@ def test_new_starts_a_fresh_mashup(site, page):
 
 
 def test_the_mashup_bar_is_one_row_and_the_mix_bus_closes_the_tracks(site, page):
-    """The bar, one row: Layers · ▶ play, tempo, key, groove and its "shots + chops" box · 🎲 all, ♥ favorites, 👍, 👎, the
-    harmony fit · ↶ ↷ and the mix's name menu · ⇩ Ableton…, and nothing else. Whole song / Loops sit on the line above the first track, and the Mix bus
+    """The bar, one row: Layers · ▶ play, tempo, key, groove and its "shots + chops" box · 🎲 all, ♥ favorites, 👍, 👎, *May clash*
+    where that is likely (test_clash_ui.py) · ↶ ↷ and the mix's name menu · ⇩ Ableton…, and nothing else. Whole song / Loops sit on the line above the first track, and the Mix bus
     row (FX on / off where a track has S and M, a line saying how it is set) is the last row, before the ＋."""
     _mixer(site, page)
     shown = page.evaluate("""[...document.querySelectorAll('.mxtop button,.mxtop input,.mxtop select')]
-        .filter(e=>e.getClientRects().length).map(e=>e.id)""")
+        .filter(e=>e.getClientRects().length&&e.id!=='mxclash').map(e=>e.id)""")
     assert shown == ["mxlayersbtn", "mxplay", "mxbpm", "mxkey", "mxgroove", "mxgroovehits", "mxall", "mxfavonly", "mxup", "mxdown", "mxundo", "mxredo", "mxfile", "mxexport"]
     rows = page.evaluate("""(()=>{const t=document.querySelector('.mxtop').getBoundingClientRect().top;
         return [...document.querySelectorAll('.mxtop>*')].filter(e=>e.getClientRects().length).map(e=>Math.round(e.getBoundingClientRect().top-t))})()""")
     assert max(rows) - min(rows) <= 8, rows                                          # one row at 1440 px
     assert page.inner_text("#mxexport").strip() == "⇩ Ableton…"
-    if page.evaluate("CRATE.MX.info&&CRATE.MX.info.fit!=null"):
-        assert page.inner_text(".mxtop .mxfit").startswith("fits ") and page.inner_text(".mxtop .mxfit").endswith("%")
+    assert "%" not in page.inner_text(".mxtop")                                      # (how well the parts fit is no number here)
     for gone in ("mxmaster", "mxglue", "mxrvtype", "mxrvdecay", "mxfx", "mxbuf", "bron", "mxexlay", "mxexfx", "trview"):
         assert page.locator(f".mxtop #{gone}").count() == 0, gone
     assert page.locator(".mxgl").count() == 0                                        # (the groove's own line is gone)

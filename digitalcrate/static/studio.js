@@ -2876,6 +2876,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
   // put a kept state (a snapshot, or what was in the mixer) into the mixer; sel: the snapshot it is, or null
   // live: playing carries on (H.liveCarry hands the old loops over on the bar line) instead of everything stopping first
   BL.put = async (st, sel, live) => { const MX = H.MX, old = MX.slots;
+    MX._put++;
     if (!live) MX.order.forEach(H.retire);
     MX.order = copy(st.order); MX.roles = copy(st.roles); MX.slots = copy(st.slots); MX.duck = copy(st.duck || {});
     if (live) H.liveCarry(old);
@@ -2935,6 +2936,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
     const was = MX.on && !live; if (was) H.play(false);
     const put = BL.put;
     if (lost) MX.loose = before;
+    const mix = MX._mix;
     await put(s, i, live);
     if (was) H.play(true);
     H.save(); H.draw();
@@ -2943,7 +2945,8 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
       t.innerHTML = `snapshot ${esc(BL.said(i))} is in the mixer; what was there wasn't in any snapshot: it is kept under “✎ not in a snapshot” <button id="snundo">undo</button>`;
       t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => { t.hidden = true; }, 15000);
       document.getElementById('snundo').onclick = async () => {
-        t.hidden = true; const on = MX.on; if (on) H.play(false);
+        t.hidden = true; if (mix !== MX._mix) return;   // (another mix since)
+        const on = MX.on; if (on) H.play(false);
         MX.loose = null; await put(before, null); if (on) H.play(true); H.save(); H.draw();
       };
     }
@@ -5861,7 +5864,9 @@ window.MASHUP.main=function(){
  const tkKept=old=>{const o={};tkF('stem','K').forEach(k=>{if(!TK_FX.includes(k))o[k]=old[k]});return Object.assign(o,BLEND.fxFields(old))};
  const KEYS=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'].flatMap(k=>[k,k+'m']);
  // slots have ids; MX.roles[id] is the stem a slot plays (several slots can play one stem); MX.slots[id] is its part
- const MX={bpm:PROJ.bpm||100,key:'',groove:'',grooveHits:false,reverb:{type:'plate',decay:1.8},mast:{on:true,chain:null,built:0},glue:{on:true},slots:{},order:STEMS.slice(),roles:Object.fromEntries(STEMS.map(x=>[x,x])),on:false,t0:0,n:null,info:null,rated:0,recent:{},master:null,names:{}};
+ const MX={bpm:PROJ.bpm||100,key:'',groove:'',grooveHits:false,reverb:{type:'plate',decay:1.8},mast:{on:true,chain:null,built:0},glue:{on:true},slots:{},order:STEMS.slice(),roles:Object.fromEntries(STEMS.map(x=>[x,x])),on:false,t0:0,n:null,info:null,rated:0,recent:{},master:null,names:{},
+  // what an answer that comes late is held against, so that it never lands in what replaced what it was asked for: the opening under way, the mix, its tracks (another mix or snapshot put in)
+  _open:0,_mix:0,_put:0};
  const role=id=>MX.roles[id]||id;
  function label(id){return TR.label(id)}
  try{MX.recent=JSON.parse(localStorage.getItem('dcStemsRecent')||'{}')||{}}catch(e){MX.recent={}}
@@ -6606,6 +6611,20 @@ window.MASHUP.main=function(){
    Object.entries(r.fits||{}).forEach(([id,f])=>{const p=MX.slots[id],w=want.slots[id];if(!p||!w||p.sample!==w.sample)return;const live={sample:p.sample,n:f.n,fit:f.fit,semis:f.semis,pr:f.pr};
     if(JSON.stringify(live)!==JSON.stringify(p._live)){p._live=live;moved=true}});
    if(moved)draw()}).catch(()=>{})}  // (redrawn only when something shown changed: a redraw under a drag or a click loses it)
+ // "May clash", at the top: asked again whenever what you hear changes (the tracks, a mute, a solo, a snapshot), shown only when it is likely.
+ // MX.clash: the two tracks that rub most, or null. Nothing is dealt, saved or changed by it.
+ let clashSig='',clashT=0;
+ function clashSoon(){
+  const {key,slots}=state();
+  for(const id in slots)if(MX.slots[id]&&lead.on(id,MX.slots[id])&&MX.slots[id]._lead==='quiet')slots[id].mute=true;   // (Lead only, and hardly any lead in these bars)
+  const sig=JSON.stringify([key||MX.info?.key||null,slots]);if(sig===clashSig)return;clashSig=sig;clearTimeout(clashT);
+  clashT=setTimeout(()=>api('api/stems/clash',{state:{bpm:MX.bpm,key,slots}}).then(r=>[r.pair||null],()=>[null,1]).then(([pair,failed])=>{
+   if(sig!==clashSig)return;if(failed)clashSig='';   // (no answer: nothing said, and asked again with the next drawing)
+   if(JSON.stringify(pair)!==JSON.stringify(MX.clash||null)){MX.clash=pair;if(st.tab==='M')draw()}}),150)}
+ function clashHTML(){const c=MX.clash;if(!c||!c.every(id=>has(MX.slots[id])))return'';
+  const [a,b]=c.map(id=>`${(MX.num||{})[id]||''} ${BLEND.tname(id,BLEND.called(id).name)}`.trim()),say=`You may hear notes that rub, most of all between ${a} and ${b}.`;
+  HELP.clash=['May clash',`${esc(say)}<br><br>If you do, shift one of the two by a few semitones, choose other bars, or deal another part. If you like how it sounds, leave it: your ear decides.`];
+  return `<span class="mxfit"><button id="mxclash" data-help="clash" title="${esc(say)} Your ear decides. Press for what you can do.">May clash</button></span>`}
  async function setLoop(id,bar0,n){
   const p=MX.slots[id];
   delete p._repeatPiece;delete p._sectionPick;delete p._sectionJump;
@@ -6668,10 +6687,11 @@ window.MASHUP.main=function(){
  const prefetchSoon=()=>{clearTimeout(preT);const g=++preGen;preT=setTimeout(async()=>{if(st.tab!=='M')return;
   for(const id of MX.order){while(!preIdle()){await new Promise(r=>setTimeout(r,250));if(g!==preGen||st.tab!=='M')return}if(g!==preGen)return;await prefetch(id)}},350)};
  // via: how it was asked for (dice, all, down, new, find, best, role, add): the deal's record says so; with: {list, rank} of a best-fits pick
- async function roll(stem,quiet,track,via,with_){if(role(stem)==='rack')return rackRoll(stem,quiet,via);if(role(stem)==='skip')return skipRoll(stem,quiet,via);if(role(stem)==='schop')return scRoll(stem,quiet,via);via=via||(track==null?'dice':'find');const old=MX.slots[stem];if(old&&old.lock&&track==null)return;leaving(stem);
+ async function roll(stem,quiet,track,via,with_){if(role(stem)==='rack')return rackRoll(stem,quiet,via);if(role(stem)==='skip')return skipRoll(stem,quiet,via);if(role(stem)==='schop')return scRoll(stem,quiet,via);via=via||(track==null?'dice':'find');const old=MX.slots[stem];if(old&&old.lock&&track==null)return;leaving(stem);const put=MX._put;
   const rec=MX.recent[stem]||(MX.recent[stem]=[]);
   const pre=track==null&&!isOS(stem)?MX.pre[stem]:null,hit=pre&&pre.ready&&TR.speedOf(old)===1&&pre.sig===ctxSig(stem)&&(!CLEANED.has(role(stem))||(pre.part.cond||0)===((old||{}).cond||0))&&TR.tuneSig(pre.part)===(role(stem)==='vocals'?TR.tuneSig(old):'')&&!pre.part.lead===!TR.leadReq(old,role(stem))?pre:null;delete MX.pre[stem];  // (fetched ahead before Clean or Tune was switched: not that audio)
   let r;try{r=hit?{part:hit.part}:isOS(stem)?await api('api/stems/oneshot',Object.assign({state:state(),kind:isPad(stem)?'pad':isVox(stem)?'vox':undefined,n:old&&old.sample?old.n:isPad(stem)?4:1,avoid:osRecent(stem),slot:stem,deal:via,fav:track==null&&!!MX.favOnly},with_||{},track==null?{}:{path:track})):await api('api/stems/pick',Object.assign({stem:role(stem),slot:stem,state:state(),avoid:rec.filter(Number.isInteger).slice(-60),n:old?old.n:null,track:track==null?null:track,deal:via,fav:track==null&&!!MX.favOnly},with_||{}))}catch(e){toast('Studio: '+e.message);return}
+  if(put!==MX._put)return;   // (another mix or snapshot is in: it was asked for the one before)
   if(!r.part){if(!quiet)toast(r.favs!=null?favMiss(stem,r.favs):isOS(stem)?'no one-shot found: the library has no short samples that fit':`no ${role(stem)} part fits this tempo${PITCHED.has(role(stem))?' and key':''}: try another tempo, or prepare more songs`);return r.favs!=null?'fav':false}
   if(CLEANED.has(role(stem))&&old&&old.cond&&r.part.track!=null)r.part.cond=old.cond;  // Clean is the track's: the new part is cleaned too
   if(role(stem)==='vocals'&&old&&old.tune&&r.part.track!=null)r.part.tune={...old.tune};  // Tune too: the new part is tuned the same way
@@ -6687,11 +6707,11 @@ window.MASHUP.main=function(){
  // the samples dealt lately on every one-shot, vocal-shot and pad track (this one's last: the newest), so the dice
  // leaves their songs out wherever they were dealt (stems._song_draw)
  const osRecent=id=>{const mine=(MX.recent[id]||[]).slice(-60);return Object.entries(MX.recent).filter(([k,v])=>k!==id&&Array.isArray(v)).flatMap(([,v])=>v.filter(x=>typeof x==='string').slice(-40)).slice(-140).concat(mine)};
- async function rollAll(via){const pr={drums:0,skip:0.5,tops:1,rack:1.5,other:2,schop:2,bass:3,vocals:4,oneshot:5,vox:5,pad:6},miss=[];  // 'other' before bass and vocals: it sets the key they fit to
+ async function rollAll(via){const pr={drums:0,skip:0.5,tops:1,rack:1.5,other:2,schop:2,bass:3,vocals:4,oneshot:5,vox:5,pad:6},miss=[],put=MX._put;  // 'other' before bass and vocals: it sets the key they fit to
   syncHold++;
   try{for(const s of MX.order.slice().sort((a,b)=>(pr[role(a)]??7)-(pr[role(b)]??7)))  // (a drum rack too: new sounds, your pattern stays with each kind; "Keep on all" keeps it)
-  if(!(MX.slots[s]&&MX.slots[s].lock)&&await roll(s,true,undefined,via||'all')==='fav')miss.push(s)}finally{syncHold--}
-  await sync();
+  if(put===MX._put&&!(MX.slots[s]&&MX.slots[s].lock)&&await roll(s,true,undefined,via||'all')==='fav')miss.push(s)}finally{syncHold--}
+  await sync();if(put!==MX._put)return;
   if(miss.length)toast(`favorites only: no favorite fits ${miss.map(s=>TR.label(s)).join(', ')} (${miss.length>1?'they keep their parts':'it keeps its part'}); turn ♥ off to deal from the whole library`);
   if(!MX.on&&MX.order.some(s=>has(MX.slots[s])))play(true)}
  // what the toast says when favorites only finds nothing for a track (favs: how many favorites there are of its kind)
@@ -6948,21 +6968,29 @@ window.MASHUP.main=function(){
    if(jj!==j||!(c>=0)){if(m)m.style.display='none';return}
    if(!m){m=document.createElement('i');m.className='skrh';m.dataset.skrh=id+':'+jj;box.appendChild(m)}m.style.setProperty('--x',((c+Math.min(1,Math.max(0,f)))/Ls).toFixed(4));m.dataset.chop=c;m.style.display='block'})}
  // open a saved combination (also: back to it as saved, dropping what you changed since)
- function clearAll(){MX.loose=null;MX.order.forEach(retire);MX.slots={};MX.snaps=[];MX.trans=[];MX.autoHold=8;MX.snapSel=null;MX.snapsOf=null;MX.duck={};MX.info=null;MX.name='';MX.savedSig=null;MX.num={};MX.numNext=1;MX.names={};MX.rename=null;setOpened(null)}
+ function clearAll(){replaced();MX.loose=null;MX.order.forEach(retire);MX.slots={};MX.snaps=[];MX.trans=[];MX.autoHold=8;MX.snapSel=null;MX.snapsOf=null;MX.duck={};MX.info=null;MX.clash=null;clashSig='';MX.name='';MX.savedSig=null;MX.num={};MX.numNext=1;MX.names={};MX.rename=null;setOpened(null)}
  // the saved mix that is open (opened or last saved here) and its updated_at then: ↺ and 🗑 act on it (not on the name being typed),
  // and a save asks before it replaces another saved mix or one saved again elsewhere since
  function setOpened(name,at){MX.opened=name||null;MX.openedAt=name&&at||null;try{localStorage.setItem('dcStemsOpened',JSON.stringify({name:MX.opened,at:MX.openedAt}))}catch(e){}}
- async function openSaved(m){
+ // the mix goes for another one, or for none: what was on its way to the old one is dropped (a snapshot waiting for its bar line too)
+ function replaced(){MX._open++;MX._mix++;MX._put++;swapStop()}
+ // (opened one after the other, the last one is the one you get, whichever answer comes first)
+ async function openSaved(m){const my=++MX._open;
   if(!m.state){  // the menu has names only: the state comes now, readied to open (stems.mixes)
-   let r;try{r=await api('api/stems/saved',{name:m.name})}catch(e){toast('couldn’t open it: '+e.message);return}
+   let r;try{r=await api('api/stems/saved',{name:m.name})}catch(e){if(my===MX._open)toast('couldn’t open it: '+e.message);return}
+   if(my!==MX._open)return;
    if(!r.mixes||!r.mixes.length){toast('no saved copy of this one');return}
    m=r.mixes[0]}
   MX.order.forEach(id=>out('left',id,{by:'open'}));
   if(MX.on)play(false);
   MX.order.forEach(retire);
-  const sv=JSON.parse(JSON.stringify(m.state));
+  const sv=JSON.parse(JSON.stringify(m.state));replaced();const mix=MX._mix;
   MX.savedSig=null;restore(sv,true);MX.name=m.name;setOpened(m.name,m.updated_at);MX.snapsOf=MX.snaps.length?m.name:null;MX.info=null;
-  MX.savedSig=sig();await sync();MX.order.forEach(apply);resolveSel();play(true);
+  // its snapshot is known before the renders, which take a while: a snapshot you go to meanwhile is the one you are on.
+  // (drawn now too: the strip shown would still be the old mix's)
+  resolveSel();const none=MX.snapSel==null,put=MX._put;
+  MX.savedSig=sig();draw();await sync();if(mix!==MX._mix)return;
+  MX.order.forEach(apply);if(none&&put===MX._put&&MX.snapSel==null)resolveSel();if(!MX.on)play(true);
  }
  async function refreshSaved(){try{MX.saved=(await api('api/stems/saved',{})).mixes}catch(e){MX.saved=[]}}
  // the saved mixes' opener: static/mx-open.js
@@ -6988,13 +7016,13 @@ window.MASHUP.main=function(){
   if(railLeft){const rail=document.querySelector('.trfxrail');if(rail)rail.scrollLeft=railLeft}TR.railEdges();if(MX.ob)mxoPlace();  // (the opener stays under its button, which was just drawn again)
   if(MX.rename&&!document.activeElement?.matches?.('[data-mxrenin]')){const ri=L.querySelector('[data-mxrenin]');if(ri){ri.focus();ri.select()}}
   if(pcTop){const el=document.querySelector('.mxpcs');if(el)el.scrollTop=pcTop}if(drawAgain){drawAgain=false;draw()}
-  redrawn.forEach(f=>f());if(MX.splice)requestAnimationFrame(()=>spliceDraw(MX.splice));if(MX.trimOpen&&!isOS(MX.trimOpen))requestAnimationFrame(()=>TR.shapeDraw(MX.trimOpen));if(MX.rkPe)rkWaves();if(MX._rkbFocus)rkRefocus();beat1.drawn()}
+  redrawn.forEach(f=>f());if(st.tab==='M')clashSoon();if(MX.splice)requestAnimationFrame(()=>spliceDraw(MX.splice));if(MX.trimOpen&&!isOS(MX.trimOpen))requestAnimationFrame(()=>TR.shapeDraw(MX.trimOpen));if(MX.rkPe)rkWaves();if(MX._rkbFocus)rkRefocus();beat1.drawn()}
  // the Master Groove select's options: each filled stem part and Step Slicer (its first layer) by number and stem, the song in the title, then none, then straight; the default ('') shows as the track the server says it follows (info.groove.from), or none
  function grooveOpts(I){const g=I.groove,from=g&&g.from||null,vals=MX.order.filter(id=>{const p=MX.slots[id];return p&&!isRk(p)&&!isSc(p)&&!isOS(id)&&has(p)}).map(id=>isSk(MX.slots[id])?id+'~0':id),pick=MX.groove||(from?vals.find(v=>v===from)||vals.find(v=>v.split('~')[0]===from.split('~')[0])||'':'none'),o=(v,t,ti)=>`<option value="${esc(v)}" ${pick===v?'selected':''}${ti?` title="${esc(ti)}"`:''}>${esc(t)}</option>`;
   return MX.order.filter(id=>{const p=MX.slots[id];return p&&!isRk(p)&&!isSc(p)&&!isOS(id)&&has(p)}).map(id=>{const p=MX.slots[id];return o(isSk(p)?id+'~0':id,`${MX.num&&MX.num[id]?MX.num[id]+' ':''}${BLEND.tname(id,BLEND.called(id).short)}`,`${p.artist||''} — ${p.title||''}`)}).join('')+o('none','none')+o('straight','straight')}
  // a Master Groove naming a track that is gone goes back to the default
  function grooveFix(){const m=MX.groove;if(m&&m!=='none'&&m!=='straight'){const id=m.split('~')[0],p=MX.slots[id];if(!p||!MX.order.includes(id)||!has(p))MX.groove=''}}
- function drawNow(){explore.check();const L=$('list');if(st.tab!=='M'||!L)return;grooveFix();renum();lyLoad();lyVis();if(BLEND.pbDraw(L))return;const I=MX.info||{},fit=I.fit,restoreFocus=TR.retainFocus(L),keepPr=prKeep(L),ren=document.activeElement?.id==='mxname'?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;
+ function drawNow(){explore.check();const L=$('list');if(st.tab!=='M'||!L)return;grooveFix();renum();lyLoad();lyVis();if(BLEND.pbDraw(L))return;const I=MX.info||{},restoreFocus=TR.retainFocus(L),keepPr=prKeep(L),ren=document.activeElement?.id==='mxname'?[document.activeElement.selectionStart,document.activeElement.selectionEnd]:null;
   if(MX.n===0){L.innerHTML=`<div class="empty">No songs are prepared for Studio yet.<br>Run <code>digitalcrate stems</code> (about 2 minutes a song): it separates the sources of your favorites plus some random songs.${(MX.nobeat||[]).length?`<br><br>No beat was found in ${MX.nobeat.length===1?'this one':'these'}, so Studio can’t use ${MX.nobeat.length===1?'it':'them'} yet:<br>${MX.nobeat.slice(0,8).map(nobeatHTML).join('<br>')}`:''}</div>`;return}
   if(!MX.order.includes(TR.selected)||!MX.slots[TR.selected]){TR.selected=MX.order.find(id=>has(MX.slots[id]))||MX.order[0]||null;const view=TR.views.get(TR.selected)||{mode:'fx',open:false};TR.mode=view.mode;TR.editorOpen=view.open;}
   if(TR.mode==='pitch'&&!MX.pr||TR.mode==='shape'&&MX.trimOpen!==TR.selected)TR.editorOpen=false;
@@ -7051,7 +7079,7 @@ window.MASHUP.main=function(){
     <label title="Follow Master Groove on one-shots, pads and Vocal Chopper notes. Off keeps their original timing."><input type="checkbox" id="mxgroovehits" aria-label="Apply Master Groove to one-shots, pads and Vocal Chopper" ${MX.grooveHits?'checked':''}> ${frameWord('shots + chops')}</label></span>
     <span class="mxgrp"><button id="mxall" title="a new part in every unlocked slot, chosen to fit together">${TR.DIE} ${frameWord('all')}</button><button id="mxfavonly" class="${MX.favOnly?'on':''}" aria-pressed="${!!MX.favOnly}" title="${MX.favOnly?'favorites only is on: every die deals from your favorites alone (click to deal from the whole library again)':'favorites only: every die deals from your favorites alone: samples you hearted in the library, track parts you kept in Layers, and their songs'}">♥ ${frameWord('favorites')}</button>
     <span class="mxrate"><button id="mxup" title="this combination works: teaches the recommendations">${inNewFrame()?lySvg('thumb'):'👍'}</button><button id="mxdown" title="this doesn't work: teaches the recommendations, and deals a new one">${inNewFrame()?lySvg('thumb'):'👎'}</button></span>
-    <span class="mxfit" title="harmony fit: how well the pitched parts' notes agree, bar by bar, after shifting to the key (100% = the same notes)">${fit==null?'':`${frameWord('fits')} <b style="color:${fit>=0.8?'var(--ok,#8fc98f)':fit>=0.65?'var(--acc)':'#d96c6c'}">${Math.round(fit*100)}%</b>`}</span></span>
+    ${clashHTML()}</span>
     ${undoHTML()}${mxFileHTML()}
     <button id="mxexport" title="a Live set of this mix: its layout and effects, then where to save it">⇩ Ableton…</button></div>
    ${MX.ask?`<div class="mxask">The ${MX.snaps.length===1?'snapshot':MX.snaps.length+' snapshots'} above came with “${esc(MX.snapsOf)}”. Save “${esc(MX.ask)}” <button id="mxdropsn">without them</button> <button id="mxkeepsn">with them</button> <button id="mxaskno">cancel</button></div>`:''}
@@ -7115,11 +7143,11 @@ window.MASHUP.main=function(){
    <div class="mxaddgrp">Instruments</div><div class="mxaddgrid" role="listbox" aria-label="Instruments">${rest.map(pick).join('')}</div>
    <div class="edrow"><button data-close>${frameWord('cancel')}</button></div></div>`);
   $('mxaddmodal').querySelector('[data-mxaddpick]').focus()}
- async function mxAdd(role){if(MX.order.length>=MAXT)return;$('modal').hidden=true;const id='s'+Date.now().toString(36);const chop=role==='vchop';if(chop)role='skip';MX.order.push(id);MX.roles[id]=role;
-  if(chop){if(!kdMap.m&&kdMap.p)await kdMap.p;const own=kdFor('vchop'),kd=own||{},vc=JSON.parse(JSON.stringify(VC_START));if(VC_START.words){delete kd.density;delete kd.run}if(own&&own.rev==null)delete vc.rev;   // (a start saved dry stays dry)
+ async function mxAdd(role){if(MX.order.length>=MAXT)return;const put=MX._put;$('modal').hidden=true;const id='s'+Date.now().toString(36);const chop=role==='vchop';if(chop)role='skip';MX.order.push(id);MX.roles[id]=role;
+  if(chop){if(!kdMap.m&&kdMap.p){await kdMap.p;if(put!==MX._put)return}const own=kdFor('vchop'),kd=own||{},vc=JSON.parse(JSON.stringify(VC_START));if(VC_START.words){delete kd.density;delete kd.run}if(own&&own.rev==null)delete vc.rev;   // (a start saved dry stays dry)
    MX.slots[id]=Object.assign({stem:'skip',from:'vocals',loops:[],seq:[],n:1,res:16,run:[1,3],density:0.875,db:-2,vbars:VC_ALL},vc,kd);TR.select(id)}   // (its saved start, else the built-in one; how many words and how long: a line of words has its own)  // (a Vocal Chopper: dealt, its chops found and a sequence generated with no click: skipRoll, vcSync)
   if(role==='schop')MX._added=id;   // (chosen as soon as it has a song: scDeal. Its box, and the keys that play it, are the chosen track's)
-  save();draw();await roll(id);if(!chop){const d=kdFor(kindOf(id)),q=MX.slots[id];if(d&&q){Object.assign(q,d);apply(id);save();draw();if(tkF(kindOf(id),'P').some(k=>k in d))await sync()}}if(!MX.on)play(true)}   // (another kind: its saved start over what it was dealt; Lead only and Tune are in its sound: rendered again)
+  save();draw();await roll(id);if(put!==MX._put)return;if(!chop){const d=kdFor(kindOf(id)),q=MX.slots[id];if(d&&q){Object.assign(q,d);apply(id);save();draw();if(tkF(kindOf(id),'P').some(k=>k in d))await sync()}}if(!MX.on)play(true)}   // (another kind: its saved start over what it was dealt; Lead only and Tune are in its sound: rendered again)
  const addPick=b=>{$('mxaddmodal').querySelectorAll('[data-mxaddpick]').forEach(x=>x.setAttribute('aria-selected',x===b));b.focus()};
  $('modalBody').addEventListener('click',e=>{const b=e.target.closest?.('#mxaddmodal [data-mxaddpick]');if(b&&!$('modal').hidden)mxAdd(b.dataset.mxaddpick)});
  $('modalBody').addEventListener('keydown',e=>{const b=e.target.closest?.('#mxaddmodal [data-mxaddpick]');if(!b)return;
@@ -7404,9 +7432,10 @@ window.MASHUP.main=function(){
    if(MX._saving)return;
    // a strip that came with another saved combination doesn't silently become part of this one
    if(t.id==='mxsave'&&(MX.snaps||[]).length&&MX.snapsOf&&MX.snapsOf!==name){MX.ask=name;draw();return}
-   MX._saving=true;markSave();
+   MX._saving=true;markSave();const was=MX._mix,gone=()=>was!==MX._mix;   // (gone: another mix was opened while this one was being saved)
    // never silently replace a saved mix: another one of this name, or this one saved again elsewhere since it was opened
-   await refreshSaved();const row=(MX.saved||[]).find(m=>m.name===name);
+   await refreshSaved();if(gone()){MX._saving=false;draw();toast(`“${name}” was not saved: another mix was opened meanwhile`);return}
+   const row=(MX.saved||[]).find(m=>m.name===name);
    const clash=!row?null:name!==MX.opened?`A mix called “${name}” is saved already. Replace it with this one?`
     :MX.openedAt&&row.updated_at&&row.updated_at!==MX.openedAt?`“${name}” was saved again elsewhere (another window?) since you opened it. Replace that with this one?`:null;
    if(clash&&!confirm(clash)){MX._saving=false;draw();return}
@@ -7421,8 +7450,8 @@ window.MASHUP.main=function(){
     let r=await api('api/stems/save',body);
     if(r.conflict){if(!confirm(`“${name}” was just saved elsewhere (another window?). Replace that with this one?`)){toast(`not saved (your combination is still here)`);return}
      delete body.expected;r=await api('api/stems/save',body)}
-    MX.rated=r.rated;MX.savedSig=savedSig;save();await refreshSaved();
-    setOpened(name,r.updated_at||((MX.saved||[]).find(m=>m.name===name)||{}).updated_at);toast(`saved “${name}”`);
+    MX.rated=r.rated;if(!gone()){MX.savedSig=savedSig;save()}await refreshSaved();
+    if(!gone())setOpened(name,r.updated_at||((MX.saved||[]).find(m=>m.name===name)||{}).updated_at);toast(`saved “${name}”`);
    }catch(err){toast('not saved: '+err.message+' (your combination is still here: try again)')}
    finally{MX._saving=false;draw()}
    return}
@@ -7433,11 +7462,11 @@ window.MASHUP.main=function(){
   if(t.id==='mxrevert'){MX.fileMenu=false;draw();await refreshSaved();const m=(MX.saved||[]).find(x=>x.name===MX.opened);if(!m){toast('no saved copy of this one');return}await openSaved(m);toast(`back to “${m.name}” as saved`);return}
   if(t.id==='mxdelsaved'){const nm=MX.opened;if(!nm)return;
    if(!(MX._del&&Date.now()-MX._del<4000)){MX._del=Date.now();draw();toast(`click “sure?” to delete the saved “${nm}” (the mixer keeps what's in it)`);setTimeout(()=>{if(MX._del&&Date.now()-MX._del>=3900){MX._del=0;draw()}},4000);return}
-   MX._del=0;try{await api('api/stems/delete',{name:nm})}catch(err){toast('not deleted: '+err.message);draw();return}
-   MX.fileMenu=false;await refreshSaved();toast(`deleted “${nm}”`);if(MX.name===nm)MX.name='';setOpened(null);MX.savedSig=null;save();draw();return}
+   MX._del=0;const was=MX._mix;try{await api('api/stems/delete',{name:nm})}catch(err){toast('not deleted: '+err.message);draw();return}
+   MX.fileMenu=false;await refreshSaved();toast(`deleted “${nm}”`);if(was!==MX._mix){draw();return}if(MX.name===nm)MX.name='';setOpened(null);MX.savedSig=null;save();draw();return}
   if(t.id==='mxup'){MX.order.forEach(id=>out('rated_mix',id,{value:1}));ev('like');toast('👍 noted: more like this');return}
   if(t.id==='mxdown'){MX.order.forEach(id=>out('rated_mix',id,{value:-1}));ev('dislike');MX.order.forEach(s=>{if(MX.slots[s])MX.slots[s].since=null});await rollAll('down');return}
-  if(ds.mxroll){await roll(ds.mxroll);if(!MX.on)play(true);return}
+  if(ds.mxroll){const put=MX._put;await roll(ds.mxroll);if(put===MX._put&&!MX.on)play(true);return}
   if(ds.mxalign){const id=ds.mxalign,p=MX.slots[id];if(p){if(p.alignOff)delete p.alignOff;else{p.alignOff=true;p.align=null;p._alignKey=null}if(MX.on&&p._s)startSrc(id);save();markSave();draw();alignAll()}return}
   if(ds.mxlock){const p=MX.slots[ds.mxlock];p.lock=!p.lock;out(p.lock?'locked':'unlocked',ds.mxlock);if(p.lock)ev('lock',ds.mxlock);save();draw();return}
   if(ds.mxsolo){heard();const p=MX.slots[ds.mxsolo],on=!p.solo;if(on&&!e.metaKey&&!e.ctrlKey)MX.order.forEach(s=>{if(MX.slots[s])MX.slots[s].solo=false});p.solo=on;MX.order.forEach(apply);draw();refits();return}
@@ -7646,6 +7675,7 @@ window.MASHUP.main=function(){
    }catch(e){}}));  // (a part that can't be made ready here is loaded after the switch, as before)
  }
  // -> true: switch now, live (liveCarry) · false: another snapshot was asked for meanwhile · null: playing stopped (switch the plain way)
+ const swapStop=()=>{swapTok++;MX.snapNext=null};
  async function liveQueue(st,i){const tok=++swapTok;MX.snapNext=i;draw();
   const over=()=>{if(tok===swapTok){MX.snapNext=null;draw()}};
   try{await preloadState(st)}catch(e){}
@@ -7709,7 +7739,7 @@ window.MASHUP.main=function(){
  // ＋ Mashup in the sample panel: a short sample goes into a one-shot slot (an empty one, else a new one)
  async function addOneShot(i){const path=S[i][F_.path];if(S[i][F_.dur]>2*barLenM()+0.05){toast(`too long for a one-shot at ${MX.bpm} bpm (two bars at most)`);return}
   let id=MX.order.find(x=>isOS(x)&&!MX.slots[x]);if(!id){if(MX.order.length>=MAXT){toast(`the mix is full (${MAXT} tracks)`);return}id='s'+Date.now().toString(36);MX.order.push(id);MX.roles[id]='oneshot'}
-  await roll(id,true,path,'add');toast(MX.slots[id]?'added to Studio as a one-shot: place its hits there':'that sample can\'t be a one-shot');save();draw()}
+  await roll(id,true,path,'add');if(!MX.order.includes(id))return;toast(MX.slots[id]?'added to Studio as a one-shot: place its hits there':'that sample can\'t be a one-shot');save();draw()}
  window.CRATE.mxAddOneShot=addOneShot;window.CRATE.osPlay=osPlay;
  PANEL.after.push(i=>{if(!SERVED||!S[i]||S[i][F_.dur]>8||S[i][F_.cat]==='Percussion'&&S[i][F_.kind]!=='oneshot')return;const xb=document.querySelector('#detail [data-xp]');
   if(xb&&!$('mxosadd'))xb.insertAdjacentHTML('afterend',`<button id="mxosadd" data-i="${i}" title="put it in Studio as a one-shot: it plays at the steps you choose, shifted to the mix's key">✦ Studio</button>`)});
@@ -7731,7 +7761,10 @@ window.MASHUP.main=function(){
  const undoGo=d=>UNQ=UNQ.catch(()=>{}).then(()=>undoStep(d));
  async function undoStep(d){vary.leave();explore.drop();save();const from=d<0?UN.u:UN.r,to=d<0?UN.r:UN.u;if(!from.length){toast(d<0?'nothing to undo':'nothing to redo');return}
   to.push(UN.cur);UN.cur=from.pop();UN.busy=true;beat1.close();
-  try{const sv=JSON.parse(UN.cur);await beat1.undoTo(sv.beat1);const old=MX.slots,keep={};
+  try{const sv=JSON.parse(UN.cur),mix=MX._mix,was=sig();await beat1.undoTo(sv.beat1);
+   // (what you did while the server was asked is not undone with it: the step stays where it was)
+   if(mix!==MX._mix||sig()!==was){from.push(UN.cur);UN.cur=to.pop();UN.busy=false;save();markSave();draw();toast(`not ${d<0?'undone':'redone'}: the mix changed meanwhile`);return}
+   swapStop();const old=MX.slots,keep={};
    // a slot whose part is the same keeps playing (only its settings change); the others stop and come back in
    const by=d<0?'undo':'redo';  // (an undo is not a judgment of either part: undone / restored, not replaced)
    MX.order.forEach(id=>{const o=old[id],n=(sv.slots||{})[id];if(o&&n&&partId(o)===partId(n)&&(sv.roles||{})[id]===MX.roles[id])keep[id]=o;else{out('undone',id,{by},o);retire(id)}});
@@ -7742,7 +7775,7 @@ window.MASHUP.main=function(){
    restore(sv,true);Object.entries(keep).forEach(([id,o])=>{const q=MX.slots[id];if(q){const shape=x=>TR.fades(x).join()+TR.back(x)+BLEND.tenvOf(x),f=shape(o),voices=skIsVC(o)&&JSON.stringify(o.loops);MX.slots[id]=Object.assign(o,q);if(voices&&o.loops.length&&JSON.stringify(o.loops)!==voices)o._loading=waits=true;if(!q.pr)delete o.pr;delete o._gen;delete o._find;delete o._roll1;delete o._whole;delete o._hand;UNDO_OPT.forEach(k=>{if(q[k]==null)delete o[k]});if(shape(o)!==f)refade.add(id)}});MX.order.forEach(id=>{if(!keep[id])out('restored',id,{by})});
    // stored at once (not after the renders below, which can take a while: a reload meanwhile keeps the step)
    // (a snapshot taken or picked during those renders is the one you are on: the step's own is not put over it)
-   const sel=MX.snapSel,many=MX.snaps.length;save();MX.info=null;if(waits)draw();await sync();MX.order.forEach(apply);refade.forEach(id=>{if(MX.on&&MX.slots[id]?._s)startSrc(id)});if(MX.snapSel===sel&&MX.snaps.length===many)resolveSel();else MX._selWant=null;window.CRATE.keep.undone()}catch(e){toast('undo: '+e.message)}finally{UN.busy=false}
+   resolveSel();const sel=MX.snapSel,many=MX.snaps.length;save();MX.info=null;if(waits)draw();await sync();if(mix!==MX._mix)return;MX.order.forEach(apply);refade.forEach(id=>{if(MX.on&&MX.slots[id]?._s)startSrc(id)});if(sel==null&&MX.snapSel==null&&MX.snaps.length===many)resolveSel();window.CRATE.keep.undone()}catch(e){toast('undo: '+e.message)}finally{UN.busy=false}
   save();markSave();draw();toast(d<0?'undone · ⌘⇧Z to redo':'redone')}
  // ⌘Z / ⌘⇧Z on this tab undo and redo in the mashup (not the sketch); while typing, they stay the text field's own
  window.addEventListener('keydown',e=>{if(st.tab!=='M'||!(e.metaKey||e.ctrlKey)||e.key.toLowerCase()!=='z')return;const t=e.target,tag=t.tagName;

@@ -326,7 +326,7 @@
   if(has(old)&&!(isSk(old)&&!old.loops.length)&&!(MX.hist[id]||[]).length)hpush(id);  // (not a new Vocal Chopper's empty start)
   const whole=skIsVC(old)&&via!=='from'&&!!words&&(old.words||words.start());   // (whole words: what a new chopper's start says)
   const loops=await skipDeal(id,count,skIsVC(old)?vcDealN(old):n,rec,via||'dice',[],from,speed,whole);   // (a chopper's loops: its Bars each)
-  if(MX.slots[id]!==old)return;vcAll(old,loops);const fresh0=skIsVC(old)&&via!=='from';   // (a chopper's 🎲: new loops, new chops (even chopped by hand before) and Generate)  // (the track went or changed while the loops were picked)
+  if(MX.slots[id]!==old||!MX.order.includes(id))return;vcAll(old,loops);const fresh0=skIsVC(old)&&via!=='from';   // (a chopper's 🎲: new loops, new chops (even chopped by hand before) and Generate)  // (the track went or changed while the loops were picked)
   if(!loops.length&&loops.favs!=null){if(!quiet)toast(favMiss(id,loops.favs));return 'fav'}  // (favorites only, none fits: the slicer keeps its loops)
   if(!loops.length&&!quiet&&!loops.err)toast(`no ${skFromName(from)} part fits this tempo${PITCHED.has(from)?' and key':''}: try another tempo, or prepare more songs${from==='low'||from==='tops'?' (digitalcrate stems --tops-only makes Tops for songs that lack them)':''}`);
   const cyc=n*res,seq=isSk(old)&&Array.isArray(old.seq)&&old.seq.length===cyc&&old.seq.some(j=>j>=0&&j<loops.length)?old.seq.map(j=>j<loops.length?j:-1):skipRandom(loops.length,cyc,run,dens,null,res),fresh=!(isSk(old)&&Array.isArray(old.seq)&&old.seq.length===cyc&&old.seq.some(j=>j>=0&&j<loops.length));  // (fresh: no sequence to keep; its own is drawn (skGen) once the audio is in)

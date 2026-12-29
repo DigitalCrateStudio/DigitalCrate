@@ -1,4 +1,4 @@
-"""What fits where for the page: info(), pitch_options(), the stem parts' area fits and top_fits()."""
+"""What fits where for the page: info(), clash(), pitch_options(), the stem parts' area fits and top_fits()."""
 import json
 
 import numpy as np
@@ -9,7 +9,7 @@ from .kinds import is_stem_sample
 from .prep import library
 from .groove import target
 from .render import clean_pr, _pr_at, PR_MAX, _pr_n
-from .keys import (_chord_rows, CLEAR_CHORDS, fit, FIT_MIX, _notes_rows, _part_key, _parts, read_from, _role, _semis,
+from .keys import (_act_all, _chord_rows, CLEAR_CHORDS, fit, FIT_MIX, _notes_rows, _part_key, _parts, read_from, _role, _semis,
                    target_key, _tone_masks, tune_ct)
 from .cycles import _fit_events, _cycle_long, cycle_target, _heard, _line, _named, Q, _sample_row, _slot_shift, stem_target
 from .deals import _deal_ctx, _fill, _item, POLICY
@@ -168,6 +168,80 @@ def _stem_area_fits(m, p, a, b, sh, cand, tgt):
         g = _notes_rows(m, idx, sh + d, W[rows]) if W is not None else None
         out.append(f if g is None else float((1 - FIT_MIX) * f + FIT_MIX * g))
     return out
+
+
+MAY_CLASH = 0.3   # clash(): the page says so below this. By the saved mixes: docs/plans/stems.md
+SILENT = 0.05     # a stem this much less active than its loud bars, over the bars that play, isn't heard
+
+
+def _plays(m, p, stem):
+    """Whether a stem part has something to hear in the bars it plays."""
+    ln, at = _line(m, p)
+    act = _act_all(m, stem)
+    got = [act[i] for i in (at((q + 0.5) / Q) for q in range(max(1, int(round(Q * ln))))) if i is not None and i < len(act)]
+    return bool(got) and float(np.mean(got)) >= SILENT
+
+
+def _against(state, sid, others, lib, con):
+    """How well the stem part sid sits on what `others` (slot ids) play, 0..1, beat by beat as it sounds (its splices,
+    pitch areas and all): the dice's score, whichever is set. None when they play no notes."""
+    slots = state["slots"]
+    st = dict(state, slots={k: slots[k] for k in (sid, *others)})
+    p, m, tk = slots[sid], lib[int(slots[sid]["track"])], target_key(state, lib=lib)
+    ln = _line(m, p)[0]
+    tgt = stem_target(st, max(1, int(round(ln))), sid, lib, con, mode="new")
+    if tgt[1] is None:
+        return None
+    L, sh = max(4, int(round(16 * ln))), _stem_shift(con, st, sid, p, lib, tk, tgt[2])
+    pr = clean_pr(p.get("pr"), L, whole=True) if p.get("pr") else []
+    cuts = sorted({0, L, *(x for a, b, _ in pr for x in (a, b))})
+    got = []
+    for a, b in zip(cuts, cuts[1:]):
+        up = int(round(next((x for c, d, x in pr if c <= a < d), 0)))
+        f = _stem_area_fits(m, p, a, b, sh, [up], tgt)[0]
+        if f is not None:
+            got.append((f, b - a))
+    return sum(f * w for f, w in got) / sum(w for _, w in got) if got else None
+
+
+def clash(state):
+    """Whether the notes of what you hear are likely to clash: {score, pair}. score: how well the stem part that sits
+    worst on all the others does (None with fewer than two tracks of notes heard; a mean would hide one track among several
+    that fit); pair: its track and the one it rubs against most, where the score is under MAY_CLASH, else None. Muted tracks, those soloed away and silent bars don't count. For the
+    page alone: nothing is dealt, logged or changed by it."""
+    lib, con = library(), _db()
+    tk, ear = target_key(state, lib=lib), _heard(state)
+    none = dict(score=None, pair=None)
+    if not tk:
+        return none
+    on = {}
+    for sid, p in (state.get("slots") or {}).items():
+        if p and sid in ear:
+            if p.get("track") is not None and not isinstance(p.get("notes"), list) and not p.get("sample"):
+                m, stem = lib.get(int(p["track"])), _role(sid, p)
+                if m is None or stem not in PITCHED or stem not in m["stems"] or not _plays(m, p, stem):
+                    continue
+            on[sid] = p
+    st = dict(state, key=NOTES[tk[0]] + ("m" if tk[1] == "minor" else ""), slots=on)   # (the key as it is with every track)
+    sung = {sid for sid, p in on.items() if isinstance(p.get("notes"), list)}
+    parts = [sid for sid, s, p in _parts(st, lib) if s in PITCHED and p.get("by") not in sung and not isinstance(p.get("notes"), list)]
+    track = lambda sid: str(sid).split("~")[0]    # (a Step Slicer's layers are one track)
+    of = {}
+    for sid in on:
+        of.setdefault(track(sid), []).append(sid)
+    rest = lambda sid: [x for x in on if track(x) != track(sid)]
+    got = {sid: f for sid in parts if (f := _against(st, sid, rest(sid), lib, con)) is not None}
+    if not got:
+        return none
+    worst = min(got, key=got.get)
+    score = float(got[worst])
+    if score >= MAY_CLASH:
+        return dict(score=round(score, 3), pair=None)
+    a, pairs = track(worst), {}
+    for b in of:
+        if b != a and (f := _against(st, worst, of[b], lib, con)) is not None:
+            pairs[a, b] = f
+    return dict(score=round(score, 3), pair=list(min(pairs, key=pairs.get)) if pairs else None)
 
 
 def _area_fits(con, state, slot, p, n, cand, bars, target):

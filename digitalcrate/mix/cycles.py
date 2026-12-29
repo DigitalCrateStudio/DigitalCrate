@@ -11,15 +11,16 @@ from .keys import (AVOID, CHORD, _chroma, CLASH, key_semis, LOOSE, OUT, parse_ke
 HOLD_FROM = 0.3  # a held hit goes round about the later part of its piece from here on (loopfind.seam_loop's loop start)
 
 
-def stem_target(state, n, slot=None, lib=None, con=None):
+def stem_target(state, n, slot=None, lib=None, con=None, mode=None):
     """How a stem part's fit is scored here (reco.live, stemfit) -> ("old",) or ("new", A, cents, W): A (n, 12) is what
     each note of a bar's chord is worth against what the other tracks play (a third for one of their chord tones, minus
     a third outside the key: cycle_target, over the cycle the tracks you hear make together, averaged onto these n
     bars), None with nothing pitched heard; cents their shared tuning (or None); W (n, 12) the worths a one-shot's
     notes are scored with (CHORD, SCALE, AVOID, OUT), for the notes the part's bars play (stemfit new; None with
-    stemfit chords, the chord names alone, or nothing heard)."""
-    from ..reco import live
-    mode = live.policy("stemfit")
+    stemfit chords, the chord names alone, or nothing heard). mode: that way of scoring, whatever is set."""
+    if mode is None:
+        from ..reco import live
+        mode = live.policy("stemfit")
     if mode == "old":
         return ("old",)
     W, cents = _cycle_long(state, n, skip=slot, lib=lib, con=con)

@@ -244,8 +244,9 @@ body.sh2.mash main #mxfavonly.on{color:#fff;font-weight:700;background:none}
 body.sh2.mash main .mxrate{gap:6px}
 body.sh2.mash main .mxrate button{width:26px;height:26px;padding:0;border-radius:50%;display:inline-grid;place-items:center;background:var(--raise);box-shadow:var(--hl),var(--dr);color:var(--ink2)}
 body.sh2.mash main .mxrate svg{width:13px;height:13px}
-body.sh2.mash main .mxfit{color:var(--mute)}
-body.sh2.mash main .mxfit b{color:var(--ink)!important;font-weight:700}
+body.sh2.mash main #pbauto.on{background:var(--raise);color:#fff;font-weight:700;box-shadow:var(--hl),var(--dr)}
+body.sh2.mash main #mxclash{background:none;padding:4px 2px;color:var(--ink2);font-weight:600;text-decoration:underline dotted;text-underline-offset:4px}
+body.sh2.mash main #mxclash:hover{color:var(--ink)}
 body.sh2.mash main .mxur{gap:0}
 body.sh2.mash main .mxur button{background:none;padding:4px 6px;font-size:15px}
 body.sh2.mash main .mxfilebtn{background:none;color:var(--ink);font-weight:700;padding:4px 2px}

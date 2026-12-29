@@ -74,9 +74,9 @@
   const rec=MX.recent[id]||(MX.recent[id]=[]),n=old&&[1,2,4].includes(old.n)?old.n:1,fav=!!MX.favOnly&&favTids(),deal=rkDeal(rec.slice(-20),Math.random,fav||null);
   if(fav&&!deal){if(!quiet)toast(fav.size?'favorites only: none of your favorite songs has drum hits for a rack':favMiss(id,0));return 'fav'}  // (the rack keeps its kit)
   const keep=old?{...tkKept(old),every:old.every,swing:old.swing,human:old.human,seed:old.seed,tall:old.tall,wide:old.wide}:{db:-2};
-  let pads=[],artist='',title='';
+  let pads=[],artist='',title='';const put=MX._put;
   if(deal){pads=deal.hits.map(i=>rkPad(i,n));if(!fav)pads.push(...await rkComplete(pads,n));  // (favorites only: the song's own hits, nothing added from elsewhere)
-   pads=await rkKeepPlaced(pads,((old&&old.pads)||[]).filter(x=>(x.steps||[]).length));rkSort(pads);
+   pads=await rkKeepPlaced(pads,((old&&old.pads)||[]).filter(x=>(x.steps||[]).length));if(put!==MX._put)return;rkSort(pads);   // (another mix or snapshot is in)
    artist=S[deal.hits[0]][F_.artist]||'';title=S[deal.hits[0]][F_.title]||'';rec.push(deal.tid);if(rec.length>80)rec.splice(0,rec.length-80);try{localStorage.setItem('dcStemsRecent',JSON.stringify(MX.recent))}catch(e){}}
   else if(!quiet)toast('no drum hits in the library yet: an empty rack (add pads with Edit)');
   MX.slots[id]=Object.assign(keep,{stem:'rack',pads,n,every:keep.every||1,artist,title,since:performance.now(),_next:null});
