@@ -13,7 +13,7 @@ from .keycheck import mined
 from .analyze import track_tempo_key, SourceFeat, bars, segment_stats, sample_key, sec_to_frames
 from .extract import find_candidates, measure
 from .db import connect
-from . import models
+from . import models, songbeat
 from .policy import classify_track, sample_dir
 from .vocab import MOOD_PROMPTS, SUBTYPE_PREFIX  # noqa: F401  (read from here by most)
 
@@ -153,6 +153,7 @@ def process_track(con, row, separate_mode="auto", verbose=False, vocals="demucs"
     tk = track_tempo_key(y)
     mix = SourceFeat(y)
     bar_times, _how = bars(tk, y, mix)
+    tk, bar_times = songbeat.apply(row["id"], tk, bar_times, y.shape[1] / C.SR)       # (the beat you set, where none was found)
 
     clean_frac = float(((mix.pratio < C.MIX_PRATIO_DRUMS) & mix.active()).sum() / max(1, mix.active().sum()))
     do_sep = separate_mode == "always" or (separate_mode == "auto" and clean_frac < 0.9)
@@ -170,15 +171,15 @@ def process_track(con, row, separate_mode="auto", verbose=False, vocals="demucs"
             if policy == "reference":
                 pass
             elif int(row["id"]) in SM.library():
-                print("    Mashup: already prepared")
+                print("    Studio: already prepared")
             elif not tk["tempo_ok"] or len(bar_times) < 17:
-                print("    Mashup: not prepared (no steady 4/4 to line up)")
+                print("    Studio: not prepared (no steady 4/4 to line up)")
             else:  # mining leaves a song without drums whole; Mashup wants its parts all the same, so separate it here
                 m = SM.prepare_track(con, row, have=dict(tk=tk, bars=bar_times,
                                                          stems=stems if stems is not None else models.separate(y)))
-                print("    Mashup: " + ("its stems are kept" if m else "not prepared (no steady 4/4 to line up)"))
+                print("    Studio: " + ("its stems are kept" if m else "not prepared (no steady 4/4 to line up)"))
         except Exception as e:
-            print("    Mashup: failed:", str(e)[:120])
+            print("    Studio: failed:", str(e)[:120])
     t_sep = time.time()
 
     cands, masks = find_candidates(tk, mix, feats, bar_times)

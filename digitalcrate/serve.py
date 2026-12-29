@@ -41,7 +41,7 @@ _SLOW = {}   # the takes groups, by library size
 _STATS = {}  # the Activity page's library stats ("s": one dict, swapped whole, so a reader never sees half of it)
 
 
-LABELS = dict(ready="everything every tool needs", pads="pads", grain="separation grain", stems="stems for Mashup", sections="song sections",
+LABELS = dict(ready="everything every tool needs", pads="pads", grain="separation grain", stems="stems for Studio", sections="song sections",
               styles="styles", lyrics="words", loops="sustain loops", process="mining", drums="drums",
               ytscout="scout", ingest="adding a source", reco="measuring recommenders")
 
@@ -644,10 +644,10 @@ class Handler(SimpleHTTPRequestHandler):
         return self._json({"error": "unknown"}, 404)
 
     def _mixtape(self, req):
-        """The Mixtape page's calls (mixtape/web.py), and those about one song (beat1.py)."""
-        from . import beat1
+        """The Mixtape page's calls (mixtape/web.py), and those about one song (beat1.py, songbeat.py)."""
+        from . import beat1, songbeat
         from .mixtape import web
-        call = (beat1 if self.path.startswith("/api/song/") else web).CALLS.get((self.command, self.path.partition("?")[0].rsplit("/", 1)[1]))
+        call = ({**beat1.CALLS, **songbeat.CALLS} if self.path.startswith("/api/song/") else web.CALLS).get((self.command, self.path.partition("?")[0].rsplit("/", 1)[1]))
         if call is None:
             return self._json({"error": "unknown"}, 404)
         try:
@@ -1000,9 +1000,10 @@ class Handler(SimpleHTTPRequestHandler):
                 from . import stems as SM
                 what, state = self.path.rsplit("/", 1)[1], req.get("state") or {}
                 if what == "library":
-                    from . import beat1
+                    from . import beat1, songbeat
                     lib = SM.library()
-                    return self._json(dict(n=len(lib), rated=SM.rated(), songs=[
+                    none = songbeat.missing(connect())        # (left out for want of a beat, which you can set)
+                    return self._json(dict(n=len(lib), rated=SM.rated(), **(dict(nobeat=none) if none else {}), songs=[
                         dict(track=t, artist=m["artist"], title=m["title"], bpm=m["bpm"], bars=len(m["bars"]) - 1,
                              key=SM.NOTES[m["pc"]] + ("m" if m["scale"] == "minor" else ""), stems=m["stems"], tops=SM.tops_ready(t, m),
                              one=m.get("one", 0), beat1=beat1.counted(m))
@@ -1066,7 +1067,7 @@ class Handler(SimpleHTTPRequestHandler):
                                         float(req.get("bpm") or 100), float(req.get("semis") or 0))
                     return self._json(dict(url=str(f.relative_to(C.LIB_ROOT))))
                 if what in ("export", "exportpreview"):
-                    return self._json(SM.export(req.get("name") or "Mashup", float(req.get("bpm") or 100), req.get("key"),
+                    return self._json(SM.export(req.get("name") or "Mix", float(req.get("bpm") or 100), req.get("key"),
                                                 req.get("sections") or [], req.get("bars") or 8, req.get("reveal", True),
                                                 req.get("layout") or "session",
                                                 areas=req.get("areas") or "baked", effects=req.get("effects", "live"),
@@ -1149,7 +1150,7 @@ class Handler(SimpleHTTPRequestHandler):
                 if what == "exportroot":  # where Mashup exports go from now on (no folder given: where they go now)
                     return self._json(dict(root=str(SM.export_root(req.get("folder")))))
                 if what == "exportas":  # the save dialog: where to write the Live set (None: cancelled, "": the default)
-                    return self._json(dict(to=SM.export_ask(req.get("name") or "Mashup")))
+                    return self._json(dict(to=SM.export_ask(req.get("name") or "Mix")))
                 if what == "best":
                     rec = {} if deal else None
                     parts = SM.top_fits(req["role"], state, req.get("slot"), req.get("n"), req.get("top") or 12, rec=rec,

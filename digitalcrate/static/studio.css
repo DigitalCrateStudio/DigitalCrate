@@ -741,3 +741,6 @@ input[type=range]{touch-action:pan-y;cursor:ew-resize}
 .scc{border-left:1px solid #ffffff0a;cursor:pointer}.scc.beat{border-left-color:#ffffff1c}.scc.bar{border-left-color:#ffffff4d}.scc:hover{background:#ffffff12}.scc.ghost{background:#ffffff38}.scc.sel{position:relative;z-index:2;box-shadow:inset 0 1.5px 0 #fff,inset 0 -1.5px 0 #fff}.scc.moving{opacity:.4}.sclane:focus{outline:0}.sclane:focus-visible{outline:2px solid var(--lit,var(--acc));outline-offset:2px}
 .scnt{position:absolute;top:0;bottom:0;box-sizing:border-box;pointer-events:none;background:color-mix(in srgb,var(--tc) calc(8% + 30%*var(--v,1)),transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tc) 80%,transparent),inset 2px 0 0 #ffffffd0;cursor:pointer;text-decoration:none}
 .scph{position:absolute;top:var(--lp);bottom:var(--lp);left:calc(var(--lp) + var(--lx) + (100% - 2*var(--lp) - var(--lx))*var(--x,0));width:2px;margin-left:-1px;background:#fff;pointer-events:none;display:none}
+
+/* a song in which no beat was found, in the search for one (setbeat.js) */
+.mxnobeat{display:inline-flex;align-items:center;gap:6px;padding:0 4px;color:var(--mute)}

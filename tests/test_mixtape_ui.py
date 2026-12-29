@@ -673,7 +673,7 @@ def drag(pg, i, to, below=False, drop=True):
 
 def test_it_is_in_the_top_bar_after_mashup_and_only_in_the_new_layout(base, browser, make):
     pg = make(go=False)
-    assert pg.eval_on_selector_all("#shtop .sh-well button", "l=>l.map(e=>e.textContent)") == ["Library", "Sketches", "Mashup", "Mixtape"]
+    assert pg.eval_on_selector_all("#shtop .sh-well button", "l=>l.map(e=>e.textContent)") == ["Library", "Sketches", "Studio", "Mixtape"]
     assert not pg.stand.calls and not pg.locator("#mixtape").is_visible()   # nothing is asked before it is opened
     pg.click("#shtop [data-sh=mixtape]")
     assert pg.get_attribute("#shtop [data-sh=mixtape]", "aria-current") == "page" and pg.is_visible("#mixtape")
@@ -1039,7 +1039,7 @@ def test_only_one_thing_sounds_and_it_goes_on_in_another_place(make):
 
 
 PLACES = ("library", "sketches", "mashup", "mixtape", "import", "check", "settings")
-START = {"Mashup": "CRATE.MX.name='Night';CRATE.mxPlay(true)", "Sketch": None, "Mixtape": None, "sample": "toggle(0,null)"}
+START = {"Studio": "CRATE.MX.name='Night';CRATE.mxPlay(true)", "Sketch": None, "Mixtape": None, "sample": "toggle(0,null)"}
 
 
 @pytest.mark.parametrize("kind", list(START))
@@ -1064,7 +1064,7 @@ def test_what_sounds_is_named_with_stop_in_the_same_spot_in_every_place(make, ki
         seen.add((round(b["x"]), round(b["y"])))
         assert pg.evaluate("([x,y])=>document.elementFromPoint(x,y).closest('#shplays')!==null", [b["x"] + b["width"] / 2, b["y"] + b["height"] / 2]), place
         words = pill.locator("span").inner_text()
-        assert words == {"Mashup": "Mashup: Night", "Sketch": "Sketch: Rain"}.get(kind, words) and (kind != "Mixtape" or words.startswith("Mixtape: ") and " into " in words) and words, place
+        assert words == {"Studio": "Studio: Night", "Sketch": "Sketch: Rain"}.get(kind, words) and (kind != "Mixtape" or words.startswith("Mixtape: ") and " into " in words) and words, place
         pg.locator("#shplays button").click()                          # stops it here, and is gone; then it is started again as it was
         pg.wait_for_function("!CRATE.MX.on&&!SK.playing&&!players.size&&!SHELL.mixtape.hearing")
         assert not pill.is_visible(), place
@@ -2779,6 +2779,7 @@ def test_beat_1_and_a_join_never_sound_together_and_a_failure_is_told(make):
     pg = make(stand=stand, songs=[1, 2, 11])
     still(pg)
     assert not pg.locator('.mt-song[data-id="11"] .mt-b1').count()  # no bars: no first beat
+    assert pg.locator('.mt-song[data-id="11"] [data-setbeat="11"]').inner_text() == "Set the beat…"  # (test_songbeat_ui.py)
     pg.click("[data-mt=hear]")
     playing(pg, "1>2")
     pg.evaluate("window.join=SHELL.mixtape.hearing.a")

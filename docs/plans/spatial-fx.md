@@ -1,5 +1,7 @@
 # Plan: Spatial FX, slow obscuring effects in Mashup
 
+*Since December 29, 2026, the place called Mashup here is called Studio in the app.*
+
 Naming: on the page the feature is **Spatial FX** and its slow movement across the mix is **spatial modulation**
 (the top bar's `Modulate` switch). It was called Breath, and the code, the saved state (`breath`, `v: 2`), the CSS
 classes and data attributes, and `mix/breath.py` keep that name, so older mixes load unchanged. Below, "breathing"

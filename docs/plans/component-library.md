@@ -1,5 +1,7 @@
 # Plan: one component library for the Mashup
 
+*Since December 29, 2026, the place called Mashup here is called Studio in the app.*
+
 Status: phases 0 to 6 are done. What is left is phases 7 (one region editor) and 8 (one pitch card), done in slices as
 new instruments need them, and what remains of 9. "The order from here" says in which order. The sections named after a
 phase further down say how each was built. Each step ships on its own and leaves the app working.

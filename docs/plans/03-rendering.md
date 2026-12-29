@@ -1,5 +1,7 @@
 # 3 · Playback, bounce and Ableton Live
 
+*Since December 29, 2026, the place called Mashup here is called Studio in the app.*
+
 Proposed continuation of [component library phase 5](component-library.md). The first release preserves the sound of every existing mix. Later releases introduce groove changes separately. The deliverable is an audible, testable contract for what each instrument plays, plus an honest account of what survives export.
 
 ## Define success from a musician's perspective

@@ -116,7 +116,7 @@ const open=(o,on)=>{o.classList.toggle('sh-open',on);const b=o.querySelector('[a
 // ================= the frame =================
 // ---------- the top bar: seven words
 const topBar=mk(`<nav id="shtop" class="sh-top" aria-label="places"><b class="sh-mark">DigitalCrate</b>
- <span class="sh-well"><button data-sh="library">Library</button><button data-sh="sketches">Sketches</button><button data-sh="mashup">Mashup</button><button data-sh="mixtape">Mixtape</button></span><span class="sh-sp"></span>
+ <span class="sh-well"><button data-sh="library">Library</button><button data-sh="sketches">Sketches</button><button data-sh="mashup">Studio</button><button data-sh="mixtape">Mixtape</button></span><span class="sh-sp"></span>
  <button data-sh="import" class="sh-far">Import</button><button data-sh="check" class="sh-far">Check a mix</button><button data-sh="settings" class="sh-far">Settings</button></nav>`);
 const head=$('head'),oldTop=head.querySelector('.top'),attic=mk('<div id="shattic" hidden></div>');  // attic: what has no place of its own while it has nothing to say
 head.prepend(topBar);head.append(attic);B.append($('toast'),$('helppop'),$('modal'));
@@ -275,7 +275,7 @@ let DET=false,SEND=false,PAIR=null,GWF='',AT=null;  // the details and the Send 
 const TOOLS={edopen:'editor',padsopen:'pads',chordsopen:'chordbox',midiopen:'midibox',playit:'shplaybox'};
 const TILE={edopen:['Edit','trim, stretch, pitch, fades, loop'],padsopen:['Chop','playable chops on keys'],chordsopen:['Chords','progressions that fit its notes'],midiopen:['MIDI','its notes as a clip'],playit:['Playable','an instrument tuned to its chord'],
  sliceit:['Slice into pads','each hit a pad on its step, in the sketch'],kitaround:['Build a kit around this','into the sketch, then finds the rest'],
- xp:['Export to Ableton','into your User Library'],reveal:['Show in Finder','the file, selected'],dragpad:['Drag window','a window to drag from'],mxosadd:['To Mashup','as a one-shot there'],col:['Collection','for a project in mind']};
+ xp:['Export to Ableton','into your User Library'],reveal:['Show in Finder','the file, selected'],dragpad:['Drag window','a window to drag from'],mxosadd:['To Studio','as a one-shot there'],col:['Collection','for a project in mind']};
 // where each of the page's buttons goes: a tool under the waveform, a way into the sketch on the action line, a way out in the Send menu
 const ORDER={make:['edopen','padsopen','chordsopen','midiopen','playit'],sketch:['sliceit','kitaround'],send:['xp','reveal','dragpad','mxosadd','col']};
 const kindOf=b=>b.id||(b.dataset.xp!=null?'xp':b.dataset.col!=null?'col':b.dataset.sk!=null?'sk':b.dataset.del!=null?'del':b.dataset.fav!=null?'fav':b.dataset.play!=null?'play':'');

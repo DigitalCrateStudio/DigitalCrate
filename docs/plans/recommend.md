@@ -1,5 +1,7 @@
 # Plan: one recommendation system
 
+*Since December 29, 2026, the place called Mashup here is called Studio in the app.*
+
 Status: phases 1-3 done. The shared taste model ranks the samples surfaces, the Mashup dice adds its taste term to
 the starting guesses, and parts you turned down are dealt less. Phase 4 waits for impression data. Findings below.
 

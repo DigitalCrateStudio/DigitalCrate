@@ -72,7 +72,7 @@ def main():
     p.add_argument("--build", action="store_true", help="rebuild the browser page when done")
     p.add_argument("--words", action="store_true", help="transcribe the new vocal samples' words before rebuilding")
     p.add_argument("--mashup", action="store_true",
-                   help="also keep each song's stems for Mashup (about 80 MB and a minute more a song)")
+                   help="also keep each song's stems for Studio (about 80 MB and a minute more a song)")
     p.add_argument("--everything", action="store_true",
                    help="make all that any tool needs of each song (stems, drum hits, words…; see `ready`), then rebuild the page")
     p.add_argument("--samples-only", action="store_true",
@@ -93,7 +93,7 @@ def main():
     sub.add_parser("status")
     ly = sub.add_parser("lyrics", help="transcribe the words in vocal samples (Whisper), for lyric search and wordless chops")
     ly.add_argument("--limit", type=int)
-    nt = sub.add_parser("notes", help="measure the notes and tuning of one-shot and pad samples, for Mashup's harmony fit")
+    nt = sub.add_parser("notes", help="measure the notes and tuning of one-shot and pad samples, for Studio's harmony fit")
     nt.add_argument("--limit", type=int)
     rl = sub.add_parser("reloop", help="re-cut old loops onto Beat This downbeats, in place (dry run without --fix)")
     rl.add_argument("--fix", action="store_true"); rl.add_argument("--limit", type=int)
@@ -105,13 +105,13 @@ def main():
     sc.add_argument("--limit", type=int)
     lo = sub.add_parser("loops", help="find seamless sustain loops in pads, drones and held chords")
     lo.add_argument("--redo", action="store_true", help="look again at samples already done")
-    sm = sub.add_parser("stems", help="prepare songs for Mashup, the stem mixer (separate and keep their stems)")
+    sm = sub.add_parser("stems", help="prepare songs for Studio, the stem mixer (separate and keep their stems)")
     sm.add_argument("--random", type=int, default=40, help="random mined songs on top of your favorites' sources")
     sm.add_argument("--limit", type=int, help="at most N songs this run")
     sm.add_argument("--new-artists", action="store_true",
-                    help="--random N songs by artists Mashup has nothing from yet, one song an artist (favorites' artists first)")
+                    help="--random N songs by artists Studio has nothing from yet, one song an artist (favorites' artists first)")
     sm.add_argument("folder", nargs="*", help="prepare every mined song under these folders (or these files) that "
-                    "Mashup doesn't have yet, instead of favorites' sources and random songs")
+                    "Studio doesn't have yet, instead of favorites' sources and random songs")
     sm.add_argument("--no-separate", action="store_true", help="tests: rough stand-in stems, no separator")
     sm.add_argument("--tops-only", action="store_true", help="make Tops for songs already prepared")
     sm.add_argument("--chords-only", action="store_true",

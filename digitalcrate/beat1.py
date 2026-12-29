@@ -167,7 +167,7 @@ def about(req):
     f = _mixtape(t)
     if m is None:
         if not f:
-            raise ValueError("this song is neither prepared for Mashup nor read by Mixtape")
+            raise ValueError("this song is neither prepared for Studio nor read by Mixtape")
         return dict(one=f["beat1"]["moved"], beat1=f["beat1"], meter=f["tempo"]["meter"])
     b = counted(m)
     return dict(one=b["moved"], beat1=dict(b, sure=f["beat1"]["sure"]) if f and not b["sure"] else b, meter=BEATS)

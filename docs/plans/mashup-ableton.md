@@ -1,5 +1,7 @@
 # Plan: Mashup to Ableton Live
 
+*Since December 29, 2026, the place called Mashup here is called Studio in the app.*
+
 Status: steps 1 and 2 (the Arrangement and Session View exports) built. Step 4: the EQ, delay, reverb, harmonics,
 octave, glue and master are written as Live's devices, their settings fitted to the mixer from two bounces of
 calibration sets in Live (or, for EQ, delay and reverb, rendered into the parts instead). The bass duck is built but

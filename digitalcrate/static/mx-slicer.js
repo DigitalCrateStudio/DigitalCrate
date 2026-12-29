@@ -303,13 +303,13 @@
  const skLoopOf=(q,n,speed=1)=>({track:q.track,bar0:q.bar0,n,k:(q.k||1)*speed,semis:q.semis||0,artist:q.artist||'',title:q.title||''});
  // whole: for a chopper of whole words: bars that have them (the first of a new one: a voice you kept, when one suits), each at its own pitch
  async function skipDeal(id,count,n,rec,via,have,from,speed,whole){const loops=have.slice();speed=speed||1;from=skFrom(from);
-  for(let i=loops.length;i<count;i++){let r;try{r=await api('api/stems/pick',{stem:skPickStem(from),slot:id,state:skipState(id,loops,from),avoid:rec.filter(Number.isInteger).slice(-60),n,deal:via,fav:!!MX.favOnly,...(from==='vocals'?{free_tempo:true}:{}),...(whole?{words:1,...(i?{}:{kept:1})}:{})})}catch(e){toast('mashup: '+e.message);loops.err=true;break}
+  for(let i=loops.length;i<count;i++){let r;try{r=await api('api/stems/pick',{stem:skPickStem(from),slot:id,state:skipState(id,loops,from),avoid:rec.filter(Number.isInteger).slice(-60),n,deal:via,fav:!!MX.favOnly,...(from==='vocals'?{free_tempo:true}:{}),...(whole?{words:1,...(i?{}:{kept:1})}:{})})}catch(e){toast('Studio: '+e.message);loops.err=true;break}
    if(!r||!r.part){if(r&&r.favs!=null)loops.favs=r.favs;break}const q=r.part;loops.push(skLoopOf(whole?{...q,k:1,semis:0}:q,n,speed));rec.push(q.track);if(rec.length>80)rec.splice(0,rec.length-80)}
   try{localStorage.setItem('dcStemsRecent',JSON.stringify(MX.recent))}catch(e){}
   return loops}
  // one row's die: another loop of the stem for that row alone (the others, and the sequence, stay)
  async function skipDealOne(id,j){const p=MX.slots[id];if(!isSk(p)||!p.loops[j]||p.lock)return;const rec=MX.recent[id]||(MX.recent[id]=[]),from=skFrom(p.from);
-  let r;try{r=await api('api/stems/pick',{stem:skPickStem(from),slot:id,state:state(),avoid:rec.filter(Number.isInteger).slice(-60),n:skIsVC(p)?vcDealN(p):p.n||1,deal:'dice',fav:!!MX.favOnly,...(skIsVC(p)?{free_tempo:true}:{}),...(p.words?{words:1}:{})})}catch(e){toast('mashup: '+e.message);return}
+  let r;try{r=await api('api/stems/pick',{stem:skPickStem(from),slot:id,state:state(),avoid:rec.filter(Number.isInteger).slice(-60),n:skIsVC(p)?vcDealN(p):p.n||1,deal:'dice',fav:!!MX.favOnly,...(skIsVC(p)?{free_tempo:true}:{}),...(p.words?{words:1}:{})})}catch(e){toast('Studio: '+e.message);return}
   if(MX.slots[id]!==p||!p.loops[j])return;if(!r||!r.part){toast(r&&r.favs!=null?favMiss(id,r.favs):`no other ${skFromName(from)} part fits this tempo${PITCHED.has(from)?' and key':''}`);return}
   const o=p.loops[j].order;p.loops[j]=skLoopOf(p.words?{...r.part,k:1,semis:0}:r.part,skIsVC(p)?vcBars(p):p.n||1,TR.speedOf(p));vcAll(p,[p.loops[j]]);if(skIsVC(p))p._roll1=1;if(o)p.loops[j].order=o;p.loops[j]._deal=1;rec.push(r.part.track);if(rec.length>80)rec.splice(0,rec.length-80);try{localStorage.setItem('dcStemsRecent',JSON.stringify(MX.recent))}catch(e){}
   if(j===0){p.artist=p.loops[0].artist;p.title=p.loops[0].title}hpush(id);await sync()}

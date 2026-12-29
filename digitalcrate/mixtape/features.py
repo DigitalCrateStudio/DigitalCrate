@@ -739,6 +739,7 @@ def _corrected(d, fix):
     if d.get("late") and len(d["late"]) == len(bars):
         bars = bars + np.asarray(d["late"]) / 1000
     if fix.get("bpm"):
+        meter = int(fix.get("meter") or meter)
         bar = 60.0 * meter / float(fix["bpm"])
         bars = np.arange((fix.get("first") or 0.0) % bar, d["duration"], bar)
     if fix.get("count") == 2 and len(bars) > 1:

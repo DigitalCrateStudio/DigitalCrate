@@ -11,13 +11,13 @@ back. The browser remembers which.
 - [Browse](#browse) · [Sketchpad](#sketchpad) · [Drum lane](#drum-lane) · [Chords](#chords) · [Chop](#chop) ·
   [Drum Racks from songs](#drum-racks-from-songs) · [Drum check](#drum-check)
 - [Mixtape](#mixtape): whole songs in the best order, one running into the next
-- [Mashup](#mashup): [getting started](#getting-started) · [tracks and parts](#tracks-and-parts) ·
+- [Studio](#studio): [getting started](#getting-started) · [set the beat](#set-the-beat) · [tracks and parts](#tracks-and-parts) ·
   [mixing and effects](#mixing-and-effects) · [Spatial FX](#spatial-fx) · [the dice and fits](#the-dice-and-fits) ·
   [one-shots and pads](#one-shots-and-pads) · [drum rack tracks](#drum-rack-tracks) · [Step Slicer tracks](#step-slicer-tracks) ·
   [Vocal Chopper tracks](#vocal-chopper-tracks) · [Sample Chops tracks](#sample-chops-tracks) · [Variations](#variations) · [Explore](#explore) ·
   [shaping and splicing](#shaping-and-splicing) · [snapshots and the play strip](#snapshots-and-the-play-strip) ·
   [keep the last bars](#keep-the-last-bars) ·
-  [layers](#layers) · [export to Ableton](#export-to-ableton) · [how Mashup works](#how-mashup-works)
+  [layers](#layers) · [export to Ableton](#export-to-ableton) · [how Studio works](#how-studio-works)
 - [Search](#search) · [Editing](#editing) · [Taste](#taste) · [Scout](#scout) · [Organizing](#organizing) ·
   [Mining](#mining-and-sources) · [Export](#export) · [Check a mix](#check-a-mix) · [Keyboard and MIDI](#keyboard-and-midi)
 - [How it works](#how-it-works) · [Command line](#command-line) · [Library on disk](#the-library-on-disk) ·
@@ -37,7 +37,7 @@ back. The browser remembers which.
 4. **Sketch.** **Add to sketch** (A) puts it in the [Sketchpad](#sketchpad), in the tray at the foot of the window;
    **Sketches** has ready-made kits. **Open in Live** writes the sketch for Ableton, or drag a single row into Live by
    its grip.
-5. **Mashup.** Every song you import is ready for it: open **Mashup** and see [getting started](#getting-started).
+5. **Studio.** Every song you import is ready for it: open **Studio** and see [getting started](#getting-started).
 6. **More music.** **Import** takes a link, a file or a folder, mines more of your music folder, and has [Scout](#scout), which
    finds new sources on YouTube. One import makes [all that any tool needs](#importing).
 
@@ -48,7 +48,7 @@ every tool, unless you choose **Samples only** (below). Then there is nothing to
 
 - **Samples**, tagged, with the words of the vocals, and **drum hits and loops** for Drum Racks.
 - **Stems** at full length, with hats and cymbals by themselves, and the song's bars, chords, groove, tuning and sections:
-  Mashup, the samplers and the Mixtape's joins use these. A song without a steady 4/4 has nothing to line up, so it gives
+  Studio, the samplers and the Mixtape's joins use these. A song without a steady 4/4 has nothing to line up, so it gives
   samples only.
 - **For the Mixtape**, the tempo and key it starts and ends with, and its waveform.
 - **For the Vocal Chopper**, the vocals' pitch, and the vocals cleaned of backing voices and echo. The cleaning is the
@@ -68,9 +68,9 @@ of them, and see the time and the disk space first. Songs you keep samples of co
 
 ## Browse
 
-- **The top bar** has the places: **Library**, **Sketches**, **Mashup** and **Mixtape**, and at the right **Import**, **Check a mix**
+- **The top bar** has the places: **Library**, **Sketches**, **Studio** and **Mixtape**, and at the right **Import**, **Check a mix**
   and **Settings**. Each opens inside the same window; what plays goes on playing.
-- **What sounds** is named in the top bar while it sounds, wherever you are, with **Stop** beside it: a mashup, a mixtape, a sketch or a
+- **What sounds** is named in the top bar while it sounds, wherever you are, with **Stop** beside it: a mix, a mixtape, a sketch or a
   sample. Stop stops all of it.
 - **The bar over the list** has **Filters**, the categories (with counts), **Kept**, the search, **Sort** and **View**.
   - **Filters** opens at the left, a line for each with its value: key, tempo, genre, kind, mood, when it was added,
@@ -87,7 +87,7 @@ of them, and see the time and the disk space first. Songs you keep samples of co
     second press puts it away. Under those is the one next step (**Add to sketch**, then **Add both to sketch** once
     you hear it with another); on drums, Build a kit around this and Slice into pads are beside it.
   - **Send**, at its top right, drops a menu: to Ableton (and the folder it exports into), to Finder, a drag window, to
-    Mashup, into a collection.
+    Studio, into a collection.
   - **Details**, under its facts, opens in place: key, tempo, what it sounds like, its category (change it here), its
     source (*this track*, the album, the artist), **Why this**, **Hide** and **Delete**.
 - **Goes well with** lists partners scored on key (Camelot wheel and the notes actually played), tempo, role and sound.
@@ -176,22 +176,24 @@ Drum one-shots you add become pads in a step sequencer (16 steps a bar, 1 or 2 b
   here, each step's strength as the velocity that plays it at that level in Live's Drum Sampler. A rack holds 92
   pads, takes included; past that the rest are left out and the message says so.
 
-## Mashup
+<a id="mashup"></a>
 
-**Mashup** recombines drums, tops, bass, vocals and "other" (keys, guitars, pads) from different songs on one
-tempo and key. See the [Mashup plan](plans/stems.md).
+## Studio
+
+In **Studio**, build a mix from the drums, tops, bass, vocals and "other" (keys, guitars, pads) of different songs, in one
+tempo and key: a mashup, or a whole track. Until December 2026 this place was called Mashup. See its [plan](plans/stems.md).
 
 ### Getting started
 
-- **Songs you [import](#importing) are ready for Mashup.** For songs mined before that, `digitalcrate stems` separates the sources
+- **Songs you [import](#importing) are ready for Studio.** For songs mined before that, `digitalcrate stems` separates the sources
   of your favorites plus some random mined songs (a few minutes a song, about 65 MB each) and keeps their stems. Reference-only artists are never used. Hip-hop gives
   vocals only.
-  - `digitalcrate stems --new-artists --random 100` takes songs by artists Mashup has nothing from yet, one song an
+  - `digitalcrate stems --new-artists --random 100` takes songs by artists Studio has nothing from yet, one song an
     artist.
   - `digitalcrate stems "/path/to/album" "/path/to/another"` takes every mined song under those folders, as after an
     ingest.
-  - Open **songs prepared for Mashup** to put a song's stem straight into a track.
-- Songs with no steady 4/4 are left out: there is nothing to line up. From the command line, `digitalcrate process … --mashup`
+  - Open **songs prepared for Studio** to put a song's stem straight into a track.
+- Songs with no steady 4/4 are left out: there is nothing to line up. If such a song does have a beat, you can [set it yourself](#set-the-beat). From the command line, `digitalcrate process … --mashup`
   keeps the stems of the songs it mines, and `process … --everything` makes all an import makes.
 - **Keys within a song:** a long piece can pass through several keys. Each prepared song has a chord for every bar
   and a key for each stretch, and a part is shifted by the key of its own bars (the track shows it). Songs prepared
@@ -206,9 +208,9 @@ tempo and key. See the [Mashup plan](plans/stems.md).
   the tracks (see Mixing and effects), and **Whole song / Loops** sit on the line above the first track.
 - **The name menu** (click the mix's name; a ● on it while there are unsaved changes) holds what is done to the mix as
   a whole: **Save** (⌘S), **Rename…**, **Open…** (⌘O), **New**, **Revert to saved**, **Clear all slots** and
-  **Delete**. **New** starts a new mashup: an empty slate, with the name cleared, to build up track by track (the die
+  **Delete**. **New** starts a new mix: an empty slate, with the name cleared, to build up track by track (the die
   on a track, or **all**, deals when you want it). It asks first if you have unsaved changes. **Clear all slots**
-  empties every track (locked ones too) and the snapshot strip, after a *sure?*; saved mashups are not touched. The
+  empties every track (locked ones too) and the snapshot strip, after a *sure?*; saved mixes are not touched. The
   menu stays open while an item asks *sure?*. **Rename…** turns the name into a field: **Enter** or leaving it keeps
   the name, **Esc** leaves it as it was.
 - **Tempo and key** are the mixer's own. *Auto* key follows the "other" slot. Parts are stretched to the tempo,
@@ -234,11 +236,31 @@ tempo and key. See the [Mashup plan](plans/stems.md).
   are one dimmed row. Type to search (across every version); **↑ ↓** and **Enter** open one, **→ ←** show or hide a
   row's versions, **Esc** closes. The open mix is marked with ●. Opening another drops unsaved changes (the list
   says so when there are any).
-- **Keys:** **Space** starts and stops the mashup or the play strip when it is open. **⌘Z** / **⌘⇧Z** undo and redo
+- **Keys:** **Space** starts and stops the mix or the play strip when it is open. **⌘Z** / **⌘⇧Z** undo and redo
   a change, as do **↶** and **↷** next to the mix's name (grayed out when there's nothing to undo or redo). They cover
   every track, including the Vocal Chopper's chops, notes and settings. A track's own ↶ ↷ are different: they go back
   and forth through the parts dealt to that track. **⌘S** saves, **⌘O** opens a saved mix.
-- **A mashup left playing** can be stopped from any place: **Stop** in the top bar, beside its name.
+- **A mix left playing** can be stopped from any place: **Stop** in the top bar, beside its name.
+
+### Set the beat
+
+Some songs have a beat that the app can't find: a voice alone, or a guitar without drums. They give samples, but Studio and the Mixtape can't line
+them up. You can say where the beat is. Press **Set the beat…**: after an import, beside the song's name when you search for a song in Studio, or on its row in
+the Mixtape.
+
+1. Press play and tap on every beat, starting on one: click **Tap** or press **T**. Eight taps are enough to begin with, sixteen are better. Or type the tempo.
+   Where the song's own notes agree with a tempo near your taps, that exact tempo is taken, and the panel says so. A tempo you type is never changed.
+   Some songs show their tempo by themselves. Then the panel names it, or two that fit, and one press takes it.
+2. Listen with a click on every beat, at the **Start**, the **Middle** and the **End**. A tempo that is a little off shows at the end.
+3. If the high click isn't on one, press **Earlier** or **Later**. If the clicks are a little off the beat, move them with **−** and **+**. At the end, these
+   change the tempo, and the start stays where it is.
+4. Turn on **This is a voice alone** for an a cappella, so that it isn't taken apart. Check its key too: for a voice alone it is often found wrong.
+5. Press **That's right**. The song is prepared for Studio in a few minutes, and is then like any other.
+
+- To take it back, open the panel again and press **Back to what was found**.
+- Once a saved mix, a kept layer or a saved Mixtape has the song in it, its beat stays as it is, so nothing you saved sounds different.
+- It has to be one tempo from start to end, in 4/4. Songs that speed up and slow down can't be done this way.
+- If only the Mixtape finds a song unsteady, the beat you set is for the Mixtape. Studio keeps the one it found.
 
 ### Tracks and parts
 
@@ -294,7 +316,7 @@ the track's name in the Live set. A mix saved before numbers is numbered when it
   hand. Hold **Shift** for a drag five times finer, click the number to type a value, or focus it and press the arrow
   keys. **Esc** while dragging puts it back; double-click to reset. You hear the pitch as you move: at first a quick
   stand-in, a little grainy, then the loop as it is rendered. A track's
-  semitones move that track against the key; they don't change the mashup's key or the other tracks.
+  semitones move that track against the key; they don't change the mix's key or the other tracks.
 
 ### Mixing and effects
 
@@ -459,16 +481,16 @@ dry and where you set them, never past them, a few tracks at a time:
   in only some passes counts that much less; a blip under a 16th doesn't count. Until its chops have notes, its loops'
   bars count instead. Muted or soloed away, it counts for nothing, like any track.
 - **Harmony fit** compares the pitched parts' notes bar by bar after shifting (100% = the same notes).
-- How the dice weighs its choices and learns is under [how Mashup works](#how-mashup-works).
+- How the dice weighs its choices and learns is under [how Studio works](#how-studio-works).
 
 ### One-shots and pads
 
 - **One-shot tracks** play a library sample at chosen moments. Set a cycle of 1, 2, 4 or 8 bars and click a step to
   place or remove a hit. The die picks a sample that fits. A new sample, from the die, a best fit or your own choice,
   keeps your steps, their strengths and Generate's settings.
-  - **Choose a sample** searches the library, **▶** plays it once, and **To Mashup** (an open sample's Send) sends the
+  - **Choose a sample** searches the library, **▶** plays it once, and **To Studio** (an open sample's Send) sends the
     current sample to a one-shot track.
-  - The sample follows the mashup's key, and the pitch numbers also change its speed. Bar numbers under the steps
+  - The sample follows the mix's key, and the pitch numbers also change its speed. Bar numbers under the steps
     are tinted by how well it fits each bar's harmony.
   - **Every time**, **every 2nd** and **every 4th** set how often the cycle plays.
   - The waveform at each hit shows its length. Drag across **Trim** to choose the piece that plays, drag an edge to
@@ -557,7 +579,7 @@ and through Glue with Drums and Tops.
   falls. (Vocals are chopped in a [Vocal Chopper](#vocal-chopper-tracks).) **from a sketch**
   copies in the drum lane of a saved sketch: pads, pattern, swing, humanize, flams, trims, tune, decay, choke
   groups and takes.
-- **Beats** (at the bottom of Edit) keeps a rack you like for another mashup.
+- **Beats** (at the bottom of Edit) keeps a rack you like for another mix.
   - **save beat** stores the kit (each pad's sample and sound settings) and the pattern (steps, strengths, flams,
     pins, length, swing, humanize) under a name, with the tempo it was made at. Saving under a name already used
     asks before replacing it.
@@ -1028,7 +1050,7 @@ two in a row are alike.
 
 ### Keep the last bars
 
-While a mashup or its play strip plays, you can keep what you have just heard, without having recorded it.
+While a mix or its play strip plays, you can keep what you have just heard, without having recorded it.
 
 - **Keep the last bars**, beside **Stop** in the top bar, can be pressed once two bars have played. Choose the last 2, 4, 8 or 16 bars, press
   **Hear it** (you hear only those bars, round and round, until you stop them), name them, and press **Keep**.
@@ -1038,7 +1060,7 @@ While a mashup or its play strip plays, you can keep what you have just heard, w
 - You can still press the button after you stop. What has gone by stays until you have played two new bars. About 80 seconds are held, so at a slow tempo
   sixteen bars may not fit.
 - Change the tempo, and you can only keep bars from before it or from after it, not across. Snapshots can follow each other in what you keep.
-- For now this is for mashups, not for the Sketch or Mixtape.
+- For now this is for mixes, not for the Sketch or Mixtape.
 
 ### Layers
 
@@ -1059,7 +1081,7 @@ While a mashup or its play strip plays, you can keep what you have just heard, w
     have all of them (click again to drop one).
   - **On each layer:** **▶** plays it once at the mixer's tempo, in its own key. **put in** puts it in a track of its
     kind: an empty one, else the first one that isn't locked (↶ on that track goes back to what was there), else a
-    new track. **＋ track** always adds a new track. Either way it follows the mashup's tempo and key, as any part you
+    new track. **＋ track** always adds a new track. Either way it follows the mix's tempo and key, as any part you
     put in does.
   - **A bounced layer** (from **⋯ → Bounce to a layer** on a Step Slicer) is audio, not a song's bars: **put in** and **＋ track**
     play that file in a track of the slicer's stem, fitted to the mixer's tempo and key like any loop; a slicer's row can play
@@ -1067,16 +1089,16 @@ While a mashup or its play strip plays, you can keep what you have just heard, w
   - **＋ tags** or **edit tags** adds tags (Enter after each; the ones you have used are offered as you type; tags are
     kept in lowercase) and removes them (×). **rename** names it (Enter). The heart unfavorites it: it leaves the
     panel and the track's heart goes off. Its name and tags are kept in case you favorite it again.
-  - Layers are kept in the library's database (the `mash_layers` table), so they are there in every mashup.
+  - Layers are kept in the library's database (the `mash_layers` table), so they are there in every mix.
 
 ### Export to Ableton
 
-**⇩ Ableton…** writes the mashup as a Live set: a track per slot, each part a looping clip at the tempo. Each Live
+**⇩ Ableton…** writes the mix as a Live set: a track per slot, each part a looping clip at the tempo. Each Live
 track's name starts with its track's number from the mixer ("3 Vocals · Artist — Title"); a Shadow track carries
 its track's number. The button opens the export's options, each with its **?**: the **layout** and the **effects**,
 **pitch areas** (when the mix has any), **drum racks** (when it has a rack) and **bars each** (in the arrangement);
 your last choices are kept. **⇩ save the Live set…** then asks where to save it.
-[What carries over](plans/mashup-ableton.md#what-carries-over) lists each control.
+[What carries over](plans/mix-ableton.md#what-carries-over) lists each control.
 
 - **Scenes and arrangement.** In Session View each snapshot is a scene (A, B, C…; without snapshots, one scene),
   each part a clip in its track's slot looping over its own bars. A slot that isn't in a snapshot, or is muted only
@@ -1103,8 +1125,8 @@ your last choices are kept. **⇩ save the Live set…** then asks where to save
   swing and the Master Groove together, a sixteenth at a time. Not yet checked in Live.
 - **Where it goes.** It asks where to save, in the Mac's save dialog, starting at `Mashups/<name>/` in your Ableton
   samples folder. Enter keeps that; another place or name puts the set there and its parts in `<name> Parts` beside
-  it. After saving somewhere else, **always save mashups in this folder** in the message makes that folder the usual
-  place (for example on an external drive; it is the `mashups` line of the config file). Folders of earlier exports
+  it. After saving somewhere else, **always save mixes in this folder** in the message makes that folder the usual
+  place (for example on an external drive; it is the `mixes` line of the config file). Folders of earlier exports
   can be moved there in Finder. Exporting again under the same name writes new part files (named by their content)
   and leaves the old ones in the parts folder.
 - **Effects** come along one of two ways (the **?** beside the choice explains them).
@@ -1148,7 +1170,7 @@ your last choices are kept. **⇩ save the Live set…** then asks where to save
   Transposition), which you can move or change in Live (an area with cents is written as its exact value, such as
   2.25). Live's Complex Pro warping then does the shift, so it sounds different.
 - **Drum rack tracks** become, by default, a MIDI track with Live's Drum Rack (**racks as Drum Racks**, shown only
-  when the mashup has one).
+  when the mix has one).
   - A pad for each of yours, named after it, playing a copy of its sample with its start and end, tune, decay,
     level, mute and choke group, and a pad for each take on the notes after it.
   - Each snapshot's pattern is a MIDI clip with every hit at its exact time (swing, humanize, flams) and its
@@ -1167,12 +1189,14 @@ your last choices are kept. **⇩ save the Live set…** then asks where to save
     refuses the set; with takes every kind of clip runs until they line up again (up to 6 cycles).
   - With **effects rendered**, or a Live without a factory Drum Rack, racks are audio, and the message says so.
 
-### How Mashup works
+<a id="how-mashup-works"></a>
+
+### How Studio works
 
 - **How the dice picks:** each candidate part scores by the starting guesses (how active it is, how little it has to
   be stretched and shifted, how well its notes fit what's playing, how still its harmony is, and how close its sound
   is to the stems you kept rather than threw out, with its own song left out), plus your taste model's score for the
-  stem's sound and its song: what you starred in the library and kept in Mashup. The taste term decides the order;
+  stem's sound and its song: what you starred in the library and kept in Studio. The taste term decides the order;
   how widely the dice spreads its deals over the best songs is as before (it would otherwise keep dealing the same
   few songs you like most).
 - **Parts you turned down come back less:** a part you re-rolled within seconds (or 20 s of listening), removed or
@@ -1286,7 +1310,7 @@ for making a mix at a desk, not for playing one live.
   and drums have a row each, with a line to drag. Stepping through the ways there does not start the music. Drag a song by its name to another place in the order. The
   selected transition's styles and **Fix** are above the picture. While the mix plays, a change is heard within a second or two, at the same place.
 - **Play all** plays the mixtape from start to finish. A click anywhere on the strip plays from there, and a change to a join is heard as soon as it is
-  ready. Space stops. It goes on when you go to another place. If a mashup is still playing when you come here, Space stops that first.
+  ready. Space stops. It goes on when you go to another place. If a mix is still playing when you come here, Space stops that first.
 - **Export audio** saves the mixtape as one file (WAV, 24-bit) in `Mixtapes`, in your Ableton samples folder, and shows it in
   Finder. It never replaces an earlier one: the next is called *2*. The same button stops it.
 - **Ableton…**, beside it, writes the mixtape as a Live set: a track for each song, with the tempo, the fades, the filters and the echoes as Live's own,
@@ -1299,6 +1323,7 @@ for making a mix at a desk, not for playing one live.
   song's row and under its tempo and key at the picture, plays a few seconds with a click on every beat and a higher one on beat 1. If that
   isn't where you count one, **Earlier** and **Later** move it; **That's right** keeps it for the song, in every Mixtape. Songs the
   app isn't sure of get a quiet **Check beat 1** in the first minutes, and the count at the top walks through them.
+- **Set the beat…** is on a song's row when no steady beat was found in it. [Set it](#set-the-beat), and joins line the song up like any other. Without one, it is faded over.
 - **These two don't suit each other**, under **Fix**, keeps two songs apart. The next order you ask for won't put them together. The name's
   menu lists the pairs, and **Let them meet** undoes one.
 - **Tempo:** each song keeps its own. Around a join both move to a tempo between the two over 8 bars, and back. A song may also be
@@ -1410,13 +1435,13 @@ Click the search: it offers four ways, and says what each one does.
 
 ## Taste
 
-- Learns from what you keep and hide, collections and what you've heard, and from the stems you keep or throw out in Mashup.
+- Learns from what you keep and hide, collections and what you've heard, and from the stems you keep or throw out in Studio.
 - **How recommendations work:** one shared taste model ranks "for you", the crate, discover, sets, Fits my track,
-  drum kits, Mashup's one-shots and pads, the edit suggestions' judge, and adds its say to the Mashup dice.
+  drum kits, Studio's one-shots and pads, the edit suggestions' judge, and adds its say to the Studio dice.
   - It is a Bayesian model of the sound you like (CLAP embeddings, with a smooth nonlinear term), the sample's type
     and measurements, and each song's and artist's own lift, shrunk by how much songs differ.
   - A favorite counts yes; a sample you heard and didn't star counts no; one you never heard counts nothing. A stem
-    you kept in Mashup is evidence about the same taste, weighted by how far Mashup choices follow it.
+    you kept in Studio is evidence about the same taste, weighted by how far Studio choices follow it.
   - It knows how sure it is: **discover** is a draw from that uncertainty, so a sound it hasn't seen you rate gets a
     fair chance.
   - It refits in the background (10-15 s) after you rate or listen, never while a mix plays; meanwhile the previous fit serves, so **why
@@ -1424,14 +1449,14 @@ Click the search: it offers four ways, and says what each one does.
   - **Today's vibe** still uses the earlier model, which weighs recent listening.
 - **The switch:** in **Settings**, **Taste**, under *Which model deals*:
   - `samples` is **new** (the shared model) or **old** (the earlier blend).
-  - `mashup` is **new** (guesses + taste), **w0** (the guesses alone) or **old** (the weights learned before, which
+  - `mix` is **new** (guesses + taste), **w0** (the guesses alone) or **old** (the weights learned before, which
     measured no better than chance).
   - `fit` (one-shots and pads) is **new** (the sample's notes against each bar's chords and the key) or **old** (the
     sample's chroma against the bars').
   - `stemfit` (stem parts) is **new** (half each bar's chord, half the notes its bars play), **chords** (each bar's
     chord alone) or **old** (the bars' chroma, pitched stem tracks only).
   - Saved in `_data/reco/settings.json`.
-- **What is logged:** every Mashup deal is an impression (what else was on offer, each one's chance, the model that
+- **What is logged:** every Studio deal is an impression (what else was on offer, each one's chance, the model that
   dealt it); what became of each part (replaced, kept, saved, rated…) is an outcome. The "for you" and discover
   rankings the page is served are logged too, once per ranking (the top 50 with their scores and the model). This is
   what lets a later model be tested against how the current one dealt.
@@ -1458,7 +1483,7 @@ In **Import**. Finds new music to sample on YouTube. Nothing enters the library 
 - **More like this** on a good find listens through its channel and searches built from its title and artist, with titles
   that promise what you're after ("acapella", "drone") first.
 - **Add source** downloads it and prepares it for every tool, or cuts samples only, as chosen above the finds ([Importing](#importing)). An acapella or a drone without a steady
-  4/4 gives samples but is left out of Mashup.
+  4/4 gives samples but is left out of Studio.
 - Dismissing one and **Add source** both teach the ranking: closer to what you added, further from what you dismissed.
 - **Dig deeper** repeats a search further down YouTube's results.
 - The daily run deletes the previews of finds over 14 days old that you skipped or added (or that were filtered out);
@@ -1489,7 +1514,7 @@ In **Import**. Finds new music to sample on YouTube. Nothing enters the library 
 - **Keys:** a sample is filed in the key of the chords its song plays around it, or the song's key when those aren't clear.
   Samples mined before December 2026 took their key from their own sound, overtones and all, which was often a fifth too
   high. `digitalcrate keycheck` lists those that both the song's chords and the sample's own notes say are wrong, `--apply` makes a backup and corrects them, `--undo` puts them back.
-  It leaves your edits and file names alone, and any sample a saved sketch, mashup, layer or beat uses, so those sound as saved.
+  It leaves your edits and file names alone, and any sample a saved sketch, mix, layer or beat uses, so those sound as saved.
 - **Backups:** `digitalcrate backup --install` saves ratings, favorites, sketches, edits and config nightly (14 kept);
   `--restore FILE` puts one back. A night that was missed (the Mac off, the drive away) is made up for while the app is
   open, and the page says so when the last backup is more than 3 days old. A damaged database is never backed up over
@@ -1513,7 +1538,7 @@ ready to release and what to do if not. It doesn't change the audio: it tells yo
 track.
 
 - **What to check:** drop a bounce on the page, choose the file, or paste its path (WAV, AIFF, FLAC; an MP3 works
-  but its peaks are a little off). In Mashup, **record and check** plays the mashup and records 30 s to 2 min
+  but its peaks are a little off). In Studio, **record and check** plays the mix and records 30 s to 2 min
   of the mixer's output (after MASTER when it is on); that is a sketch of the finished track, so check the Live
   bounce before release.
 - **The answer first:** one line such as "Ready to release with +2.0 dB of gain", or what to fix. Below it, a card
@@ -1549,10 +1574,10 @@ track.
 - **MIDI controller** (in **Settings**): map play, next, keep, hide and the chop pads (*learn*, then the pad). Chrome, Edge or Firefox.
   Under **Mixtape** there, each control of a transition learns a knob or fader (turn it a little), and **Record** a pad or button. One knob may
   have several controls, as a kind has only some of them: the same four faders for *EQ blend* and for the four parts.
-- **Vocal Chopper:** with a Vocal Chopper selected in Mashup, **A W S E D F T G Y H U J K O L P ;** play its chops from
+- **Vocal Chopper:** with a Vocal Chopper selected in Studio, **A W S E D F T G Y H U J K O L P ;** play its chops from
   C3 up (Live's computer keyboard: **Z X** octave, **C V** velocity), MIDI notes from C3 (60) up play them too, and
   pitch bend and the mod wheel turn its wheel. **⌘A** over its waveform selects every chop.
-- **Sample Chops:** with a Sample Chops track selected in Mashup, **1 2 3 4 · Q W E R · A S D F · Z X C V** play its
+- **Sample Chops:** with a Sample Chops track selected in Studio, **1 2 3 4 · Q W E R · A S D F · Z X C V** play its
   sixteen chops, top row first. With **Record** on, what you play is written into its lane.
 
 ## How it works
@@ -1583,7 +1608,7 @@ flowchart LR
 - **Compatibility:** harmony (Camelot + chroma) × tempo × role and sound.
 - **Taste:** a hierarchical Bayesian logistic regression (Laplace posterior) on CLAP principal directions, a
   Gaussian-process term through 400 landmark sounds, the sample's metadata, and song and artist random effects, with
-  every prior's strength set by the evidence and the probabilities calibrated. Mashup choices enter with their own
+  every prior's strength set by the evidence and the probabilities calibrated. Studio choices enter with their own
   offset and a learned trust. See [docs/plans/recommend.md](plans/recommend.md).
 - **Conforming:** the smallest pitch shift to the key; Signalsmith Stretch or tape-style Re-Pitch, picked in blind
   listening tests.
@@ -1637,7 +1662,7 @@ export --favorites|--kit K|--ids … [--rack] [--key Fm --bpm 124]
 backup [--install] [--restore ZIP]
 ytscout "query" [--mode voice|pads|guided]   also --more VIDEO_ID, --auto (the daily finds)
 styles · lyrics · credits          whole-library passes
-notes [--limit N]                  measure one-shots' and pads' notes and tuning, for Mashup's harmony fit
+notes [--limit N]                  measure one-shots' and pads' notes and tuning, for Studio's harmony fit
 policy                             apply the source policy to every track
 loops [--redo]                     find sustain loops in pads, drones and held chords
 pads [--redo] [--no-move]          label chords of sustained samples; move non-pads to Strings & Orchestral
@@ -1646,8 +1671,8 @@ filecheck [--out F] [--apply] [--undo]   find misfiled genres and voices (dry ru
 keycheck [--apply] [--undo]         samples filed in a key their song isn't playing; a dry run unless --apply
 pads --mine [--limit N]            look at mined songs again for pads only (adds, removes nothing)
 grain [--recut]                    score stem samples for separation grain; --recut: cut grainy ones again
-stems [--random N] [--limit N]     prepare songs for Mashup (favorites' sources + N random, 40 by default)
-stems --new-artists · FOLDER …     songs by artists Mashup lacks; every mined song under these folders
+stems [--random N] [--limit N]     prepare songs for Studio (favorites' sources + N random, 40 by default)
+stems --new-artists · FOLDER …     songs by artists Studio lacks; every mined song under these folders
 stems --tops-only · --chords-only  Tops, or chords and keys, for songs already prepared
 stems --groove-only                onsets and groove (swing), for songs already prepared
 sections [--limit N]               song sections (needs All-In-One)
@@ -1663,7 +1688,7 @@ writes nothing, and prints counts, examples and three lists to look at yourself.
   what it is. `--apply` tags them; the page's families change with the next `digitalcrate build`.
 - **Voices:** songs without drums are mined without separation, and a solo violin, harpsichord or flute could pass for
   a singer. `--apply` moves the clear ones to the folder of the instrument they sound like. Favorites, collections,
-  sketches, saved mashups, layers and beats follow the file.
+  sketches, saved mixes, layers and beats follow the file.
 - **Left alone:** samples you moved, artists in `[genres]`, and clips with sung words in them.
 - **Undo:** `filecheck --undo` puts back everything it changed. A clip you've moved again since stays where you put it.
 - **Only listed:** artists whose tags and sound disagree, clips in instrument folders that may be voices, and
@@ -1691,11 +1716,11 @@ Setup saves folders to `~/.config/digitalcrate/digitalcrate.toml`; a `digitalcra
 `digitalcrate.example.toml`) or `DIGITALCRATE_MUSIC` / `DIGITALCRATE_LIBRARY` / `DIGITALCRATE_ABLETON_SAMPLES` override
 it. A `[genres]` table (`"Artist" = "Folk"`) fixes wrong genre tags. A song's family comes from that table, then its tag,
 then the artist's other tags, then the styles heard in its audio (tagged as songs are mined); with none of these it is
-*Other*. Mashup's render cache (`_data/stems/cache`) is kept under 6 GB, least
+*Other*. Studio's render cache (`_data/stems/cache`) is kept under 6 GB, least
 recently used files deleted first and made again when needed: `render_cache_gb` in the config file or
 `DIGITALCRATE_RENDER_CACHE_GB` changes it (`DIGITALCRATE_RENDER_CACHE_GB=0`: no cap). Thresholds: `digitalcrate/config.py`. Models:
 [`models/README.md`](../models/README.md). `tools/pictures.py` takes the README's pictures, from a copy
-of a library of freely licensed songs. `tools/perf.py` times page load, every tab and opening a saved mashup; run it against a mirror of your
+of a library of freely licensed songs. `tools/perf.py` times page load, every tab and opening a saved mix; run it against a mirror of your
 library (`perf.py mirror`, then `perf.py serve`), which reads your audio but can't write to the library.
 
 Jobs the app starts run below it: library passes at the lowest CPU and disk priority, ingest and scouting a step

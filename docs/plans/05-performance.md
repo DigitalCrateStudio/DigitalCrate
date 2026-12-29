@@ -1,5 +1,7 @@
 # 5 · Keep the music on time while editing
 
+*Since December 29, 2026, the place called Mashup here is called Studio in the app.*
+
 **First deliverable.** Extend the existing benchmark and a small number of browser fixtures so we can answer a specific question. When a dense Mashup is playing and I drag a control, switch snapshots or audition another sound, which hit was late, what blocked it and did the edit take effect on the intended pass?
 
 All targets below are **proposed acceptance budgets**. No baseline was measured for this plan. Profile before changing scheduling, introducing a worker or rewriting any UI. Retain a fast path for ordinary small mixes.

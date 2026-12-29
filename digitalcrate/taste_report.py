@@ -441,7 +441,7 @@ def explain():
                  by_kind=sorted([[c, round(float(np.mean(v))), len(v)] for c, v in by_kind.items()], key=lambda x: -x[1]),
                  model=("the shared taste model: a hierarchical Bayesian logistic regression on CLAP sound (32 "
                         "directions and a smooth nonlinear term), the sample's type and measurements, with song and "
-                        "artist effects, learning from samples and from what you keep in Mashup (reco/models/taste.py)")
+                        "artist effects, learning from samples and from what you keep in Studio (reco/models/taste.py)")
                  if new is not None else
                  "Bayesian logistic regression on CLAP sound features (64 dimensions), category, kind, ten sound "
                  "measurements and the song's style, blended 70/30 with closeness to your nearest favourite, "

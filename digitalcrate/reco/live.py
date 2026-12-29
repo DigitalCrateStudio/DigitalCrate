@@ -165,7 +165,7 @@ def refit(con=None, force=True):
     try:
         ch = MM.taste_only(con, t, sound=MASHUP_SOUND)
     except Exception as e:
-        print(f"reco: Mashup taste term not fitted ({type(e).__name__}: {e})")
+        print(f"reco: Studio taste term not fitted ({type(e).__name__}: {e})")
     f = Fit(t, paths, mean, sd, key, ch, time.time() - t0, evidence=ev)
     _S.update(fit=f, key=key, error=None)
     return f
@@ -184,7 +184,7 @@ def _go():
                 f.chooser.tdir.prime([(t, s) for t, m in stems.library().items() for s in m["stems"]
                                       if s in stems.STEMS])
             except Exception as e:
-                print(f"reco: Mashup taste not primed ({type(e).__name__}: {e})")
+                print(f"reco: Studio taste not primed ({type(e).__name__}: {e})")
     except Exception as e:
         _S["error"] = f"{type(e).__name__}: {e}"
         print("reco: taste refit failed:", _S["error"])

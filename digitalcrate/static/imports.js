@@ -7,6 +7,10 @@
 //   IMPORTS.menu()            the same as one menu, where there is little room
 //   IMPORTS.know(own)         asks the server what a song costs (own: one of your music folder's: it is separated the quicker way)
 //   IMPORTS.said(cost)        a cost in words: {secs, clean, gb}
+// It also opens the panel that sets the beat of a song in which none was found (setbeat.js), for any button with data-setbeat="its track":
+// it is on every page such a button can be on.
+document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('[data-setbeat]');if(!b)return;e.preventDefault();
+ const go=()=>window.SETBEAT.open(+b.dataset.setbeat,b);if(window.SETBEAT){go();return}const s=document.createElement('script');s.src='studio/setbeat.js';s.onload=go;document.head.append(s)});
 window.IMPORTS=(()=>{
  const KEY='dcImport',COST={},made=[];
  const what=()=>{try{return localStorage.getItem(KEY)==='samples'?'samples':'all'}catch(e){return made.length?made[0]:'all'}};
@@ -14,7 +18,7 @@ window.IMPORTS=(()=>{
  const size=gb=>gb<1?`${Math.max(1,Math.round(gb*1000))} MB`:`${Math.round(gb).toLocaleString()} GB`;
  const said=c=>c.clean?`about ${time(c.secs)} until every tool can use ${c.songs===1?'it':'them'}, then ${time(c.clean)} to clean the vocals, and ${size(c.gb)}`:`about ${time(c.secs)} and ${size(c.gb)}`;
  const NAME={all:'Every tool',samples:'Samples only'};
- const MAKES={all:'Samples, drum hits and loops, the words of the vocals, and the stems. Mashup, the samplers, the Vocal Chopper and the Mixtape can all use the song.',
+ const MAKES={all:'Samples, drum hits and loops, the words of the vocals, and the stems. Studio, the samplers, the Vocal Chopper and the Mixtape can all use the song.',
   samples:'Vocals, pads, chords and textures, cut and tagged for the library. No drum hits, words or stems: for the other tools the song can be brought up to date later, under Library analysis.'};
  const each=k=>COST[k]?`A ${COST.minutes}-minute song: ${said(COST[k])}.`:'';
  const css=document.createElement('style');
@@ -38,8 +42,13 @@ window.IMPORTS=(()=>{
 if(document.getElementById('addsrc'))(()=>{
  let timer=null;
  const poll=async()=>{const el=$('jobs');if(!el||$('modal').hidden){clearInterval(timer);return}let js;try{js=await (await fetch('api/jobs?kind=ingest')).json()}catch(e){return}
+  const none=js.some(j=>!j.running&&j.ok&&j.tracks)?await nobeat():[];
   el.innerHTML=js.slice(-3).reverse().map(j=>`<div class="prov"><b>${esc(j.target)}</b> — ${j.running?'running…':j.ok?'<span style="color:var(--acc)">done</span>':'stopped'}
-  <div class="meta" style="white-space:pre-wrap">${j.tail.map(esc).join('\n')}</div>${!j.running&&j.ok&&j.tracks?`<button class="pill" onclick="location.hash='tracks=${j.tracks}';location.reload()">show the new samples →</button>`:''}</div>`).join('')};
+  <div class="meta" style="white-space:pre-wrap">${j.tail.map(esc).join('\n')}</div>${!j.running&&j.ok&&j.tracks?`<button class="pill" onclick="location.hash='tracks=${j.tracks}';location.reload()">show the new samples →</button>${left(j,none)}`:''}</div>`).join('')};
+ // the songs of this import that Studio had to leave out: asked again only when another import is done
+ let had=null;const nobeat=async()=>{if(had&&performance.now()-had.at<15000)return had.l;let l=[];try{l=(await (await fetch('api/song/nobeat')).json()).songs||[]}catch(e){}had={l,at:performance.now()};return l};
+ const left=(j,none)=>{const ids=new Set(String(j.tracks).split(',').map(Number)),l=none.filter(s=>ids.has(s.track));
+  return l.length?`<div class="sub" style="margin-top:8px">${l.length===1?'No beat was found in this song, so Studio can’t use it yet':`No beat was found in ${l.length} songs, so Studio can’t use them yet`}:</div>${l.map(s=>`<div class="sub">${esc(s.title)} <button class="pill" data-setbeat="${s.track}">Set the beat…</button></div>`).join('')}`:''};
  $('addsrc').onclick=()=>{if(!SERVED){alert('needs the local server');return}
   modal(`<h2 style="margin:0">Add a source</h2><div class="sub">A YouTube (or other) URL, an audio file path, or a folder path. It is downloaded or read, then mined, and the library is rebuilt.</div>
  <input id="srcIn" placeholder="https://www.youtube.com/watch?v=…   or   /path/to/song.mp3   or   /path/to/folder" style="width:100%">${IMPORTS.choice()}

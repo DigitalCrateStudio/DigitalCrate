@@ -78,7 +78,7 @@ def chop(page):
     shot(page, "chop")
 
 
-def mashup(page):
+def studio(page):
     """A saved mix, with a Step Slicer and a Vocal Chopper added to it and kept in its snapshot."""
     fr.place(page, "mashup")
     page.click("#mxfile")
@@ -97,7 +97,7 @@ def mashup(page):
     page.keyboard.press("Meta+s")
     page.wait_for_timeout(5000)
     page.evaluate("scrollTo(0,0)")
-    shot(page, "mashup")
+    shot(page, "studio")
 
 
 def mixtape(page):
@@ -122,8 +122,8 @@ def mixtape(page):
     shot(page, "timeline")
 
 
-TALL = {"mashup": 1060}
-ALL = [library, sketch, chords, chop, mashup, mixtape]
+TALL = {"studio": 1060}
+ALL = [library, sketch, chords, chop, studio, mixtape]
 
 
 def main():

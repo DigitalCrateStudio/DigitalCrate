@@ -194,17 +194,21 @@ def prepare_track(con, row, separate=True, have=None):
     from ..analyze import SourceFeat, bars, track_tempo_key
     from ..audio import decode, to_mono48
     from ..policy import classify_track
+    from .. import songbeat
+    fix = songbeat.yours(row["id"])       # (the beat you set, in a song where none was found)
     if have:
         tk, bt = have["tk"], have["bars"]
     else:
         y = decode(row["path"])
         tk = track_tempo_key(y)
-        bt, _ = bars(tk, y, SourceFeat(y))
+        tk, bt = songbeat.apply(row["id"], tk, None, y.shape[1] / C.SR) if fix else (tk, bars(tk, y, SourceFeat(y))[0])
     bt = np.asarray(bt, float)
     if not tk["tempo_ok"] or len(bt) < 17:
         return None
     if have:
         st = have["stems"]
+    elif fix and (kept := songbeat.parts(row["id"], y)):
+        st = kept
     elif separate:
         st = models.separate(y)
     else:  # tests: no separator, rough stand-ins from the mix
@@ -234,10 +238,12 @@ def prepare_track(con, row, separate=True, have=None):
         seg = cq[:, edges[b] // hop:max(edges[b] // hop + 1, edges[b + 1] // hop)].mean(1)
         chroma.append((seg / (np.linalg.norm(seg) + 1e-9)).round(3).tolist())
     np.save(d / "emb.npy", np.stack([emb[k] if emb[k] is not None else np.zeros(512, np.float16) for k in STEMS]))
-    policy = row["policy"] or classify_track(row["artist"], row["genre"], row["path"])
+    policy = "vocals_only" if fix and fix["voice"] else row["policy"] or classify_track(row["artist"], row["genre"], row["path"])
     meta = dict(track=row["id"], artist=row["artist"] or "", title=row["title"] or "", bpm=round(float(tk["bpm"]), 2),
                 pc=int(tk["pc"]), scale=tk["scale"], camelot=tk["camelot"], bars=bt.round(4).tolist(), act=act,
                 chroma=chroma, stems=["vocals"] if policy == "vocals_only" else list(STEMS), separated=bool(separate))
+    if fix:
+        meta["yours"] = fix
     meta = _levels(row["id"], meta)
     if "drums" in meta["stems"]:
         meta = make_tops(row["id"], split=None if separate else _rough_tops,
@@ -412,7 +418,7 @@ def prepare(n_random=40, limit=None, separate=True, tops_only=False, new_artists
     else:
         ids = choose_new_artists(con, n_random) if new_artists else choose(con, n_random)
     ids = ids[:limit] if limit else ids
-    print(f"TASK preparing stems of {len(ids)} songs for Mashup", flush=True)
+    print(f"TASK preparing stems of {len(ids)} songs for Studio", flush=True)
     done = 0
     for k, tid in enumerate(ids, 1):
         breathe()
@@ -425,4 +431,4 @@ def prepare(n_random=40, limit=None, separate=True, tops_only=False, new_artists
         except Exception as e:
             print(f"    {row['artist']} - {row['title']}: {str(e)[:100]}", flush=True)
         print(f"stems: {k}/{len(ids)} [{done} ready]", flush=True)
-    print(f"TASK DONE {done} songs added to Mashup ({len(library())} in all)", flush=True)
+    print(f"TASK DONE {done} songs added to Studio ({len(library())} in all)", flush=True)

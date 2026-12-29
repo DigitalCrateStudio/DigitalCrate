@@ -1,5 +1,7 @@
 # Plan: chord variants of a part in Mashup
 
+*Since December 29, 2026, the place called Mashup here is called Studio in the app.*
+
 Status: step 1 built (a chord for every bar of a prepared song, and the key of each stretch; parts are shifted by
 the key of their own bars). Step 3 built, reshaped as pitch areas (one-shots and pads first: an area of a track moved
 to another chord of the key; docs/guide.md), then for bass, vocals and other tracks (rendered by the server). Since

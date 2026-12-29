@@ -952,7 +952,7 @@ def export(name, bpm, key, sections, bars=8, reveal=True, layout="session", area
     if preview:
         return report()
     if not n_clips:
-        raise ValueError("nothing to export: the mashup has no parts playing")
+        raise ValueError("nothing to export: the mix has no parts playing")
     rk_out = dict(pads=0, notes=0)
     for sid, reg in rack_reg.items():  # the Drum Racks, now that every section's pads are known
         tr = tracks[sid]

@@ -84,7 +84,7 @@ function render(){if(!D.ready){$('app').innerHTML='<div class="card">No samples 
  <section class="card"><h2>Its top picks you haven't heard</h2>${E.top.map(r=>exRow(r,true)).join('')}</section>
  </div></div>
  <div class="sub">Model: ${esc(D.model)}. It refits whenever you star, ✕ or play something.</div>`}
-const TASKN={sample_taste:'Samples: for you, discover, sets, kits',new_songs:'Samples from songs you never rated',mashup_part:'Mashup dice',edit_move:'Edit suggestions',pair:'Goes well with',scout:'Scout'};
+const TASKN={sample_taste:'Samples: for you, discover, sets, kits',new_songs:'Samples from songs you never rated',mashup_part:'Studio dice',edit_move:'Edit suggestions',pair:'Goes well with',scout:'Scout'};
 const SPLITN={sample:'by sample',song:'by song (songs it never saw)',forward:'forward in time (what came next)',source:'by source sample',video:'by video'};
 function recosHTML(){const R=D.recommenders||{},T=R.tasks||[],St=D.settings||{},cur=St.current||{},ch=St.choices||{},ab=St.about||{};
  const f3=v=>v==null?'—':v.toFixed(3),ci=c=>c?` <span class="sub">[${c[0].toFixed(2)}, ${c[1].toFixed(2)}]</span>`:'';

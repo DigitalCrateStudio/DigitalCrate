@@ -11,7 +11,7 @@ const strip=()=>window.BLEND&&BLEND.pb,mashup=()=>!!(C.MX&&C.MX.on||strip()&&str
 // what of the page's own players sounds, by name
 function sample(){if(!players.size)return ED&&ED.P?'Sample editor':'';const i=NP&&NP.i;if(i!=null&&S[i]&&players.has(i))return `${SH.short(S[i][F.cat])} · ${SH.what(i)}`;return NP&&NP.label?SH.clean(NP.label):'Sample'}
 function sounds(){const mix=SH.mixtape&&SH.mixtape.heard,s=sample();
- return [mashup()&&called('Mashup',C.MX.name),mix!=null&&SH.mixtape&&called('Mixtape',mix),SK.playing&&called('Sketch',SK.name),C.PADS&&C.PADS.loop&&'Drum pads',window.CH&&CH.play&&'Chords',s].filter(Boolean)}
+ return [mashup()&&called('Studio',C.MX.name),mix!=null&&SH.mixtape&&called('Mixtape',mix),SK.playing&&called('Sketch',SK.name),C.PADS&&C.PADS.loop&&'Drum pads',window.CH&&CH.play&&'Chords',s].filter(Boolean)}
 function paint(){const l=sounds(),t=l.join(' + ');if(pill.hidden!==!l.length)pill.hidden=!l.length;const e=pill.children[1];if(t&&e.textContent!==t)e.textContent=pill.title=t;
  const n=C.keep?C.keep.ready():0,on=!!n||!!C.keep&&C.keep.live();if(kept.hidden===on)kept.hidden=!on;if(kept.disabled!==!n)kept.disabled=!n;const s=n?`hear and keep the last ${n>=16?'2, 4, 8 or 16':n>=8?'2, 4 or 8':n>=4?'2 or 4':'2'} bars of the mix`:'once two bars have played';if(kept.title!==s)kept.title=s}
 function stopAll(){document.getElementById('stop').click();if(C.MX&&C.MX.on)C.mxPlay(false);const p=strip();if(p&&p.playing)p.play(false);if(SH.mixtape)SH.mixtape.stop();paint()}

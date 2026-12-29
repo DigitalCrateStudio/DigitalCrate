@@ -23,7 +23,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .. import beat1 as B1, cachecap, config as C, keycheck, memguard, quiet
+from .. import beat1 as B1, cachecap, config as C, keycheck, memguard, quiet, songbeat
 from . import desk, liveset as L, numbers as N, parts, pictures, preview as P, saved, whole as H
 from .features import DIR, _corrected, _file, _meta, _rows as bar_rows, _your_key, ask_again, cached, features, tempo_of
 from .mend import mend
@@ -225,15 +225,19 @@ def _is_read(t, path):
 
 
 def _counts():
-    """{track: 2 or 0.5} of the songs whose tempo you doubled or halved"""
+    """{track: 2 or 0.5} of the songs whose tempo you doubled or halved, and {track: bpm} of those whose beat you set"""
     with _ro() as con:
-        return {t: f["count"] for t, f in B1.fixes(con).items() if f.get("count")}
+        every = B1.fixes(con).items()
+    return {t: f["count"] for t, f in every if f.get("count")}, {t: float(f["bpm"]) for t, f in every if f.get("bpm")}
 
 
 def _tempo(r, counts):
     """The tempo a song is listed by, to a tenth, and nothing is read for it: as the Mixtape read it (0: it has no steady beat), else as
     the song was prepared, else as it is cataloged; doubled or halved where you said so. None: not known yet."""
     t, meta = r["id"], C.DATA_DIR / "stems" / f"t{r['id']}" / "meta.json"
+    counts, yours = counts
+    if t in yours:
+        return round(yours[t] * counts.get(t, 1), 1)
     try:
         on = _stamp(t, r["path"]) or meta.stat().st_mtime_ns
     except OSError:
@@ -470,7 +474,7 @@ def listen(req):
         return B1.listen(req)
     t, f, row, stamp = _counted(req)
     moved = _moved(req, f)
-    a, beats = _passage(t, row["path"])
+    a, beats = _passage(t, row["path"], songbeat.grid(t))
     n, start = f["tempo"]["meter"], max(0.0, beats[0] - 0.12)
     per = float(np.median(np.diff(beats)))
     b = np.asarray(f["bars"])
@@ -490,11 +494,11 @@ def listen(req):
     return dict(url=out.relative_to(C.LIB_ROOT).as_posix(), secs=round(secs, 3), beats=[[round(x - start, 3), c] for x, c in zip(beats, count)])
 
 
-def _passage(t, path):
+def _passage(t, path, yours=None):
     """(its first bar, the seconds of its beats): some 13 s from the middle three fifths of the song where every bar is struck, and struck
-    alike. By the bars as they were first read, so it is the same whatever was moved since."""
+    alike. By the bars as they were first read (yours: as you laid them, in a song without any), so it is the same whatever was moved since."""
     d = cached(t, path)
-    bars, meter = _corrected(d, {})
+    bars, meter = _corrected(d, yours or {})
     level, _, drive, alike, drums, _ = bar_rows(d, bars)
     n, per = len(bars) - 1, float(np.median(np.diff(bars)))
     long_ = max(2, int(round(13 / per)))

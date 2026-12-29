@@ -1,5 +1,7 @@
 # Plan: Mixtape, whole songs in the best order with smooth transitions
 
+*Since December 29, 2026, the place called Mashup here is called Studio in the app.*
+
 Status: in the app. You can add songs, get an order (or choose among several), hear and shape every join, work on the whole mix in a
 timeline, and save it as one audio file or as an Ableton Live set. Open: a **Limits** panel, locks, and a few smaller things.
 [Where each phase stands](#phases) and [what changed since this was written](#what-changed-since-this-was-written) say it in full;

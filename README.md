@@ -7,11 +7,11 @@
 **Turn your record collection into a playable sample library.** Find the clean moments in the music you own (exposed
 vocals, pads, chords, textures, drum hits), combine them, and take them into Ableton Live.
 
-![A mashup with four snapshots: drums, bass and keys from two songs, a pad, a Step Slicer and a Vocal Chopper](docs/img/mashup.png)
+![A mix in Studio with four snapshots: drums, bass and keys from two songs, a pad, a Step Slicer and a Vocal Chopper](docs/img/studio.png)
 
 - **Library:** browse samples cut from your own songs, sorted by type, key, tempo and mood.
 - **Sketches:** put a few samples together in one key and tempo, and add drums.
-- **Mashup:** build a track from the parts of different songs.
+- **Studio:** build mashups and whole tracks from the parts of different songs.
 - **Mixtape:** mix whole songs, one into the next.
 - **Ableton Live:** export any of it, and keep working on it there.
 
@@ -57,7 +57,7 @@ models.
 3. **Find a match.** Open a sample and look under **Goes well with**. Click one to hear the two together.
 4. **Make a sketch.** Press **A** to add samples to the **Sketch** at the foot of the window, or start from a kit in
    **Sketches**.
-5. **Try Mashup.** Open **Mashup** and press the die on a track to try a part. Press **+ Snapshot** to keep a version you
+5. **Try Studio.** Open **Studio** and press the die on a track to try a part. Press **+ Snapshot** to keep a version you
    like.
 6. **Make a Mixtape.** Open **Mixtape**, add a few songs, press **Suggest an order**, then **Play all**.
 7. **Take it to Live.** Drag a sample into Live by the grip at its left edge, or press **Ableton…** to export a whole mix.
@@ -91,7 +91,9 @@ the top.
 - Program drums from your own songs in the 16-step drum lane, with swing, flams and a human touch. Use **Complete the
   kit** to find hits that sound recorded together.
 
-## Mashup
+<a id="mashup"></a>
+
+## Studio
 
 - **Try parts.** Press the die on a track to hear drums, bass, vocals or other parts that fit what's playing. Keep what you
   like, and the next ones will be closer to your taste.
@@ -120,7 +122,7 @@ the top.
 
 ## Ableton Live
 
-- Open a **Mashup** in Live with a scene for each snapshot, or as an arrangement that follows the play strip. Most effects
+- Open a mix from **Studio** in Live with a scene for each snapshot, or as an arrangement that follows the play strip. Most effects
   are set up with Live's own devices, so you can keep changing them.
 - Open a **Mixtape** in Live with one track per song, and edit its tempo, fades, filters and echoes. For one finished file,
   use **Export audio**.

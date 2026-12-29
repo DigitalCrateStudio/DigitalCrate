@@ -17,7 +17,7 @@
     {"id": "find", "clip": "find", "from": "row1", "at": -0.8, "dur": 11, "cap": "Browse your songs as samples, by type, key and tempo."},
     {"id": "with", "clip": "find", "from": "with1", "at": -1.5, "dur": 14, "tail": 0.5, "zoom": "sample", "cap": "Open a sample to see what goes well with it. Click one to hear them together."},
     {"id": "sketch", "clip": "find", "from": "sketch", "dur": 15, "tail": 0.5, "zoom": "sketch", "cap": "Put samples in a sketch, in one key and tempo, and add drums."},
-    {"id": "parts", "clip": "mashup", "from": "start", "bars": 8, "tail": 0.5, "cap": "In Mashup, build a track from parts of different songs. Use the die to try another part."},
+    {"id": "parts", "clip": "mashup", "from": "start", "bars": 8, "tail": 0.5, "cap": "In Studio, build a track from parts of different songs. Use the die to try another part."},
     {"id": "vchop", "clip": "mashup", "from": "vchop", "bars": 6, "tail": 0.5, "zoom": "vchop", "cap": "Cut a voice into words with the Vocal Chopper, and play them."},
     {"id": "schop", "clip": "mashup", "from": "record", "bars": 6, "tail": 0.5, "zoom": "schop", "cap": "With Sample Chops, play a song on sixteen keys, and record it."},
     {"id": "explore", "clip": "mashup", "from": "yours", "bars": 4, "tail": 0.5, "zoom": "explore", "cap": "Try other patterns in Explore, and keep the one you like."},

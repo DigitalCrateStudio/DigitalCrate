@@ -1,5 +1,7 @@
 # 4 · Make experimentation reversible
 
+*Since December 29, 2026, the place called Mashup here is called Studio in the app.*
+
 **Goal.** Let a producer keep a kick pattern, audition alternative top lines over it, save one as a separate mix and recover a discarded version tomorrow. The original must remain recoverable even after closing the browser.
 
 **Where it stands.** Comparing and keeping are built, as Explore and Vary across snapshots: slices A and C below for rhythm, and the Keep half of D. Still open are the targets other than rhythm (B), **Recent trials** (the rest of D), and branches with their feedback (E). An idea you close is gone when the panel closes.

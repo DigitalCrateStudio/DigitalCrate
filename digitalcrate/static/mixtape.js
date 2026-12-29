@@ -291,7 +291,8 @@ function keyShort(s){const k=s.key||{},n=x=>x&&x.name,a=n(k.start_was)||n(k.star
 
 const unsure=()=>all().filter(i=>{const s=SONGS.get(i)||FACTS.get(i);return !failed(i)&&!waits(i)&&s&&s.beat1&&s.beat1.sure===false});
 const B1=[['Check beat 1','The first beat of its bars isn’t certain: listen for a moment and say'],['Beat 1','Listen to where its bars start, and move it if it is wrong']],sureOf=s=>+(s.beat1.sure!==false);
-const beatBtn=s=>s.beat1?`<button class="mt-quiet mt-b1${sureOf(s)?'':' mt-ask1'}" data-mt="beat" data-song="${s.track}" title="${B1[sureOf(s)][1]}">${B1[sureOf(s)][0]}</button>`:'';
+const NOBEAT=s=>`<button class="mt-quiet mt-setb mt-ask1" data-setbeat="${s.track}" title="Tap along or type its tempo, and hear whether it fits">Set the beat…</button>`,mineBeat=s=>(s.fixed||[]).includes('bpm');
+const beatBtn=s=>!s.beat1&&s.tempo&&!s.tempo.bpm?NOBEAT(s):s.beat1?`<button class="mt-quiet mt-b1${sureOf(s)?'':' mt-ask1'}" data-mt="beat" data-song="${s.track}" title="${B1[sureOf(s)][1]}">${B1[sureOf(s)][0]}</button>`:'';
 // the same button, told of news in place: it may have the focus, or a panel
 function noted(b,s){if(!s.beat1)return;if(b.closest('.mt-cap'))b.hidden=!!sureOf(s);b.classList.toggle('mt-ask1',!sureOf(s));set(b,B1[sureOf(s)][0]);b.title=B1[sureOf(s)][1]}
 const checks=()=>{const c=unsure().length;btn('check').hidden=c<2;set(btn('check'),c<2?'':`${c} songs to check`)};
@@ -363,7 +364,7 @@ const learn=o=>{if(!INFO.has(o.track))INFO.set(o.track,{id:o.track,artist:o.arti
 function offersOpen(x){if(!x&&HEAR&&String(HEAR.order||'').startsWith('offer '))stop();if(x){if(!$add.hidden)addOpen(false);if(ORD.on)ordersOpen(false);if(LINEUP)viewTo(false)}OFFERS.open(x);draw()}
 let WANT=null;  // (a join to select once the plan has it)
 function focusKey(){const e=document.activeElement;if(!e||!$list.contains(e))return '';const j=e.closest('[data-join]'),s=e.closest('[data-id]');
- return j?`[data-join="${j.dataset.join}"] ${e.matches('.mt-line')?'.mt-line':'.mt-play'}`:s?`[data-id="${s.dataset.id}"] ${e.matches('.mt-grip')?'.mt-grip':e.matches('.mt-b1')?'.mt-b1':e.matches('.mt-swap')?'.mt-swap':e.matches('.mt-dots')?'.mt-dots':'.mt-x'}`:''}
+ return j?`[data-join="${j.dataset.join}"] ${e.matches('.mt-line')?'.mt-line':'.mt-play'}`:s?`[data-id="${s.dataset.id}"] ${e.matches('.mt-grip')?'.mt-grip':e.matches('.mt-b1')?'.mt-b1':e.matches('.mt-setb')?'.mt-setb':e.matches('.mt-swap')?'.mt-swap':e.matches('.mt-dots')?'.mt-dots':'.mt-x'}`:''}
 
 // ---------- the selected join: its line, its pane, and what sounds
 function lit(){ORD.marks();OFFERS.marks();el.querySelectorAll('.mt-join').forEach(r=>{const k=r.dataset.join,h=HEAR&&HEAR.k===k?HEAR.s:'';r.classList.toggle('mt-cur',k===CUR);r.classList.toggle('mt-on',h==='play');r.classList.toggle('mt-wait',h==='wait');r.classList.toggle('mt-err',h==='bad')});
@@ -658,6 +659,9 @@ const PANEL1=BEAT1.panel({into:el,hush:()=>{hush();stop()},has:id=>all().include
  at(b,w,h){const row=$list.querySelector(`.mt-song[data-id="${b.id}"]`),e=LINEUP?btn('fix'):b.on&&!$pane.hidden&&q('.'+b.on+' .mt-facts')||row;if(!e)return null;
   const r=e.getBoundingClientRect(),v=$scroll.getBoundingClientRect(),x=e===row?r.left+38:r.left-20,top=e===row?Math.max(v.top,Math.min(v.bottom,r.bottom)):r.bottom;
   return [Math.max(10,Math.min(innerWidth-w-10,x)),top+6+h<innerHeight-60?top+6:Math.max(10,(e===row?Math.max(v.top,r.top):r.top)-h-6)]}});
+// a song in which no beat was found: its own panel (setbeat.js). What it keeps counts here at once
+const setBeat=id=>{const b=mk(`<button data-setbeat="${id}" hidden></button>`);document.body.append(b);b.click();b.remove()};
+window.addEventListener('songbeat',e=>{const id=e.detail.track;if(!all().includes(id)||e.detail.ready)return;[SONGS,FACTS].forEach(m=>m.delete(id));if(WHY[id])WHY[id]=e.detail.yours?'its beat is set now: press Suggest an order to place it':'no steady beat found';know();VIEWS.clear();renew();draft();draw();judge()});
 function beatOpen(id,on='',walk=null){closeMenu();if(!on){const r=$list.querySelector(`[data-id="${id}"]`);if(r)r.scrollIntoView({block:'nearest'})}PANEL1.open(id,on,walk)}
 $scroll.addEventListener('scroll',PANEL1.place);
 
@@ -705,7 +709,8 @@ function countIs(id,n){const mine=ST.joins.filter(j=>j.a===id||j.b===id),name=na
  if(!mine.length){go();return}
  say(`“${name}” would have ${n===2?'twice as many':n===.5?'half as many':'other'} bars, so ${mine.length===1?'the join you shaped with it no longer fits and is':`the ${mine.length} joins you shaped with it no longer fit and are`} worked out again. Undo brings ${mine.length===1?'it':'them'} back.`,[[n===2?'Double the tempo':n===.5?'Halve the tempo':'As it was found',go],['Cancel',()=>say('')]])}
 const pinItems=id=>[{head:'In the order'},...[['first','Keep it first'],['last','Keep it last'],...(ST.songs.includes(id)?[['here','Keep it here']]:[])].map(([at,t])=>({t,on:pinOf(id)===at,note:pinOf(id)===at?'Click to let it go':at==='here'?'Suggest an order leaves it at this place':'When you press Suggest an order',act:()=>pin(id,at)}))];
-function facts(b,by=b){const id=+b.dataset.song,s=SONGS.get(id)||FACTS.get(id);if(!s||waits(id)){openMenu(by,pinItems(id),{cls:'mt-keysm'});return}const bpm=(s.tempo||{}).bpm,counts=!bpm?[]:yourCount(s)?[{t:'As it was found',note:`You had it counted at ${dec(bpm)}`,act:()=>countIs(id,null)}]:[[.5,'Half the tempo'],[2,'Double the tempo']].filter(([n])=>bpm*n>=40&&bpm*n<=250).map(([n,t])=>({t,note:`${dec(bpm*n)} instead of ${dec(bpm)}`,act:()=>countIs(id,n)}));const now=keyNow(s),m=/^([A-G][#b]?)(m?)$/.exec(now||''),of=m?NOTES.indexOf(m[1])<0?{'C#':1,Db:1,'D#':3,'Gb':6,'G#':8,'A#':10}[m[1]]:NOTES.indexOf(m[1]):-1,at=(n,min)=>NOTES[(n+12)%12]+(min?'m':'');
+function facts(b,by=b){const id=+b.dataset.song,s=SONGS.get(id)||FACTS.get(id);if(!s||waits(id)){openMenu(by,pinItems(id),{cls:'mt-keysm'});return}const bpm=(s.tempo||{}).bpm,counts=!bpm?[]:yourCount(s)?[{t:'As it was found',note:`You had it counted at ${dec(bpm)}`,act:()=>countIs(id,null)}]:[[.5,'Half the tempo'],[2,'Double the tempo']].filter(([n])=>bpm*n>=40&&bpm*n<=250).map(([n,t])=>({t,note:`${dec(bpm*n)} instead of ${dec(bpm)}`,act:()=>countIs(id,n)}));
+ if(mineBeat(s))counts.splice(0,9,{t:'Set the beat…',note:`${dec(bpm)}, as you set it`,act:()=>setBeat(id)});const now=keyNow(s),m=/^([A-G][#b]?)(m?)$/.exec(now||''),of=m?NOTES.indexOf(m[1])<0?{'C#':1,Db:1,'D#':3,'Gb':6,'G#':8,'A#':10}[m[1]]:NOTES.indexOf(m[1]):-1,at=(n,min)=>NOTES[(n+12)%12]+(min?'m':'');
  const near=of<0?[]:m[2]?[[at(of),'Same home note, major'],[at(of+3),'The same notes, major']]:[[at(of,1),'Same home note, minor'],[at(of-3,1),'The same notes, minor']],box=mk('<div class="mt-keys"></div>');
  NOTES.forEach((n,i)=>['','m'].forEach(x=>{const e=mk(`<button role="menuitemradio" aria-checked="${of===i&&!!m[2]===!!x}" class="${of===i&&!!m[2]===!!x?'sh-on':''}">${n+x}</button>`);e.onclick=()=>{closeMenu();keyIs(id,n+x)};box.append(e)}));
  openMenu(by,[{head:`The key of ${nameOf(id).title}`},...near.map(([t,note])=>({t,note:`${note}: often mixed up`,act:()=>keyIs(id,t)})),...(yourKey(s)?[{t:'As it was found',note:'Take your correction back',act:()=>keyIs(id,null)}]:[]),{sep:1},box,...(s.beat1?[{sep:1},{t:'Beat 1',note:'Hear where its bars start, and move it if it is wrong',act:()=>beatOpen(id,b.closest('.mt-ca')?'mt-ca':b.closest('.mt-cb')?'mt-cb':'')}]:[]),...(counts.length?[{sep:1},{head:'Its tempo'},...counts]:[]),{sep:1},...pinItems(id)],{cls:'mt-keysm'})}

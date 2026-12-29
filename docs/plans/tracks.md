@@ -1,5 +1,7 @@
 # Plan: Mashup tracks (the whole song under every loop, effects you drag, Tops and a vocal duck)
 
+*Since December 29, 2026, the place called Mashup here is called Studio in the app.*
+
 Status: built (tracks, the loop, pitch, the row of effects, harmonics as an amount, Tops, the vocal duck and the drum group).
 
 ## The idea

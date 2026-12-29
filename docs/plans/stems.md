@@ -1,5 +1,7 @@
 # Plan: Mashup, the stem mixer (recombine drums, bass, vocals and the rest from different songs)
 
+*Since December 29, 2026, the place called Mashup here is called Studio in the app.*
+
 Status: phase 1 built, and from phase 2: half/double time, bar rotation, the still-harmony preference, choosing a song
 yourself, saving combinations. Still to do: per-bar warping, grain- and section-aware picking, export.
 

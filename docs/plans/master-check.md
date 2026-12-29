@@ -1,5 +1,7 @@
 # Plan: Master check
 
+*Since December 29, 2026, the place called Mashup here is called Studio in the app.*
+
 Status: built (`digitalcrate/master.py`, `/api/master`, the Master check panel in `studio.js`); tests in
 `tests/test_master.py` and `tests/test_ui.py`.
 

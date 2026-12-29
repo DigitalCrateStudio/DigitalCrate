@@ -392,7 +392,7 @@ def taste_harness_model(name, sound="train", surfaces=("samples", "mashup")):
                 out[i] = ch.score(it[2], it[1], it[3], it[4], x)[0]
             return out
         return score
-    ev = "samples and Mashup" if "mashup" in surfaces else "samples only"
+    ev = "samples and Studio" if "mashup" in surfaces else "samples only"
     return Model(name, fit_, about=f"W0 . x + the shared taste of the stem's sound ({ev}), no learned corrections; "
                                    f"'sound' {dict(train='from training events', loso='own song left out', none='off')[sound]}")
 

@@ -521,4 +521,4 @@ def harness_models():
         return lambda items, ctx: t.proba(items)
     return [Model("reco.taste", fit_, proba=True,
                   about="shared taste: hierarchical Bayesian logistic on CLAP + kernel + metadata, song and artist "
-                        "effects, Mashup evidence, calibrated")]
+                        "effects, Studio evidence, calibrated")]
