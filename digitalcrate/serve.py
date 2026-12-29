@@ -353,7 +353,8 @@ _sketch_db = _db
 
 
 def bounce(req):
-    """Audio rendered in the browser (chop-pad pattern, sketch mixdown) -> a new sample with provenance."""
+    """Audio rendered in the browser (chop-pad pattern, sketch mixdown, the last bars of a mix) -> a new sample with provenance. key: the
+    one it was heard in; null: none is known (never the parent's then, which is only one of what sounds in it); "" or left out: the parent's."""
     import base64, io
     import numpy as np
     import soundfile as sf
@@ -377,6 +378,8 @@ def bounce(req):
     ov = dict(kind=req.get("kind", "loop"), bpm=req.get("bpm"), bars=req.get("bars"), tag=req.get("tag", "bounce"),
               category=req.get("category"),
               ops=dict(bounce=req.get("ops") or {}))
+    if req.get("key", "") != "":
+        ov["key"] = req["key"]
     row = store(parent, parent["path"], y, p, req.get("name") or None, override=ov, prefix=req.get("prefix", "Bounce"), later=req.get("later") is True)
     from .taste import log_event
     log_event(row["path"], "star", 1, row["id"])
@@ -477,6 +480,9 @@ def bounce_skip(req):
     keep["loops"] = [{k: x[k] for k in ("track", "bar0", "k", "semis", "order", "bounce") if x.get(k) is not None} for x in loops]
     ov = dict(kind="loop", bpm=bpm, bars=n, tag="bounce", category=SLICER_CATEGORY[frm],
               ops=dict(bounce=dict(source="vocal chopper" if frm == "vocals" else "step slicer", **keep, key=key, songs=songs)))
+    drums = SLICER_CATEGORY[frm] == "Percussion"
+    if drums or key or len(songs) > 1:     # (one song, moved nowhere: in its own key)
+        ov["key"] = None if drums else key
     row = store(parent, parent["path"], y, p, None, override=ov, prefix="Slicer")
     from .taste import log_event
     log_event(row["path"], "star", 1, row["id"])

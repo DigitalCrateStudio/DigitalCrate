@@ -57,6 +57,8 @@ def page(opened, site):
     saved(site, "First", -1, -2, -3, sel=2)
     saved(site, "Second", -11, -12)
     saved(site, "Third", -1, -2, -3, sel=2, shot=SLOTS["oneshot"])
+    sliced = {"drums": part("drums", 4, db=0), "a": SLOTS["skip"]}
+    call(site, "api/stems/save", name="Sliced", mix=dict(mixed(sliced, name="Sliced"), roles={"drums": "drums", "a": "skip"}), state={}, outs=[])
     page = opened(mixed({"drums": part("drums", 4, db=0)}, name="Untitled"))
     ready(page)
     return page
@@ -195,3 +197,44 @@ def test_what_you_do_while_an_undo_waits_is_not_lost(page):
     beat.go({"beat1": None})
     assert page.evaluate("[CRATE.MX.slots.drums.mute,CRATE.MX.slots.drums.db]") == [True, -5]
     page.wait_for_function("!document.querySelector('#mxundo').disabled")
+
+
+@pytest.mark.parametrize("track", ["drums", "a"])
+def test_dice_still_under_way_do_not_land_after_an_undo(page, track):
+    opens(page, "Sliced")
+    page.click("#mxplay")
+    page.wait_for_function("CRATE.MX.slots.a.loops.every(l=>l._buf)")
+    page.wait_for_timeout(700)
+    page.evaluate("CRATE.MX.slots.drums.db=-5;CRATE.mxSave()")
+    was = page.evaluate("[CRATE.MX.slots.drums.bar0,CRATE.MX.slots.a.loops.map(l=>l.bar0)]")
+    dice = Held(page, "stems/pick")
+    page.evaluate("t=>void CRATE.mxRoll(t)", track)
+    dice.wait()
+    page.click("#mxundo")
+    page.wait_for_function("CRATE.MX.slots.drums.db===0")
+    dice.go(dict(part=part("drums", 12, semis=0)))
+    dice.on = True                                                     # (a slicer asks for its loops one after the other: none is asked for in vain)
+    page.wait_for_timeout(400)
+    dice.go(dict(part=part("drums", 12, semis=0)))
+    assert page.evaluate("[CRATE.MX.slots.drums.bar0,CRATE.MX.slots.a.loops.map(l=>l.bar0)]") == was
+    assert page.evaluate("CRATE.MX.slots.drums.db") == 0 and page.is_enabled("#mxredo")
+
+
+def test_what_you_change_while_the_next_snapshot_waits_is_kept_in_the_one_you_leave(page):
+    opens(page, "First")
+    info = Held(page, "stems/info")                                     # (it waits for its audio, then for the bar line)
+    page.click('[data-sn="0"]')
+    info.wait()
+    page.evaluate("CRATE.MX.slots.drums.db=-20")
+    info.go()
+    page.wait_for_function("CRATE.MX.snapSel===0&&CRATE.MX.snapNext==null")
+    assert page.evaluate(SNAPS) == [[-1], [-2], [-20]]
+    assert page.evaluate("[CRATE.MX.slots.drums.db,CRATE.MX.loose]") == [-1, None]
+
+
+def test_the_snapshot_you_are_on_clicked_again_still_drops_your_changes(page):
+    opens(page, "First")
+    page.evaluate("CRATE.MX.slots.drums.db=-20")
+    page.click('[data-sn="2"]')
+    page.wait_for_function("CRATE.MX.slots.drums.db===-3")
+    assert page.evaluate(SNAPS) == [[-1], [-2], [-3]]

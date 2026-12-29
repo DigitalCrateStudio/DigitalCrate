@@ -222,8 +222,10 @@ def heard(y):
 
 
 def store(parent, rel, y, p, name=None, override=None, prefix="Edit", folder="Edits", later=False):
-    """Write audio derived from `parent` as a new sample with provenance. `override` can set kind/bpm/bars/tag. later: without the sound
-    model (it stands with its parent's embedding and moods until later.py has made its own, once nothing plays)."""
+    """Write audio derived from `parent` as a new sample with provenance. `override` can set kind/bpm/bars/tag, and key: what is heard is in
+    that key, whatever the parent was filed as (a mix, a sketch, several songs), or, when None, in none that is known. later: without the
+    sound model (it stands with its parent's embedding and moods until later.py has made its own, once nothing plays)."""
+    from .conform import parse_key
     from .db import connect
     from .process import _safe
     con = connect()
@@ -234,15 +236,18 @@ def store(parent, rel, y, p, name=None, override=None, prefix="Edit", folder="Ed
     dur = y.shape[1] / SR
     # musical metadata, adjusted for the ops
     pc = (PITCHES.index(parent["key"]) + int(round(p["semis"]))) % 12
-    scale = parent["scale"]
-    if p.get("tune_key"):
-        from .conform import parse_key
+    scale, key_from, note = parent["scale"], parent["key_from"], parent["note"]
+    if "key" in override:
+        note = None  # (the parent's root is one of its own notes)
+        key_from = "given" if override["key"] else "none"
+        if override["key"]:
+            pc, scale = parse_key(override["key"])
+    elif p.get("tune_key"):
         tpc, tsc = parse_key(p["tune_key"])
-        if tsc == scale:
+        if tsc == scale:  # (a voice pulled onto the notes of C major is still in A minor)
             pc = tpc
     cam = camelot(pc, scale)
     chroma = np.roll(np.array(json.loads(parent["chroma"])), int(round(p["semis"])))
-    note = parent["note"]
     if note and p["semis"]:
         note = PITCHES[(PITCHES.index(note) + int(round(p["semis"]))) % 12]
     bpm = parent["bpm"] / p["stretch"] if parent["bpm"] else None
@@ -261,7 +266,7 @@ def store(parent, rel, y, p, name=None, override=None, prefix="Edit", folder="Ed
         subtype = "Loops"
     sid = sample_id(con, f"{rel}{json.dumps(p, sort_keys=True)}{time.time()}")  # (longer if 6 hex is taken)
     tag = _safe(name, 30) if name else override.get("tag") or _ops_tag(p)
-    keystr = "nokey" if parent["key_from"] == "none" else f"{int(cam[:-1]):02d}{cam[-1]}-{key_label(pc, scale)}"
+    keystr = "nokey" if key_from == "none" else f"{int(cam[:-1]):02d}{cam[-1]}-{key_label(pc, scale)}"
     bpmstr = f"{bpm:.0f}bpm" if bpm else "free"
     fname = f"{prefix}_{keystr}_{bpmstr}_{_safe(parent['artist'], 20)}-{_safe(parent['title'], 24)}_{tag}_{sid}.wav"
     out = C.LIB_ROOT / folder / cat / fname
@@ -285,14 +290,14 @@ def store(parent, rel, y, p, name=None, override=None, prefix="Edit", folder="Ed
            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
         (sid, parent["track_id"], "edit", parent["rendered_from"], cat, subtype, kind,
          parent["start"] + p["start"], dur, bpm, bars, PITCHES[pc], scale, cam, parent["key_strength"],
-         parent["key_from"], note, json.dumps(np.round(chroma, 3).tolist()), parent["centroid"], parent["flatness"],
+         key_from, note, json.dumps(np.round(chroma, 3).tolist()), parent["centroid"], parent["flatness"],
          parent["pratio"], parent["dominance"], parent["drum_leak"], parent["loudness"], parent["quality"],
          clap, parent["type_probs"], moods, parent["instrument"],
          str(out.relative_to(C.LIB_ROOT)), json.dumps(env), parent["tags"], parent["id"], root, json.dumps(ops)))
     con.commit()
     return dict(id=sid, path=str(out.relative_to(C.LIB_ROOT)), category=cat, subtype=subtype,
-                kind=kind, cam=cam if parent["key_from"] != "none" else "",
-                key=(PITCHES[pc] + ("m" if scale == "minor" else "")) if parent["key_from"] != "none" else "",
+                kind=kind, cam=cam if key_from != "none" else "",
+                key=(PITCHES[pc] + ("m" if scale == "minor" else "")) if key_from != "none" else "",
                 bpm=round(bpm) if bpm else 0, dur=round(dur, 1), note=note or "", bars=bars or 0,
                 start=round(parent["start"] + p["start"]), env=env, parent=parent["id"], root=root,
                 ops=(override.get("tag") or _ops_tag(p)) + (f" · {name}" if name else ""))

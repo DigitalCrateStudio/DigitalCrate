@@ -308,9 +308,9 @@
   try{localStorage.setItem('dcStemsRecent',JSON.stringify(MX.recent))}catch(e){}
   return loops}
  // one row's die: another loop of the stem for that row alone (the others, and the sequence, stay)
- async function skipDealOne(id,j){const p=MX.slots[id];if(!isSk(p)||!p.loops[j]||p.lock)return;const rec=MX.recent[id]||(MX.recent[id]=[]),from=skFrom(p.from);
+ async function skipDealOne(id,j){const p=MX.slots[id],put=MX._put;if(!isSk(p)||!p.loops[j]||p.lock)return;const rec=MX.recent[id]||(MX.recent[id]=[]),from=skFrom(p.from);
   let r;try{r=await api('api/stems/pick',{stem:skPickStem(from),slot:id,state:state(),avoid:rec.filter(Number.isInteger).slice(-60),n:skIsVC(p)?vcDealN(p):p.n||1,deal:'dice',fav:!!MX.favOnly,...(skIsVC(p)?{free_tempo:true}:{}),...(p.words?{words:1}:{})})}catch(e){toast('Studio: '+e.message);return}
-  if(MX.slots[id]!==p||!p.loops[j])return;if(!r||!r.part){toast(r&&r.favs!=null?favMiss(id,r.favs):`no other ${skFromName(from)} part fits this tempo${PITCHED.has(from)?' and key':''}`);return}
+  if(put!==MX._put||MX.slots[id]!==p||!p.loops[j])return;if(!r||!r.part){toast(r&&r.favs!=null?favMiss(id,r.favs):`no other ${skFromName(from)} part fits this tempo${PITCHED.has(from)?' and key':''}`);return}
   const o=p.loops[j].order;p.loops[j]=skLoopOf(p.words?{...r.part,k:1,semis:0}:r.part,skIsVC(p)?vcBars(p):p.n||1,TR.speedOf(p));vcAll(p,[p.loops[j]]);if(skIsVC(p))p._roll1=1;if(o)p.loops[j].order=o;p.loops[j]._deal=1;rec.push(r.part.track);if(rec.length>80)rec.splice(0,rec.length-80);try{localStorage.setItem('dcStemsRecent',JSON.stringify(MX.recent))}catch(e){}
   if(j===0){p.artist=p.loops[0].artist;p.title=p.loops[0].title}hpush(id);await sync()}
  // a row taken out (×): the loops after it move up, its steps fill back to the density with the loops that stay
@@ -319,14 +319,14 @@
   p.seq=skDensify((p.seq||[]).map(x=>x===j?-1:x>j?x-1:x),p.loops.length,skDens(p.density),skOk(p));if(j===0){p.artist=p.loops[0].artist;p.title=p.loops[0].title}MX.skSel=null;hpush(id);skChanged(id)}
  // the die: new loops (as many as before), the sequence kept, as a rack keeps its pattern through a new kit
  async function skipRoll(id,quiet,via,dflt){if(!MX.slots[id])await skdWait();const old=MX.slots[id],D=dflt===undefined?(old?null:skdFor(skFrom(old&&old.from))):dflt||null;  // (D: the stem's saved default, for a new slicer or one whose stem changed while still untouched)
-  if(old&&old.lock&&via!=='role'&&via!=='from')return;
+  if(old&&old.lock&&via!=='role'&&via!=='from')return;const put=MX._put;
   const rec=MX.recent[id]||(MX.recent[id]=[]),n=D?D.n:isSk(old)&&old.n>0?old.n:1,speed=D&&D.fx.speed||TR.speedOf(old),res=D?D.res:old&&[8,16,32].includes(old.res)?old.res:16,run=skRun(D?D.run:old&&old.run),dens=skDens(D?D.density:old&&old.density!=null?old.density:0.875),from=skFrom(old&&old.from),count=D?D.count:isSk(old)&&old.loops.length?old.loops.length:skIsVC(old)?2:4;  // (a slicer left empty deals four again; a Vocal Chopper starts with two)
   const keep=old?{...tkKept(old),speed:old.speed,...(isSk(old)&&old.n===n?skMelody(old):{}),...(isSk(old)?skVarOut(old):{})}:{db:-2};
   if(D)Object.assign(keep,D.db!==undefined?{db:D.db}:{},D.fx,D.var);  // (the melody too: the die deals new voices to sing it)
   if(has(old)&&!(isSk(old)&&!old.loops.length)&&!(MX.hist[id]||[]).length)hpush(id);  // (not a new Vocal Chopper's empty start)
   const whole=skIsVC(old)&&via!=='from'&&!!words&&(old.words||words.start());   // (whole words: what a new chopper's start says)
   const loops=await skipDeal(id,count,skIsVC(old)?vcDealN(old):n,rec,via||'dice',[],from,speed,whole);   // (a chopper's loops: its Bars each)
-  if(MX.slots[id]!==old||!MX.order.includes(id))return;vcAll(old,loops);const fresh0=skIsVC(old)&&via!=='from';   // (a chopper's 🎲: new loops, new chops (even chopped by hand before) and Generate)  // (the track went or changed while the loops were picked)
+  if(put!==MX._put||MX.slots[id]!==old||!MX.order.includes(id))return;vcAll(old,loops);const fresh0=skIsVC(old)&&via!=='from';   // (a chopper's 🎲: new loops, new chops (even chopped by hand before) and Generate)  // (the track went or changed while the loops were picked)
   if(!loops.length&&loops.favs!=null){if(!quiet)toast(favMiss(id,loops.favs));return 'fav'}  // (favorites only, none fits: the slicer keeps its loops)
   if(!loops.length&&!quiet&&!loops.err)toast(`no ${skFromName(from)} part fits this tempo${PITCHED.has(from)?' and key':''}: try another tempo, or prepare more songs${from==='low'||from==='tops'?' (digitalcrate stems --tops-only makes Tops for songs that lack them)':''}`);
   const cyc=n*res,seq=isSk(old)&&Array.isArray(old.seq)&&old.seq.length===cyc&&old.seq.some(j=>j>=0&&j<loops.length)?old.seq.map(j=>j<loops.length?j:-1):skipRandom(loops.length,cyc,run,dens,null,res),fresh=!(isSk(old)&&Array.isArray(old.seq)&&old.seq.length===cyc&&old.seq.some(j=>j>=0&&j<loops.length));  // (fresh: no sequence to keep; its own is drawn (skGen) once the audio is in)
@@ -493,7 +493,7 @@
    if(ds.skcount){const id=ds.skcount,p=MX.slots[id];if(!isSk(p))return;const want=+t.value;
     if(want<p.loops.length&&skIsVC(p)){p.loops=p.loops.slice(0,want);skChanged(id,true)}  // (a chopper: its waveform made again from the loops that stay)
     else if(want<p.loops.length){p.loops=p.loops.slice(0,want);p.seq=skDensify(p.seq.map(j=>j<want?j:-1),want,skDens(p.density),skOk(p));MX.skSel=null;skChanged(id)}
-    else if(want>p.loops.length){p._loading=true;draw();const rec=MX.recent[id]||(MX.recent[id]=[]),had=p.loops.length,loops=await skipDeal(id,want,skIsVC(p)?vcDealN(p):p.n||1,rec,'add',p.loops,p.from,TR.speedOf(p),!!p.words);if(MX.slots[id]!==p)return;vcAll(p,loops.slice(had));p.loops=loops;p._loading=false;skChanged(id,true)}return}
+    else if(want>p.loops.length){const put=MX._put;p._loading=true;draw();const rec=MX.recent[id]||(MX.recent[id]=[]),had=p.loops.length,loops=await skipDeal(id,want,skIsVC(p)?vcDealN(p):p.n||1,rec,'add',p.loops,p.from,TR.speedOf(p),!!p.words);if(MX.slots[id]!==p)return;if(put!==MX._put){p._loading=false;draw();return}vcAll(p,loops.slice(had));p.loops=loops;p._loading=false;skChanged(id,true)}return}
    if(ds.vcnew){const p=MX.slots[ds.vcnew];if(!skIsVC(p))return;const v=VC_NEW.some(x=>x[0]===t.value)?t.value:'1/8';if(v==='1/8')delete p.vnew;else p.vnew=v;skChanged(ds.vcnew);return}   // (New chop: a click's chop length)
    if(ds.vcsemi){const [id,i]=ds.vcsemi.split(':'),p=MX.slots[id],l=skIsVC(p)&&p.loops[+i];if(!l)return;const v=Math.max(-12,Math.min(12,Math.round(+t.value)||0));if(v)l.semis=v;else delete l.semis;vcRetune(id);skChanged(id);return}   // (a loop's song pitch: its chops up or down)
    if(ds.vcbars){const id=ds.vcbars,p=MX.slots[id];if(!skIsVC(p))return;const v=+t.value;if(![1,2,4,8,16,VC_ALL].includes(v)||v===vcBars(p))return;if(v===4)delete p.vbars;else p.vbars=v;p.loops.forEach(l=>{l.n=v;if(v>=VC_ALL&&l.track!=null&&!l.bounce)l.bar0=0});p._loading=true;skChanged(id,true);return}   // (a chopper's Bars: its loops that long, from where they start)

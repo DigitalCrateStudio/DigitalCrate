@@ -427,7 +427,7 @@ document.addEventListener('keydown',e=>{if(e.metaKey||e.ctrlKey||e.altKey||typin
  if(k==='f'||k==='F'){toggleFav(s[F.path],s[F.id],`${s[F.artist]} — ${s[F.title]} · ${s[F.sub]}`);setTimeout(()=>{drawNP();mark()},60);return}
  if(k==='x'||k==='X'){toggleDislike(s[F.path],s[F.id]);return}
  if(k==='a'||k==='A'){skAdd(i);return}
- if(k==='c'||k==='C'){if(!SERVED)return;if(!COLLAST||!COLS.some(c=>c.name===COLLAST)){toast('use 📁 once to pick a collection; then C adds to it');return}
+ if(k==='c'||k==='C'){if(!SERVED)return;if(!COLLAST||!COLS.some(c=>c.name===COLLAST)){toast('choose a collection once: open a sample, press Send, then Collection. After that, C adds to it');return}
   colToggle(COLLAST,i,!colsOf(s[F.path]).includes(COLLAST))}});
 
 // ---------- slice a drum loop into pads: one pad per hit, on the step where it falls in the original (so it plays the
@@ -1356,12 +1356,15 @@ $('sk').addEventListener('input',e=>{const t=e.target;
 $('sk').addEventListener('dblclick',e=>{const t=e.target;if(t.dataset&&t.dataset.skv!=null){const l=SK.lanes[+t.dataset.skv];l.db=0;skGains();drawSK()}});
 $('sk').addEventListener('change',e=>{const t=e.target;if(t.dataset.skon!=null){const l=SK.lanes[+t.dataset.skon];l.mute=!t.checked;skGains();drawSK();return}if(t.dataset.ske!=null){SK.lanes[+t.dataset.ske].every=+t.value;drawSK();return}if(t.dataset.sko!=null){SK.lanes[+t.dataset.sko].offset=+t.value;drawSK();return}if(t.id==='skname')SK.name=t.value});
 $('sk').addEventListener('input',e=>{if(e.target.id==='skname')SK.name=e.target.value},true);
+// the key a sketch is heard in: the project's, for the lanes that follow it; else the one all its lanes share. null: drums alone, or none in common
+function skKeyNow(){const solo=SK.lanes.some(laneSolo),on=SK.lanes.filter(l=>l.type!=='drums'&&!l.mute&&(!solo||laneSolo(l))&&S[l.i]&&S[l.i][F.key]&&S[l.i][F.cat]!=='Percussion');
+ if(PROJ.key&&on.some(l=>!l.nat))return PROJ.key;const own=new Set(on.map(l=>S[l.i][F.key]));return own.size===1?[...own][0]:null}
 async function skBounce(bars){if(!SK.lanes.length||SK.lanes.some(l=>!l.buf)){toast('wait for every lane to load');return}
  const L=barLen(),sr=44100,len=bars*L;
  const ctx=new OfflineAudioContext(2,Math.ceil((len)*sr),sr),solo=SK.lanes.some(laneSolo);
  SK.lanes.forEach(l=>{if(l.mute||(solo&&!laneSolo(l)))return;const g=ctx.createGain();g.gain.value=laneGain(l);g.connect(ctx.destination);for(let b=0;b<bars;b++)skBar(ctx,g,l,b,b*L,L,null)});
  toast('bouncing…');const buf=await ctx.startRendering();const p0=SK.lanes[0].pads&&SK.lanes[0].pads[0]||{},first=SK.lanes.find(l=>l.path)||{path:p0.path,i:p0.i};
- try{const r=await api('api/bounce',{parent:first.path,wav:await wavB64(buf),kind:'loop',bpm:PROJ.bpm,bars,key:PROJ.key,prefix:'Sketch',name:($('skname').value||'').trim(),
+ try{const r=await api('api/bounce',{parent:first.path,wav:await wavB64(buf),kind:'loop',bpm:PROJ.bpm,bars,key:skKeyNow(),prefix:'Sketch',name:($('skname').value||'').trim(),
    tag:`sketch ${SK.lanes.length} layers`,ops:{key:PROJ.key,bpm:PROJ.bpm,lanes:skLanesState()}});
   const j=addRow(first.i,r.row);toast('bounced → new sample (★ favorited)');select(j,'go')}catch(e){toast('bounce failed: '+e.message)}}
 function addRow(i,n){const row=S[i].slice();Object.assign(row,{[F.id]:n.id,[F.path]:n.path,[F.cat]:n.category,[F.sub]:n.subtype,[F.kind]:n.kind,[F.cam]:n.cam,[F.key]:n.key,[F.bpm]:n.bpm,[F.dur]:n.dur,
@@ -2929,6 +2932,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
       if (MX.snapSel !== from) { if (MX.snapNext === i) MX.snapNext = null; H.draw(); return; }
       live = go === true;
     }
+    if (i !== MX.snapSel && BL.keep()) toast(`your changes are kept in snapshot ${BL.said(MX.snapSel)}`);   // (those made while it waited for the bar line)
     const s = MX.snaps[i];
     // what's in the mixer now is replaced: if it isn't kept in any snapshot, it would be gone, so it can be undone
     const before = BL.snapNow(), sigB = BL.snapSig(before),
@@ -7709,8 +7713,9 @@ window.MASHUP.main=function(){
   return i==null?null:{i,path:S[i][F.path],track:S[i][F.tid],songs:tracks,keyed,category:!keyed?'Percussion':on.every(id=>role(id)==='vocals'||skIsVC(MX.slots[id]))?'Vocals':'Chords & Keys'}};
  window.CRATE.keep=MASHUP.keep({MX,AC,BL:BLEND,barLenM,apply,api,esc,toast,parentOf:keepFrom,addRow:window.CRATE.addRow,put:lyPut,go:i=>{window.CRATE.setTab('S');select(i,'go')},back:()=>window.CRATE.setTab('M'),here:()=>st.tab});
  // a stretch of a song without a beat, as so many bars (setbeat.js): a track of its own, one undo step. bpm null: not here, or the mixer isn't open
- window.CRATE.asBars={mix:()=>st.tab==='M'?{bpm:MX.bpm,key:MX.key||(MX.info&&MX.info.key)||''}:null,
-  add:r=>{const i=(BYTRACK.get(r.track)||[])[0];if(i!=null)window.CRATE.addRow(i,r.row);return lyPut({role:'other',name:r.title,part:{stem:'other',track:r.track,bar0:0,n:r.bars,k:1,bounce:r.row.path,artist:r.artist,title:r.title}},true)}};
+ // of: the mix it was made for. Another one open by now doesn't get it: it is in the library
+ window.CRATE.asBars={mix:()=>st.tab==='M'?{bpm:MX.bpm,key:MX.key||(MX.info&&MX.info.key)||'',of:MX._mix}:null,
+  add:(r,of)=>{const i=(BYTRACK.get(r.track)||[])[0];if(i!=null)window.CRATE.addRow(i,r.row);if(of!=null&&of!==MX._mix){toast(`“${r.title}” is in your library. It was not added here: another mix is open now`);return}return lyPut({role:'other',name:r.title,part:{stem:'other',track:r.track,bar0:0,n:r.bars,k:1,bounce:r.row.path,artist:r.artist,title:r.title}},true)}};
  const beat1=MASHUP.beat1({MX,TR,api,role,has,isSk,skIsVC,VC_ALL,hpush,prFit,skChanged,save,markSave,sync,draw,play,checkpoint:()=>{UN.t=-1e4}});
  TR.init({decode,lead,leadMenu:(id,p)=>lead.menu(id,p)+(lead.on(id,p)?cleanNow.menu(id,p):''),hold:holdDrag,live:d=>numLive.drag(d),room:d=>rooms.drag(d),one:t=>beat1.one(t),explore:id=>explore.button(id),canVary:id=>vary.can(id),kind:id=>kindOf(id),kdHas:id=>!!kdMap()[kindOf(id)],MX,AC,role:id=>vcPickPart(id)?'vocals':role(id),isOS,refreshShot,checkpoint:()=>{UN.t=0},openPitch:id=>{const range=TR.pitchRanges.get(id)||[0,prLen(id,MX.slots[id])];prOpen(id,...range,true)},editorHTML:(id,mode)=>mode==='fx'?TR.fxHTML(id):mode==='shape'?trimHTML(id):mode==='vary'?skVaryHTML(id):prHTML(id),part:id=>vcPickPart(id)||MX.slots[id],apply,sync,save,mark:markSave,draw,loop:(id,b,n)=>vcPickPart(id)?vcPickSet(id,b,n):setLoop(id,b,n),selectSection:repeatSection,moveSection:setCut,prOK,
   fadeLive:id=>{const q=MX.slots[id];if(!q)return;if(isSk(q)){if(!skIsVC(q))skTenvAll(q)}if(MX.on&&q._s)startSrc(id)},   /* (dragged: heard at once; its history step on release) */
@@ -7760,7 +7765,7 @@ window.MASHUP.main=function(){
  let UNQ=Promise.resolve();
  const undoGo=d=>UNQ=UNQ.catch(()=>{}).then(()=>undoStep(d));
  async function undoStep(d){vary.leave();explore.drop();save();const from=d<0?UN.u:UN.r,to=d<0?UN.r:UN.u;if(!from.length){toast(d<0?'nothing to undo':'nothing to redo');return}
-  to.push(UN.cur);UN.cur=from.pop();UN.busy=true;beat1.close();
+  to.push(UN.cur);UN.cur=from.pop();UN.busy=true;MX._put++;beat1.close();   // (_put: dice still under way don't land in what the step brings back)
   try{const sv=JSON.parse(UN.cur),mix=MX._mix,was=sig();await beat1.undoTo(sv.beat1);
    // (what you did while the server was asked is not undone with it: the step stays where it was)
    if(mix!==MX._mix||sig()!==was){from.push(UN.cur);UN.cur=to.pop();UN.busy=false;save();markSave();draw();toast(`not ${d<0?'undone':'redone'}: the mix changed meanwhile`);return}

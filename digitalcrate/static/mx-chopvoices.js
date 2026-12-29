@@ -28,20 +28,20 @@
  // what you did with a voice, kept with the mix you did it in (the server's: mix/singers.py voice_log); nothing waits for it
  const seen=v=>({track:v.track,bar0:v.bar0||0,n:v.n||4,semis:v.semis||0,kept:!!v.kept});
  function note(id,did,v,was,from){if(v&&v.track!=null&&!v.bounce)api('api/stems/voiced',{state:state(),slot:id,did,voice:seen(v),...(was&&was.track!=null?{instead:{track:was.track,bar0:was.bar0||0,n:was.n||4}}:{}),...(from?{offered:from.filter(x=>x.track!=null&&x.bar0!=null&&!x.bounce).map(seen)}:{})}).catch(()=>{})}
- async function use(id,j,v,did='choose'){const p=MX.slots[id],from=did==='choose'?SHOWN.slice():null;if(!skIsVC(p)||!p.loops[j]||p.lock)return false;stop();const me=++TURN;BUSY=`${id}:${j}`;draw();
+ async function use(id,j,v,did='choose'){const put=MX._put,p=MX.slots[id],from=did==='choose'?SHOWN.slice():null;if(!skIsVC(p)||!p.loops[j]||p.lock)return false;stop();const me=++TURN;BUSY=`${id}:${j}`;draw();
   try{await within(whole(id,v))}catch(e){if(me===TURN){BUSY=null;toast(e.message);draw();waiting()}return false}
-  if(me!==TURN)return false;BUSY=null;if(MX.slots[id]!==p||!p.loops[j]){draw();waiting();return false}
+  if(me!==TURN)return false;BUSY=null;if(put!==MX._put||MX.slots[id]!==p||!p.loops[j]){draw();waiting();return false}
   const l={track:v.track??null,bar0:v.bar0||0,n:v.n||vcDealN(p),k:1,semis:p.words?0:v.semis||0,artist:v.artist||'',title:v.title||''};if(v.bounce)l.bounce=v.bounce;if(v.words)l.words=v.words;
   note(id,did,v,p.loops[j],from);UN.t=0;vcWas(p,j);p.loops[j]=l;if(!(p.chops||[]).length)p._roll1=1;if(!j){p.artist=l.artist;p.title=l.title}if(MX.vcPick&&MX.vcPick.id===id)MX.vcPick=null;
   if(l.track!=null){const rec=MX.recent[id]||(MX.recent[id]=[]);rec.push(l.track);if(rec.length>80)rec.splice(0,rec.length-80);try{localStorage.setItem('dcStemsRecent',JSON.stringify(MX.recent))}catch(e){}}
   hpush(id);p._loading=true;skChanged(id,true);waiting();return true}
  const waiting=()=>{if(WAIT&&!BUSY){const w=WAIT;WAIT=null;next(...w)}};
  // the next that suits, none of a song it has or has had; without the list: a deal, as the die was
- async function next(id,j){if(BUSY){WAIT=[id,j];return}const p=MX.slots[id];if(!skIsVC(p)||!p.loops[j]||p.lock)return;const me=++TURN;BUSY=`${id}:${j}`;draw();let v=null;
+ async function next(id,j){if(BUSY){WAIT=[id,j];return}const p=MX.slots[id],put=MX._put;if(!skIsVC(p)||!p.loops[j]||p.lock)return;const me=++TURN;BUSY=`${id}:${j}`;draw();let v=null;
   try{for(let l=await within(list(id));;l=await within(list(id,true))){const no=new Set([...(USED.get(id)||[]),...p.loops.map(x=>x.track)]);v=l.list.find(x=>!no.has(x.track));if(v||!l.more)break}}catch(e){}
   if(v){if(!USED.has(id))USED.set(id,new Set());USED.get(id).add(v.track);v={...v}}
   else if(me===TURN){USED.delete(id);try{const r=await within(api('api/stems/pick',{stem:'vocals',slot:id,state:state(),avoid:(MX.recent[id]||[]).filter(Number.isInteger).slice(-60),n:vcDealN(p),deal:'dice',fav:!!MX.favOnly,free_tempo:true,...(p.words?{words:1}:{})}));v=r&&r.part;if(!v)toast('No other voice suits this mix.')}catch(e){toast('No other voice came: '+e.message)}}
-  if(me===TURN){BUSY=null;if(v&&MX.slots[id]===p&&p.loops[j])await use(id,j,v,'next');else draw()}
+  if(me===TURN){BUSY=null;if(v&&put===MX._put&&MX.slots[id]===p&&p.loops[j])await use(id,j,v,'next');else draw()}
   waiting()}
 
  // ---------- heard by itself. PLAY {k: what is heard ('id:j', or 'id:j:' and the voice in the list), id, src, g, t, end, t0: the clock's, on}

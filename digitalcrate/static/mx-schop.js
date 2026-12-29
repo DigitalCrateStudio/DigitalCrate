@@ -368,11 +368,11 @@
  const DEALS=new Map(),scDealing=id=>DEALS.has(id)&&DEALS.get(id).old===MX.slots[id];
  function scRoll(id,quiet,via){if(scDealing(id))return DEALS.get(id).job;const d={old:MX.slots[id]};DEALS.set(id,d);
   const done=()=>{if(DEALS.get(id)===d)DEALS.delete(id)};d.job=scDeal(id,quiet,via,done).finally(()=>{done();draw()});draw();return d.job}
- async function scDeal(id,quiet,via,done){const old=MX.slots[id];if(old&&old.lock&&via!=='role')return;const rec=MX.recent[id]||(MX.recent[id]=[]);
+ async function scDeal(id,quiet,via,done){const old=MX.slots[id],put=MX._put;if(old&&old.lock&&via!=='role')return;const rec=MX.recent[id]||(MX.recent[id]=[]);
   if(isSc(old)&&old.song&&!(MX.hist[id]||[]).length)hpush(id);
   const s=state();delete s.slots[id+'~0'];   // (its own song is not something the new one must fit)
   let r;try{r=await api('api/stems/pick',{stem:'other',slot:id,state:s,avoid:rec.filter(Number.isInteger).slice(-60),n:16,deal:via||'dice',fav:!!MX.favOnly})}catch(e){toast('Studio: '+e.message);return}
-  if(MX.slots[id]!==old||role(id)!=='schop'||!MX.order.includes(id))return;   // (changed, made another kind or taken out meanwhile)
+  if(put!==MX._put||MX.slots[id]!==old||role(id)!=='schop'||!MX.order.includes(id))return;   // (changed, made another kind or taken out meanwhile)
   if(!r||!r.part){if(!quiet)toast(r&&r.favs!=null?'none of your favorites has sixteen bars that fit this tempo':'no song has sixteen bars that fit this tempo: try another tempo, or prepare more songs');return r&&r.favs!=null?'fav':undefined}
   const q=r.part;rec.push(q.track);if(rec.length>80)rec.splice(0,rec.length-80);try{localStorage.setItem('dcStemsRecent',JSON.stringify(MX.recent))}catch(e){}
   if(isSc(old))scNote(id,old);   // (as you left it: an undo since its last change too)

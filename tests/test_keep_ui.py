@@ -7,7 +7,7 @@ import json
 
 import pytest
 
-from test_mashup_beat1_ui import part, site  # noqa: F401
+from test_mashup_beat1_ui import call, part, site  # noqa: F401
 
 pytestmark = pytest.mark.ui
 RACK = lambda *steps: dict(stem="rack", n=1, every=1, track=1, pads=[dict(sample="hit.wav", name="kick", kind="kick", steps=list(steps), vel={}, db=0, mute=False)])
@@ -179,7 +179,7 @@ def test_keeping_one_sends_its_bars_and_changes_nothing_of_the_mix(play):
     was = page.evaluate(MIX)
     q = kept(page)[0]
     assert (q["name"], q["bars"], q["bpm"], q["kind"], q["parent"], q["prefix"]) == ("Knock", 2, 120, "loop", "hit.wav", "Mix") and q["later"] is True
-    assert q["category"] == "Percussion" and "key" not in q      # only drums played: no key
+    assert q["category"] == "Percussion" and q["key"] is None      # only drums played: no key
     y, sr = sf.read(io.BytesIO(base64.b64decode(q["wav"])))
     assert len(y) == 4 * sr and abs(y[:200]).max() > .1          # two bars at 120, to the sample, from the drum on
     page.click('[data-kp="hear"]')
@@ -218,3 +218,23 @@ def test_added_to_the_mix_it_is_one_step_to_undo_with_the_solos_of_before(play):
     assert not page.evaluate("CRATE.MX.slots.a.solo") and page.is_disabled("#mxundo")
     page.click("#mxredo")
     page.wait_for_function("CRATE.MX.order.length===3&&CRATE.MX.slots[CRATE.MX.order[2]].solo===true&&!CRATE.MX.slots.b.solo")
+
+
+def test_an_undo_in_another_mix_leaves_its_solos_alone(play, site):
+    two = dict(mix(), order=["c", "d"], roles={"c": "rack", "d": "rack"}, slots={"c": RACK(0), "d": RACK(8)}, name="Other hands")
+    call(site, "api/stems/save", name="Other hands", mix=two, state={}, outs=[])
+    page = play(mix())
+    kept(page)
+    page.click('[data-kp="mix"]')
+    page.wait_for_function("CRATE.MX.order.length===2")
+    page.click("#mxfile")
+    page.click("#mxload")
+    page.click('#mxopen [data-mxo="Other hands"]')
+    page.wait_for_function("CRATE.MX.name==='Other hands'&&CRATE.MX.on")
+    page.click('[data-mxsolo="d"]')
+    page.wait_for_timeout(700)
+    page.evaluate("CRATE.MX.slots.c.db=-9;CRATE.mxSave()")
+    page.click("#mxundo")
+    page.wait_for_function("!CRATE.MX.slots.c.db")
+    page.wait_for_timeout(300)
+    assert page.evaluate("[!!CRATE.MX.slots.c.solo,!!CRATE.MX.slots.d.solo]") == [False, True]

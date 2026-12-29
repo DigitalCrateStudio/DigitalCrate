@@ -1068,7 +1068,7 @@ While a mix or its play strip plays, you can keep what you have just heard, with
 
 - **Keep the last bars**, beside **Stop** in the top bar, can be pressed once two bars have played. Choose the last 2, 4, 8 or 16 bars, press
   **Hear it** (you hear only those bars, round and round, until you stop them), name them, and press **Keep**.
-- You get exactly what you heard, with Glue and Master in it, cut on the mix's bar lines: a loop in your library with the mix's tempo and key. Delete it
+- You get exactly what you heard, with Glue and Master in it, cut on the mix's bar lines: a loop in your library with the mix's tempo and key (drums alone have no key). Delete it
   like any other sample.
 - **Add it to the mix** puts it on a track of its own, soloed, because the parts it was made of are still in the mix. Press its **S** to hear them again.
 - You can still press the button after you stop. What has gone by stays until you have played two new bars. About 80 seconds are held, so at a slow tempo

@@ -59,17 +59,17 @@
  // ---- keeping one: a sample in the library, by the way a sketch's bounce goes (api/bounce). later: at once, without loading the sound model
  // beside a mix that plays, which it could make crackle; what that has to say of it follows in a silence (digitalcrate/later.py)
  async function save(h,n,name){const from=parentOf();if(!from)throw Error('none of the mix’s songs has a sample in your library');
-  const r=await api('api/bounce',{later:true,parent:from.path,wav:await window.CRATE.wavB64(cut(h,n)),kind:'loop',bpm:h.bpm,bars:n,key:from.keyed&&h.key||undefined,prefix:'Mix',name,tag:'from a mix',category:from.category,ops:{mix:h.name,songs:from.songs}});
+  const r=await api('api/bounce',{later:true,parent:from.path,wav:await window.CRATE.wavB64(cut(h,n)),kind:'loop',bpm:h.bpm,bars:n,key:from.keyed&&h.key||null,prefix:'Mix',name,tag:'from a mix',category:from.category,ops:{mix:h.name,songs:from.songs}});
   return {i:addRow(from.i,r.row),row:r.row,track:from.track,n,name,peak:h.ch.reduce((m,x)=>{for(let i=x.length-Math.round(n*h.bar*sr());i<x.length;i++)m=Math.max(m,Math.abs(x[i]));return m},0)}}
  // back into the mix: a track of its own, as loud as it was heard (a bounce is brought up to the library's level) and soloed, as its parts still
  // play. A solo is no part of an undo step, so what was soloed before is remembered here: with the track gone (undone), it is again
- const ALONE=[];   // {id: the track, was: the soloed ones before it, there: is it in the mix now}
+ const ALONE=[];   // {id: the track, was: the soloed ones before it, there: is it in the mix now, mix: which mix that is}
  const solo=ids=>MX.order.forEach(id=>{if(MX.slots[id])MX.slots[id].solo=ids.includes(id)});
  const toMix=async k=>{const was=MX.order.filter(id=>MX.slots[id]?.solo),had=new Set(MX.order);solo([]);
   const done=put({role:'other',name:k.name,part:{stem:'other',track:k.track,bar0:0,n:k.n,k:1,bounce:k.row.path,artist:'From a mix',title:k.name,solo:true,db:Math.round(Math.max(-24,Math.min(6,20*Math.log10(Math.max(k.peak,1e-3)/.891/.9)))*10)/10}},true);
-  const id=MX.order.find(x=>!had.has(x));if(id)ALONE.push({id,was,there:true});else solo(was);   // (none: the mixer is full)
+  const id=MX.order.find(x=>!had.has(x));if(id)ALONE.push({id,was,there:true,mix:MX._mix});else solo(was);   // (none: the mixer is full)
   await done;if(id)toast('Added on a new track, soloed so you hear it alone. Press its S to hear the other tracks again, or undo to take it out')};
- function undone(){for(const a of ALONE){const there=MX.order.includes(a.id)&&!!MX.slots[a.id];if(there===a.there)continue;a.there=there;solo(there?[a.id]:a.was);MX.order.forEach(id=>apply(id))}}
+ function undone(){for(const a of ALONE){if(a.mix!==MX._mix)continue;const there=MX.order.includes(a.id)&&!!MX.slots[a.id];if(there===a.there)continue;a.there=there;solo(there?[a.id]:a.was);MX.order.forEach(id=>apply(id))}}
 
  // ---- the panel under the button
  let el=null,H=null,N=4,K=null,raf=0;const $=s=>el.querySelector(s);

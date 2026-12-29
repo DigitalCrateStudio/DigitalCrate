@@ -238,6 +238,42 @@ def test_a_stretch_is_fitted_heard_and_added_as_a_track(panel):
     assert r["bars"] == 4 and r["track"] == 1 and r["title"] == "Night Bus, 0:20" and r["row"]["path"].endswith(".wav")
 
 
+def test_a_stretch_is_added_to_the_mix_it_was_made_for_and_to_no_other(panel):
+    page = panel()
+    held = []
+    page.route("**/api/song/asbars", lambda r: held.append(r))
+    # (with a song prepared, Studio shows a mix, and its menu)
+    page.route("**/api/stems/library", lambda r: r.fulfill(json=dict(
+        songs=[dict(track=9, artist="Test", title="Late one", bpm=96, key="C", bars=24, stems=[])], n=1, rated=0, nobeat=[])))
+    page.evaluate("CRATE.mxRefreshSongs().then(()=>document.getElementById('tabM').click())")
+    page.wait_for_selector("#mxfile", state="attached")
+
+    def add():
+        if page.evaluate("!SETBEAT.now"):
+            page.evaluate("SETBEAT.open(1)")
+            page.wait_for_function("SETBEAT.now&&SETBEAT.now.a.title")
+        page.click("[data-kind=none]")
+        page.click("[data-sb=fadd]")
+        for _ in range(100):
+            if held:
+                break
+            page.wait_for_timeout(50)
+        page.keyboard.press("Escape")                                         # (you go on while it is made)
+        page.wait_for_function("!SETBEAT.now")
+    tracks = "CRATE.MX.order.filter(i=>CRATE.MX.slots[i]).map(i=>CRATE.MX.slots[i].title)"
+    add()
+    for _ in range(2):                                                        # a new mix meanwhile (it asks first where there is something to lose)
+        page.click("#mxfile")
+        page.click("#mxnew")
+    held.pop().continue_()
+    page.wait_for_function("document.getElementById('toast').innerText.includes('is in your library')", timeout=60000)
+    assert page.evaluate(tracks) == []
+    page.keyboard.press("Escape")
+    add()
+    held.pop().continue_()
+    page.wait_for_function(f"({tracks}).length===1", timeout=60000)            # and the one it was made for gets it
+
+
 def test_escape_closes_the_panel_and_nothing_behind_it(panel):
     page = panel()
     page.evaluate("window.addEventListener('keydown',e=>{if(e.key==='Escape')window.through=true})")
