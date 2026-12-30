@@ -1,0 +1,14 @@
+# What the pictures, clips and sounds are taken from (tools/site_shots.py). Other songs: change this file, and take them again.
+library: DigitalCrateDemo2                 # the free demo library (its demo.env is given by TRAILER_ENV)
+mix: Horns                                 # the saved mix that is shown wherever a mix in Studio is
+snapshots: {opening: 0, beat: 1, voice: 2, break: 3, all: 4, end: 5}
+tracks: {voice: vocals, horns: horns, keys: other, bass: bass, drums: drums}      # which of its tracks is what, by the track's id
+first: 48                                  # the drums of a first track, by the song's number
+samples: {voice: "473952", pad: "17b169", partner: "3dd024", strings: "3c6ebf", keys: "e74110", bass: "d2d758", kick: "df5df5", snare: "2dec4c", hat: "678dc9"}      # the samples that are opened in the Library, by their id
+mixes: {one-shot: "Horns, one-shot, sparse", rack: "Horns, drum rack", slicer: "Horns, slicer", chops: "Horns, chops", chopper: "Horns, vocal chopper"}      # the same mix with an instrument in it
+tape: Six songs                            # the saved Mixtape that is shown
+song: Traveling Lights                     # one without a beat (in a copy of the library where the beat you set was put back)
+bounces: [my bounce.wav, my bounce 2.wav]  # beside the library's demo.env: a mix with something to do, and the same made ready
+record: {horns: [63, 0, 4], voice: [1, 53, 3], drums: [48, 12, 4], parts: [61, 40, 6]}      # a song's number, its first bar (from 0) and how many: what is heard as it is on the record
+apart: Hope into Kick Back                 # the saved Mixtape whose songs change one part at a time
+join: {songs: [42, 1], out: 22, into: 31, bars: 16, semis: {"42": 1, "1": -1}}      # the transition that is heard both ways: two songs, where they meet

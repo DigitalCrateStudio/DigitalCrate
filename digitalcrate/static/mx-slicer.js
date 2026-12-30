@@ -22,7 +22,7 @@
  function skFrom(f){return ['drums','low','tops','bass','vocals','other'].includes(f)?f:'drums'}  // (declared, not const: mixNow can run before this line)
  // "Save as default for new <stem> slicers" (the ⋯ menu): a new Step Slicer of that stem starts with these settings. Kept on the
  // server (mash_defaults, layers.py), loaded once at Mashup load. Settings only: count, length, step size, density, run,
- // volume, the effects chain (eq, delay, reverb send, EQ Eight, order, room, wobble, tenv, harm, speed, tune) and the
+ // volume, the effects chain (eq, delay, reverb send, the eight bands, order, room, wobble, tenv, harm, speed, tune) and the
  // Variations' track values (vary, drift, fill, formant, the rule for every step: acond) and Accent; never a layer's audio,
  // the sequence, chops, a step's conditions or p.pitch.
  // There used to be a second default, one for every new slicer (kdSave, the kind 'skip'). Where one was saved it is still

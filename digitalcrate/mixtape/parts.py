@@ -23,6 +23,8 @@ PARTS = ("voice", "music", "bass", "drums")
 FILES = dict(voice="vocals", bass="bass", drums="drums")
 MUTES = tuple(f"{who} {part}" for who in ("a", "b") for part in PARTS)      # what can be left out of a join: a part of the old song, or of the new
 CUT_S = 0.01           # seconds a part takes to change hands on a line: done on the line, not after it
+EARLY_S = 0.06         # ... but a kit so much before it (never more than half a sixteenth): a drummer's hits fall up to 50 ms ahead of their line, and one that
+                       # is cut just after its start makes a double hit with the new kit's
 SHUT_S = 0.009         # a filter that opens on a line is shut until so long before it, or what leads up to the beat bursts through
 
 
@@ -159,6 +161,8 @@ def gains(p, t):
         first = own_line(p)
         for part in ("bass", "drums"):
             out[part] = out[part][0], np.clip((t - first + CUT_S) / CUT_S, 0, 1)
+    elif len(set(H["drums"])) == 1 and (line := float(seconds(p, H["drums"][0]))) - EARLY_S > p["over"][0]:
+        out["drums"] = _ramps([line - min(EARLY_S, p["beat"] / 8)] * 4, t, CUT_S)
     return desk.faders(p, t, out) if p["join"].get("deck") else out
 
 

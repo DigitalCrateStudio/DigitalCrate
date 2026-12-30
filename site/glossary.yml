@@ -1,0 +1,12 @@
+# A word, and one sentence that explains it to somebody who has never heard it. Marked in a page as [words]{key}.
+mix: {word: Mix, says: "What you build in Studio: parts of different songs, playing together in one key and tempo."}
+mashup: {word: Mashup, says: "A track you make out of parts of different songs: the drums of one, the voice of another."}
+stem: {word: Stem, says: "One part of a song by itself, such as only the voice or only the drums."}
+transient: {word: Transient, says: "The short, loud start of a sound, such as the crack of a snare. Live cuts slices there."}
+semitone: {word: Semitone, says: "The step from one key of a piano to the very next one, black or white. Twelve make an octave."}
+reverb: {word: Reverb, says: "The sound of the room around a voice: the ring that stays for a moment after it stops."}
+key: {word: Key, says: "The set of notes a song is built on, such as C minor. Sounds in the same key fit together."}
+sample: {word: Sample, says: "A short piece of a recording that you use again in music of your own."}
+warp: {word: Warp, says: "Fitting a recording to another tempo without changing its pitch."}
+scene: {word: Scene, says: "In Live, a row of clips that you start together."}
+bar: {word: Bar, says: "Four beats in most songs. Count one, two, three, four along with the drums: that is one bar."}

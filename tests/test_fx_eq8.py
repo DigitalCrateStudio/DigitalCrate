@@ -1,4 +1,4 @@
-"""EQ Eight and ordered insert contracts, independent of browser UI."""
+"""The EQ's eight bands and ordered insert contracts, independent of browser UI."""
 import gzip
 import xml.etree.ElementTree as ET
 

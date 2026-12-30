@@ -1,0 +1,311 @@
+# Every feature once. tag: its name here, on its pages, its pictures, clips and sounds. files: what it is made of (site check looks there).
+# in: the place it is listed under. cover: what you do with it as a small drawing (tools/site_covers.py).
+# controls: the words on its most important controls. unsaid: controls its page leaves out on purpose. page: its page (none: site check says so).
+# depends: tags it is no use without. A file may belong to several; studio.js and browser.py hold much that has no file of its own yet.
+features:
+  # the Library
+  - tag: library
+    name: Library
+    cover: fit
+    place: "Library, in the top bar"
+    page: library.md
+    files: [digitalcrate/browser.py, digitalcrate/static/shell.js, digitalcrate/static/shell-places.js, digitalcrate/mytrack.py]
+    controls: [Fits my track]
+    depends: [search, partners, live-samples]
+  - tag: browse
+    name: Browse your samples
+    in: library
+    place: "Library, in the top bar"
+    page: browse.md
+    files: [digitalcrate/browser.py, digitalcrate/static/shell.js, digitalcrate/static/shell-places.js]
+  - tag: search
+    name: Search
+    in: library
+    place: "Library, the search"
+    page: search.md
+    files: [digitalcrate/search.py, digitalcrate/static/studio.js, digitalcrate/static/shell.js]
+    controls: [By sound, Feels like, Fits my track]
+  - tag: map
+    name: The map
+    in: library
+    place: "Library, View, Map"
+    page: map.md
+    files: [digitalcrate/static/studio.js]
+  - tag: partners
+    name: Goes well with
+    in: library
+    place: "Library, under an open sample"
+    page: partners.md
+    files: [digitalcrate/build.py, digitalcrate/combos.py, digitalcrate/related.py, digitalcrate/pairing.py]
+  - tag: edit
+    name: Edit a sample
+    in: library
+    place: "an open sample, Edit"
+    page: edit.md
+    files: [digitalcrate/edit.py, digitalcrate/static/shell-tools.js]
+  - tag: chop
+    name: Chop
+    in: library
+    place: "an open sample, Chop"
+    page: chop.md
+    files: [digitalcrate/static/shell-tools.js, digitalcrate/static/studio.js]
+  - tag: chords
+    name: Chords
+    in: library
+    place: "an open sample, Chords"
+    page: chords.md
+    files: [digitalcrate/harmony.py, digitalcrate/static/shell-tools.js]
+  - tag: playable
+    name: Playable and MIDI
+    in: library
+    place: "an open sample, Playable or MIDI"
+    page: playable.md
+    files: [digitalcrate/pads.py, digitalcrate/loopfind.py, digitalcrate/notes.py, digitalcrate/midi.py, digitalcrate/static/shell-tools.js]
+  - tag: takes
+    name: Takes
+    in: library
+    place: "a sample with takes, in the Library"
+    page: takes.md
+    files: [digitalcrate/takes.py]
+  - tag: taste
+    name: Your taste
+    in: library
+    place: "Keep and hide, everywhere; Settings, Taste"
+    page: taste.md
+    files: [digitalcrate/taste.py, digitalcrate/taste_report.py, digitalcrate/static/taste.html]
+  - tag: collections
+    name: Kept and collections
+    in: library
+    place: "Library, Kept"
+    page: collections.md
+    files: [digitalcrate/collections_.py, digitalcrate/sets.py, digitalcrate/trash.py, digitalcrate/recat.py]
+  - tag: drum-check
+    name: Drum check
+    in: library
+    place: "Settings, Drum check"
+    files: [digitalcrate/drumcheck.py, digitalcrate/drumclass.py, digitalcrate/static/drumlabel.html]
+  - tag: live-samples
+    name: Samples into Live
+    in: library
+    place: "a row’s grip; an open sample, Send"
+    page: live-samples.md
+    files: [digitalcrate/export.py, digitalcrate/ableton.py, digitalcrate/dragpad.py]
+    controls: [Drag window]
+  # Sketches
+  - tag: sketches
+    name: Sketches
+    place: "Sketches, in the top bar, and the tray at the foot of the window"
+    page: sketches.md
+    files: [digitalcrate/static/shell-sketch.js, digitalcrate/conform.py, digitalcrate/live.py]
+    depends: [library]
+  - tag: kits
+    name: Kits
+    in: sketches
+    place: "Sketches, Kits"
+    page: kits.md
+    files: [digitalcrate/build.py, digitalcrate/suggest.py]
+    controls: [New kits]
+  - tag: drum-lane
+    name: Drum lane
+    in: sketches
+    place: "a sketch, Drums"
+    page: drum-lane.md
+    files: [digitalcrate/drumkit.py, digitalcrate/beats.py, digitalcrate/drumexport.py]
+  - tag: link
+    name: Play in time with Live
+    in: sketches
+    place: "the tray, Link"
+    page: link.md
+    files: [digitalcrate/link.py]
+  # Studio
+  - tag: studio
+    name: Studio
+    cover: build
+    place: "Studio, in the top bar"
+    page: studio.md
+    files: [digitalcrate/static/studio.js, digitalcrate/static/studio.css, digitalcrate/static/mx-open.js, digitalcrate/mix/saved.py]
+    depends: [dice, snapshots, live-export]
+  - tag: dice
+    name: The dice and what fits
+    in: studio
+    place: "a track’s die, and All"
+    page: dice.md
+    files: [digitalcrate/mix/dice.py, digitalcrate/mix/fits.py, digitalcrate/mix/deals.py, digitalcrate/mix/keys.py]
+  - tag: song-tracks
+    name: Tracks from songs
+    in: studio
+    place: "Studio, the round + under the tracks, From songs"
+    page: song-tracks.md
+    files: [digitalcrate/mix/render.py, digitalcrate/mix/prep.py, digitalcrate/static/mx-lead.js, digitalcrate/static/mx-live.js, digitalcrate/mix/vclean.py]
+  - tag: beat-1
+    name: Beat 1
+    in: studio
+    place: "a track’s ⋯ menu, Beat 1…; a song’s row in the Mixtape"
+    page: beat-1.md
+    files: [digitalcrate/beat1.py, digitalcrate/static/beat1.js, digitalcrate/static/mx-beat1.js]
+  - tag: set-the-beat
+    name: Set the beat
+    in: studio
+    place: "a song in which no beat was found: Choose the song in Studio, its row in the Mixtape, or after an import"
+    page: set-the-beat.md
+    files: [digitalcrate/songbeat.py, digitalcrate/asbars.py, digitalcrate/static/setbeat.js]
+    controls: [Tap, It has none, Add it to the mix]
+  - tag: one-shots
+    name: One-shots and pads
+    in: studio
+    place: "Studio, the round + under the tracks, One-shot or Pad"
+    page: one-shots.md
+    files: [digitalcrate/static/mx-voice.js, digitalcrate/static/mx-areas.js, digitalcrate/mix/samples.py, digitalcrate/mix/loops.py]
+  - tag: drum-rack
+    name: Drum rack
+    in: studio
+    place: "Studio, the round + under the tracks, Drum rack"
+    page: drum-rack.md
+    files: [digitalcrate/static/mx-rack.js, digitalcrate/mix/loops.py]
+  - tag: step-slicer
+    name: Step Slicer
+    in: studio
+    place: "Studio, the round + under the tracks, Step Slicer"
+    page: step-slicer.md
+    files: [digitalcrate/static/mx-slicer.js, digitalcrate/static/slicetune.js, digitalcrate/mix/slicetune.py]
+  - tag: vocal-chopper
+    name: Vocal Chopper
+    cover: chop
+    in: studio
+    place: Studio, the round + under the tracks, Vocal Chopper
+    page: vocal-chopper.md
+    files: [digitalcrate/static/mx-chopper.js, digitalcrate/static/mx-chopvoices.js, digitalcrate/static/mx-words.js, digitalcrate/static/mx-cleannow.js, digitalcrate/static/mx-melody.js, digitalcrate/mix/vchop.py, digitalcrate/mix/singers.py]
+    controls: [Generate, Next, Choose…, New chop, Tune, Transpose, Chop notes, Find chops, Clear chops]
+    unsaid: [Stop, Keep this voice, Look for a song or a vocal, Hear this voice, Song pitch, Clean now]
+    depends: [studio, variations, explore, live-export]
+  - tag: sample-chops
+    name: Sample Chops
+    in: studio
+    place: "Studio, the round + under the tracks, Sample Chops"
+    page: sample-chops.md
+    files: [digitalcrate/static/mx-schop.js, digitalcrate/static/mx-choppitch.js, digitalcrate/mix/schop.py]
+  - tag: patterns
+    name: Patterns and Generate
+    in: studio
+    place: "the steps of any instrument in Studio"
+    page: patterns.md
+    files: [digitalcrate/static/mx-pattern.js, digitalcrate/static/mx-grid.js, digitalcrate/static/mx-generate.js, digitalcrate/static/stepgen.js, digitalcrate/mix/cycles.py]
+  - tag: variations
+    name: Variations
+    in: studio
+    place: "a track’s Variations tab"
+    page: variations.md
+    files: [digitalcrate/static/mx-variations.js]
+    depends: [patterns]
+  - tag: explore
+    name: Explore
+    in: studio
+    place: "a track’s Explore tab"
+    page: explore.md
+    files: [digitalcrate/static/mx-explore.js, digitalcrate/static/mx-ideas.js, digitalcrate/static/mx-behind.js, digitalcrate/static/mx-cuts.js]
+    depends: [patterns]
+  - tag: vary
+    name: Vary across snapshots
+    in: studio
+    place: "a snapshot’s menu, or Explore"
+    page: vary.md
+    files: [digitalcrate/static/mx-vary.js, digitalcrate/static/mx-ideas.js, digitalcrate/static/mx-cuts.js]
+    depends: [snapshots, explore]
+  - tag: sound
+    name: Shape, Pitch and FX
+    in: studio
+    place: "a track’s Shape, Pitch and FX tabs"
+    page: sound.md
+    files: [digitalcrate/static/mx-slider.js, digitalcrate/static/mx-rooms.js, digitalcrate/mixfx.py, digitalcrate/mix/pitch.py]
+  - tag: groove
+    name: Master Groove
+    in: studio
+    place: "Studio, Groove"
+    page: groove.md
+    files: [digitalcrate/mix/groove.py]
+  - tag: snapshots
+    name: Snapshots and the play strip
+    in: studio
+    place: "Studio, the line above the tracks"
+    page: snapshots.md
+    files: [digitalcrate/mix/strip.py, digitalcrate/static/studio.js]
+  - tag: keep
+    name: Keep the last bars
+    in: studio
+    place: "the top bar, while a mix plays"
+    page: keep.md
+    files: [digitalcrate/static/mx-keep.js, digitalcrate/static/shell-playing.js, digitalcrate/later.py]
+  - tag: layers
+    name: Layers
+    in: studio
+    place: "Studio, Layers"
+    page: layers.md
+    files: [digitalcrate/static/mx-layers.js, digitalcrate/layers.py]
+
+  # Mixtape
+  - tag: mixtape
+    name: Mixtape
+    cover: mix
+    place: "Mixtape, in the top bar"
+    page: mixtape.md
+    files: [digitalcrate/static/mixtape.js, digitalcrate/static/mixtape-view.js, digitalcrate/static/mixtape-sound.js, digitalcrate/static/mixtape.css, digitalcrate/mixtape/web.py, digitalcrate/mixtape/saved.py]
+    depends: [transitions, orders]
+  - tag: orders
+    name: Suggest an order
+    in: mixtape
+    place: "Mixtape, above the songs"
+    page: orders.md
+    files: [digitalcrate/static/mixtape-orders.js, digitalcrate/static/mixtape-offers.js, digitalcrate/mixtape/order.py, digitalcrate/mixtape/orders.py, digitalcrate/mixtape/score.py]
+  - tag: transitions
+    name: Transitions
+    in: mixtape
+    place: "Mixtape, Edit on a transition"
+    page: transitions.md
+    files: [digitalcrate/static/mixtape-deck.js, digitalcrate/static/mixtape-live.js, digitalcrate/mixtape/blends.py, digitalcrate/mixtape/desk.py, digitalcrate/mixtape/choose.py, digitalcrate/mixtape/mend.py]
+  - tag: weave
+    name: Weave
+    in: mixtape
+    place: "Mixtape, Weave"
+    page: weave.md
+    files: [digitalcrate/mixtape/weave.py, digitalcrate/mixtape/ways.py, digitalcrate/mixtape/parts.py]
+  - tag: timeline
+    name: Timeline
+    in: mixtape
+    place: "Mixtape, Timeline"
+    page: timeline.md
+    files: [digitalcrate/static/mixtape-timeline.js, digitalcrate/mixtape/timeline.py]
+  - tag: mixtape-live
+    name: A Mixtape in Live
+    in: mixtape
+    place: "Mixtape, Ableton…"
+    page: mixtape-live.md
+    files: [digitalcrate/static/mixtape-set.js, digitalcrate/mixtape/liveset.py, digitalcrate/mixtape/whole.py]
+  # around them
+  - tag: import
+    name: Import
+    place: "Import, in the top bar"
+    page: import.md
+    files: [digitalcrate/static/imports.js, digitalcrate/static/activity.html, digitalcrate/ingest.py, digitalcrate/process.py, digitalcrate/ready.py]
+  - tag: scout
+    name: Scout
+    in: import
+    place: "Import, Scout"
+    page: scout.md
+    files: [digitalcrate/ytscout.py, digitalcrate/scout.py, digitalcrate/styles.py]
+  - tag: live-export
+    name: Export to Ableton Live
+    cover: live
+    place: "Studio, Ableton…"
+    page: live-export.md
+    files: [digitalcrate/mix/live_export.py, digitalcrate/mix/slicer_live.py, digitalcrate/als.py]
+
+  - tag: check-a-mix
+    name: Check a mix
+    place: "Check a mix, in the top bar"
+    page: check-a-mix.md
+    files: [digitalcrate/master.py]
+  - tag: settings
+    name: Settings
+    place: "Settings, in the top bar; the first start"
+    page: settings.md
+    files: [digitalcrate/static/setup.html, digitalcrate/config.py, digitalcrate/static/shell-places.js]

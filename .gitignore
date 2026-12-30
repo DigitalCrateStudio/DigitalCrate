@@ -25,3 +25,8 @@ build/
 
 # private experiments live outside the repo
 research/
+
+# the website: what is built, and its clips, pictures and sounds (kept beside the releases: tools/site.py media)
+site_out/
+site/media/
+site-media-*.zip

@@ -1,0 +1,37 @@
+# The home page's ways in. A page that isn't written yet is left out; a draft build names it, without a link.
+start:
+  - {tag: start, title: Get started}
+  - {tag: sampling, title: "New to sampling?"}
+goals:
+  - {title: Chop a voice into something new, tag: vocal-chopper, text: Play its words like an instrument.}
+  - {title: Find something that fits my track, tag: library, text: "Try sounds from your own songs, in its key and tempo."}
+  - {title: Build a track from different songs, tag: studio, text: Put one song’s voice over another’s drums.}
+  - {title: Mix whole songs, tag: mixtape, text: "Choose the order, and run each into the next."}
+  - {title: Take it all into Live, tag: live-export, text: "Go on with your tracks, clips and effects."}
+places:
+  - {title: Library, text: "Browse samples cut from your own songs.", tag: library}
+  - {title: Sketches, text: "Put a few together, and add drums.", tag: sketches}
+  - {title: Studio, text: "Build mashups and whole tracks from parts of different songs.", tag: studio}
+  - {title: Mixtape, text: "Mix whole songs, one into the next.", tag: mixtape}
+# where the site is, for the picture that is shown with a link to it (site/look/social.jpg, made by site_shots home social): such a picture needs its whole address
+address: https://digitalcratestudio.github.io/DigitalCrate/
+# whose songs are heard and seen (their licenses ask for it)
+# In the footer of every page. The wording Ableton asks for (www.ableton.com/en/legal/branding-trademark-guidelines), and the names of its trademark list that are used here,
+# written as they are there. A page that uses another name of that list: put it in (tests/test_site.py looks).
+apart: >-
+  DigitalCrate is an independent project. This website is not affiliated, associated, authorized, endorsed by, or in any way officially connected with Ableton AG.
+  The official Ableton website can be found at <a href="https://www.ableton.com">www.ableton.com</a>. Ableton, Live, Link and Drum Rack are trademarks of Ableton AG.
+credit: "The songs you hear and see here and in the introduction are freely licensed. They were cut up and remixed."
+# each song that is in a picture, a clip or a sound; license: by/4.0, by/3.0, cc0 or public domain
+songs:
+  - {title: "Kick Back", artist: "Mahogany Marie", license: by/4.0, from: "https://freemusicarchive.org/music/Mahogany_Marie/Kick_Back/Kick_Back"}
+  - {title: "Melting Angles", artist: "Cosmic Analog Ensemble", license: by/4.0, from: "https://freemusicarchive.org/music/Cosmic_Analog_Ensemble/Deltas_of_Matacumbo/Cosmic_Analog_Ensemble_-_-Deltas_Of_Matacumbo-_-_28_Melting_Angles"}
+  - {title: "Aluminium Cedar", artist: "Cosmic Analog Ensemble", license: by/4.0, from: "https://freemusicarchive.org/music/Cosmic_Analog_Ensemble/Deltas_of_Matacumbo/Cosmic_Analog_Ensemble_-_-Deltas_Of_Matacumbo-_-_15_Aluminium_Cedar"}
+  - {title: "The Undefeated", artist: "Vienna Ditto", license: by/4.0, from: "https://freemusicarchive.org/music/Vienna_Ditto/Liar_Liar/Vienna_Ditto_-_Liar_Liar_-_02_The_Undefeated"}
+  - {title: "Brahms, Symphony No. 4, Andante", artist: "Musopen", license: public domain, from: "https://archive.org/details/MusopenCollectionAsFlac"}
+  - {title: "Hope is a Dangerous Thing", artist: "Admiral Bob", license: by/3.0, from: "https://ccmixter.org/files/admiralbob77/57345"}
+  - {title: "Traveling Lights", artist: "DeBenedictis", license: by/3.0, from: "https://ccmixter.org/files/lisadb/56847"}
+  - {title: "Wet", artist: "Michett", license: by/4.0, from: "https://freemusicarchive.org/music/Michett/Palettes/Michett-Wet"}
+  - {title: "Suk, Meditation", artist: "Musopen", license: public domain, from: "https://archive.org/details/MusopenCollectionAsFlac"}
+  - {title: "Naked Street", artist: "Cosmic Analog Ensemble", license: by/4.0, from: "https://freemusicarchive.org/music/Cosmic_Analog_Ensemble/Deltas_of_Matacumbo/Cosmic_Analog_Ensemble_-_-Deltas_Of_Matacumbo-_-_32_Naked_Street"}
+  - {title: "Dream Blaze", artist: "Little Glass Men", license: by/4.0, from: "https://freemusicarchive.org/music/Little_Glass_Men/Spontaneous_Album_Sampler/Dream_Blaze"}

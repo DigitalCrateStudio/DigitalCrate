@@ -17,6 +17,9 @@ vocals, pads, chords, textures, drum hits), combine them, and take them into Abl
 
 Your songs are analyzed on your own Mac, and the music files themselves are never changed.
 
+**[Watch the introduction](https://digitalcratestudio.github.io/DigitalCrate/)** (1:28) on the website, where every feature is also explained step by step,
+with sounds and clips.
+
 ## Install
 
 You need a Mac with Apple Silicon. Paste this into Terminal:
@@ -107,14 +110,17 @@ the top.
 - **Shape the sound.** Open **Shape**, **Pitch** or **FX** on any track, with an EQ, delay, reverb and Spatial FX. Set a
   **Master Groove** to give every track the feel of one of them.
 - **Put it in order.** Keep versions as **Snapshots**, and blend from one to the next in the **Play strip**.
+- **Keep what you just heard.** Press **Keep the last bars** to save it as a sample.
+- **Use any song.** If no beat was found in a song, press **Set the beat…** and tap along. If it has none, drag over a stretch
+  and use it as a loop.
 
 ## Mixtape
 
 ![A transition in Mixtape, with the two songs lined up bar by bar and the kinds of transition beside them](docs/img/mixtape.png)
 
 - Start with **Suggest an order**, or compare **Other orders** and how well each one fits.
-- Pick from 13 kinds of transition, from a slow blend to one where voice, music, bass and drums change over one by one. Drag
-  it longer, or try another take.
+- Pick from 14 kinds of transition, from a slow blend to **One part at a time**, where drums, bass, music and voice change one
+  after another. Drag it longer, or try another take.
 - Move the crossfader, filters and faders by hand while it plays, and record it.
 - See the whole mix in the **Timeline**, and click anywhere to play from there.
 
@@ -179,3 +185,6 @@ The songs in the pictures are freely licensed, and were cut up and remixed: [Ket
 (CC0) and two [Musopen](https://musopen.org) recordings (CC0 and public domain).
 
 **License:** [AGPL-3.0](LICENSE) (Essentia is AGPL-3.0).
+
+DigitalCrate is an independent project. It is not affiliated with, authorized by or endorsed by Ableton AG. Ableton and Live are
+trademarks of Ableton AG.

@@ -274,8 +274,8 @@ Left as they are, and why:
   | Drag | the whole range over 220 px or 3 px a step, whichever is longer; ⇧ five times finer | 24 px a value; ⇧ 120 px |
   | Arrow keys | ↑ ↓ | ↑ → up, ↓ ← down |
   | A click | types a number (a comma is a decimal point, the step rounds it); none on numbers that name their values (a note, a time, Warble's length) | types a value, its name, or a number at its end; anything else is ignored |
-  | Double-click | its default, or the field's own reset (an EQ Eight band) | its default |
-  | Esc while dragging | also cancels a click about to type, and puts an EQ Eight band back | no more than the value |
+  | Double-click | its default, or the field's own reset (a band of the EQ) | its default |
+  | Esc while dragging | also cancels a click about to type, and puts a band of the EQ back | no more than the value |
   | Listens on | `#list` | the document |
   | Look | a level line under the number; its label when one is given; aria values are the range | no level line; its label only when asked; aria values are 1 to the count |
 

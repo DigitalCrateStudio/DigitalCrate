@@ -4795,7 +4795,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
     const device = (key, body, on = true) => cards[key]=TR.card(key, body, on);
     const toggle = (key, label, on, title = `${label} on / off`) => `<button type="button" class="trtoggle" data-mx${key}="${id}" aria-pressed="${on}" title="${title}">${label}</button>`;
     const num = (key, label) => TR.num(id, key, label);
-    const eq = device('eq', toggle('eqon', 'EQ Eight', p.eqOn !== false) + TR.eqHTML(id), fx && p.eqOn !== false);
+    const eq = device('eq', toggle('eqon', 'EQ', p.eqOn !== false) + TR.eqHTML(id), fx && p.eqOn !== false);
     const dly = device('dly', toggle('dlyon', 'Delay', p.dlyOn !== false) +
       num('dt', 'Time') + num('fb', 'Feedback') + num('dly', 'Amount'), fx && p.dlyOn !== false);
     const mine = BLEND.rvbClean(p.rvb) || {}, mx = H.MX.reverb || {};

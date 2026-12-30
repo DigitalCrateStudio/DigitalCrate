@@ -1,0 +1,25 @@
+{# every page but the home page: the step on the left, its numbered figure on the right, all pages in the index #}
+{% extends "base.html" %}
+{% macro item(x) %}<a href="{{ pages[x.tag] }}"{% if x.tag == page.tag %} aria-current="page"{% endif %}>{{ x.title or x.name }}</a>{% endmacro %}
+{# the ways to begin, the four screens, and what is around them #}
+{% macro index() %}<ol>{% for x in start + places + (features | rejectattr("in", "defined") | rejectattr("tag", "in", places | map(attribute="tag") | list) | list) if x.tag in pages or draft %}<li>{% if x.tag in pages %}{{ item(x) }}{% else %}<span>{{ x.title or x.name }}</span>{% endif %}{{ under(x.tag) }}</li>{% endfor %}</ol>{% endmacro %}
+{# the pages of a screen only while you are in it: all of them would be a wall #}
+{% macro under(tag) %}{% set l = [] if tag != page.tag and tag != by.get(page.tag, {}).get("in") else features | selectattr("in", "defined") | selectattr("in", "equalto", tag) | list %}{% if l %}<ol>{% for f in l %}<li>{% if f.tag in pages %}{{ item(f) }}{% else %}<span>{{ f.name }}</span>{% endif %}</li>{% endfor %}</ol>{% endif %}{% endmacro %}
+{% block body %}
+<div class="book"><div class="side"><nav class="index" aria-label="All pages">{{ index() }}</nav></div>
+<main id="main" tabindex="-1" data-pagefind-body>
+<div class="open"><div><div class="id">{% if page.tag in art %}{{ P.cover(page.tag, 1) }}{% endif %}<div><h1>{{ page.title }}</h1>{% set where = page.place or by[page.tag].place %}<p class="where">{% if page.tag in by %}In the app: {% endif %}{{ where[0] | upper }}{{ where[1:] }}</p></div></div><p class="lead">{{ page.summary }}</p>
+<nav aria-label="On this page" class="contents"><ol>{% for s in p.sections %}<li><a href="#{{ s.id }}">{{ s.title }}</a></li>{% endfor %}</ol></nav></div>
+{{ P.clipbox(clip) }}</div>
+{% for s in p.sections %}{% set n = loop.index %}
+<section><h2 id="{{ s.id }}"><span aria-hidden="true" data-pagefind-ignore>{{ n }}</span>{{ s.title }}</h2>
+{% if s.kind == "steps" %}<ol class="steps">{% for x in p.steps %}<li{% if x.pic and x.pic.w and x.pic.w > 800 %} class="over"{% endif %}><div class="tx"><h3 id="{{ x.id }}"><span aria-hidden="true" data-pagefind-ignore>{{ n }}.{{ x.n }}</span>{{ x.title }}</h3>{{ x.html }}</div>
+{% if x.pic and x.pic.missing %}<figure>{{ P.shot(x.pic) }}</figure>{% elif x.pic %}<figure>{{ P.shot(x.pic) }}<figcaption><b>Figure {{ n }}.{{ x.n }}</b> {{ x.pic.alt }}{% if x.pic.marks %}<span class="legend">{% for m in x.pic.marks %}<span{% if m.off %} class="off"{% endif %}><b>{{ loop.index }}</b>{{ m.name }}</span>{% endfor %}</span>{% endif %}</figcaption></figure>{% endif %}</li>{% endfor %}</ol>
+{% elif s.kind == "sounds" %}<div class="sounds">{% for c in p.sounds %}<div class="compare"><h3><span aria-hidden="true" data-pagefind-ignore>{{ n }}.{{ loop.index }}</span>{{ c.title }}</h3><ul>{% for x in c["items"] %}<li>{{ P.play(x, None, 80) }}</li>{% endfor %}</ul></div>{% endfor %}</div>
+{% else %}<div class="body">{{ s.html }}{% for f in s.folds %}{{ P.fold(f) }}{% endfor %}</div>{% endif %}</section>
+{% endfor %}
+{% set on = page.next | select("in", pages) | list if not draft else page.next %}
+{% if on %}<section><h2 id="next"><span aria-hidden="true" data-pagefind-ignore>→</span>Next</h2><ul class="next">{% for t in on %}<li>{{ P.name(t, by[t].name) }}</li>{% endfor %}</ul></section>{% endif %}
+{% if page.checked %}<p class="k">Checked against DigitalCrate {{ page.checked }}.</p>{% endif %}
+</main></div>
+{% endblock %}

@@ -147,7 +147,7 @@ class Take:
 
     async def open(self):
         await self.page.goto(URL + "?shell=2")
-        await self.page.wait_for_function("typeof S!=='undefined'&&document.querySelectorAll('#list .row').length>3&&window.SHELL&&SHELL.ready",
+        await self.page.wait_for_function("typeof S!=='undefined'&&(S.length<4||st.tab==='M'||document.querySelectorAll('#list .row').length>3)&&window.SHELL&&SHELL.ready",
                                           timeout=180000)
         await self.page.mouse.move(self.mx, self.my)
 
@@ -216,9 +216,10 @@ class Take:
     def mixdown(self, t0, t1):
         """Every tap as one stereo track from t0 to t1 (epoch seconds), placed by its context's output clock."""
         n = int(round((t1 - t0) * SR))
-        out, info = np.zeros((n, 2), np.float32), []
+        out, info, lost = np.zeros((n, 2), np.float32), [], []
         for tid, a in self.audio.items():
             if not a["chunks"] or len(a["pairs"]) < 2 or not a.get("marks"):
+                lost.append(f"tap {tid}: {len(a['chunks'])} pieces, {len(a['pairs'])} clock readings, {len(a.get('marks') or [])} clicks")
                 continue
             P = np.array(a["pairs"])
             k, b = np.polyfit(P[:, 0], P[:, 1] / 1000, 1)  # epoch seconds = k * contextTime + b
@@ -229,10 +230,14 @@ class Take:
                     parts.append(np.zeros((f - prev - N, 2), np.float32)); drops.append(f - prev - N)
                 parts.append(np.stack([L, R], 1)); prev = f
             x = np.concatenate(parts)
-            hits = np.flatnonzero(np.abs(x[:, 0]) > 0.5)  # the calibration click: the loudest thing so far
-            if not len(hits):
+            # the calibration click, 4 ms at 3 kHz: looked for only around where the recorder's delay (two of its blocks) puts it, since music may be playing by then
+            tm, h = a["marks"][0], int(asr * .05)
+            want = int(round((tm - a["chunks"][0][0] / asr) * asr)) + 2 * N
+            w, e = x[max(0, want - h):want + h, 0], np.arange(int(.004 * asr)) / asr * 2 * np.pi * 3000
+            at = np.abs(np.correlate(w, np.exp(1j * e), "valid")) if len(w) > len(e) else np.zeros(1)
+            if at.max() < .2 * len(e):
                 raise RuntimeError(f"{self.name}: calibration click not found in tap {tid}")
-            s_m, tm = int(hits[0]), a["marks"][0]
+            s_m = max(0, want - h) + int(at.argmax())
             t_first = k * (tm - s_m / asr) + b - AV_SHIFT
             if asr != SR:
                 from scipy.signal import resample_poly
@@ -242,6 +247,8 @@ class Take:
             if j1 > j0:
                 out[j0:j1] += x[j0 - i0:j1 - i0]
             info.append(dict(tap=tid, clock=round(float(k), 7), delay_ms=round(1000 * (s_m / asr - (tm - a["chunks"][0][0] / asr)), 1), drops=drops))
+        if not info:
+            raise RuntimeError(f"{self.name}: no sound was recorded ({'; '.join(lost) or 'the page made none before the film began'})")
         return out, info
 
     def video(self, t0, t1, path):
@@ -316,16 +323,22 @@ class Take:
 
 # ---------------------------------------------------------------------------------------------- the shots
 
+# every track you hear has its audio (a mix shows its tracks before that)
+READY = """CRATE.MX.order.every(id=>{const p=CRATE.MX.slots[id];return !p||p.mute||p.err||!p._loading&&!!(p.buf||p.pads||p.song||
+    p._vm&&p._vm.buf||p.loops&&p.loops.length&&p.loops.every(l=>l._buf||l._err))})"""
+
+
 async def open_mix(t, name, snap=0):
-    """A saved mix, at one of its snapshots, stopped."""
+    """A saved mix, at one of its snapshots, stopped, with all of its sound there."""
     await t.place("mashup")
     await t.page.click("#mxfile")
     await t.page.click("#mxload")
-    await t.page.click(f"#mxopen .mxorow:has-text({json.dumps(name)})")
-    await t.until("document.querySelectorAll('[data-sn]').length>0")
-    await t.page.wait_for_timeout(2500)
+    await t.page.click(f"#mxopen [data-mxo={json.dumps(name)}]")     # (by its whole name: "Horns", not "Horns, slicer")
+    await t.until(f"CRATE.MX.name==={json.dumps(name)}&&document.querySelectorAll('[data-sn]').length>0&&CRATE.MX.snapSel!=null&&CRATE.MX.on&&{READY}", 120)   # (it plays once it is there)
     await t.page.click(f"[data-sn='{snap}']")
-    await t.page.wait_for_timeout(2500)
+    await t.page.wait_for_timeout(1500)
+    await t.until(READY, 120)
+    await t.page.wait_for_timeout(1000)
     if await t.page.evaluate("CRATE.MX.on"):
         await t.page.click("#mxplay")
     await t.page.wait_for_timeout(800)

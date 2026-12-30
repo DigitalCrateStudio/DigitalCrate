@@ -38,7 +38,7 @@ def test_every_way_is_there_once_and_is_heard_as_it_is_named_in_the_middle(bars)
             assert part == "music" or (np.minimum(a, b) > 0.05).mean() < 0.02                     # one voice, one bass and one kit at a time
             if bars >= 8:
                 m = [10 + 2 * y for y in Y.middle(bars)]
-                a, b = (v[(t > m[0] + 0.02) & (t < m[1] - 0.02)] for v in (a, b))
+                a, b = (v[(t > m[0] + 0.02) & (t < m[1] - 0.02 - X.EARLY_S)] for v in (a, b))
                 assert (a > 0.99).all() == (x == "A") and (b > 0.99).all() == (x == "B") and (x != "-" or not a.any() and not b.any()), (w, part)
 
 

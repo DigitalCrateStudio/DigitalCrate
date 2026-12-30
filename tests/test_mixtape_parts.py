@@ -83,6 +83,21 @@ def test_one_voice_and_one_bass_at_a_time_whatever_the_recipe(blend, bars, clash
     assert all(0 <= v <= bars for part in X.PARTS for v in H[part])
 
 
+@pytest.mark.parametrize("beat", [0.727, 0.345])
+def test_a_hit_ahead_of_its_line_is_not_cut_into_a_double_one(beat):
+    """Two kits change on a line; the old one's downbeat is played ahead of it, the new one's on it, or ahead too: one of them is heard, from its start."""
+    H = dict(of=8, voice=[2.0] * 4, music=[0.0, 4.0] * 2, bass=[6.0] * 4, drums=[4.0] * 4)
+    p = dict(join=dict(hand=H, blend="stems"), over=(10.0, 10.0 + 32 * beat), bars=8, beat=beat)
+    line, near = 10.0 + 16 * beat, min(0.05, beat / 8 - 0.001)
+    hit = np.linspace(line - near, line + 0.03, 400)
+    old, new = X.gains(p, hit)["drums"]
+    assert not old.any() and (new == 1).all()
+    old, new = X.gains(p, np.linspace(line - 4 * beat, line - beat / 4, 400))["drums"]      # and the sixteenth before is the old one's, whole
+    assert (old == 1).all() and not new.any()
+    H["drums"] = [0.0] * 4                                                                  # (at the start of the two there is nothing of the new one before it)
+    assert (X.gains(p, np.array([9.95]))["drums"][0] == 1).all()
+
+
 def test_a_voice_changes_where_no_line_is_cut_and_you_can_put_any_part_elsewhere():
     old, new = [1.0] * 10 + [0.0] * 7, [0.0] * 11 + [1.0] * 6
     assert X.lines("chords", 16)["voice"] == [12.0] * 4 and X.lines("chords", 16, voices=(old, new))["voice"][0] in (10.0, 11.0)

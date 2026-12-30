@@ -103,7 +103,7 @@ def eq_filters(gains, sr):
     return out + [biquad("lowpass", sr, hz, q=EQ_LP_Q_DB)] * 2 if hz and hz < sr / 2 else out   # (Web Audio: 1 at Nyquist)
 
 
-# Optional EQ Eight and ordered insert routing. Missing keys keep the original channel.
+# Optional EQ with eight bands and ordered insert routing. Missing keys keep the original channel.
 FX_ORDER = ("spatial", "harm", "eq", "duck", "dly", "rev")
 EQ_TYPES = ("lowshelf", "peaking", "highshelf", "lowpass", "highpass")
 

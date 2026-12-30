@@ -1,0 +1,12 @@
+{% import "parts.html" as P %}
+<!doctype html>
+<html lang="en"><head>
+{{ P.head(page) }}
+<link rel="preload" href="hanken.woff2" as="font" type="font/woff2" crossorigin>
+</head><body>
+<a class="skip" href="#main">Skip to the text</a>
+<header class="top"><div>{% if page.tag != "home" %}<a class="brand" href="index.html">DigitalCrate</a>{% endif %}<nav aria-label="The site">{% for tag, to, word in (("start", pages.start, "Get started"), ("", "index.html#how-to" if goals, "How to"), ("all", pages.all, "All features")) if to %}<a href="{{ to }}"{% if tag == page.tag %} aria-current="page"{% endif %}>{{ word }}</a>{% endfor %}</nav><button type="button" class="find" data-find aria-haspopup="dialog">{{ P.lens() }}<span>Search</span></button></div></header>
+{% block body %}{% endblock %}
+<footer class="foot"><div>{% if draft %}<p>Draft: a name without a link has no page yet.</p>{% endif %}<p>For DigitalCrate {{ version }}, a free app for Macs with Apple Silicon. <a href="https://github.com/DigitalCrateStudio/DigitalCrate">On GitHub</a></p><p>{{ credit }}</p><p class="apart">{{ apart }}</p>{% if songs %}<details><summary>Songs and licenses</summary><ul>{% for x in songs %}<li><a href="{{ x.from }}">{{ x.title }}</a>, {{ x.artist }}, {{ P.license(x.license) }}</li>{% endfor %}</ul></details>{% endif %}</div></footer>
+{{ P.search() }}
+</body></html>

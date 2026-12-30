@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block body %}
+<main id="main" class="home" tabindex="-1" data-pagefind-body>
+<div class="hello"><h1>{{ page.title }}</h1><p class="what">{{ page.summary }}</p><p class="lead">{{ page.lead }}</p>
+{% if film %}<div class="film"><video poster="{{ film.poster }}" playsinline preload="none" width="1920" height="1080" aria-label="The introduction to DigitalCrate">{% if film.small %}<source src="{{ film.small }}" type="video/mp4" media="(max-width:700px)">{% endif %}<source src="{{ film.src }}" type="video/mp4"></video><button type="button" class="watch" data-film><span class="ic" aria-hidden="true"></span>Watch the introduction <span class="len">{{ film.length }}</span></button></div>
+{% elif still %}<div class="film"><img src="{{ still.src }}" width="{{ still.w }}" height="{{ still.h }}" alt="{{ still.alt }}"></div>{% endif %}
+<div class="begin"><div class="inst"><label for="inst">Install it in Terminal</label><code id="inst" tabindex="0">{{ install }}</code><button type="button" data-copy="#inst">Copy</button></div>
+{% if start %}<p class="ways">{% for x in start %}{{ P.name(x.tag, x.title) }}{% endfor %}</p>{% endif %}</div>
+<p class="needs">For Macs with Apple Silicon. It is free, and your music stays on your Mac.</p></div>
+{% if goals %}<section><h2 id="how-to">What do you want to do?</h2><p class="under">Each is a guide in a few steps, with pictures and sounds.</p><ul class="wall">{% for x in goals %}{% set to = pages.get(x.tag) %}<li><{{ 'a href="' ~ to ~ '"' if to else "div" }}>{{ P.cover(x.tag, 1) }}<span class="cap{% if not to %} yet{% endif %}">{{ x.title }}<small>{{ x.text }}</small></span></{{ "a" if to else "div" }}></li>{% endfor %}</ul></section>{% endif %}
+{% if places %}<section><h2 id="screens">What’s in the app</h2><p class="under">You work on four screens. For each there is a guide, and one for everything you can do there{% if pages.all %}: <a href="{{ pages.all }}">see all features</a>{% endif %}.</p><table>{% for x in places %}<tr><td class="n">{{ loop.index }}</td><th scope="row">{{ P.name(x.tag, x.title) }}</th><td>{{ x.text }}</td></tr>{% endfor %}</table></section>{% endif %}
+</main>
+{% endblock %}
