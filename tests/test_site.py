@@ -340,3 +340,36 @@ def test_the_introduction_needs_its_two_files_and_its_length(site):
     (d / "still.png").rename(d / "not-needed.png")
     home, _ = made(site)
     assert home.index("intro-small.mp4") < home.index("intro.mp4") and (site / "out/media/home/intro-small.mp4").exists()      # (the first that suits is taken)
+
+
+def test_mix_on_home_page_and_in_media_pack(tmp_path, monkeypatch):
+    """A site built from the release zip must include both arrangements and the drum sounds."""
+    content = tmp_path / "site"
+    shutil.copytree(ROOT / "site", content, ignore=shutil.ignore_patterns("media"))
+    for page in (content / "pages").glob("*.md"):
+        if page.name != "index.md":
+            page.write_text(page.read_text().replace("\ntitle:", "\ndraft: true\ntitle:", 1))
+    for module in (K, B):
+        monkeypatch.setattr(module, "SITE", content)
+    media = content / "media"
+    home = media / "home"
+    home.mkdir(parents=True)
+    (media / "drum-rack").mkdir()
+    for name in ("intro.mp4", "intro-small.mp4", "intro.jpg", "bloom.mp4", "bloom.jpg", "bloom.js", "lift.js", "kit.js"):
+        (home / name).write_bytes(b"media")
+    for name in ("lift.json", "bloom.json"):
+        (home / name).write_text("[[1,2,3]]")
+    for suffix in ("mp4", "jpg"):
+        (media / "drum-rack" / f"clip.{suffix}").write_bytes(b"clip")
+    (media / "drum-rack/clip.mp4.json").write_text('{"secs": 22.33}')
+    B.media_pack(tmp_path)
+    B.media_get(tmp_path.as_uri())
+    out = tmp_path / "out"
+    B.build(out, True)
+    page = (out / "index.html").read_text()
+    assert '<select data-mix><option value="lift">' in page
+    assert 'data-bloom-film="media/home/bloom.mp4"' in page
+    assert 'data-edit aria-controls="rack"' in page and 'src="remix.js"' in page
+    assert (out / "remix.js").is_file()
+    assert all((out / "media/home" / f"{part}.js").is_file() for part in ("lift", "bloom", "kit"))
+    assert 'src="remix.js"' not in (out / "drum-rack.html").read_text()

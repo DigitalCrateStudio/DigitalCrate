@@ -1,0 +1,37 @@
+<div id="remix" data-peaks="{{ mix_peaks|e }}" data-bloom="media/home/bloom.js" data-lift="media/home/lift.js" data-kit="media/home/kit.js" data-bloom-film="media/home/bloom.mp4" data-bloom-poster="media/home/bloom.jpg" data-bloom-peaks="{{ bloom_peaks|e }}" hidden>
+  <div class="rm-head"><h2>Mix it yourself</h2><button type="button" data-run>Play loop</button></div>
+  <div class="rm-hint">Start with the keys. Tap a part to add it. <button type="button" data-all>Add all</button></div>
+  <div class="rm-parts">
+  {% for name,song,ink in [('Keys','Wet','#adf4bf'),('Drums','Naked Street','#ff7265'),('Bass','Hope is a Dangerous Thing','#aa9aff'),('Voice','Traveling Lights','#ffac50')] %}
+    <button type="button" class="rm-part" aria-pressed="{{ 'true' if loop.first else 'false' }}" style="--accent:{{ ink }}">
+      <span><b>{{ name }}</b><small>{{ song }}</small></span>
+      <svg viewBox="0 0 280 40" preserveAspectRatio="none" aria-hidden="true"><path/></svg>
+    </button>
+  {% endfor %}
+  </div>
+  <div class="rm-options">
+    <label>Mix<select data-mix><option value="lift">Lift</option><option value="bloom">Bloom</option></select></label>
+    <label>Beat<select data-beat><option value="broken">Two-step</option><option value="four">Four on the floor</option><option value="edit">My beat</option></select></label>
+    <button type="button" data-edit aria-controls="rack" aria-expanded="false">Edit beat</button>
+  </div>
+  <div role="status" data-status></div>
+</div>
+<div id="rack" hidden>
+  <div class="rack-intro">
+    <div><h2>Make a beat from one song</h2><p>Hear the drums from <i>Naked Street</i>. Tap a pad to hear a single hit.</p></div>
+    <button type="button" data-break>Hear the original drums</button>
+  </div>
+  <p>Tap a step to add or remove a hit. Repeat one bar with <b>Play my beat</b>. Try moving the second kick onto beat 3. With <b>Soft hits</b> on, tap a hit to change its strength.</p>
+  <div class="rack-grid" role="group" aria-label="One bar in sixteen steps"></div>
+  <div class="rack-tools">
+    <button type="button" data-playbeat>Play my beat</button><button type="button" data-solo aria-pressed="false">Drums only</button>
+    <button type="button" data-softmode aria-pressed="false">Soft hits</button>
+    <label>Swing <input type="range" min="0" max="30" value="15" step="1"><output>15%</output></label>
+    <button type="button" data-reset>Reset beat</button>
+  </div>
+  <details class="rack-guide"><summary>Watch Drum rack in DigitalCrate · 22 seconds</summary>
+    <video controls preload="none" playsinline src="media/drum-rack/clip.mp4" poster="media/drum-rack/clip.jpg" aria-label="From straight hits to swing, softer hits and the full mix"></video>
+  </details>
+  <p>In Studio, press <b>+</b>, choose <b>Drum rack</b> and press <b>Edit</b>. <a href="drum-rack.html">See the steps in DigitalCrate</a></p>
+</div>
+<script src="remix.js" defer></script>

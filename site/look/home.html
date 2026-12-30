@@ -2,8 +2,10 @@
 {% block body %}
 <main id="main" class="home" tabindex="-1" data-pagefind-body>
 <div class="hello"><h1>{{ page.title }}</h1><p class="what">{{ page.summary }}</p><p class="lead">{{ page.lead }}</p>
+{% if page.remix and film %}<div class="remix-pair">{% endif %}
 {% if film %}<div class="film"><video poster="{{ film.poster }}" playsinline preload="none" width="1920" height="1080" aria-label="The introduction to DigitalCrate">{% if film.small %}<source src="{{ film.small }}" type="video/mp4" media="(max-width:700px)">{% endif %}<source src="{{ film.src }}" type="video/mp4"></video><button type="button" class="watch" data-film><span class="ic" aria-hidden="true"></span>Watch the introduction <span class="len">{{ film.length }}</span></button></div>
 {% elif still %}<div class="film"><img src="{{ still.src }}" width="{{ still.w }}" height="{{ still.h }}" alt="{{ still.alt }}"></div>{% endif %}
+{% if page.remix and film %}{% include "remix.html" %}</div>{% endif %}
 <div class="begin"><div class="inst"><label for="inst">Install it in Terminal</label><code id="inst" tabindex="0">{{ install }}</code><button type="button" data-copy="#inst">Copy</button></div>
 {% if start %}<p class="ways">{% for x in start %}{{ P.name(x.tag, x.title) }}{% endfor %}</p>{% endif %}</div>
 <p class="needs">For Macs with Apple Silicon. It is free, and your music stays on your Mac.</p></div>

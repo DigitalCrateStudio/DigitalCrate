@@ -17,8 +17,7 @@ vocals, pads, chords, textures, drum hits), combine them, and take them into Abl
 
 Your songs are analyzed on your own Mac, and the music files themselves are never changed.
 
-**[Watch the introduction](https://digitalcratestudio.github.io/DigitalCrate/)** (1:28) on the website, where every feature is also explained step by step,
-with sounds and clips.
+**[Watch the 38-second introduction and try the mix](https://digitalcratestudio.github.io/DigitalCrate/)**. Bring in the voice, keys, drums and bass from four different songs, then make your own beat. You can try it in your browser before installing anything.
 
 ## Install
 

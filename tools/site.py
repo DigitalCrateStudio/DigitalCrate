@@ -182,6 +182,10 @@ def build(out, draft=False):
     files = [f for f in sorted((SITE / "pages").glob("*.md")) if draft or not K.front(f.name)[0].get("draft")]
     pages = {K.front(f.name)[0]["tag"]: f.name.replace(".md", ".html") for f in files}
     shown = lambda l: [x for x in l if draft or x["tag"] in pages]
+    peaks = SITE / "media/home/lift.json"
+    if K.front("index.md")[0].get("remix") and (not draft or peaks.exists()):
+        home["mix_peaks"] = peaks.read_text()
+        home["bloom_peaks"] = peaks.with_name("bloom.json").read_text()
     home.update({k: shown(home[k]) for k in ("start", "goals", "places")})
     shutil.rmtree(out, ignore_errors=True)
     shutil.copytree(SITE / "static", out)
