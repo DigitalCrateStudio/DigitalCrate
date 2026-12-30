@@ -140,6 +140,7 @@ class Stand:
         self.counted = {}    # {id: 2 or .5, as the user counts it}
         self.planned, self.keyed = [], {}   # the joins last asked about; {id: the key the user says it is in}
         self.beat, self.vague = {}, set()   # {id: how far the user moved beat 1}; songs whose beat 1 the detectors disagree on
+        self.no_one = None   # why it can't be one part at a time, or None: it can
         self.into, self.clash = 0, {}   # the bar the new song comes in at, as suggested; {(a, b): the stretch that clashes}
 
     def shape(self, st, a, b):
@@ -156,7 +157,9 @@ class Stand:
         if self.taken and now["blend"] == "stems":
             n = now["bars"]
             lines = {k: e.get(k, v) for k, v in dict(voice=n * 3 // 4, music=n // 2, swap=n // 2, drums=n // 4).items()}
-            now.update(ways=self.ways, who=e.get("who") or self.ways[0])
+            now.update(ways=self.ways, one=self.no_one, who=self.ways[0] if self.no_one and e.get("who") == "one" else e.get("who") or self.ways[0])
+            if now["who"] == "one":                       # (one part after the other: ways.one)
+                lines = {k: e.get(k, v) for k, v in dict(voice=n * 7 // 8, music=n * 5 // 8 + .75, swap=n // 2, drums=n // 4).items()}
             now.update(lines, hand=dict(of=n, bass=lines["swap"], **{k: lines[k] for k in ("voice", "music", "drums")}))
         now.update(take=now.get("take", 0), deck=now.get("deck") or None, controls=self.controls(now), takes=now["blend"] not in ("cut", "stems"), does=f"take {e['take']} of it" if e.get("take") else None)
         say = dict(slow="both are full there, so they can stay long", xfade="short enough for two voices", filter="the first ends bright", echo="it stops on a phrase", cut="the second starts with a bang", fade="nothing has to line up")
@@ -2088,7 +2091,7 @@ def test_a_style_is_chosen_beside_the_picture_and_goes_on_from_the_same_place(ma
     pg = shaping(make, stand=stand)
     assert pg.inner_text(".mt-kind") == "Slow blend" and pg.is_visible(".mt-kinds")      # (the list is open from the start)
     names = pg.eval_on_selector_all(".mt-kinds button", "l=>l.map(b=>[b.firstChild.textContent,b.getAttribute('aria-checked')])")
-    assert names[:4] == [["Slow blend", "true"], ["Crossfade", "false"], ["Filter sweep", "false"], ["EQ blend", "false"]] and len(names) == 13 and pg.inner_text(".mt-say") == "Suggested. Both are full there, so they can stay long"
+    assert names[:4] == [["Slow blend", "true"], ["Crossfade", "false"], ["Filter sweep", "false"], ["EQ blend", "false"]] and len(names) == 14 and pg.inner_text(".mt-say") == "Suggested. Both are full there, so they can stay long"
     pg.hover(".mt-kinds button >> nth=2")
     assert pg.inner_text(".mt-say") == "Filter sweep: the first ends bright"
     pg.click("[data-mt=hear]")
@@ -2234,6 +2237,81 @@ def test_the_ways_to_share_out_the_parts_are_stepped_through_or_swapped_one_at_a
     assert pg.is_hidden(".mt-cells") and pg.is_hidden(".mt-rank") and pg.is_visible(".mt-take b") and shaped(pg) == []
     kind(pg, "Stems")                                                  # and it is found again as it was left
     assert shaped(pg)[0]["who"] == "ABAA" and not pg.errors
+
+
+def test_one_part_at_a_time_is_the_other_choice(make):
+    pg = parted(make)
+    turn = lambda: [" ".join(x.split()) for x in pg.locator(".mt-cells button").all_inner_texts()]                    # noqa: E731
+    assert shaped(pg) == [dict(a=1, b=2, blend="stems")] and pg.inner_text(".mt-kinds [aria-checked=true] b") == "Stems"
+    assert cells(pg) == ("BBBA", "Best fit of 14") and "One part" not in pg.inner_text(".mt-join .mt-line")           # (as it is without it)
+    top = pg.locator(".mt-pic").bounding_box()["y"]
+    pg.click("[data-mt=taken]")
+    pg.wait_for_function("SHELL.mixtape.settled")
+    pg.click("[data-mt=hear]")                                         # (stopped, or the picture goes along with it)
+    assert silent(pg)
+    kind(pg, "One part at a time")
+    assert shaped(pg) == [dict(a=1, b=2, blend="stems", who="one")]
+    pg.wait_for_function("SHELL.mixtape.settled")
+    assert turn() == ["Drums 4", "Bass 8", "Music 11", "Voice 14"] and pg.inner_text("[data-mt=kind]").strip() == "One part at a time"
+    assert pg.inner_text(".mt-kinds [aria-checked=true] b") == "One part at a time" and pg.locator(".mt-pic").bounding_box()["y"] <= top
+    assert pg.is_hidden("[data-mt=taken]") and pg.is_hidden("[data-mt=takeb]") and pg.inner_text(".mt-rank") == "" and "One part at a time" in pg.inner_text(".mt-join .mt-line")
+    pg.hover(".mt-pic")
+    pg.wait_for_function("document.querySelector('.mt-say').textContent==='Drums first, then bass, music and voice, one part at a time'")
+    # its lines are moved as ever, and the four say so; a longer one stays what it is
+    for _ in range(5):
+        still(pg)
+        pg.wait_for_selector("[data-h=swap]")
+        pg.focus("[data-h=swap]")
+        pg.keyboard.press("ArrowRight")
+    mine = [dict(a=1, b=2, blend="stems", who="one", swap=13)]
+    assert shaped(pg) == mine
+    pg.wait_for_function("SHELL.mixtape.settled")
+    assert turn() == ["Drums 4", "Music 11", "Bass 13", "Voice 14"] and pg.inner_text(".mt-rank") == "Changed by you"
+    # today's way is as it was left, and so is this one; each step is one to undo
+    kind(pg, "Stems")
+    assert shaped(pg) == [dict(a=1, b=2, blend="stems", who="BABA")]
+    pg.wait_for_function("SHELL.mixtape.settled")
+    assert cells(pg)[0] == "BABA" and pg.is_visible("[data-mt=taken]")
+    kind(pg, "Chord loop")
+    pg.wait_for_function("SHELL.mixtape.settled")
+    chords = shaped(pg)
+    kind(pg, "One part at a time")
+    assert shaped(pg) == mine
+    pg.wait_for_function("SHELL.mixtape.settled")
+    for want in (chords, [dict(a=1, b=2, blend="stems", who="BABA")], mine):
+        pg.keyboard.press("Meta+z")
+        pg.wait_for_function("SHELL.mixtape.settled")
+        assert shaped(pg) == want
+    pull(pg, "end", 4)
+    assert shaped(pg)[0]["who"] == "one" and shaped(pg)[0]["bars"] == 20 and not pg.errors
+
+
+def test_one_part_at_a_time_says_why_it_cannot_be(make):
+    stand = Stand()
+    stand.taken, stand.no_one = True, "their chords rub for long here, so their music should not be heard at once"
+    pg = shaping(make, stand=stand)
+    kind(pg, "Stems")
+    pg.wait_for_function("SHELL.mixtape.settled")
+    row = pg.locator(".mt-kinds [data-b=one]")
+    assert row.get_attribute("aria-disabled") == "true" and "chords rub for long" in row.get_attribute("data-say")
+    row.click(force=True)
+    pg.wait_for_timeout(300)
+    assert shaped(pg) == [dict(a=1, b=2, blend="stems")]
+    # chosen where it could be, and the transition made too short for it
+    stand.no_one = None
+    pull(pg, "end", 4)
+    pg.wait_for_function("SHELL.mixtape.settled")
+    kind(pg, "One part at a time")
+    pg.wait_for_function("SHELL.mixtape.settled")
+    assert shaped(pg)[0]["who"] == "one"
+    stand.no_one = "it takes 8 bars or more, and the two are together for 4"
+    pull(pg, "end", 4)
+    pg.wait_for_function("SHELL.mixtape.settled")
+    assert shaped(pg)[0]["who"] == "one" and cells(pg)[0] == "BBBA" and pg.inner_text("[data-mt=kind]").strip() == "Stems"
+    pg.hover(".mt-rank")
+    pg.wait_for_function("document.querySelector('.mt-say').textContent.startsWith('One part at a time can’t be done here: it takes 8 bars or more')")
+    kind(pg, "Stems")                                                  # chosen there: left at the best fit
+    assert shaped(pg)[0].get("who") != "one" and not pg.errors
 
 
 def test_a_way_that_was_shaped_is_found_again_and_a_step_away_is_as_it_was_made(make):

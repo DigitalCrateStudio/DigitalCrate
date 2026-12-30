@@ -370,7 +370,7 @@ def sound_at(ls, r, names, beat, secs=0.02):
     return out
 
 
-KINDS = [("stems", dict(who="BAAB")), ("stems", dict(who="AABB")), ("stems", dict(deck=dict(voice=HAND, drums=dict(at=0.3)))), ("loop", dict(out=90, into=0)), ("bassline", {}), ("chords", {}), ("quiet", {}), ("drop", {})]
+KINDS = [("stems", dict(who="one")), ("stems", dict(who="BAAB")), ("stems", dict(who="AABB")), ("stems", dict(deck=dict(voice=HAND, drums=dict(at=0.3)))), ("loop", dict(out=90, into=0)), ("bassline", {}), ("chords", {}), ("quiet", {}), ("drop", {})]
 
 
 @pytest.mark.parametrize("blend, own", KINDS, ids=[f"{k}{i}" for i, (k, _) in enumerate(KINDS)])

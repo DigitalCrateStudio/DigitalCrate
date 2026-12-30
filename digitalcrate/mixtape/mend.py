@@ -32,6 +32,8 @@ def _parts(j):
 
 def _bare(j):
     """The way it is made of parts now, without the music of either in the middle."""
+    if j["who"] == ways.ONE:                                  # (what is heard in its middle: the old song's voice over the new one's bass and drums)
+        return "A-BB"
     who = j["who"][0] + "-" + j["who"][2:]
     return who if ways.named(who) else who[:3] + "BA"[who[3] == "B"]
 

@@ -150,6 +150,10 @@ WEAVE = dict(lengths={48: 0.0, 32: 0.15, 24: 0.35, 16: 0.7}, free=8, first=16, a
 # of the songs is heard; parts that all change on one line; a bass or a kit off a phrase line; a part it is named for that is hardly there. there: less of a part than
 # this, and a song has none; clash: rubs so much on average, they do for long; cross: the bars the music takes; voices: how many of a voice's lines are looked at
 WAYS = dict(music=0.25, rub=1.5, over=0.7, low=0.4, alone=0.12, at_once=0.05, off=0.02, thin=0.3, there=0.08, clash=0.35, cross=8, voices=6)
+# One part at a time (ways.one): in a join of 16 bars, the bars each part takes to change hands, one after the other; the voice between two lines near its
+# bar. A longer or shorter one is spread out the same way, but drums and bass take wide bars at the most, the music slow. least: bars there must be.
+# early: the filter over the drums (SQUEEZE) opens so many seconds before the last beat, or it cuts into the hit that is on it. By ear, on one join
+ONE = dict(of=16, drums=(3, 5), bass=(7, 9), music=(8.5, 13), voice=14, wide=2, slow=8, least=8, early=0.04)
 WHOLE = ("loop", "bassline")   # those of them that can be made of whole songs too (BLENDS)
 VOICE_NEAR = 4, 0.05   # the voices change within so many bars of their place, where no line is cut; what each bar away from it counts
 # Where the drums change before the bass: a high-pass climbs over both kits from so many bars before that (hz: at the change, and by the end), a

@@ -33,7 +33,7 @@ from .preview import SR
 from .score import MODES, lp
 from .timeline import Tempo, timeline
 from .weave import weave as weave_of
-from .ways import named, now as as_now
+from .ways import named, now as as_now, ONE
 from .work import CORES, Dropped, Failed, Pool, Reader, Renders
 
 MOST = 200             # songs in a Mixtape
@@ -125,7 +125,7 @@ def _state(req):
             raise ValueError("what moves to the other's tempo should be a, b or both")
         if not isinstance(j.get("mute") or [], list) or any(x not in parts.MUTES for x in j.get("mute") or ()):
             raise ValueError("the parts left out of a join are not in the form they should be")
-        if j.get("who") is not None and not named(j["who"]):
+        if j.get("who") is not None and j["who"] != ONE and not named(j["who"]):
             raise ValueError("whose parts are heard in a join is not in the form it should be")
         if j.get("loop"):
             _loop(j["loop"])

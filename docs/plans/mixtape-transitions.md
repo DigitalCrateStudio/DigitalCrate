@@ -9,6 +9,7 @@ Status: mostly built, in some places differently. It extends [the Mixtape plan](
 | Filter sweep, Echo out, Cut, Long fade | Built. The reverb tail for Echo out isn't |
 | Loop bridge | Built as **Loop**. Bars also go round, at either song, where one is too short |
 | Part by part | Built, as **Stems** (whose voice, music, bass and drums are heard is stepped through, best fit first), three more styles, and Weave for a whole Mixtape. **Loop** and **Bass swap** use the parts too, where both songs have stems |
+| One part at a time | Built (Dec 29, 2026) as a kind of its own under **Stems**: drums, bass, music, voice, spread over the whole overlap (`ways.one`, `numbers.ONE`). By ear it won clearly on one pair and made no difference on two, so it is a choice, never the default, and the app doesn't suggest it. Its filter over the drums opens 40 ms before the last beat: opening on it, as the other way does, made the hit there stand out by more than 3 dB in 21 of 69 joins |
 | Quiet-part change | Built as **Breakdown**, for songs with stems only |
 | Let it finish | Not built |
 | EQ blend, Bass swap | Added since |

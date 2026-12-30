@@ -4,7 +4,8 @@ import itertools
 import numpy as np
 import pytest
 
-from digitalcrate.mixtape import numbers as N, parts as X, ways as Y
+from digitalcrate.mixtape import desk, numbers as N, parts as X, ways as Y
+from digitalcrate.mixtape.mend import mend
 from digitalcrate.mixtape.plan import judge
 from tests.test_mixtape_parts import ready
 
@@ -123,3 +124,93 @@ def test_what_was_saved_before_there_were_these_is_one_of_them():
     assert Y.now(dict(j, blend="stems", take=2)) == dict(j, blend="stems")
     for same in (dict(j, blend="stems"), dict(j, blend="stems", who="ABBA"), dict(j, blend="chords", mute=["a drums"], take=2), dict(a=1, b=2)):
         assert Y.now(same) is same
+
+
+# ------------------------------------------------------------------ the other choice: one part at a time
+
+def test_one_part_after_the_other_over_all_of_it():
+    H = Y.one(songs(16), 16)
+    assert H == dict(of=16, one=True, drums=[3, 5, 3, 5], bass=[7, 9, 7, 9], music=[8.5, 13, 8.5, 13], voice=[14] * 4)
+    for n in (8, 9, 12, 16, 20, 24, 32, 48, 64, 128):
+        H = Y.one(songs(n), n)
+        at = [X.at(H[p]) for p in Y.ORDER]
+        assert at == sorted(at) and len(set(at)) == 4 and all(0 <= H[p][0] and H[p][1] <= n for p in X.PARTS), (n, H)
+        assert at[0] == int(at[0]) and at[1] == int(at[1]) and at[3] == int(at[3]) < n
+        assert H["drums"][1] - H["drums"][0] <= 2 and H["bass"][1] - H["bass"][0] <= 2 and H["music"][1] - H["music"][0] <= 8
+        # only the music of the two is heard while the bass goes over, and nothing starts to go before the drums are done
+        assert H["drums"][1] <= H["bass"][0] and H["music"][1] <= H["voice"][0]
+
+
+def test_the_voice_goes_over_between_two_lines_and_yours_are_yours():
+    sung = np.array([1.0] * 15 + [0.0] * 5)
+    assert Y.one(songs(16, voice_a=sung, voice_b=1 - sung), 16)["voice"] == [15] * 4
+    H = Y.one(songs(16), 16, yours=dict(drums=6, bass=10, voice=12))
+    assert (H["drums"], H["bass"], H["voice"], H["music"]) == ([5, 7, 5, 7], [9, 11, 9, 11], [12] * 4, [8.5, 13, 8.5, 13])
+
+
+def test_it_says_why_where_it_cannot_be_done():
+    assert "8 bars or more" in Y.one(songs(6), 6) and "rub for long" in Y.one(songs(16), 16, True)
+    assert Y.one(songs(16, drums_b=np.zeros(20)), 16) == "the second has no drums there" and Y.one(songs(16, bass_a=np.zeros(20)), 16) == "the first has no bass there"
+    assert isinstance(Y.one(songs(16, voice_a=np.zeros(20), voice_b=np.zeros(20)), 16), dict)       # (nobody sings: the other three)
+
+
+def _p(H, bars=16):
+    return dict(join=dict(hand=H, blend="stems"), over=(10.0, 10.0 + 2 * bars), bars=bars, beat=0.5)
+
+
+def test_its_faders_go_evenly_and_the_filter_opens_before_the_hit():
+    p = _p(Y.one(songs(16), 16))
+    t = np.linspace(8, 44, 6001)
+    G = X.gains(p, t)
+    x = np.clip((t - 16) / 4, 0, 1)                                                                  # (bars 3 to 5, of 2 seconds each)
+    assert np.allclose(G["drums"], desk.law(x), atol=2e-3)
+    assert all((np.maximum(*G[v]) > 0.7).all() for v in X.PARTS)                                     # (nothing is gone in between)
+    assert X.squeeze(p) == (10.0, 18.0, 25.5, 26.0)
+    t = np.array([25.5 - 0.06, 25.5 - 0.0405, 25.5 - 0.039, 25.5])
+    F_ = X.filters(p, t, "drums", False)
+    assert F_["lowpass"][0] < 2200 and F_["lowpass"][2:] == pytest.approx([21000, 21000]) and X.lift(p, t)[0] > 7 and X.lift(p, t)[3] == 0
+
+
+def test_the_ways_there_were_sound_as_they_did():
+    """The filter, the lift and the faders of today's ways, against what they were before there was the other choice."""
+    Q, t = N.SQUEEZE, np.linspace(0, 100, 40001)
+    p = dict(join=dict(hand=dict(of=48, drums=[8.0] * 4, bass=[32.0] * 4, music=[4.0, 12.0] * 2, voice=[40.0] * 4), blend="stems"), over=(0.0, 96.0), bars=48, beat=0.5)
+    s0, s1, last, line = X.squeeze(p)
+    want = dict(highpass=X._sweep(p, t, [(s0 - 1e-3, 15), (s0, 15), (s1, Q["hz"][0]), (last - X.SHUT_S, Q["hz"][1]), (last, Q["body"]), (line - X.SHUT_S, Q["body"]), (line, 15)]),
+                lowpass=X._sweep(p, t, [(s1 + (last - s1) * Q["then"], 21000), (last - X.SHUT_S, Q["low"]), (last, 21000)]))
+    got_ = X.filters(p, t, "drums", False)
+    assert all(got_[k].tobytes() == want[k].tobytes() for k in want)
+    assert X.lift(p, t).tobytes() == np.interp(t, [s1 + (last - s1) * Q["then"], last - X.SHUT_S, last], [0, Q["lift"], 0]).tobytes()
+    a, b = X.gains(p, t)["music"]
+    u = np.clip((t - 8.0) / 16.0, 0, 1)
+    assert np.allclose(a, np.cos(u * np.pi / 2), atol=1e-3) and np.allclose(b, np.sin(u * np.pi / 2), atol=1e-3)
+
+
+def test_you_choose_it_and_nothing_else_changes():
+    F = ready((120, 0), (120, 0))
+    j = one(F, bars=16)
+    assert j["who"] == j["ways"][0] != Y.ONE and Y.ONE not in j["ways"] and j["one"] is None and "one" not in j["hand"]
+    k = one(F, bars=16, who="one")
+    assert k["who"] == "one" and k["hand"]["one"] and k["ways"] == j["ways"] and (k["drums"], k["swap"], k["music"], k["voice"]) == (4, 8, 10.75, 14) and k["by"] == "you"
+    assert (k["out"], k["into"], k["bars"]) == (j["out"], j["into"], j["bars"])
+    m = one(F, bars=16, who="one", swap=10)
+    assert (m["swap"], m["drums"]) == (10, 4)
+    short = one(F, bars=6, who="one")
+    assert short["who"] == short["ways"][0] and "8 bars" in short["one"] and any("one part at a time can't be done here" in w["say"] for w in short["why"])
+    assert judge(F, [1, 2], joins=[dict(a=1, b=2, blend="slow")])["joins"][0]["one"] is None
+    assert Y.now(dict(a=1, b=2, blend="stems", who="one", bars=16)) == dict(a=1, b=2, blend="stems", who="one", bars=16)
+
+
+def test_it_is_kept_with_the_mixtape():
+    from digitalcrate.mixtape import web
+    st = dict(v=1, name="Tape", songs=[1, 2], aside=[], joins=[dict(a=1, b=2, blend="stems", who="one", swap=9)], semis={}, limits={}, apart=[])
+    assert web._state(dict(state=st))["joins"] == st["joins"]
+    with pytest.raises(ValueError):
+        web._state(dict(state=dict(st, joins=[dict(a=1, b=2, blend="stems", who="two")])))
+
+
+def test_what_is_wrong_with_it_is_put_right():
+    F = ready((120, 0), (120, 0))
+    k = one(F, bars=16, who="one")
+    fix = mend(k, "chords", F)
+    assert fix["set"] == dict(who="A-BB") and one(F, bars=16, **fix["set"])["who"] == "A-BB"

@@ -484,7 +484,7 @@ class Table:
         own = want if want.get("own") else {}
         bass = bool(own.get("bass", on and (blend in N.BLENDS or blend == "xfade" or taken)))
         place["swap"], told = self._swap(a, b, place, k, own) if on and bass and not taken else (None, None)
-        place.update(hand=None, bridge=None, voice=None, music=None, drums=None, mute=None, who=None, ways=None)
+        place.update(hand=None, bridge=None, voice=None, music=None, drums=None, mute=None, who=None, ways=None, one=None)
         if taken:
             told = self._take(a, b, ds, place, k, blend, own, ck)
             off_ = 1 - (N.CUT_KEY + (1 - N.CUT_KEY) * (0 if not on else parts.pitched(place["hand"], place["bars"])))
@@ -719,14 +719,21 @@ class Table:
             went.append((dict(voice=row("voice", 0.0), music=loud, bass=row("deep", 1.0), drums=row("drums", 1.0)), tune))
         (old, x), (new, y) = went
         rub = clutter.rub(x, y, int(DS[ds])) if x is not None and y is not None else np.zeros(n + ways.AFTER)
-        got = ways.ways((old, new), rub, n, float(rub[:n].mean()) > N.WAYS["clash"] or ck > N.AGAINST, own.get("who"))
+        clash, asked = float(rub[:n].mean()) > N.WAYS["clash"] or ck > N.AGAINST, own.get("who") == ways.ONE
+        got = ways.ways((old, new), rub, n, clash, None if asked else own.get("who"))
+        one = ways.one((old, new), n, clash, yours if asked else None)
+        p["one"] = one if isinstance(one, str) else None       # (why it can't be, or None: it can)
+        if asked and not p["one"]:
+            p.update(who=ways.ONE, ways=[w["who"] for w in got], hand=one)
+            self._known_by(p)
+            return None
         it = next((w for w in got if w["who"] == own.get("who")), got[0])
         p.update(who=it["who"], ways=[w["who"] for w in got], hand=ways.lines(it["who"], it["at"], n, yours))
         self._known_by(p)
         if p["hand"].get("bare"):
             x = int(round(p["hand"]["bare"][1] - p["hand"]["bare"][0]))
             return f"the music of both is out for {x} bar{'' if x == 1 else 's'}: voice, bass and drums carry it over"
-        return None
+        return f"one part at a time can't be done here: {p['one']}" if asked else None
 
     def clashes(self, a, b, ds, p, k):
         """Is the music of the two better not heard at once in this join, over many bars? By their keys or by their chords, bar by bar. -> (that, what the chords cost)"""

@@ -139,6 +139,11 @@ def _ramps(v, t, cut):
     return old / even, new / even
 
 
+def _faded(v, t, cut):
+    """The same for one part at a time: a fader that goes evenly from one song to the other (desk.law)."""
+    return desk.law(np.clip((t - v[0]) / max(v[1] - v[0], cut), 0, 1)) if v[1] - v[0] > cut else _ramps(v, t, cut)
+
+
 def seconds(p, bar):
     """The second of the clip a bar of the overlap (or a share of it) is at."""
     (s, e), H = p["over"], p["join"]["hand"]
@@ -148,7 +153,8 @@ def seconds(p, bar):
 def gains(p, t):
     """{part: (old, new)}: how loud each part of each song is at seconds t."""
     H, t = p["join"]["hand"], np.asarray(t, float)
-    out = {part: _ramps([float(seconds(p, b)) for b in H[part]], t, CUT_S) for part in PARTS}
+    ramps = _faded if H.get("one") else _ramps
+    out = {part: ramps([float(seconds(p, b)) for b in H[part]], t, CUT_S) for part in PARTS}
     if p.get("bars") is None:                                  # (no shared beat: the new one's drums and bass start on a bar line of its own)
         first = own_line(p)
         for part in ("bass", "drums"):
@@ -205,10 +211,17 @@ def squeeze(p):
     bass, the bass; or None: it doesn't, or there is no time for it."""
     H = p["join"]["hand"]
     d, b, Q = H["drums"], H["bass"], N.SQUEEZE
+    if H.get("one"):                                          # (they fade: from the middle of one fade to that of the other)
+        d, b = [at(d)] * 4, [at(b)] * 4
     if not recipe(p).get("squeeze") or apart(d) or apart(b) or p.get("bars") is None or b[0] - d[0] < Q["least"]:
         return None
     s = max(d[0], b[0] - Q["most"])
     return tuple(float(seconds(p, x)) for x in (max(0, s - Q["before"]), s, b[0] - 0.25, b[0]))
+
+
+def _open(p, last):
+    """The second the filter over the drums is open again: on the last beat before the bass; one part at a time: a little before it."""
+    return last - N.ONE["early"] if p["join"]["hand"].get("one") else last
 
 
 def filters(p, t, part, new):
@@ -226,6 +239,7 @@ def filters(p, t, part, new):
     got = squeeze(p)
     if got:                                                    # (both kits: narrower and narrower, then all of it with the bass)
         Q, (s0, s1, last, line) = N.SQUEEZE, got
+        last = _open(p, last)
         return dict(highpass=_sweep(p, t, [(s0 - 1e-3, 15), (s0, 15), (s1, Q["hz"][0]), (last - SHUT_S, Q["hz"][1]), (last, Q["body"]), (line - SHUT_S, Q["body"]), (line, 15)]),
                     lowpass=_sweep(p, t, [(s1 + (last - s1) * Q["then"], 21000), (last - SHUT_S, Q["low"]), (last, 21000)]))
     if R.get("kick"):                                          # (both kits play on: the kick's low end goes with the bass)
@@ -243,6 +257,7 @@ def lift(p, t):
     if not got:
         return None
     Q, (_, s1, last, _) = N.SQUEEZE, got
+    last = _open(p, last)
     return np.interp(t, [s1 + (last - s1) * Q["then"], last - SHUT_S, last], [0, Q["lift"], 0])
 
 

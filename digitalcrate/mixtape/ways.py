@@ -8,6 +8,8 @@
         clash   they do so for long: then there are ways without any music in the middle, too
         also    one to be among them whatever speaks against it: the one you chose
     lines(who, at, bars, yours)  ->  what parts.py makes the sound of: {of, part: [the old one leaves from, to, the new one comes from, to]}
+    one(songs, bars, clash)      ->  what lines() gives, for the other choice: one part at a time (ONE, in the place of who), spread over all of the overlap in
+                                     ORDER; or why the two songs can't have it, in words
     named(who)                   ->  is it one of them? now(join): a join as it was saved before there were these, as one of them
 
 They all have the same middle, from 3/8 to 5/8 of the overlap, where each is heard as its letters say, so that one can be held against another. What
@@ -25,13 +27,16 @@ AFTER = 4              # bars past the overlap that are looked at too
 WAS = dict(weave="ABAB", vocal="BAAA", acapella="ABBB", stems="ABAB")      # the kinds there were before, by what was heard in their middle
 
 
+ONE, ORDER = "one", ("drums", "bass", "music", "voice")
+
+
 def named(who):
     return isinstance(who, str) and len(who) == 4 and set(who) <= set("AB-") and "-" not in who[0] + who[2:] and {"A", "B"} <= set(who)
 
 
 def now(j):
     """A join with one of the old kinds' names, parts left out or a take of them -> the same as one of these (else as it is)."""
-    if j.get("blend") not in WAS or j["blend"] == "stems" and not j.get("mute") and not j.get("take"):
+    if j.get("blend") not in WAS or j["blend"] == "stems" and not j.get("mute") and not j.get("take") or j.get("who") == ONE:
         return j
     mute, out = j.get("mute") if isinstance(j.get("mute"), list) else [], {k: v for k, v in j.items() if k not in ("mute", "take")}
     if (mute or j["blend"] != "stems") and not named(j.get("who")):
@@ -101,6 +106,31 @@ def _best(who, old, new, rub, n, both):
     cost = cost + V["thin"] * sum(v < 0.2 and max(old[p][s].mean(), new[p][s].mean()) > v + 0.1 for p, v in here.items())
     i = int(np.argmin(cost))
     return dict(who=who, at={p: int(at[p][i]) for p in PARTS}, cost=float(cost[i]))
+
+
+def one(songs, bars, clash=False, yours=None):
+    Q, (old, new), n = N.ONE, songs, bars
+    if n < Q["least"]:
+        return f"it takes {Q['least']} bars or more, and the two are together for {n}"
+    if clash:
+        return "their chords rub for long here, so their music should not be heard at once"
+    for part in ORDER[:3]:
+        for s, song in (("first", old), ("second", new)):
+            if float(np.mean(song[part][:n])) <= N.WAYS["there"]:
+                return f"the {s} has no {part} there"
+    s, out, yours = n / Q["of"], dict(of=n, one=True), yours or {}
+    for part in ORDER[:3]:
+        a, b = (x * s for x in Q[part])
+        if part == "music":
+            a = max(a, b - Q["slow"])
+        else:                                                  # (around a bar line)
+            m, w = round((a + b) / 2), min(b - a, Q["wide"]) / 2
+            a, b = m - w, m + w
+        out[part] = moved([float(a), float(b)] * 2, yours.get(part), n)
+    cut = lambda b: sum(min(x["voice"][b - 1], x["voice"][b]) for x in (old, new))
+    at = min(range(int(np.ceil(Q["music"][1] * s)), n), key=lambda b: (round(float(cut(b)), 2), abs(b - Q["voice"] * s), b))
+    out["voice"] = moved([float(at)] * 4, yours.get("voice"), n)
+    return out
 
 
 def lines(who, at, bars, yours=None):

@@ -1273,6 +1273,10 @@ for making a mix at a desk, not for playing one live.
   to swap that part alone; where the chords of the two clash, the music can also come from neither. The squares on its line in the list show
   the same. A way whose lines you moved is found again as you left it. For what was *Vocal swap* (the new voice over the old music), take Voice from the
   new song and the other three from the old one; for *Acapella* (the old voice over the new music), the other way round. That is there where both songs have a voice.
+- **One part at a time:** choose it in the list of kinds, under *Stems*, to change the drums first, then the bass, the music and the voice, one after the other
+  over the whole transition. The four parts beside the kind then show the bar each goes over at; drag the dashed line in a part's row to move it. Choose
+  *Stems* to go back to parts that change together. It takes 8 bars or more, with drums, bass and music in both songs, and chords that don't rub for long:
+  where it can't be done it is gray and says why. Try both and keep the one you like: for some songs it is far smoother, for others you hear no difference.
 - **Trying another kind:** the button beside **Play** names the kind of transition. The list of them all is open beside the picture, always in the
   same order, with the suggested one marked, until you close it with that button. Click one, or press 1 to 9 for those made of whole songs, and the
   music goes on in it from the same place. While you listen, the ones that suit the two songs best, and the one the pointer rests on, are made ready, so

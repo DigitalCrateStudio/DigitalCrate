@@ -39,7 +39,8 @@ The calls (feats is what features() returns; every answer is ready for JSON; ids
                    bars, bars_b (as heard, rounds included), out_s, into_s, secs, count, short (a or b: whose room it is limited by),
                    swap (the bar of the overlap the bass has changed hands on; null: the old song's leaves with it), style (close,
                    different, far, or null: not known),
-                   who (stems: whose voice, music, bass and drums are heard in its middle: a letter each, A, B or -, ways.py), ways [every who there is, best first]; else null,
+                   who (stems: whose voice, music, bass and drums are heard in its middle: a letter each, A, B or -; or one: one part at a time, ways.py), ways [every who there is, best first],
+                   one (why it can't be one part at a time, or null: it can); else null,
                    take (0: the usual one), does (what this take does, or null), takes (are there others),
                    controls [those of this kind, desk.py], deck {control: [[where, value], ...] played, or {at, auto}: held there (desk.py)} or null,
                    loop: {side: a or b, from (bar), bars, times (played in all)} or null: when that song reaches bar from + bars it
