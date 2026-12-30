@@ -409,19 +409,12 @@ def _slicer_parent(con, track, frm, key):
         raise ValueError("no such song")
     pc = m.get("pc")
     scale = m.get("scale") or "major"
-    chroma = [0.0] * 12
-    try:
-        rows = m.get("chroma") or []
-        if rows:
-            chroma = [float(sum(r[i] for r in rows) / len(rows)) for i in range(12)]
-    except (TypeError, IndexError, ValueError):
-        pass
     from .edit import PITCHES
     note = PITCHES[pc % 12] if pc is not None else (t["key"] if t is not None and t["key"] in PITCHES else "C")
     return dict(id=None, root_id=None, track_id=track, path=f"track:{track}", rendered_from=None, category=SLICER_CATEGORY.get(frm),
                 subtype="Loops", kind="loop", start=0.0, dur=float(m.get("bars") and len(m["bars"]) or 8), bpm=m.get("bpm"),
                 bars=None, key=note, scale=scale, camelot=None, key_strength=0.5, key_from="none" if frm in ("drums", "low", "tops") else "track",
-                note=None, chroma=json.dumps(chroma), centroid=None, flatness=None, pratio=None, dominance=None, drum_leak=None,
+                note=None, chroma=json.dumps([0.0] * 12), centroid=None, flatness=None, pratio=None, dominance=None, drum_leak=None,
                 loudness=None, quality=None, type_probs=None, instrument=None, tags=None,
                 artist=(t["artist"] if t is not None else m.get("artist")) or "", title=(t["title"] if t is not None else m.get("title")) or "")
 
@@ -504,6 +497,22 @@ def _with_partners(row):
     except Exception as e:
         print("partners for new sample failed:", e)
     return row
+
+
+PARTNERS_LATEST = 300      # seconds of silence after which a kept sample's picks come unmeasured (background work is paused, or memory is low)
+
+
+def partners_later(sid):
+    """What goes well with a sample kept while a mix played -> {partners: [[id, score, harmony, vibe]]}, or None while something plays (scoring the
+    whole library beside it could be heard) or its own sound and notes are still to be measured (later.py): the page asks again."""
+    from . import later, quiet
+    r = connect().execute("SELECT ops FROM samples WHERE id=?", (sid,)).fetchone()
+    if r is None:
+        return dict(partners=[])
+    if quiet.now() or later.waits(r["ops"]) and quiet.since() < PARTNERS_LATEST:
+        return dict(partners=None)
+    return dict(partners=_with_partners(dict(id=sid)).get("partners", []))
+
 
 def stem_loop(req):
     """A stem track's loop as api/stems/render is asked for it -> (file, with the tops kit, what is still to come of it: tune_pending; lead_pending,
@@ -802,6 +811,8 @@ class Handler(SimpleHTTPRequestHandler):
             if u.path == "/api/search":
                 from .search import text_search
                 return self._json(text_search(q["q"], int(q.get("k", 400))))
+            if u.path == "/api/partners":
+                return self._json(partners_later(q["id"]))
             if u.path == "/api/galaxy":
                 from .search import galaxy
                 return self._json(galaxy())
@@ -1328,8 +1339,8 @@ class Handler(SimpleHTTPRequestHandler):
                 from .ytscout import set_auto
                 return self._json(set_auto(enabled=bool(req.get("enabled"))))
             elif self.path == "/api/bounce":
-                row = bounce(req)   # (later: the page shows what goes well with its parent, until the next build)
-                return self._json({"row": row if req.get("later") is True else _with_partners(row)})
+                row = bounce(req)
+                return self._json({"row": row if row.get("wait") else _with_partners(row)})      # (wait: the page asks for them, api/partners)
             elif self.path == "/api/sketch/save":
                 con = _sketch_db()
                 con.execute("""INSERT INTO sketches(name, state, updated_at) VALUES (?,?,CURRENT_TIMESTAMP)

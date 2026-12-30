@@ -370,7 +370,8 @@ function prowHTML(j,sc,h,v,same){const t=S[j];return `<div class="sh-prow${PAIR=
 <span class="name">${dot(t[F.cat])}<span class="sh-cat">${esc(short(t[F.cat]))}</span>${esc(what(j))}</span><span class="meta">${same?`${at(t[F.start])} · ${t[F.cam]?t[F.cam]+' '+esc(t[F.key]):'no key'} · ${secs(t[F.dur])}`:esc(from(j))}</span>
 <span class="sh-pmore"><button class="sh-alone" data-shalone="${j}" title="hear it without the open sample">Alone</button><button data-savepair="${j}" title="keep the two as a saved sketch">Save pair</button>${star(t[F.path],t[F.id],lbl(j))}${nope(t[F.path],t[F.id])}<button data-go="${j}" title="open it (Enter)">→</button></span>
 <span class="sh-n"${sc==null?'':` title="harmony ${h} · vibe ${v}"`}>${sc==null?'':Math.round(sc*100)}</span><button class="xp" data-sk="${j}" title="add to the sketch">＋</button></div>`}
-goHTML=function(i){if(!P_READY)return '<div class="sh-m" id="goload">loading what goes with it…</div>';
+goHTML=function(i){if(P[i]===null)return '<div class="sh-m" id="goload">What goes well with it is listed here a few minutes after the music stops.</div>';
+ if(!P_READY)return '<div class="sh-m" id="goload">loading what goes with it…</div>';
  if(P_FAIL&&!(P[i]||[]).length)return '<div class="sh-m">What goes with it did not load (Browser-partners.js is missing). Rebuild with <code>digitalcrate build</code>.</div>';
  const was=st.gcat;st.gcat=['song','vars','takes'].includes(GWF)?'':GWF;const l=goList(i);st.gcat=was;
  setTimeout(paintGWHead,0);return l.map(([j,sc,h,v])=>prowHTML(j,sc,h,v)).join('')||'<div class="sh-m">Nothing in the library fits it yet.</div>'};

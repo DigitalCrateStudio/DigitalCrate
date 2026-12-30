@@ -42,6 +42,7 @@ for (a, b), v in _R.items():
     ROLE[CATS.index(a), CATS.index(b)] = ROLE[CATS.index(b), CATS.index(a)] = v
 
 KEY_NEUTRAL = 0.75
+NOTES_NEUTRAL = 0.77  # how alike the notes of two samples are taken to be while one of them isn't measured (all 0): the middle of a library's pairs
 # "clap": plain sound similarity (default: it won blind round 1 against "learned", 3.86 vs 3.70, 126 ratings).
 # "learned": the arrangement model in pairing.py with forced variety across categories/artists (lost round 1:
 #   your ratings favour same-artist pairs, which the variety rules pushed out).
@@ -117,7 +118,7 @@ def compat_block(d, idx, cols=None, mode=None):
     cam = camelot_score(d["num"][i], d["minor"][i], d["num"][j], d["minor"][j])
     ch = d["chroma"][idx] @ d["chroma"][cols].T
     nrm = np.linalg.norm(d["chroma"][idx], axis=1)[:, None] * np.linalg.norm(d["chroma"][cols], axis=1)[None, :]
-    ch = ch / (nrm + 1e-9)
+    ch = np.where(nrm > 0, ch / (nrm + 1e-9), NOTES_NEUTRAL)
     harm = 0.65 * cam + 0.35 * ch
     keyed = d["keyed"][i] & d["keyed"][j]
     harm = np.where(keyed, harm, KEY_NEUTRAL)

@@ -221,14 +221,25 @@ def heard(y):
     return e.astype(np.float16).tobytes(), json.dumps(dict(zip(MOOD_PROMPTS, np.round(moods, 4).tolist())))
 
 
+def own_notes(y):
+    """How much of each of the 12 notes sounds in this audio (stereo, C.SR), as an import measures it. Light work: no model is loaded."""
+    from .analyze import SourceFeat, segment_stats
+    f = SourceFeat(y, hpss=False)
+    return np.asarray(segment_stats(f, 0, f.n)["chroma"], float)
+
+
 def store(parent, rel, y, p, name=None, override=None, prefix="Edit", folder="Edits", later=False):
     """Write audio derived from `parent` as a new sample with provenance. `override` can set kind/bpm/bars/tag, and key: what is heard is in
     that key, whatever the parent was filed as (a mix, a sketch, several songs), or, when None, in none that is known. later: without the
-    sound model (it stands with its parent's embedding and moods until later.py has made its own, once nothing plays)."""
+    sound model (it stands with its parent's embedding and moods until later.py has made its own, once nothing plays).
+    A bounce (ops: bounce) has notes of its own, never the parent's, which is only one of what sounds in it: measured here (ops: own_notes),
+    or with `later` all 0 until later.py has measured them (build.compat_block scores it without). The row then says "wait": what goes well
+    with it is to be asked for once nothing plays (serve.partners_later)."""
     from .conform import parse_key
     from .db import connect
     from .process import _safe
     con = connect()
+    later = later and parent["clap"] is not None and parent["mood_sims"] is not None
     override = override or {}
     cat = override.get("category") or parent["category"]  # e.g. a chord pad rendered over a vocal is Chords & Keys
     p = dict(dict(start=0.0, end=None, stretch=1.0, semis=0.0, formant=False, reverse=False, fade_in=0, fade_out=0,
@@ -248,6 +259,9 @@ def store(parent, rel, y, p, name=None, override=None, prefix="Edit", folder="Ed
             pc = tpc
     cam = camelot(pc, scale)
     chroma = np.roll(np.array(json.loads(parent["chroma"])), int(round(p["semis"])))
+    own, was = {}, dict(parent).get("ops") or ""
+    if "bounce" in (override.get("ops") or {}) or not chroma.any() or ('"bounce": {' in was and '"own_notes": ' not in was):  # (or an edit of one that isn't measured yet)
+        chroma, own = (np.zeros(12), {}) if later else (own_notes(y), {"own_notes": True})
     if note and p["semis"]:
         note = PITCHES[(PITCHES.index(note) + int(round(p["semis"]))) % 12]
     bpm = parent["bpm"] / p["stretch"] if parent["bpm"] else None
@@ -273,14 +287,13 @@ def store(parent, rel, y, p, name=None, override=None, prefix="Edit", folder="Ed
     out.parent.mkdir(parents=True, exist_ok=True)
     sf.write(str(out), y.T, SR, subtype="PCM_24")
     # embedding + mood similarities for related-sample matching and the taste model
-    later = later and parent["clap"] is not None and parent["mood_sims"] is not None
     if later:
         clap, moods = parent["clap"], parent["mood_sims"]
     else:
         clap, moods = heard(y)
     env = envelope64(y)
     root = parent["root_id"] or parent["id"]
-    ops = dict(p, name=name, parent_path=rel, **override.get("ops", {}), **({"later": True} if later else {}))
+    ops = dict(p, name=name, parent_path=rel, **override.get("ops", {}), **({"later": True} if later else {}), **own)
     if override.get("tag"):
         ops["tag"] = override["tag"]
     con.execute(
@@ -300,4 +313,4 @@ def store(parent, rel, y, p, name=None, override=None, prefix="Edit", folder="Ed
                 key=(PITCHES[pc] + ("m" if scale == "minor" else "")) if key_from != "none" else "",
                 bpm=round(bpm) if bpm else 0, dur=round(dur, 1), note=note or "", bars=bars or 0,
                 start=round(parent["start"] + p["start"]), env=env, parent=parent["id"], root=root,
-                ops=(override.get("tag") or _ops_tag(p)) + (f" · {name}" if name else ""))
+                ops=(override.get("tag") or _ops_tag(p)) + (f" · {name}" if name else ""), **({"wait": True} if later else {}))

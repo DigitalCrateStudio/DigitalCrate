@@ -17,8 +17,8 @@ def _fit_samples(con, state, n, rows, ch, semis, slot=None, ct=None):
     """How well each sample's notes sit on each bar of the cycle -> (F (samples, n), cents to play each at, mode).
     new (reco.live, fit): the share of the sample's standing-out notes on chord tones, less what falls outside the
     key (cycle_target), from its fine-grained notes (notes.py; its 12-note chroma, sharpened, until it is measured);
-    0.5 when nothing pitched plays. A sample that sits steadily off the others' tuning comes with the cents that
-    bring it in (at least 8: less can't be heard).
+    0.5 when nothing pitched plays, or nothing is known of its notes. A sample that sits steadily off the others'
+    tuning comes with the cents that bring it in (at least 8: less can't be heard).
     old: the cosine of the sample's chroma and the bars' (cycle_harmony). ct: the cents each is played at already (a
     track's own sample, refitted: sample_fits), instead of the cents that would bring it in."""
     from ..reco import live
@@ -46,13 +46,13 @@ def _fit_samples(con, state, n, rows, ch, semis, slot=None, ct=None):
     P = np.maximum(ch - np.median(ch, axis=1, keepdims=True), 0)  # not measured yet: the chroma with its floor off
     P = P / (P.sum(1, keepdims=True) + 1e-9)
     clear = np.maximum(ch - np.median(ch, axis=1, keepdims=True), 0).sum(1) / (np.abs(ch).sum(1) + 1e-9)  # (as clear_chroma)
-    unknown = 0
+    unknown, none = 0, ~np.any(ch, axis=1)  # (none: a bounce whose notes aren't measured yet, later.py: neither good nor bad)
     for i, r in enumerate(rows):
         g = got.get(r["path"])
         if g is None:
             unknown += 1
             continue
-        clear[i] = g[3]
+        clear[i], none[i] = g[3], False
         if ct is not None:
             cts[i] = int(round(float(ct[i] or 0)))
         elif g[2] >= NT.STEADY:
@@ -69,7 +69,9 @@ def _fit_samples(con, state, n, rows, ch, semis, slot=None, ct=None):
         F[m] = np.roll(P[m], int(sft), axis=1) @ W.T
     c = np.minimum(1.0, clear / SAMPLE_CLEAR_T)[:, None]  # (little standing out as notes: taken toward SAMPLE_CLEAR_LOW)
     c[[r.get("category") == "Percussion" for r in rows]] = 1.0  # (drum hits as they were: the dice leaves them out)
-    return c * np.clip(F, 0.0, 1.0) + (1 - c) * SAMPLE_CLEAR_LOW, cts, mode
+    F = c * np.clip(F, 0.0, 1.0) + (1 - c) * SAMPLE_CLEAR_LOW
+    F[none] = 0.5
+    return F, cts, mode
 
 
 # ---------------------------------------------------------------- pitch areas: what an area can be moved to

@@ -1619,7 +1619,9 @@ flowchart LR
 - **Drums:** Demucs drums → MDX23C DrumSep → one-shots, combinations and 1/2/4-bar loops.
 - **Source policy:** producers known for building on samples are reference only, never sampled; hip-hop is
   vocals only. Extend it in `digitalcrate.toml`.
-- **Compatibility:** harmony (Camelot + chroma) × tempo × role and sound.
+- **Compatibility:** harmony (Camelot + chroma) × tempo × role and sound. Bars you keep while a mix plays have no chroma
+  until nothing plays and they are measured; until then their harmony is told by the key alone. What goes well with them is
+  listed on their page from then on, too.
 - **Taste:** a hierarchical Bayesian logistic regression (Laplace posterior) on CLAP principal directions, a
   Gaussian-process term through 400 landmark sounds, the sample's metadata, and song and artist random effects, with
   every prior's strength set by the evidence and the probabilities calibrated. Studio choices enter with their own

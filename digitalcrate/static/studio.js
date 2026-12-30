@@ -1367,9 +1367,17 @@ async function skBounce(bars){if(!SK.lanes.length||SK.lanes.some(l=>!l.buf)){toa
  try{const r=await api('api/bounce',{parent:first.path,wav:await wavB64(buf),kind:'loop',bpm:PROJ.bpm,bars,key:skKeyNow(),prefix:'Sketch',name:($('skname').value||'').trim(),
    tag:`sketch ${SK.lanes.length} layers`,ops:{key:PROJ.key,bpm:PROJ.bpm,lanes:skLanesState()}});
   const j=addRow(first.i,r.row);toast('bounced → new sample (★ favorited)');select(j,'go')}catch(e){toast('bounce failed: '+e.message)}}
+const goIn=l=>l.map(([id,sc,h,v])=>[BYID.get(id),sc,h,v]).filter(x=>x[0]!=null);
+// what goes well with a sample kept while a mix played (P: null until it is known, never its parent's): asked for while nothing plays here, until the
+// server has measured the sample and scored it
+const GOLATER=new Map();let goT=0,goAsk=false;
+function goLater(j,id){GOLATER.set(j,id);goT=goT||setInterval(goLook,20000)}
+async function goLook(){if(goAsk||window.CRATE.playing?.())return;goAsk=true;
+ for(const [j,id] of [...GOLATER])try{const r=await api('api/partners?id='+encodeURIComponent(id));if(!r.partners)continue;P[j]=goIn(r.partners);GOLATER.delete(j);if(st.sel===j)goFill()}catch(e){}   // (asked again)
+ goAsk=false;if(!GOLATER.size){clearInterval(goT);goT=0}}
 function addRow(i,n){const row=S[i].slice();Object.assign(row,{[F.id]:n.id,[F.path]:n.path,[F.cat]:n.category,[F.sub]:n.subtype,[F.kind]:n.kind,[F.cam]:n.cam,[F.key]:n.key,[F.bpm]:n.bpm,[F.dur]:n.dur,
  [F.env]:n.env,[F.note]:n.note,[F.bars]:n.bars,[F.start]:n.start,[F.parent]:n.parent,[F.root]:n.root,[F.ops]:n.ops});
- const j=S.push(row)-1;P.push(n.partners?n.partners.map(([id,sc,h,v])=>[BYID.get(id),sc,h,v]).filter(x=>x[0]!=null):P[i]);BYID.set(n.id,j);byPath.set(n.path,j);(BYTRACK.get(row[F.tid])||[]).push(j);
+ const j=S.push(row)-1;P.push(n.wait?null:n.partners?goIn(n.partners):P[i]);if(n.wait)goLater(j,n.id);BYID.set(n.id,j);byPath.set(n.path,j);(BYTRACK.get(row[F.tid])||[]).push(j);
  FAV.set(n.path,{path:n.path,sample_id:n.id,label:n.ops,added_at:new Date().toISOString()});return j}
 function wavBytes(buf){const n=buf.length,ch=2,sr=buf.sampleRate,b=new ArrayBuffer(44+n*ch*2),v=new DataView(b),w=(o,s)=>{for(let k=0;k<s.length;k++)v.setUint8(o+k,s.charCodeAt(k))};
  w(0,'RIFF');v.setUint32(4,36+n*ch*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,ch,true);v.setUint32(24,sr,true);v.setUint32(28,sr*ch*2,true);v.setUint16(32,ch*2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*ch*2,true);

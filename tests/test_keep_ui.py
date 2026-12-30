@@ -149,13 +149,13 @@ def test_hearing_one_silences_the_mix_and_is_not_held_itself(play):
     assert not page.query_selector(".sh-keep")
 
 
-def kept(page, name="Knock"):
+def kept(page, name="Knock", **more):
     """Two bars kept under that name, the server's answer a stand-in: what was sent."""
     asked = []
 
     def bounce(route):
         asked.append(route.request.post_data_json)
-        route.fulfill(json=dict(row=dict(id="kept01", path="kept.wav", category="Percussion", subtype="Loops", kind="loop", bpm=120, bars=2, dur=4, key="C", cam="8B", env=[50] * 64, ops=f"from a mix · {name}")))
+        route.fulfill(json=dict(row=dict(id="kept01", path="kept.wav", category="Percussion", subtype="Loops", kind="loop", bpm=120, bars=2, dur=4, key="C", cam="8B", env=[50] * 64, ops=f"from a mix · {name}", **more)))
     page.route("**/api/bounce", bounce)
     # (this library has no samples: one of the song, as a mined one has)
     page.evaluate("""()=>{if(S.length)return;const row=[];for(const k in F)row[F[k]]='';Object.assign(row,{[F.id]:'s1',[F.path]:'hit.wav',[F.cat]:'Chords & Keys',[F.sub]:'Loops',[F.kind]:'loop',[F.cam]:'8B',[F.tid]:1,[F.key]:'C',[F.bpm]:120,
@@ -201,6 +201,30 @@ def test_show_it_opens_it_in_the_library_and_there_is_a_way_back(play):
     page.wait_for_function("st.tab==='M'")
     page.wait_for_selector("#shkway", state="detached")
     assert page.evaluate("CRATE.MX.on") and page.evaluate(MIX) == was
+
+
+def test_what_goes_well_with_it_comes_once_the_music_stops(play):
+    """Until then its place says so; never what goes with the sample it is stored as a child of. The list comes by itself, the sample still open."""
+    page = play(mix())
+    asked, answer = [], dict(partners=None)
+    page.route("**/api/partners?*", lambda route: (asked.append(route.request.url), route.fulfill(json=answer)))
+    kept(page, wait=True)
+    page.evaluate("P[byPath.get('hit.wav')]=[[byPath.get('hit.wav'),.9,.9,.9]]")
+    page.click('[data-kp="open"]')
+    page.wait_for_selector("#gowith #goload")
+    assert "a few minutes after the music stops" in page.text_content("#gowith") and not page.query_selector("#gowith .sh-prow")
+    page.wait_for_timeout(21000)
+    assert page.evaluate("CRATE.MX.on") and not asked                                  # (nothing is asked for beside the mix)
+    page.click("#shplays button")
+    page.wait_for_function("!CRATE.MX.on")
+    page.wait_for_timeout(21000)
+    assert asked and asked[0].endswith("id=kept01") and page.is_visible("#goload")     # (not measured yet: it asks again)
+    answer.update(partners=[["s1", .7, .7, .7]])
+    page.wait_for_selector("#gowith .sh-prow", timeout=25000)
+    assert page.locator("#gowith .sh-prow").count() == 1 and not page.query_selector("#goload")
+    n = len(asked)
+    page.wait_for_timeout(21000)
+    assert len(asked) == n
 
 
 def test_added_to_the_mix_it_is_one_step_to_undo_with_the_solos_of_before(play):
