@@ -7,7 +7,9 @@
 **Turn your record collection into a playable sample library.** Find the clean moments in the music you own (exposed
 vocals, pads, chords, textures, drum hits), combine them, and take them into Ableton Live.
 
-![A mix in Studio with four snapshots: drums, bass and keys from two songs, a pad, a Step Slicer and a Vocal Chopper](docs/img/studio.png)
+https://github.com/user-attachments/assets/912a32d1-0390-4848-b3c8-fa9d306ffbb7
+
+**[Try the mix in your browser](https://digitalcratestudio.github.io/DigitalCrate/)**. Bring in the voice, keys, bass and drums from four different songs. Then make your own beat.
 
 - **Library:** browse samples cut from your own songs, sorted by type, key, tempo and mood.
 - **Sketches:** put a few samples together in one key and tempo, and add drums.
@@ -16,8 +18,6 @@ vocals, pads, chords, textures, drum hits), combine them, and take them into Abl
 - **Ableton Live:** export any of it, and keep working on it there.
 
 Your songs are analyzed on your own Mac, and the music files themselves are never changed.
-
-**[Watch the 38-second introduction and try the mix](https://digitalcratestudio.github.io/DigitalCrate/)**. Bring in the voice, keys, drums and bass from four different songs, then make your own beat. You can try it in your browser before installing anything.
 
 ## Install
 
@@ -96,6 +96,8 @@ the top.
 <a id="mashup"></a>
 
 ## Studio
+
+![A mix in Studio with four snapshots: drums, bass and keys from two songs, a pad, a Step Slicer and a Vocal Chopper](docs/img/studio.png)
 
 - **Try parts.** Press the die on a track to hear drums, bass, vocals or other parts that fit what's playing. Keep what you
   like, and the next ones will be closer to your taste.
@@ -177,6 +179,12 @@ Built on [Demucs](https://github.com/facebookresearch/demucs),
 [mlx-whisper](https://github.com/ml-explore/mlx-examples), [Beat This!](https://github.com/CPJKU/beat_this),
 [Pedalboard](https://github.com/spotify/pedalboard), [MusicBrainz](https://musicbrainz.org) and
 [ListenBrainz](https://listenbrainz.org). Model licenses: [`models/README.md`](models/README.md).
+
+For the introduction, we sampled and remixed four recordings. We used the voice from
+[Traveling Lights](https://ccmixter.org/files/lisadb/56847) by DeBenedictis (lisadb) and the bass from
+[Hope is a Dangerous Thing](https://ccmixter.org/files/admiralbob77/57345) by Admiral Bob under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
+We used the keys from [Wet](https://freemusicarchive.org/music/Michett/Palettes/Michett-Wet) by Michett and the drums from
+[Naked Street](https://freemusicarchive.org/music/Cosmic_Analog_Ensemble/Deltas_of_Matacumbo/Cosmic_Analog_Ensemble_-_-Deltas_Of_Matacumbo-_-_32_Naked_Street) by Cosmic Analog Ensemble under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 The songs in the pictures are freely licensed, and were cut up and remixed: [Ketsa](https://freemusicarchive.org/music/Ketsa/cc-by-free-to-use-for-anything/)
 ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)), [Tours](https://freemusicarchive.org/music/Tours/Enthusiast/Tours_-_Enthusiast/)
