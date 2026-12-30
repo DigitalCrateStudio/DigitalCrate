@@ -591,7 +591,7 @@
   if(type===0xE0){cancelAnimationFrame(vcSpring.r||0);vcWheelSet(id,Math.round(((d2<<7|d1)-8192)/8192*7),true);return true}   // (a controller's bend springs back itself)
   if(type===0x90&&d2>0){const j=d1-VC_KEY0;if(j>=0&&j<vcChops(p).length){vcKey(id,j,{timeStamp:performance.now()},'m:'+d1);return true}}
   if(type===0x80||type===0x90&&d2===0){if(MX.vcHeld&&MX.vcHeld.has('m:'+d1)){vcRelease('m:'+d1);return true}}return false}
- return {vcWas,vcByStep,vcHush,skFeelOut,skIsVC,VC_ALL,VC_NEW,VC_RECORD,vcAccAmt,vcAddAt,vcAll,vcBake,vcBars,vcChopBuf,vcChops,vcClear,
+ return {vcReq,vcWas,vcByStep,vcHush,skFeelOut,skIsVC,VC_ALL,VC_NEW,VC_RECORD,vcAccAmt,vcAddAt,vcAll,vcBake,vcBars,vcChopBuf,vcChops,vcClear,
   vcCommit,vcConds,vcDealN,vcDebug,vcFeel,vcFind,vcHarm,vcHit,vcKey,vcKeyName,vcLoopCol,vcLoopName,vcMidi,vcNote,vcOut,vcOwnStep,vcPassOf,
   vcPickHTML,vcPickPaint,vcPickPart,vcPickSet,vcReadHeads,vcRelease,vcRetune,vcRow,vcSpring,vcSung,vcSync,vcTarget,vcTick,
   vcTuneOn,vcTuneToggle,vcView,vcWauto,vcWheelSet};

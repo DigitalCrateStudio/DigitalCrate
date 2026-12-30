@@ -112,6 +112,23 @@ def test_a_new_chopper_is_whole_words(app):
     assert render["words"] == 1 and render["wnote"] == p["wnote"] and render["wvel"] == p["wvel"]
 
 
+def test_another_snapshot_has_its_voice_from_the_first_bar_on(app):
+    """Its waveform is taken as it was made ready before the change: the server is asked nothing once it is in."""
+    from test_snapshot_change_ui import change
+    sid, page = new(app), app.page
+    page.evaluate("BLEND.capture()")
+    page.evaluate(f"{P}.seq=[0,...Array({P}.seq.length-1).fill(-1)];{P}.words=undefined;CRATE.mxSave()")
+    page.evaluate("BLEND.capture()")
+    page.evaluate("BLEND.recall(0)")
+    page.wait_for_function("CRATE.MX.snapSel===0")
+    settle(page)
+    page.click("#mxplay")
+    page.wait_for_timeout(1500)
+    t0 = change(page, 1)
+    got = page.evaluate(f"[!!{P}._vm?.buf,({P}._vlog||[]).map(x=>x.step),window.ASKED.length]")
+    assert got[0] and got[1][:1] == [0] and not got[2], (got, t0, sid)                               # (its first word is scheduled, on the first step)
+
+
 def test_the_notes_are_chosen_with_the_line_and_never_by_themselves(app):
     page, chord = app.page, [F]
     app.answers["under"] = lambda b: dict(bars=8, beats=[chord[0]] * 32)

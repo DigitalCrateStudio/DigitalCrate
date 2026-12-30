@@ -2937,7 +2937,7 @@ const frameWord=s=>inNewFrame()?s.replace(/[a-z]/,c=>c.toUpperCase()):s;
       const go = await H.liveQueue(MX.snaps[i], i);
       if (go === false || !MX.snaps[i]) return;
       // (moved on meanwhile, to another snapshot or a new one: the late switch would undo that, so it is dropped)
-      if (MX.snapSel !== from) { if (MX.snapNext === i) MX.snapNext = null; H.draw(); return; }
+      if (MX.snapSel !== from) { if (MX.snapNext === i) MX.snapNext = null; MX._till = 0; H.draw(); return; }
       live = go === true;
     }
     if (i !== MX.snapSel && BL.keep()) toast(`your changes are kept in snapshot ${BL.said(MX.snapSel)}`);   // (those made while it waited for the bar line)
@@ -5815,7 +5815,11 @@ window.MASHUP.main=function(){
 // (digitalcrate/stems.py, docs/plans/stems.md). Parts are rendered by the server to exactly n bars at the tempo and
 // looped here on one bar clock; volume, EQ and delay are live Web Audio.
 {let apiBusy=0,apiLast=0;  // requests you are waiting on: the look-ahead (prefetch) stays out of their way, since the server does one thing at a time well
- const preApi=(...args)=>window.CRATE.api(...args),api=(...args)=>{apiBusy++;return window.CRATE.api(...args).finally(()=>{apiBusy--;apiLast=performance.now()})},TR=window.TRACKS,PROJ=window.PROJ||{};  // (this file's main part is one closure; what's appended after it gets its helpers from CRATE)
+ // KNOWN: what making a snapshot ready has asked the server {the question: its answer}, for the sync that follows the switch: nothing of it is asked, and waited for, twice.
+ // From the switch until that sync is done
+ let KNOWN=null;
+ const question=(path,body)=>path+JSON.stringify(body,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).filter(x=>x[1]!==undefined).sort((x,y)=>x[0]<y[0]?-1:1)):v);
+ const preApi=(...args)=>window.CRATE.api(...args),api=(...args)=>{const had=KNOWN&&KNOWN.get(question(...args));if(had)return had;apiBusy++;return window.CRATE.api(...args).finally(()=>{apiBusy--;apiLast=performance.now()})},TR=window.TRACKS,PROJ=window.PROJ||{};  // (this file's main part is one closure; what's appended after it gets its helpers from CRATE)
  const STEMS=['drums','tops','bass','vocals','other'],ROLES=[...STEMS,'oneshot','vox','pad','rack','skip','schop'],ICON=Object.fromEntries(BLEND.KINDS.map(k=>[k,BLEND.KIND[k].icon])),PITCHED=new Set(['bass','vocals','other']);
  const F_=F;  // the library's sample fields (F is also a local name in places below)
  // (a pad track is a one-shot track that holds its sample: the same machinery, its own dice and search)
@@ -6069,7 +6073,7 @@ window.MASHUP.main=function(){
  const {SK_PLENS,skChanged,skCond,skCondTidy,skContour,skCutOf,skDens,skDensify,skDensPut,skdHas,skdLoad,skdSave,skEmpty,
   skFixOrder,skFrom,skFromName,skipLoops,skipReq,skipRoll,skipRow,skipStop,skipTick,skipWaves,skIsOrder,skKey,
   skLaneBars,skLayerAt,skListen,skMelody,skOk,skOnChops,skOrder,skPassOf,skPerPass,skPlen,skPsteps,skPutChop,skPutCond,
-  skPutStart,skRun,skStem,SKT,skTip,skTrack,skVarNow,skVarOut,skVarSig,skipDealOne,skVoiceStop,skWave,slBounce,syncSkip,VC_SLOW,
+  skPutStart,skRun,skStem,SKT,skTip,skTrack,skVarNow,skVarOut,skVarSig,skipDealOne,skVoiceStop,skWave,slBounce,syncSkip,skAsk,VC_SLOW,
   VC_SLOW_MS,vcNst,vcStartsOf}=MASHUP.slicer({voices:layerVoices,api,apply,barLenM:(...a)=>barLenM(...a),chain,decode,draw,
   favMiss:(...a)=>favMiss(...a),GEN,gProf:(...a)=>gProf(...a),gSig:(...a)=>gSig(...a),has,hint:(...a)=>hint(...a),
   hpush,ICON,isRk,isSk,kindOf,L,LY_GROUPS,lyDraw,lyIn,lyOpen,lyS,markSave,mdCount:(...a)=>mdCount(...a),
@@ -6083,7 +6087,7 @@ window.MASHUP.main=function(){
  const {PG_CELL,pgGrid,pgListen,skAddAt,skDuplicate,skEdited,skGrid,skMove,skPaintSel,skPaste,skRemove,skSel,skSetSel,
   skToggleAt,vcResize}=MASHUP.grid({lane:{click:(...a)=>scLane.click(...a),picked:id=>scLane.picked(id),done:id=>scLane.done(id)},barLenM:(...a)=>barLenM(...a),draw,isSk,L,markSave,MX,PAT,refits,
   rkChanged:(...a)=>rkChanged(...a),save,skChanged,skDockPaint:(...a)=>skDockPaint(...a),TR,UN});
- const {vcWas,vcByStep,vcHush,skFeelOut,skIsVC,VC_ALL,VC_NEW,VC_RECORD,vcAccAmt,vcAddAt,vcAll,vcBake,vcBars,vcChopBuf,vcChops,vcClear,
+ const {vcReq,vcWas,vcByStep,vcHush,skFeelOut,skIsVC,VC_ALL,VC_NEW,VC_RECORD,vcAccAmt,vcAddAt,vcAll,vcBake,vcBars,vcChopBuf,vcChops,vcClear,
   vcCommit,vcConds,vcDealN,vcDebug,vcFeel,vcFind,vcHarm,vcHit,vcKey,vcKeyName,vcLoopCol,vcLoopName,vcMidi,vcNote,vcOut,vcOwnStep,vcPassOf,
   vcPickHTML,vcPickPaint,vcPickPart,vcPickSet,vcReadHeads,vcRelease,vcRetune,vcRow,vcSpring,vcSung,vcSync,vcTarget,vcTick,
   vcTuneOn,vcTuneToggle,vcView,vcWauto,vcWheelSet}=MASHUP.chopper({voices:layerVoices,api,apply,barLenM:(...a)=>barLenM(...a),chain,
@@ -6098,7 +6102,7 @@ window.MASHUP.main=function(){
  const chopVoices=MASHUP.chopVoices({clean:cleanNow.html,MX,AC,api,phrase:v=>phrase(v),state:(...a)=>state(...a),barLenM:(...a)=>barLenM(...a),chain,apply,skIsVC,vcBars,vcDealN,vcHush,vcWas,vcLoopName,vcLoopCol,vcPickHTML,skNum,hpush,skChanged,sync,draw,UN,TR,role,L,lyS,lyLoad,lyMark,lySvg,F_});
  // Sample Chops: static/mx-schop.js; its pitch: static/mx-choppitch.js
  const chopPitchFor=MASHUP.chopPitch({MX,api,decode:decodeNow,TR,L});
- const {lane:scLane,PITCH:chopPitch,scChanged,scChops,scDealing,scOut,scReady,scRoll,scRow,scRun,scSongKey,scStop,scSync,scView}=MASHUP.schop({api,apply,barLenM:(...a)=>barLenM(...a),chain,decode:decodeNow,draw,hpush,inSight:el=>inSight(el),L,laneSel:id=>skSel(id),cardPaint:id=>skDockPaint(id),exploreHTML:id=>explore.html(id),heard:(...a)=>explore.heard(...a),voices:{feel:(...a)=>voices.feel(...a),grooveShift:(...a)=>voices.grooveShift(...a)},MX,PAT,pitch:chopPitchFor,
+ const {lane:scLane,PITCH:chopPitch,scAhead,scChanged,scChops,scDealing,scOut,scReady,scRoll,scRow,scRun,scSongKey,scStop,scSync,scView}=MASHUP.schop({api,apply,barLenM:(...a)=>barLenM(...a),chain,decode:decodeNow,draw,hpush,inSight:el=>inSight(el),L,laneSel:id=>skSel(id),cardPaint:id=>skDockPaint(id),exploreHTML:id=>explore.html(id),heard:(...a)=>explore.heard(...a),voices:{feel:(...a)=>voices.feel(...a),grooveShift:(...a)=>voices.grooveShift(...a)},MX,PAT,pitch:chopPitchFor,
   play:(...a)=>play(...a),role,save,state:(...a)=>state(...a),stopSrc:(...a)=>stopSrc(...a),sync,tkKept,TR,trHist,trSM,trVol});
  // a vocals slicer's melody and its Pitch editor: static/mx-melody.js
  const {mdKey,mdName,mdCount,mdOK,mdEdited,mdKnobOf,mdHTML,mdAuto,mdSetPlen,mdRecTick,mdRecEnd}=MASHUP.melody({TR,
@@ -6233,7 +6237,7 @@ window.MASHUP.main=function(){
  let osT=null;const osLive=new Set(),voices=MASHUP.voice(osLive);
  // Explore: other ideas for a pattern, heard in the mix and in nothing that is saved: static/mx-explore.js
  // (var: the last mix is read back, and a save made, before this line has run)
- const {shiftAreas,warpAreas,shotAudio}=MASHUP.areas({MX,TR,api,decode:(...a)=>decode(...a),osTrim:(...a)=>osTrim(...a)});  // pitch areas' own renders: static/mx-areas.js
+ const {shiftAreas,warpAreas,shotAudio,areaAsks}=MASHUP.areas({MX,TR,api,decode:(...a)=>decode(...a),osTrim:(...a)=>osTrim(...a)});  // pitch areas' own renders: static/mx-areas.js
  const cuts=MASHUP.cuts({api}),behind=MASHUP.behind({MX,BL:BLEND,AC,api,role,isSk,has,piece:p=>p&&p.buf?osPlay(p):null});
  // values heard while their slider moves: static/mx-live.js; the reverbs' rooms: static/mx-rooms.js
  const phrase=async(q,kind='vocals')=>{const r=await api('api/stems/render',loopAsk(q,kind,MX.bpm,MX.info||{}));return decode(url(r.url))},numLive=MASHUP.live({MX,AC,TR,isOS,startSrc,loopOf:(id,q)=>phrase(q,role(id)),ringing:p=>explore.ringing(p)}),rooms=MASHUP.rooms({MX,AC,BL:BLEND,BR:BREATH,apply});
@@ -6346,16 +6350,20 @@ window.MASHUP.main=function(){
  // The feel repeats every pattern, independent of the pass used to resolve chance.
  // The transport starts 50 ms ahead plus any early groove, covering the 12 ms local push.
  const clocks=new Set();   // (what else goes by the mixer's clock, told at each tick)
+ // while a snapshot waits for its bar line (MX._till), what is on that line and after it is its own: the old hits stop before it, or both are heard. LATE: seconds a hit can be past
+ // and still be played, at once; past that it stays out, as it would only be off the beat
+ const nextsTurn=t=>MX._till>AC.currentTime&&t>MX._till-.001,LATE=.025;
  function osTick(){if(!MX.on)return;const now=AC.currentTime,st=barLenM()/16;explore.tick();rackTick(now,st);skipTick(now);clocks.forEach(f=>f());
   MX.order.forEach(id=>{const p=MX.slots[id];if(!isOS(id)||!p||!p.buf||!(p.steps||[]).length)return;
    if(!p._c){chain(id);apply(id)}let k=p._next!=null?p._next:Math.ceil((now-MX.t0)/st-1e-6);
-   for(;MX.t0+k*st<now+0.25;k++){if(k<0)continue;
+   for(;MX.t0+k*st<now+0.25&&!nextsTurn(MX.t0+k*st);k++){if(k<0)continue;
     const q=explore.heard(id,p,k),cyc=(q.n||1)*16,s0=k%cyc,plays=(q,pass,s)=>osPassOn(q,pass)&&osStepOn(q,pass,s);  // (q: the track, or an idea for it being heard)
     const held=q.hold&&explore.turn(id,p,k,MX.t0+k*st,plays,osHoldEnd);
     if(held)try{osHits(q,k,Math.max(now,MX.t0+k*st),1,held.left*st,st,cyc,Math.min(1,Math.max(0,q.vel?.[held.s]??1)),0,held.left)}catch(e){console.error('one-shot',id,e)}
     const pass=Math.floor(k/cyc);
     if(!q.steps.includes(s0)||!plays(q,pass,s0))continue;
     const {offset,gain}=voices.feel(q,s0,st,voices.grooveShift(MX,k,st));
+    if(!q.hold&&MX.t0+k*st+offset<now-LATE)continue;
     const strength=Math.min(1,Math.max(0,(q.vel?.[s0]??1)*gain));
     let hold=0,holdSteps=0;
     if(q.hold){
@@ -6587,6 +6595,7 @@ window.MASHUP.main=function(){
   if(!retry)MX._syncTry=0;  // (each new sync gets its own retries; only the timer's own retry spends them)
   splitKits();
   const token=++syncId,want=state(),current=()=>token===syncId;
+  MX.order.forEach(id=>{const p=MX.slots[id];if(isRk(p)&&role(id)==='rack')syncRack(id,p,current)});   // (a drum rack plays its samples as they are: they don't wait for the server's answer)
   const task=(async()=>{let failed=false;
    try{
     const info=await api('api/stems/info',{state:want});
@@ -6603,7 +6612,7 @@ window.MASHUP.main=function(){
     MX.order.forEach(id=>{if(MX.slots[id])MX.slots[id]._loading=MX.slots[id]._vload=false});
     toast('Studio: '+e.message);failed=true;
    }
-   if(current()){save();draw();prefetchSoon();
+   if(current()){KNOWN=null;save();draw();prefetchSoon();
     // a sync that failed (the server busy, a dropped connection) or left a part without its audio is tried again, a
     // few times, further apart each time: else the part stayed silent until the next edit. Any newer sync takes over.
     // (a slicer keeps its audio on each layer, a chopper in its material: neither has p.buf, and asking for it retried
@@ -7647,7 +7656,7 @@ window.MASHUP.main=function(){
  const {rkSet,rkStarter,rkComplete,rackRoll,syncRack,rkVar,rkPassOf,rkPasses,rkCondOf,rkPlan,rackTick,rkChanged,rackMore,rackRow,
   rkBeatsLoad,rkRefocus,rkSlice,rkWaves}=MASHUP.rack({api,TR,F_,isRk,has,tkKept,MX,role,save,markSave,chain,apply,
   voices,play,decode,sync,hpush,hgo,favMiss,dbv,draw,L,rackPads,trSM,trVol,trHist,kindList,kindOf,skFrom,kdMap,
-  skFromName:(...a)=>skFromName(...a),skdHas,skDens,skRun,skTrack,skNum,skIsVC,vcChops,rkSetCond:(...a)=>rkSetCond(...a),lyS,
+  skFromName:(...a)=>skFromName(...a),skdHas,skDens,skRun,skTrack,nextsTurn,LATE,skNum,skIsVC,vcChops,rkSetCond:(...a)=>rkSetCond(...a),lyS,
   rateHTML,PAT,skSel,GEN,explore,cleanMenu:(...a)=>cleanNow.menu(...a)});
  function rackPads(p){return isRk(p)?p.pads.map(x=>{const o={sample:x.sample,name:x.name||'',kind:x.kind||'perc',steps:(x.steps||[]).slice(),vel:x.vel&&Object.keys(x.vel).length?{...x.vel}:undefined,db:x.db||0,mute:!!x.mute};
    rkSet(o,'label',x.label);rkSet(o,'flam',x.flam&&x.flam.slice());rkSet(o,'cond',rkCondOf(x,16*(p.n||1)));rkSet(o,'tune',x.tune);rkSet(o,'start',x.start);rkSet(o,'end',x.end);rkSet(o,'decay',x.decay);rkSet(o,'choke',x.choke);
@@ -7667,42 +7676,49 @@ window.MASHUP.main=function(){
  // Going to a snapshot while playing, without a gap: what plays carries on while the snapshot's audio is made ready
  // (liveQueue), then everything changes together on the next bar line, the snapshot starting from its top (liveCarry).
  let swapTok=0,swapAt=0;
- async function preloadState(st){
+ async function preloadState(st,known){
+  const ask=(path,body)=>{const q=question(path,body);let r=known.get(q);if(!r){r=preApi(path,body);known.set(q,r);r.catch(()=>known.delete(q))}return r};
   const sv=[MX.order,MX.roles,MX.slots];let want,kinds;
   try{MX.order=st.order;MX.roles=st.roles;MX.slots=st.slots;want=state();kinds=Object.fromEntries(st.order.map(id=>[id,[role(id),isOS(id)]]))}
   finally{[MX.order,MX.roles,MX.slots]=sv}  // (state() reads the mixer: lent the snapshot for one call, nothing awaited meanwhile)
-  const info=await preApi('api/stems/info',{state:want}),bpm=want.bpm,ck=MX.key||info.key||'';
-  await Promise.all(st.order.map(async id=>{const p=st.slots[id];if(!p)return;const [kind,os]=kinds[id];
+  const info=await ask('api/stems/info',{state:want}),bpm=want.bpm,ck=MX.key||info.key||'';
+  await Promise.all(st.order.map(async id=>{const p=st.slots[id];if(!p)return;const [kind,os]=kinds[id],semisOf=x=>info.slots?.[x]?.semis,soon=job=>Promise.race([job,new Promise(r=>setTimeout(r,3000))]);   // (soon: a song new to an instrument can take the server a minute: the switch doesn't wait for that)
    try{
+    if(isRk(p)){await Promise.all(p.pads.flatMap(x=>[x.sample,...(x.takes||[])]).filter(Boolean).map(q=>decode(url(q))));return}
+    if(isSk(p)&&skIsVC(p)){if(p.loops.length){await soon(ask('api/stems/vchop',vcReq(p,info)).then(r=>decode(url(r.url))))}return}
+    if(isSk(p)){await soon(Promise.all(p.loops.map(async(l,i)=>{const s=semisOf(id+'~'+i),r=await ask('api/stems/render',skAsk(p,l,Number.isFinite(+s)?+s:l.semis,info));await decode(url(r.url))})));return}
+    if(isSc(p)){await soon(scAhead(p,info,id,ask));return}
     if(os){
-     if(!p.sample)return;
+     if(!p.sample)return;let dry;
      if(String(p.sample).startsWith('stem:')){const [,track,stem,bar0,n,k,semis,cond,legacy,pieces,tune,lead]=p.sample.split(':');
-      const r=await preApi('api/stems/render',{track:+track,stem,bar0:+bar0,n:+n,k:+k,bpm,semis:+semis,legacy:legacy==='1',cond:+cond||undefined,cut:pieces||undefined,tune:tune||undefined,lead:lead==='1'||undefined});await decode(url(r.url))}
-     else await decode(ck?window.CRATE.conformURL(p.sample,ck,''):url(p.sample));
-     if(p.warp){const r=await preApi('api/stems/oswarp',{sample:p.sample,key:ck||null,trim:osTrim(p),beats:p.warp,bpm,semis:TR.semis(p.off||0,p)});await decode(url(r.url))}
+      const r=await ask('api/stems/render',{track:+track,stem,bar0:+bar0,n:+n,k:+k,bpm,semis:+semis,legacy:legacy==='1',cond:+cond||undefined,cut:pieces||undefined,tune:tune||undefined,lead:lead==='1'||undefined});dry=await decode(url(r.url))}
+     else dry=await decode(ck?window.CRATE.conformURL(p.sample,ck,''):url(p.sample));
+     await Promise.all(areaAsks(p,dry,ck,bpm).map(async x=>decode(url((await ask('api/stems/oswarp',x)).url))));
+     if(p.warp){const r=await ask('api/stems/oswarp',{sample:p.sample,key:ck||null,trim:osTrim(p),beats:p.warp,bpm,semis:TR.semis(p.off||0,p)});await decode(url(r.url))}
     }else{
      if(p.track==null)return;
-     const r=await preApi('api/stems/render',TR.bounceRq(p,{track:p.track,stem:kind,bar0:p.bar0,n:p.n,k:p.k||1,bpm,semis:TR.semis(info.slots?.[id]?.semis||0,p),legacy:!!p.legacyLoop,cond:p.cond,lead:TR.leadReq(p,kind),tune:TR.tuneReq(p,ck),cut:p.cut&&p.cut.length?p.cut:undefined,xf:p.xf||undefined,pr:p.pr&&p.pr.length?p.pr:undefined,groove:gProf(p,info)},ck));
+     const r=await ask('api/stems/render',loopAsk({...p,semis:semisOf(id)||0},kind,bpm,info));
      await decode(url(r.url))}
    }catch(e){}}));  // (a part that can't be made ready here is loaded after the switch, as before)
  }
  // -> true: switch now, live (liveCarry) · false: another snapshot was asked for meanwhile · null: playing stopped (switch the plain way)
- const swapStop=()=>{swapTok++;MX.snapNext=null};
- async function liveQueue(st,i){const tok=++swapTok;MX.snapNext=i;draw();
+ const swapStop=()=>{swapTok++;MX.snapNext=null;MX._till=0};
+ async function liveQueue(st,i){const tok=++swapTok,known=new Map();MX.snapNext=i;MX._till=0;draw();
   const over=()=>{if(tok===swapTok){MX.snapNext=null;draw()}};
-  try{await preloadState(st)}catch(e){}
+  try{await preloadState(st,known)}catch(e){}
   if(tok!==swapTok)return false;
   if(!MX.on){over();return null}
   const bar=barLenM(),lead=0.25,at=MX.t0+Math.ceil((AC.currentTime+lead+0.02-MX.t0)/bar-1e-6)*bar;
+  MX._till=at;
   await new Promise(r=>setTimeout(r,Math.max(0,(at-lead-AC.currentTime)*1000)));
   if(tok!==swapTok)return false;
   over();
-  if(!MX.on)return null;
-  osTick();swapAt=at;return true}  // (the hits up to the bar line are scheduled; the rest belongs to the snapshot)
+  if(!MX.on){MX._till=0;return null}
+  osTick();swapAt=at;KNOWN=known;return true}  // (the hits up to the bar line are scheduled; the rest belongs to the snapshot)
  // the mixer's slots have just been replaced by the snapshot's (old: what was there). The old loops play on to the bar
  // line: a slot that loops again hands over there as its new audio starts (startSrc), the others stop there.
- function liveCarry(old){const at=swapAt;MX.t0=at;
-  Object.keys(old).forEach(id=>{const o=old[id],p=MX.slots[id];if(!o)return;if(o._sk)skipStop(o,at);
+ function liveCarry(old){const at=swapAt;MX.t0=at;MX._till=0;
+  Object.keys(old).forEach(id=>{const o=old[id],p=MX.slots[id];if(!o)return;if(o._sk)skipStop(o,at);if(o._sc)scStop(o,at);
    if(p&&MX.order.includes(id)&&!isOS(id)&&p.track!=null){p._s=o._s;p._c=o._c;return}
    if(o._s){try{o._s.g.gain.setTargetAtTime(0,at,0.006);o._s.src.stop(at+0.05)}catch(e){}o._s=null}
    if(p&&MX.order.includes(id))p._c=o._c;else if(o._c){const w=Math.max(0,(at-AC.currentTime)*1000);setTimeout(()=>o._c.applyDucks({}),w+150);dropLater(o._c,w+4000)}});
@@ -7785,7 +7801,8 @@ window.MASHUP.main=function(){
    // (a chopper whose voices the step changes has no waveform of them yet: it says so, now and until the sync below has it)
    let waits=false;
    // (and a chopper's asks of a deal still loading, _gen _find _roll1, are dropped: the chops it had are back, not found again)
-   restore(sv,true);Object.entries(keep).forEach(([id,o])=>{const q=MX.slots[id];if(q){const shape=x=>TR.fades(x).join()+TR.back(x)+BLEND.tenvOf(x),f=shape(o),voices=skIsVC(o)&&JSON.stringify(o.loops);MX.slots[id]=Object.assign(o,q);if(voices&&o.loops.length&&JSON.stringify(o.loops)!==voices)o._loading=waits=true;if(!q.pr)delete o.pr;delete o._gen;delete o._find;delete o._roll1;delete o._whole;delete o._hand;UNDO_OPT.forEach(k=>{if(q[k]==null)delete o[k]});if(shape(o)!==f)refade.add(id)}});MX.order.forEach(id=>{if(!keep[id])out('restored',id,{by})});
+   restore(sv,true);Object.entries(keep).forEach(([id,o])=>{const q=MX.slots[id];if(q){if(isSk(o)&&!skIsVC(o))q.loops=o.loops.map((l,i)=>{Object.keys(l).forEach(k=>{if(k[0]!=='_')delete l[k]});return Object.assign(l,q.loops[i])});   // (the same layers, their audio with them: only their settings are the older ones)
+    const shape=x=>TR.fades(x).join()+TR.back(x)+BLEND.tenvOf(x),f=shape(o),voices=skIsVC(o)&&JSON.stringify(o.loops);MX.slots[id]=Object.assign(o,q);if(voices&&o.loops.length&&JSON.stringify(o.loops)!==voices)o._loading=waits=true;if(!q.pr)delete o.pr;delete o._gen;delete o._find;delete o._roll1;delete o._whole;delete o._hand;UNDO_OPT.forEach(k=>{if(q[k]==null)delete o[k]});if(shape(o)!==f)refade.add(id)}});MX.order.forEach(id=>{if(!keep[id])out('restored',id,{by})});
    // stored at once (not after the renders below, which can take a while: a reload meanwhile keeps the step)
    // (a snapshot taken or picked during those renders is the one you are on: the step's own is not put over it)
    resolveSel();const sel=MX.snapSel,many=MX.snaps.length;save();MX.info=null;if(waits)draw();await sync();if(mix!==MX._mix)return;MX.order.forEach(apply);refade.forEach(id=>{if(MX.on&&MX.slots[id]?._s)startSrc(id)});if(sel==null&&MX.snapSel==null&&MX.snaps.length===many)resolveSel();window.CRATE.keep.undone()}catch(e){toast('undo: '+e.message)}finally{UN.busy=false}

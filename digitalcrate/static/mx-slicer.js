@@ -348,12 +348,14 @@
   save();UN.t=performance.now();  // (the deal as it came noted first, then this change folded into that step)
   p.seq=lost?skDensify(seq,L.length,skDens(p.density),ok,lost):seq;skChanged(id)}
  // each loop rendered at the tempo, the whole kit, n bars (stems.render), decoded once per tempo and length
+ // what a layer's loop is rendered from. semis: its song's shift to the mix's key, as the server has it
+ const skAsk=(p,l,semis,info)=>{const from=skFrom(p.from),n=p.n||1,bpm=MX.bpm;return l.bounce?{track:l.track,stem:skStem(from),bar0:l.bar0,n,bpm,bounce:l.bounce,key:MX.key||(info&&info.key)||undefined}:{track:l.track,stem:skStem(from),bar0:l.bar0,n,k:l.k||1,bpm,semis:PITCHED.has(from)?semis||0:0,whole:from==='drums'||undefined,groove:gProf(null,info)}};
  async function syncSkip(id,p,current,info){if(skIsVC(p))return vcSync(id,p,current,info);const owns=()=>current()&&MX.slots[id]===p;p.err=null;const bpm=MX.bpm,n=p.n||1,from=skFrom(p.from),pitched=PITCHED.has(from);
   p.loops.forEach((l,i)=>{const s=info&&info.slots&&info.slots[id+'~'+i];if(s&&Number.isFinite(+s.semis))l.semis=+s.semis});
   const gp=gProf(null,info),want=l=>[from,l.track,l.bar0,n,l.k||1,pitched?l.semis||0:0,bpm].join('|')+(l.bounce?'|b'+l.bounce+'|'+(MX.key||(info&&info.key)||''):'')+gSig(gp);
   if(p.loops.some(l=>!(l._buf&&l._bk===want(l)))){p._loading=true;hint(id)}
   await Promise.all(p.loops.map(async l=>{const key=want(l);if(l._buf&&l._bk===key)return;
-   const rq=l.bounce?{track:l.track,stem:skStem(from),bar0:l.bar0,n,bpm,bounce:l.bounce,key:MX.key||(info&&info.key)||undefined}:{track:l.track,stem:skStem(from),bar0:l.bar0,n,k:l.k||1,bpm,semis:pitched?l.semis||0:0,whole:from==='drums'||undefined,groove:gp};
+   const rq=skAsk(p,l,l.semis,info);
    try{const r=await api('api/stems/render',rq);const b=await decode(url(r.url));if(owns()&&want(l)===key){l._raw=b;l._buf=skTenvBuf(p,l);l._bk=key;l._bn=n;l._rq=l.bounce?null:rq;l._gain=skLoopGain(b);delete l._err}}catch(e){if(owns())l._err=e.message}}));
   if(skTunes(p))p.loops.forEach(l=>skTuneFor(p,l,0));   // (a sung layer's contour, and its first pass, asked before it plays)
   if(owns()){p._loading=false;skRepair(id,p);if(p._c)apply(id)}}
@@ -530,7 +532,7 @@
  document.addEventListener('click',e=>{if(st.tab!=='M'||!e.target.closest)return;const u=e.target.closest('[data-skuse]');
   if(u){const [id,j]=u.dataset.skuse.split(':');MX.skMenu={id,j:+j,use:true};draw();return}
   const k=e.target.closest('[data-skpick]');if(!k)return;const [id,j,lid]=k.dataset.skpick.split(':');slUse(id,+j,(lyS().list||[]).find(x=>x.id===+lid))});
- return {SK_PLENS,skChanged,skCond,skCondTidy,skContour,skCutOf,skDens,skDensify,skDensPut,skdHas,skdLoad,skdSave,skEmpty,
+ return {SK_PLENS,skAsk,skChanged,skCond,skCondTidy,skContour,skCutOf,skDens,skDensify,skDensPut,skdHas,skdLoad,skdSave,skEmpty,
   skFixOrder,skFrom,skFromName,skipLoops,skipReq,skipRoll,skipRow,skipStop,skipTick,skipWaves,skIsOrder,skKey,
   skLaneBars,skLayerAt,skListen,skMelody,skOk,skOnChops,skOrder,skPassOf,skPerPass,skPlen,skPsteps,skPutChop,skPutCond,
   skPutStart,skRun,skStem,SKT,skTip,skTrack,skVarNow,skVarOut,skVarSig,skipDealOne,skVoiceStop,skWave,slBounce,syncSkip,VC_SLOW,

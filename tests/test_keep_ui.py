@@ -102,6 +102,19 @@ def test_a_snapshot_goes_on_in_the_same_bars(play):
     assert not half[0] and half[-1] and half == sorted(half)     # the first one's bars, then the second one's, in one piece
 
 
+def test_a_hit_whose_sound_is_late_is_played_when_it_comes_in_time(play):
+    page = play(mix())
+    page.wait_for_function("CRATE.MX.slots.a.pads[0]._buf")
+    # its sound is gone from .3 to .2 s before every bar line, which is when the hit there is first looked at
+    page.evaluate("""()=>{const M=CRATE.MX,x=M.slots.a.pads[0],b=x._buf;let at=M.t0+Math.ceil((AC.currentTime+.35-M.t0)/2)*2,gone=false;window.LATE=0;
+      setInterval(()=>{const left=at-AC.currentTime;if(!gone&&left<.3){x._buf=null;gone=true}else if(gone&&left<.2){x._buf=b;gone=false;LATE++;at+=2}},4)}""")
+    page.wait_for_function("LATE>=3", timeout=15000)
+    bars(page, 3)
+    x = page.evaluate(LINES)
+    assert x["n"] >= 3
+    on_the_lines(x)
+
+
 def test_the_play_strip_is_held_too(play):
     snap = lambda **more: dict(order=["drums"], roles={"drums": "drums"}, slots={"drums": part("drums", 4, **more)})
     a, b = snap(), snap(db=-3)

@@ -114,6 +114,9 @@
  // the last six files, decoded (a song's three layers at two tempos): dragging the tempo makes three for each it passes, 30 to 40 MB together
  const FILES=new Map();
  function fileOf(u){let b=FILES.get(u);if(b)FILES.delete(u);else{b=decode(u);b.catch(()=>{if(FILES.get(u)===b)FILES.delete(u)})}FILES.set(u,b);while(FILES.size>6)FILES.delete(FILES.keys().next().value);return b}
+ // the song of a part that isn't in the mixer yet (a snapshot being made ready), asked for and read, so that it is here at once then. ask(what, with what) -> the answer
+ async function scAhead(p,info,id,ask){if(!p.song)return;const q={...p,song:{...p.song}},s=info&&info.slots&&info.slots[id+'~0'];if(s&&Number.isFinite(+s.semis))q.song.semis=+s.semis-(+s.off||0);if(!num(q.brbpm))q.brbpm=scBpm(q);
+  const r=await ask('api/stems/schop',{song:{track:q.song.track,bar0:q.song.bar0,k:q.song.k||1,semis:PITCH.songAt(q)},bpm:scBpm(q)});await Promise.all(Object.values(r&&r.urls||{}).map(u=>fileOf(url(u))))}
  async function scSync(id,p,current,info){
   if(!p.song)return;
   {const s=info&&info.slots&&info.slots[id+'~0'];if(s&&Number.isFinite(+s.semis))p.song.semis=+s.semis-(+s.off||0)}   // (the song's shift to the mix's key, as the server has it for a stem: it follows a change of key; off: the semitones of its own the page sent, counted in there)
@@ -381,5 +384,5 @@
    :{...(old?tkKept(old):{db:-2}),lay:SC_STEMS.map(x=>x[0]),cutby:'chords',bar8:0,way:'hold',xfade:SC_XFADE,adsr:{...SC_ADSR},gh:1,taps:[]};   // (gh: a new one follows the Master Groove as the other instruments do, where the mix has hits follow it)
   MX.slots[id]=Object.assign(keep,{stem:'schop',song:{track:q.track,bar0:q.bar0,k:q.k||1,semis:q.semis||0,artist:q.artist||'',title:q.title||''},lines:[],braces:{chords:[],eighths:[]},brbpm:isSc(old)?scBpm(old):MX.bpm,n:isSc(old)?scBars(old):2,since:performance.now(),_next:null,_loading:true});if(MX._added===id){MX._added=null;TR.select(id)}   // (one just added is the chosen track)
   done();hpush(id);draw();await sync()}   // (its name at once; its audio as it comes)
- return {lane:{click:scLaneClick,picked:scNumPaint,done:scEdited,keep:scChanged,pass:scPassOf,heard:scHeard,rule:scRule,known:scKnown},PITCH,isSc,scBpm,scChanged,scChops,scDealing,scLines,scLoopBuf,scOut,scPlays,scReady,scRoll,scRow,scRun,scSongKey,scStop,scSync,scTimes,scView};
+ return {lane:{click:scLaneClick,picked:scNumPaint,done:scEdited,keep:scChanged,pass:scPassOf,heard:scHeard,rule:scRule,known:scKnown},PITCH,isSc,scAhead,scBpm,scChanged,scChops,scDealing,scLines,scLoopBuf,scOut,scPlays,scReady,scRoll,scRow,scRun,scSongKey,scStop,scSync,scTimes,scView};
 };

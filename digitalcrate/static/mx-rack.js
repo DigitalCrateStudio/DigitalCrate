@@ -3,7 +3,7 @@
 // MASHUP.rack(hooks) where this code stood, with what it needs of the Mashup by name, and gets back what it calls.
 (window.MASHUP=window.MASHUP||{}).rack=function({explore,api,TR,F_,isRk,has,tkKept,MX,role,save,markSave,chain,apply,voices,
   play,decode,sync,hpush,hgo,favMiss,dbv,draw,L,rackPads,trSM,trVol,trHist,kindList,kindOf,skFrom,kdMap,skFromName,
-  skdHas,skDens,skRun,skTrack,skNum,skIsVC,vcChops,rkSetCond,lyS,rateHTML,PAT,skSel,GEN,cleanMenu=()=>''}){
+  skdHas,skDens,skRun,skTrack,nextsTurn,LATE,skNum,skIsVC,vcChops,rkSetCond,lyS,rateHTML,PAT,skSel,GEN,cleanMenu=()=>''}){
  // ---------------------------------------------------------------- drum rack tracks
  // A rack track holds pads: library drum hits, each with its own steps on the track's cycle, played as they are (never
  // shifted to the key) through the track's one chain, with the sketchpad drum lane's features (swing, humanize, flams,
@@ -126,8 +126,10 @@
  // the rack's hits, scheduled a little ahead on the mixer's bar clock like the one-shots' (osTick calls this)
  function rackTick(now,st){MX.order.forEach(id=>{const p=MX.slots[id];if(role(id)!=='rack'||!isRk(p)||!p.pads.length)return;
    if(!p._c){chain(id);apply(id)}let k=p._next!=null?p._next:Math.ceil((now-MX.t0)/st-1e-6);
-   for(;MX.t0+k*st<now+0.25;k++){if(k<0)continue;const q=explore.heard(id,p,k);  // (the rack, or an idea for it being heard)
-    rkPlan(q,k,st).forEach(h=>{const x=q.pads[h.j];if(!x||!x._buf)return;try{const t=Math.max(now,MX.t0+k*st+h.dt),src=rkHit(q,x,t,h.v,h.w);if(!src)return;if(x.choke&&!h.grace)rkChoke(q,x.choke,src)}catch(e){console.error('drum rack',id,e)}})}
+   for(;MX.t0+k*st<now+0.25&&!nextsTurn(MX.t0+k*st);k++){if(k<0)continue;const q=explore.heard(id,p,k),plan=rkPlan(q,k,st);  // (the rack, or an idea for it being heard)
+    // a hit whose sound isn't in yet (an undo, a kit just chosen) waits for it as long as there is time; passed over once, it is never played. One that is past stays out
+    if(MX.t0+k*st>now+0.1&&plan.some(h=>{const x=q.pads[h.j];return x&&x.sample&&!x._buf&&!x._err}))break;
+    plan.forEach(h=>{const x=q.pads[h.j],at=MX.t0+k*st+h.dt;if(!x||!x._buf||at<now-LATE)return;try{const t=Math.max(now,at),src=rkHit(q,x,t,h.v,h.w);if(!src)return;if(x.choke&&!h.grace)rkChoke(q,x.choke,src)}catch(e){console.error('drum rack',id,e)}})}
    p._next=k})}
  // a rack changed, kept as an edit; the grid's selection lasts while only the grid's gestures, a step's own clicks and the
  // wheel change the rack (MX._pgKeep), any other change drops it
