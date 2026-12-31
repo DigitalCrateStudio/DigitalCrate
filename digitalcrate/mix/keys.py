@@ -247,7 +247,7 @@ def _sure(m, idx):
     return np.minimum(1.0, _clarity(m)[idx] / CLEAR_T)
 
 
-def notes_fit(m, bar0, n, semis, k, W, back=False):
+def notes_fit(m, bar0, n, semis, k, W, back=False, edge_stem=None):
     """How well the notes a part's bars play sit on the other tracks', read as a one-shot's are: each bar's shares
     times what each note is worth there (W: 1 chord tone, 0.25 in the key, 0 a semitone above a chord tone, -1
     outside the key), cut to 0..1, and taken down toward CLEAR_LOW where little of the bar stands out as notes (a
@@ -255,30 +255,45 @@ def notes_fit(m, bar0, n, semis, k, W, back=False):
     bars that sound. None when none does."""
     idx = _heard_bars(bar0, n, k, len(W), back)
     ok = idx < len(_shares(m))
-    return _notes_rows(m, idx[ok], semis, W[ok])
+    return _notes_rows(m, idx[ok], semis, W[ok], edge_stem)
 
 
-def _notes_rows(m, idx, semis, W):
+def _notes_rows(m, idx, semis, W, edge_stem=None):
     """notes_fit of the song's bars idx against the rows W (one each)."""
     S = np.roll(_shares(m)[idx], int(semis), axis=1)
     on = S.sum(1) > 0.5
     if not on.any():
         return None
-    v, c = np.clip(np.sum(S[on] * W[on], axis=1), 0.0, 1.0), _sure(m, idx[on])
-    return float(np.mean(c * v + (1 - c) * CLEAR_LOW))
+    raw = np.sum(S[on] * W[on], axis=1)
+    c = _sure(m, idx[on])
+    mean = float(np.mean(c * np.clip(raw, 0.0, 1.0) + (1 - c) * CLEAR_LOW))
+    # For new suggestions only, a strong clash at the first or last audible bar
+    # can disappear in a long average. Chroma covers the whole record, so use
+    # a modest discount and require activity in the proposed stem itself.
+    if edge_stem and len(idx) >= 4 and mean > 0 and edge_stem in m.get("act", {}):
+        activity = _act_all(m, edge_stem)
+        if idx.max() < len(activity):
+            active = np.flatnonzero(activity[idx] >= 0.45)
+            if len(active) >= 2:
+                for j in (active[0], active[-1]):
+                    if on[j] and W[j].max() >= 0.5:
+                        r = int(on[:j].sum())
+                        if c[r] >= 0.9 and raw[r] < -0.35:
+                            return mean * 0.8
+    return mean
 
 
-def part_fit(m, bar0, n, semis, k, tgt, back=False):
+def part_fit(m, bar0, n, semis, k, tgt, back=False, edge_stem=None):
     """A stem part's harmony fit against stem_target()'s tgt: its chords (chord_fit), and with stemfit new also the
     notes its bars play (notes_fit), FIT_MIX of the way: two parts with the same chords no longer tie, and one whose
     chord names fit while its notes don't scores lower."""
     at = _spans(bar0)
     if len(at) > 1:
-        return sum(w * part_fit(m, b, n, semis, k, tgt, back) for b, w in at)
+        return sum(w * part_fit(m, b, n, semis, k, tgt, back, edge_stem) for b, w in at)
     bar0 = at[0][0]
     new = len(tgt) > 3 and tgt[3] is not None
     f = chord_fit(m, bar0, n, semis, k, tgt[1], sure=new and CLEAR_CHORDS, back=back)
-    g = notes_fit(m, bar0, n, semis, k, tgt[3], back=back) if new else None
+    g = notes_fit(m, bar0, n, semis, k, tgt[3], back=back, edge_stem=edge_stem) if new else None
     return f if g is None else float((1 - FIT_MIX) * f + FIT_MIX * g)
 
 

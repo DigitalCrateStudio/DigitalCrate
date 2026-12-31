@@ -159,7 +159,7 @@ def best_k(m, bpm, stem):
 
 
 def features(stem, m, bar0, n, state, lib, taste, target, k=1, slot=None, others=None, tgt=None, off=0, ct=None, con=None,
-             free_tempo=False):
+             free_tempo=False, check_edges=False):
     """[active, -|log stretch|, -|semitones|, harmony fit, like - dislike sound, still] of a candidate part here.
     tgt: stem_target() for this slot and length (worked out here when not given). off, ct: the semitones and cents a
     part already in the slot is played at (its takes, what is logged of it): shifted and fitted where it sounds; a
@@ -179,7 +179,8 @@ def features(stem, m, bar0, n, state, lib, taste, target, k=1, slot=None, others
         from .. import notes as NT
         heard_ += _named(NT.song_tuning(con or _db()).get(int(m["track"])), ct, tgt[2] if tgt[0] == "new" else None)
     if stem in PITCHED and tgt[0] == "new":
-        fits = [part_fit(m, bar0, n, heard_, k, tgt, back)] if tgt[1] is not None else []
+        edge_stem = stem if check_edges and not free_tempo else None
+        fits = [part_fit(m, bar0, n, heard_, k, tgt, back, edge_stem)] if tgt[1] is not None else []
     elif stem in PITCHED and others is not None:  # (the other pitched parts' chromas, worked out once by the caller)
         mine = _chroma(m, bar0, n, heard_, k)
         fits = [_fit(mine[::-1] if back else mine, c) for c in others]
@@ -263,7 +264,7 @@ def _candidates(stem, state, lib, taste, target, w, n, skip, only=None, any_temp
                 if b + sh + ns > nb:
                     break
                 x, semis, _ = features(stem, m, b + sh, n, state, lib, taste, target, k, slot, others, tgt, off, ct, con,
-                                       free_tempo)
+                                       free_tempo, check_edges=True)
                 sc = float(w @ np.array(x)) - 0.02 * sh - (far(semis) if voices is not None else 0.0)  # the phrase start, unless a later bar clearly fits better
                 t_ = 0.0
                 if plus is not None:

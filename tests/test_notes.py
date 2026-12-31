@@ -693,3 +693,45 @@ def test_the_dice_deals_a_sample_at_the_shift_that_fits(mashup, monkeypatch):
     got = stems._dealt_off(state, "os1", part(0))
     assert got["off"] == -2 and got["why"]["off"] == -2
     assert stems.deal_off(dict(state, slots={}), "os1", part(0)) == (0, None)
+
+
+def test_mashup_checks_exposed_ends_only_for_new_suggestions():
+    from digitalcrate.mix.keys import notes_fit
+    W = np.zeros((8, 12))
+    W[:, 0], W[:, 1] = 1, -1
+
+    def fit(bad, active=None, back=False, target=W, weak=False, stem="other"):
+        bars = np.eye(12)[[int(i == bad) for i in range(8)]]
+        if weak:
+            bars[bad] += 2
+        song = dict(chroma=bars.tolist(), act={"other": active or [1]*8})
+        return notes_fit(song, 0, 8, 0, 1, target, back, edge_stem=stem)
+
+    assert fit(0) == pytest.approx(fit(7))
+    assert fit(0) < fit(3) < fit(None)
+    assert fit(0, stem=None) == pytest.approx(fit(3))
+    assert fit(0, [0]+[1]*7) == pytest.approx(fit(3))
+    assert fit(1, [0]+[1]*7) < fit(3)
+    assert fit(0, weak=True) == pytest.approx(fit(3, weak=True))
+    assert fit(0, target=np.zeros_like(W)) == 0
+    W[0, 1] = 0
+    assert fit(0, back=True) < fit(0)
+
+
+def test_mashup_prefers_a_clean_pickup(mashup, monkeypatch):
+    stems, con = mashup
+    lib = stems.library()
+    _chords(monkeypatch, stems, lib, 3, ["C"])
+    song = lib[3]
+    _plays(monkeypatch, lib, 3, (0,))
+    song["chroma"][0] = np.eye(12)[1].tolist()
+    monkeypatch.setitem(song["act"], "other", [1]*len(song["chroma"]))
+    monkeypatch.setattr(stems, "key_semis", lambda *a, **k: 0)
+    W = np.zeros((4, 12))
+    W[:, 0], W[:, 1] = 1, -1
+    tgt = ("new", W/3, None, W)
+    def score(start, **kwargs):
+        return stems.features("other", song, start, 4, STATE, lib, lambda *_: 0,
+                              (0, "major"), tgt=tgt, **kwargs)[0][3]
+    assert score(0, check_edges=True) < score(0) < score(1, check_edges=True)
+    assert score(0, check_edges=True, free_tempo=True) == score(0)
